@@ -1,0 +1,116 @@
+[project]
+name = "vaelqairn"
+version = "0.1.0"
+description = "Local workbench for probing, evaluating and red-teaming AI systems (chatbots, agents, LLM endpoints)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Ingo Kleiber" }]
+requires-python = ">=3.13"
+keywords = ["llm", "ai-security", "red-teaming", "evaluation", "prompt-injection"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Security",
+]
+dependencies = [
+    "aiosqlite>=0.22.1",
+    "fastapi>=0.162.7",
+    "httpx>=0.28.1",
+    "httpx-ws>=0.9.0",
+    "jmespath>=1.1.0",
+    "pillow>=13.0.0",
+    "pyarrow>=26.0.1",
+    "pydantic>=2.14.3",
+    "qrcode>=8.2",
+    "rapidfuzz>=3.14.6",
+    "sqlalchemy[asyncio]>=2.1.8",
+    "typer>=0.29.1",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/IngoKl/vaelqairn"
+Documentation = "https://github.com/IngoKl/vaelqairn/tree/main/vaelqairn-app/docs"
+Repository = "https://github.com/IngoKl/vaelqairn"
+Issues = "https://github.com/IngoKl/vaelqairn/issues"
+
+[project.scripts]
+vaelqairn = "vaelqairn.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11.25,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pypdf>=6.4.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.5",
+    "pyright>=1.1.414",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+extend-exclude = ["frontend"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "SIM", "RUF", "PIE", "PERF", "RET", "PTH", "FURB",
+    "ARG", "BLE", "ERA", "LOG", "G", "T20", "ASYNC", "S", "TRY", "PL", "ISC", "ICN", "ANN",
+]
+ignore = [
+    "E501",     # line length is the formatter's job; long strings and URLs stay readable
+    "B008",     # FastAPI's Depends()/Query() in defaults is the framework's idiom
+    "RUF001",   # the test data deliberately contains homoglyphs, invisible and full-width characters
+    "RUF002",
+    "RUF003",
+    "RUF012",   # ClassVar on every mutable class attribute of pydantic models/modules is noise
+    "SIM105",   # try/except/pass reads clearer than contextlib.suppress in async code paths
+    "ANN401",   # JSON-shaped data (configs, summaries, records) is genuinely Any
+    "TRY003",   # specific, user-facing error messages are part of the UX
+    "PLR2004",  # thresholds and HTTP statuses read better inline than as named constants
+    "PLC0415",  # lazy imports keep optional/heavy dependencies and circular-import edges cheap
+    "S311",     # random is used for reproducible test data, never for secrets
+]
+
+[tool.ruff.lint.per-file-ignores]
+# S104: tests pass 0.0.0.0 on purpose to check the bind-address warnings and loopback URLs
+"tests/**" = ["S101", "S104", "S105", "S106", "S108", "ANN", "ARG", "PLW0603", "T20", "BLE001", "TRY"]
+"examples/**" = ["T20"]
+"scripts/**" = ["T20"]
+"src/vaelqairn/devtools/**" = ["S104"]  # the mock server and practice bot are local test targets
+
+[tool.ruff.lint.pep8-naming]
+# A stop signal of the module SDK (like StopIteration), not an error; plugins catch it by this name.
+extend-ignore-names = ["RequestCapReached"]
+
+[tool.ruff.lint.pylint]
+# Hard limits (PLR0911-PLR0917): generous on purpose; anything beyond them gets split.
+max-args = 12
+max-branches = 30
+max-statements = 120
+max-returns = 12
+
+[tool.pyright]
+include = ["src", "plugins"]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+reportMissingTypeStubs = false
+reportUnnecessaryTypeIgnoreComment = "warning"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

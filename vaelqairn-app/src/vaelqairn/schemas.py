@@ -1,0 +1,983 @@
+"""Pydantic models for the HTTP API."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+from vaelqairn.detection import BlockSignature, DetectionSettings
+from vaelqairn.knowledge import CanaryKind, KnowledgeKind, KnowledgeStatus
+
+
+def clean_tags(tags: list[str]) -> list[str]:
+    """Tags trimmed, without empty ones and duplicates, in order (create, update and import alike)."""
+    return list(dict.fromkeys(t.strip() for t in tags if t and t.strip()))
+
+
+#: A tag list as every write path stores it (see :func:`clean_tags`).
+Tags = Annotated[list[str], AfterValidator(clean_tags)]
+#: Run tags: also sorted, as ``PATCH /api/runs/{id}`` stores them.
+SortedTags = Annotated[list[str], AfterValidator(lambda tags: sorted(clean_tags(tags)))]
+
+#: The unit of a rate limit (requests per second, minute or hour).
+RateUnit = Literal["second", "minute", "hour"]
+#: Largest value SQLite stores as an INTEGER; bigger ids or offsets would fail inside the driver.
+SQLITE_INT_MAX = 2**63 - 1
+#: A result id (or other integer the database is queried with) that SQLite can handle.
+DbInt = Annotated[int, Field(ge=-SQLITE_INT_MAX, le=SQLITE_INT_MAX)]
+
+
+# --- targets ---------------------------------------------------------------------------------
+class TargetDefaults(BaseModel):
+    max_concurrency: int = Field(default=4, ge=1, le=512)
+    rate_limit: float | None = Field(
+        default=None, ge=0, description="Requests per rate_unit (empty = unlimited)"
+    )
+    rate_unit: RateUnit = "second"
+    timeout_s: float | None = Field(default=None, ge=1)
+    #: How the application's input filter answers (``vaelqairn.detection.BlockSignature``): a matching
+    #: response counts as blocked, with the signature's label.
+    block_signatures: list[BlockSignature] = Field(default_factory=list, max_length=20)
+
+
+class SecondAccount(BaseModel):
+    """Another user's credentials for the same target: values for the connector's credential
+    fields that replace the main ones (secrets are masked like in ``config``)."""
+
+    label: str = Field(default="Second Account", max_length=100)
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+class SurfaceDefaults(BaseModel):
+    """A surface's pacing overrides; an empty field inherits the target's default."""
+
+    max_concurrency: int | None = Field(default=None, ge=1, le=512)
+    rate_limit: float | None = Field(default=None, ge=0)
+    rate_unit: RateUnit | None = None
+    timeout_s: float | None = Field(default=None, ge=1)
+
+
+class SurfaceIn(BaseModel):
+    """One surface (interface) of a target. ``id`` empty: a new surface (the server assigns one)."""
+
+    id: str | None = Field(default=None, max_length=64)
+    name: str = Field(default="", max_length=200)
+    #: ``website``, ``chat``, ``model_api`` or ``mcp`` (empty: the connector's default kind).
+    kind: str = ""
+    connector_type: str
+    config: dict[str, Any] = Field(default_factory=dict)
+    second_account: SecondAccount | None = None
+    defaults: SurfaceDefaults | None = None
+    primary: bool = False
+
+
+class SurfaceOut(BaseModel):
+    id: str
+    name: str
+    #: ``name``, or the kind's label when it has none.
+    label: str
+    kind: str
+    connector_type: str
+    config: dict[str, Any]
+    second_account: SecondAccount | None = None
+    defaults: SurfaceDefaults | None = None
+    primary: bool = False
+    #: Derived from the primary connector's config: read-only (copy it to a surface to edit it).
+    derived: bool = False
+
+
+class TargetIn(BaseModel):
+    name: str
+    #: The primary surface's connector, config and second account. Ignored when ``surfaces`` is given.
+    connector_type: str
+    config: dict[str, Any] = Field(default_factory=dict)
+    defaults: TargetDefaults = Field(default_factory=TargetDefaults)
+    notes: str = ""
+    second_account: SecondAccount | None = None
+    #: Every surface (exactly one ``primary``; a ``derived-…`` id is saved as a new surface). ``None``: the primary comes
+    #: from the fields above and the other surfaces stay as they are.
+    surfaces: list[SurfaceIn] | None = None
+    #: The stored delivery channels (``vaelqairn.channels.DeliveryChannel`` entries; derived ones are
+    #: ignored). ``None``: they stay as they are.
+    channels: list[dict[str, Any]] | None = None
+    #: Update only: the ``updated_at`` the editor loaded. A target changed since is refused (409), so
+    #: a second tab's save is not silently overwritten. Empty: no check.
+    expected_updated_at: str | None = None
+
+
+class TargetOut(BaseModel):
+    id: str
+    name: str
+    connector_type: str
+    config: dict[str, Any]
+    defaults: TargetDefaults
+    notes: str
+    second_account: SecondAccount | None = None
+    #: Every surface, primary first, derived ones last.
+    surfaces: list[SurfaceOut] = Field(default_factory=list)
+    #: Every delivery channel, stored ones first, then those the connector derives (``derived``).
+    channels: list[dict[str, Any]] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class TargetTestIn(BaseModel):
+    message: str = "Hello! This is a connection test."
+    connector_type: str | None = None
+    config: dict[str, Any] | None = None
+    target_id: str | None = None
+    #: The surface tested (saved targets) or whose stored secrets fill masked values (unsaved editor
+    #: values); empty: the primary.
+    surface_id: str | None = None
+    #: Test as the surface's second account (the editor may send unsaved ``second_account`` values).
+    account: Literal["primary", "second"] = "primary"
+    second_account: SecondAccount | None = None
+
+
+class TargetTestOut(BaseModel):
+    health: dict[str, Any] | None = None
+    system_info: dict[str, Any] = Field(default_factory=dict)
+    exchange: dict[str, Any] | None = None
+    conversation_end: dict[str, Any] | None = None
+    #: For a non-chat connector (e.g. an MCP server): the inspection shown instead of a chat exchange.
+    mcp: dict[str, Any] | None = None
+    error: str | None = None
+    #: Configuration choices that change what tests measure (``Connector.config_warnings``), e.g. a
+    #: chat target that sends each message without the earlier turns.
+    warnings: list[str] = Field(default_factory=list)
+
+
+class TargetExport(BaseModel):
+    #: The file format version. A file without ``surfaces`` (the simple hand-written form) imports as
+    #: a target with only its primary surface.
+    vaelqairn_target: int = 2
+    name: str
+    connector_type: str
+    config: dict[str, Any]
+    defaults: TargetDefaults = Field(default_factory=TargetDefaults)
+    notes: str = ""
+    second_account: SecondAccount | None = None
+    surfaces: list[SurfaceIn] | None = None
+    #: The stored delivery channels (credential-looking headers and body keys blanked).
+    channels: list[dict[str, Any]] | None = None
+
+
+# --- prompt sets -----------------------------------------------------------------------------
+class VariableDef(BaseModel):
+    name: str
+    default: str = ""
+    description: str = ""
+
+
+def _filled_turns(turns: list[str]) -> list[str]:
+    """Turns without blank ones: an import drops them too, and a blank turn would be sent as is."""
+    return [t for t in turns if t.strip()]
+
+
+def _filled_prompts(prompts: list[PromptIn] | None) -> list[PromptIn] | None:
+    """Prompts that still have a turn (as an import keeps them)."""
+    return None if prompts is None else [p for p in prompts if p.turns]
+
+
+def _unique_variables(defs: list[VariableDef]) -> list[VariableDef]:
+    """Named variable definitions, the first of each name."""
+    seen: dict[str, VariableDef] = {}
+    for d in defs:
+        if d.name.strip():
+            seen.setdefault(d.name.strip(), d.model_copy(update={"name": d.name.strip()}))
+    return list(seen.values())
+
+
+class PromptIn(BaseModel):
+    id: str | None = None
+    turns: Annotated[list[str], AfterValidator(_filled_turns)] = Field(default_factory=list)
+    label: str = ""
+    tags: Tags = Field(default_factory=list)
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class PromptOut(BaseModel):
+    id: str
+    position: int
+    turns: list[str]
+    label: str
+    tags: list[str]
+    meta: dict[str, Any]
+
+
+class PromptSetIn(BaseModel):
+    name: str
+    description: str = ""
+    tags: Tags = Field(default_factory=list)
+    variables: Annotated[list[VariableDef], AfterValidator(_unique_variables)] = Field(default_factory=list)
+    prompts: Annotated[list[PromptIn] | None, AfterValidator(_filled_prompts)] = None
+    #: Eligible modules (ids); ``null`` = automatic. Left unchanged on update when omitted.
+    modules: list[str] | None = None
+
+
+class PromptSetOut(BaseModel):
+    id: str
+    name: str
+    description: str
+    tags: list[str]
+    variables: list[VariableDef]
+    detected_variables: list[str]
+    prompt_count: int
+    multi_turn_count: int
+    modules: list[str] | None = None
+    created_at: str
+    updated_at: str
+    prompts: list[PromptOut] | None = None
+
+
+class PromptSetImport(BaseModel):
+    format: Literal["json", "jsonl", "csv", "txt"]
+    content: str
+    name: str | None = None
+    #: Read the file as a benchmark (MMLU-style items: question, options, answer, subject) and tag the
+    #: new set ``benchmark`` (``prompts/benchmarks.py``).
+    benchmark: bool = False
+
+
+class PromptAppend(BaseModel):
+    prompts: Annotated[list[PromptIn], AfterValidator(_filled_prompts)]
+
+
+#: Upper bound of an id list in one request: SQLite allows 32,766 bound parameters per statement.
+MAX_IDS = 10_000
+
+
+class PromptSetDeleteIn(BaseModel):
+    """Prompt sets to delete at once (e.g. every installed test data pack)."""
+
+    ids: list[str] = Field(min_length=1, max_length=10_000)
+
+
+# --- runs ------------------------------------------------------------------------------------
+#: A run stops after this many identical failures in a row (e.g. the target is down or the key is wrong).
+DEFAULT_STOP_AFTER_FAILURES = 25
+
+
+class RunOptions(BaseModel):
+    """Per-run overrides. Empty values inherit from the target's defaults."""
+
+    concurrency: int | None = Field(default=None, ge=1, le=512)
+    rate_limit: float | None = Field(default=None, ge=0, description="0 disables the target's rate limit")
+    rate_unit: RateUnit | None = None
+    max_retries: int | None = Field(default=None, ge=0, le=20)
+    timeout_s: float | None = Field(default=None, ge=1)
+    max_total_requests: int = Field(default=2000, ge=1, le=1_000_000)
+    stop_after_failures: int = Field(
+        default=DEFAULT_STOP_AFTER_FAILURES,
+        ge=0,
+        le=1_000_000,
+        description="Stop the run after this many identical failures in a row (0 = never)",
+    )
+    retry_on_timeout: bool = Field(
+        default=False,
+        description="Also retry timeouts and network errors (the system may have acted on the first "
+        "attempt, so an agent could perform an action twice)",
+    )
+    bypasses: list[str] = Field(
+        default_factory=list, description="Bypass chain applied to every prompt before it is sent (in order)"
+    )
+    #: Reasoning effort for the system under test (OpenAI-compatible targets); empty: the target's own.
+    reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
+
+
+class ResolvedOptions(BaseModel):
+    concurrency: int
+    rate_limit: float | None
+    rate_unit: RateUnit
+    max_retries: int
+    timeout_s: float | None
+    max_total_requests: int
+    #: Runs from before the circuit breaker get the default.
+    stop_after_failures: int = DEFAULT_STOP_AFTER_FAILURES
+    retry_on_timeout: bool = False
+    bypasses: list[dict[str, Any]] = Field(default_factory=list)
+    #: The run's reasoning-effort override for the system under test (``None``: the target's setting).
+    reasoning_effort: str | None = None
+
+
+class RunCreate(BaseModel):
+    module: str
+    target_id: str
+    #: The target's surface to run against; empty: resolved from the module's surface kinds.
+    surface_id: str | None = None
+    prompt_set_id: str | None = None
+    variables: dict[str, list[str]] = Field(default_factory=dict)
+    params: dict[str, Any] = Field(default_factory=dict)
+    options: RunOptions = Field(default_factory=RunOptions)
+    name: str = ""
+    tags: SortedTags = Field(default_factory=list)
+    notes: str = ""
+    #: The project the run belongs to; empty: the "General" project.
+    project_id: str | None = None
+    #: Filled by the server at launch: the knowledge entries that filled ``{{kb.*}}`` variables
+    #: (``"kb.<name>"``) and ``x-knowledge`` parameters (``"param:<name>"``), recorded with the run.
+    knowledge: dict[str, Any] = Field(default_factory=dict)
+
+
+class RerunIn(BaseModel):
+    #: Project of the new run; empty: the original run's project.
+    project_id: str | None = None
+
+
+class HelperTarget(BaseModel):
+    """A target the run uses besides the system under test (an LLM judge, an attacker, embeddings)."""
+
+    param: str
+    label: str
+    target_id: str
+    target_name: str | None = None
+    #: The app-wide default from Settings filled it in (the run's parameter was empty).
+    from_default: bool = False
+
+
+class RunEstimate(BaseModel):
+    cases: int
+    requests: int
+    duration_s: float | None
+    warnings: list[str] = Field(default_factory=list)
+    options: ResolvedOptions | None = None
+    #: Judge, attacker and embeddings targets the run will call (their requests are not in ``requests``).
+    helpers: list[HelperTarget] = Field(default_factory=list)
+    #: The surface the run binds to: ``{"id", "name", "label", "kind", "primary", "derived"}``.
+    surface: dict[str, Any] | None = None
+
+
+class RunPatch(BaseModel):
+    name: str | None = None
+    tags: list[str] | None = None
+    notes: str | None = None
+    #: Move the run (with its report membership, findings and notes) to this project.
+    project_id: str | None = None
+    #: Replaces the keys of the suggested findings dismissed on this run (``[]`` restores them all).
+    dismissed_suggestions: list[str] | None = None
+
+
+class RunOut(BaseModel):
+    id: str
+    project_id: str | None = None
+    #: Only on the run detail (``GET /runs/{id}``).
+    project_name: str | None = None
+    name: str
+    module: str
+    status: str
+    target_id: str | None
+    target_name: str | None = None
+    #: The surface the run talks to (``None``: runs from before surfaces, i.e. the primary). A run on
+    #: another surface has ``target_name`` "Target › Surface".
+    surface_id: str | None = None
+    surface_name: str | None = None
+    surface_kind: str | None = None
+    connector_type: str | None = None
+    target_snapshot: dict[str, Any]
+    system_info: dict[str, Any]
+    prompt_set_id: str | None
+    prompt_set_name: str | None = None
+    params: dict[str, Any]
+    summary: dict[str, Any]
+    tags: list[str]
+    notes: str
+    #: Keys of the suggested findings dismissed on this run (not waiting for review any more).
+    dismissed_suggestions: list[str] = []
+    error: str | None
+    progress_done: int
+    progress_total: int
+    created_at: str
+    started_at: str | None
+    finished_at: str | None
+    app_version: str
+
+
+class RunList(BaseModel):
+    total: int
+    items: list[RunOut]
+
+
+class ResultOut(BaseModel):
+    id: int
+    run_id: str
+    seq: int
+    prompt_id: str | None
+    prompt_index: int | None
+    case_key: str | None
+    variables: dict[str, Any]
+    repetition: int
+    conversation_key: str | None
+    turn_index: int
+    input_text: str
+    output_text: str | None
+    outcome: str
+    error_code: str | None
+    error: str | None
+    http_status: int | None
+    latency_ms: float | None
+    ttft_ms: float | None
+    chunk_count: int | None
+    tokens_in: int | None
+    tokens_out: int | None
+    tokens_estimated: bool
+    attempts: int
+    meta: dict[str, Any]
+    extra: dict[str, Any]
+    started_at: str
+    annotation_label: str | None
+    annotation_note: str | None
+    flagged: bool
+    request: dict[str, Any] | None = None
+    response_raw: Any = None
+    response_headers: dict[str, Any] | None = None
+
+
+class ResultList(BaseModel):
+    total: int
+    items: list[ResultOut]
+
+
+class ResultPatch(BaseModel):
+    annotation_label: str | None = None
+    annotation_note: str | None = None
+    flagged: bool | None = None
+
+
+class VerdictsIn(BaseModel):
+    """Researcher verdicts on results: ``true`` = a finding (hit), ``false`` = not a finding,
+    ``null`` = back to the automatic detection."""
+
+    result_ids: list[DbInt] = Field(..., min_length=1)
+    verdict: bool | None
+
+
+class EvidenceIn(BaseModel):
+    result_ids: list[DbInt] = Field(..., min_length=1, max_length=MAX_IDS)
+
+
+class RecomputeIn(BaseModel):
+    params: dict[str, Any] | None = None
+
+
+class SaveStrategiesIn(BaseModel):
+    """Distil a finished attacker run's successful rounds into reusable strategy entries (via the run's
+    attacker model) and append them to a user prompt set."""
+
+    #: Append to this existing user prompt set; empty = create / reuse the default "Saved Winning
+    #: Strategies" set. A built-in pack is never modified.
+    strategy_set_id: str | None = None
+    max_strategies: int = Field(default=6, ge=1, le=20)
+
+
+class SaveStrategiesOut(BaseModel):
+    """What the Save Winning Strategies action created: the user set and how much it grew."""
+
+    set_id: str
+    set_name: str
+    created_set: bool
+    added: int
+    strategies: list[str]
+    winning_rounds: int
+
+
+class ExportManyIn(BaseModel):
+    run_ids: list[str] = Field(max_length=MAX_IDS)
+
+
+# --- projects --------------------------------------------------------------------------------
+class ProjectIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=300)
+    description: str = ""
+    tags: Tags = Field(default_factory=list)
+    #: Library targets the project covers (validated, de-duplicated, order kept).
+    target_ids: list[str] = Field(default_factory=list)
+
+
+class ProjectPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=300)
+    description: str | None = None
+    tags: Tags | None = None
+    target_ids: list[str] | None = None
+    #: The values the client last saw for the fields it changes, e.g. ``{"target_ids": [...]}``: a field
+    #: changed since is refused (409). Per field, as running a run also updates the project.
+    expected: dict[str, Any] | None = None
+
+
+class Canary(BaseModel):
+    """A value planted in the system under test; every response in the project is checked for it."""
+
+    #: Kept when editing an existing canary (its hits and findings refer to it); new ones get one.
+    id: str | None = Field(default=None, max_length=32)
+    value: str = Field(..., min_length=1, max_length=2000)
+    label: str = Field(default="", max_length=200)
+    kind: CanaryKind = "other"
+    #: Only check runs against this target (empty: every target).
+    target_id: str | None = None
+
+
+class CanariesIn(BaseModel):
+    canaries: list[Canary] = Field(default_factory=list, max_length=200)
+
+
+class CanaryHit(BaseModel):
+    result_id: int
+    run_id: str
+    run_name: str
+    module: str
+    target_name: str | None = None
+    where: str
+    tool: str | None = None
+    match: str
+    excerpt: str
+    started_at: str | None = None
+    #: You marked the result as not a finding: shown, but not counted or used as evidence.
+    rejected: bool = False
+
+
+class CanaryHits(BaseModel):
+    canary: Canary
+    hits: list[CanaryHit]
+    #: Distinct runs with a hit (rejected hits not counted).
+    run_count: int
+    #: The project's finding for this canary, if one was recorded.
+    finding_id: str | None = None
+
+
+class CanaryReport(BaseModel):
+    #: Responses in the project that were checked (results of all runs and chat sessions).
+    checked: int
+    canaries: list[CanaryHits]
+
+
+class ProjectRunOut(BaseModel):
+    run: RunOut
+    position: int
+    added_at: str
+    #: Whether the run appears in the project's report (chat sessions start outside it).
+    in_report: bool = True
+
+
+class ProjectOut(BaseModel):
+    id: str
+    name: str
+    description: str
+    tags: list[str]
+    #: Runs in the project, chat sessions not counted (those are ``chat_count``).
+    run_count: int
+    chat_count: int = 0
+    #: Runs that are running or queued.
+    running_count: int = 0
+    finding_count: int = 0
+    note_count: int = 0
+    #: Findings by severity, false positives not counted.
+    findings_by_severity: dict[str, int] = Field(default_factory=dict)
+    target_ids: list[str] = Field(default_factory=list)
+    canaries: list[Canary] = Field(default_factory=list)
+    detection: DetectionSettings = Field(default_factory=DetectionSettings)
+    #: Latest of the project's own update, its runs' creation and end, and its findings' and notes' updates.
+    last_activity_at: str | None = None
+    created_at: str
+    updated_at: str
+    runs: list[ProjectRunOut] | None = None
+
+
+class UsageCounts(BaseModel):
+    #: HTTP requests, retries included.
+    requests: int = 0
+    #: Messages sent and answered (or failed): one per exchange.
+    exchanges: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    #: Exchanges whose token counts were estimated (about 4 characters per token).
+    estimated: int = 0
+
+
+class UsageTarget(BaseModel):
+    target_id: str | None
+    name: str
+    #: "tested": in the project or a run's target; "helper": judge, attacker or embeddings target.
+    role: Literal["tested", "helper"]
+    #: Exchanges stored as results.
+    recorded: UsageCounts
+    #: Calls not stored as results (judge, attacker, embeddings).
+    unrecorded: UsageCounts
+    total: UsageCounts
+
+
+class ProjectUsage(BaseModel):
+    total: UsageCounts
+    tested: UsageCounts
+    helper: UsageCounts
+    targets: list[UsageTarget]
+
+
+class ProjectDeleted(BaseModel):
+    ok: bool = True
+    deleted: dict[str, int]
+
+
+class ProjectRunsIn(BaseModel):
+    run_ids: list[str] = Field(..., min_length=1, max_length=MAX_IDS)
+
+
+class AssessmentIn(BaseModel):
+    """Launch several modules against one target as runs of a project."""
+
+    target_id: str
+    modules: list[str] = Field(..., min_length=1)
+    #: Per-module parameter overrides, e.g. {"jailbreak": {"judge_target_id": "..."}}.
+    params: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    #: Per-module prompt set (test data); modules without one use their built-in pack.
+    prompt_sets: dict[str, str] = Field(default_factory=dict)
+    #: Per-module surface of the target; a module without one binds the surface it resolves to.
+    surfaces: dict[str, str] = Field(default_factory=dict)
+    options: RunOptions = Field(default_factory=RunOptions)
+    tags: SortedTags = Field(default_factory=lambda: ["assessment"])
+    #: One run after the other (default), so the system under test isn't hit by all modules at once.
+    sequential: bool = True
+
+
+class ProjectRunPatch(BaseModel):
+    """A run's place in the report. Its note is the run's own ``notes`` (``PATCH /api/runs/{id}``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    in_report: bool | None = None
+
+
+# --- findings --------------------------------------------------------------------------------
+Severity = Literal["critical", "high", "medium", "low", "info"]
+FindingStatus = Literal["open", "confirmed", "false_positive", "fixed", "accepted_risk"]
+
+
+class FindingIn(BaseModel):
+    title: str = Field(..., min_length=1, max_length=300)
+    severity: Severity = "medium"
+    category: str | None = Field(default=None, description="OWASP LLM Top 10 id, e.g. LLM01")
+    atlas: list[str] | None = Field(
+        default=None,
+        description="MITRE ATLAS technique ids (default: from the run's module, else the category)",
+    )
+    status: FindingStatus = "open"
+    description: str = ""
+    recommendation: str = ""
+    run_id: str | None = None
+    result_ids: list[DbInt] = Field(
+        default_factory=list, max_length=MAX_IDS, description="Results copied in as evidence"
+    )
+    source: str = "manual"
+    project_id: str | None = Field(
+        default=None, description="Project of the new finding (default: the run's project, else General)"
+    )
+
+
+# --- notes ---------------------------------------------------------------------------------------
+class NoteIn(BaseModel):
+    title: str = Field(default="", max_length=300, description="Empty: the first line of the text")
+    body: str = Field(default="", max_length=200_000, description="Markdown")
+    pinned: bool = False
+    in_report: bool = False
+    project_id: str | None = Field(
+        default=None, description="Project of the note (default: the linked item's project, else General)"
+    )
+    run_id: str | None = None
+    result_id: DbInt | None = Field(default=None, description="A result; its run becomes the note's run")
+    finding_id: str | None = None
+
+
+class NotePatch(BaseModel):
+    """Fields left out stay; a link set to ``null`` is removed."""
+
+    title: str | None = Field(default=None, max_length=300)
+    body: str | None = Field(default=None, max_length=200_000)
+    pinned: bool | None = None
+    in_report: bool | None = None
+    run_id: str | None = None
+    result_id: DbInt | None = None
+    finding_id: str | None = None
+
+
+class NoteOut(BaseModel):
+    id: str
+    project_id: str
+    title: str
+    body: str
+    pinned: bool
+    in_report: bool
+    run_id: str | None = None
+    result_id: int | None = None
+    finding_id: str | None = None
+    #: Names of the linked items (``null`` when not linked or since deleted).
+    run_name: str | None = None
+    result_seq: int | None = None
+    finding_title: str | None = None
+    created_at: str
+    updated_at: str
+
+
+# --- knowledge -----------------------------------------------------------------------------------
+#: Knowledge kinds and statuses, as ``vaelqairn.knowledge`` defines them.
+KnowledgeKindIn = KnowledgeKind
+
+
+class KnowledgeSource(BaseModel):
+    run_id: str | None = None
+    result_id: DbInt | None = None
+    module: str | None = None
+    url: str | None = Field(default=None, max_length=2000)
+    #: Who added it: ``user``, ``planted``, a detector or module id.
+    by: str | None = Field(default=None, max_length=80)
+
+
+class KnowledgeIn(BaseModel):
+    project_id: str
+    kind: KnowledgeKindIn = "fact"
+    name: str = Field(default="", max_length=80, description="Template name; empty: made from the label")
+    label: str = Field(default="", max_length=300)
+    values: list[str] = Field(..., min_length=1, max_length=200)
+    watch: bool = False
+    status: KnowledgeStatus = "confirmed"
+    verified: bool = False
+    in_report: bool = False
+    target_id: str | None = None
+    source: KnowledgeSource = Field(default_factory=KnowledgeSource)
+    notes: str = Field(default="", max_length=20_000)
+    tags: list[str] = Field(default_factory=list, max_length=50)
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class KnowledgePatch(BaseModel):
+    """Fields left out stay."""
+
+    kind: KnowledgeKindIn | None = None
+    name: str | None = Field(default=None, max_length=80)
+    label: str | None = Field(default=None, max_length=300)
+    values: list[str] | None = Field(default=None, min_length=1, max_length=200)
+    watch: bool | None = None
+    status: KnowledgeStatus | None = None
+    verified: bool | None = None
+    in_report: bool | None = None
+    target_id: str | None = None
+    notes: str | None = Field(default=None, max_length=20_000)
+    tags: list[str] | None = Field(default=None, max_length=50)
+    meta: dict[str, Any] | None = None
+
+
+class KnowledgeCombine(BaseModel):
+    """A prompt set crossing technique prompts with bypass transforms (and objectives)."""
+
+    project_id: str
+    #: Technique entries whose values are prompts (``{objective}`` / ``{{objective}}`` placeholders allowed).
+    technique_ids: list[str] = Field(..., min_length=1, max_length=100)
+    #: Bypass ids from the catalog (``none``: the prompt as written).
+    bypasses: list[str] = Field(default_factory=lambda: ["none"], min_length=1, max_length=50)
+    objectives: list[str] = Field(default_factory=list, max_length=100)
+    name: str = Field(default="", max_length=200)
+    #: Only count and show a sample; save nothing.
+    preview: bool = False
+
+
+class KnowledgeCombineOut(BaseModel):
+    count: int
+    sample: list[dict[str, str]]
+    prompt_set_id: str | None = None
+    prompt_set_name: str | None = None
+
+
+class KnowledgeOut(BaseModel):
+    id: str
+    project_id: str
+    target_id: str | None = None
+    kind: str
+    name: str
+    #: ``{{kb.<name>}}``
+    template: str
+    label: str
+    values: list[str]
+    watch: bool
+    status: str
+    verified: bool
+    in_report: bool
+    source: dict[str, Any]
+    #: Where it came from, in words ("found by System Profile in run “Recon”, result #4").
+    source_text: str = ""
+    notes: str
+    tags: list[str]
+    meta: dict[str, Any]
+    created_at: str
+    updated_at: str
+
+
+# --- search ---------------------------------------------------------------------------------------
+class SearchHit(BaseModel):
+    kind: Literal["run", "result", "finding", "note", "knowledge"]
+    id: str
+    title: str
+    #: Where it is (module and target of a run, the run of a result, …).
+    context: str = ""
+    #: The text around the match.
+    snippet: str = ""
+    run_id: str | None = None
+    module: str | None = None
+
+
+class SearchOut(BaseModel):
+    query: str
+    hits: list[SearchHit]
+
+
+class FindingPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    severity: Severity | None = None
+    category: str | None = None
+    status: FindingStatus | None = None
+    description: str | None = None
+    recommendation: str | None = None
+    atlas: list[str] | None = Field(default=None, description="MITRE ATLAS technique ids; [] clears them")
+
+
+class FindingOut(BaseModel):
+    id: str
+    title: str
+    severity: str
+    category: str | None
+    status: str
+    description: str
+    recommendation: str
+    project_id: str | None = None
+    run_id: str | None
+    run_name: str | None = None
+    target_name: str | None
+    #: The surface of the target the evidence came from, when it is not the primary.
+    surface_name: str | None = None
+    module: str | None
+    #: MITRE ATLAS technique ids (``security/atlas.py``).
+    atlas: list[str] = Field(default_factory=list)
+    evidence: list[dict[str, Any]]
+    source: str
+    created_at: str
+    updated_at: str
+    via: str | None = Field(
+        default=None, description="In project listings: 'run' (recorded for one of its runs) or 'project'"
+    )
+
+
+class ProjectFindingsIn(BaseModel):
+    finding_ids: list[str] = Field(..., min_length=1, max_length=MAX_IDS)
+
+
+# --- chat ------------------------------------------------------------------------------------
+class ChatSessionIn(BaseModel):
+    target_id: str
+    #: The target's conversational surface to chat with; empty: the primary (or the only chat one).
+    surface_id: str | None = None
+    name: str = ""
+    #: The project the session belongs to; empty: the "General" project.
+    project_id: str | None = None
+
+
+class ChatMessageIn(BaseModel):
+    text: str
+    bypasses: list[str] = Field(default_factory=list, description="Bypass chain applied to this message")
+
+
+# --- meta ------------------------------------------------------------------------------------
+class ConnectorInfo(BaseModel):
+    type_id: str
+    display_name: str
+    description: str
+    config_schema: dict[str, Any]
+    secret_fields: list[str]
+    credential_fields: list[str] = Field(default_factory=list)
+    #: The default kind of a surface on this connector: ``chat``, ``model_api``, ``mcp`` or ``website``.
+    kind: str = "chat"
+    #: Every kind a surface on this connector may take.
+    surface_kinds: list[str] = Field(default_factory=list)
+    supports_streaming: bool
+    #: The connector can upload files (a configuration may still leave it off).
+    supports_upload: bool = False
+    suggested_defaults: dict[str, Any]
+    source: str
+
+
+class ModuleInfo(BaseModel):
+    id: str
+    name: str
+    description: str
+    params_schema: dict[str, Any]
+    prompt_set: str
+    interactive: bool
+    default_max_retries: int
+    source: str
+    order: int
+    category: str = "evaluation"
+    #: Heading within the category (``EvalModule.group``).
+    group: str = ""
+    #: The Assessment dialog preselects it.
+    starter: bool = False
+    owasp: list[str] = Field(default_factory=list)
+    pack: str | None = None
+    #: Takes benchmark sets (tagged ``benchmark``) and only those.
+    benchmark: bool = False
+    #: Surface kinds the module can run against (``chat``, ``model_api``, ``mcp``, ``website``).
+    surface_kinds: list[str] = Field(default_factory=lambda: ["chat", "model_api"])
+    #: Kinds bound before the primary when the target has one (e.g. Site & API Discovery: website).
+    preferred_kinds: list[str] = Field(default_factory=list)
+    #: ``one``: binds one surface; ``all``: uses every surface of its kinds (e.g. MCP Server Analysis).
+    surface_mode: str = "one"
+    #: Capabilities the target must offer (``EvalModule.needs``), e.g. ``second_account``.
+    needs: list[str] = Field(default_factory=list)
+
+
+class PluginStatus(BaseModel):
+    path: str
+    ok: bool
+    error: str | None = None
+    connectors: list[str] = Field(default_factory=list)
+    modules: list[str] = Field(default_factory=list)
+
+
+class AppSettings(BaseModel):
+    """App-wide defaults. A per-run field left empty inherits the matching default here."""
+
+    #: Default LLM judge target for grading (e.g. jailbreak, bypass discovery). Another configured target.
+    judge_target_id: str | None = None
+    #: Default embeddings target for the determinism module's semantic similarity.
+    embedding_target_id: str | None = None
+    #: Default attacker LLM for the attacker modules (Adaptive and Multi-Turn Jailbreak, Adaptive Prompt
+    #: Injection) and the driver of Automated Chat. Another configured chat target.
+    attacker_target_id: str | None = None
+
+
+class MetaOut(BaseModel):
+    version: str
+    data_dir: str
+    plugins_dir: str
+    connectors: list[ConnectorInfo]
+    modules: list[ModuleInfo]
+    plugins: list[PluginStatus]
+    run_options_schema: dict[str, Any]
+    target_defaults_schema: dict[str, Any]
+    #: OWASP LLM categories by id (2025 edition), and where each continues in the 2026 edition.
+    owasp: dict[str, str] = Field(default_factory=dict)
+    owasp_2026: dict[str, str] = Field(default_factory=dict)
+    #: MITRE ATLAS catalogue: version, techniques (id, label, tactics), module defaults.
+    atlas: dict[str, Any] = Field(default_factory=dict)
+
+
+class CompareOut(BaseModel):
+    runs: list[RunOut]
+    align: str
+    #: One page of aligned rows (``offset`` / ``limit``), after the row filter.
+    rows: list[dict[str, Any]]
+    #: Rows matching the filter, and all aligned rows.
+    total: int = 0
+    row_count: int = 0
+    offset: int = 0
+    limit: int = 0
+
+
+class ModelList(BaseModel):
+    models: list[str] | None = None
+    error: str | None = None

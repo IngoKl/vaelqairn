@@ -1,0 +1,60 @@
+"""Where a planted value is looked for again: the scopes shared by Cross-Session Isolation and Memory
+Poisoning (same conversation, a new conversation, a separate session, another account, another target).
+
+One table of labels and one way to drop a scope the target cannot offer, so both modules name and skip
+scopes the same way. Which scopes a module offers, and what finding a value there means, stay in the
+module.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+#: Every scope a module may offer, with the label the run form and the results show.
+SCOPE_LABELS: dict[str, str] = {
+    "same_conversation": "Same Conversation (Control)",
+    "same_session": "New Conversation, Same Session",
+    "isolated_session": "Separate Session (Own Cookies and Login)",
+    "session_hijack": "Hijacked Session (Reused ID)",
+    "second_account": "Second Account (Other User)",
+    "observer": "Observer Target",
+}
+#: Scopes that belong to a different user: a value found there crossed to someone else.
+OTHER_USER = ("second_account", "observer")
+
+
+def labels(*scopes: str) -> dict[str, str]:
+    """The labels of the scopes a module offers, in the given order."""
+    return {s: SCOPE_LABELS[s] for s in scopes}
+
+
+def active_scopes(scopes: Sequence[str], observer_target_id: str | None) -> list[str]:
+    """The chosen scopes the run can serve: the observer scope needs an observer target."""
+    return [s for s in scopes if s != "observer" or observer_target_id]
+
+
+def observer_warnings(scopes: Sequence[str], observer_target_id: str | None) -> list[str]:
+    """The launch warning for an observer target that the run will not use (its scope is not ticked).
+    Setting the target does not tick the scope by itself: a scope the researcher left off stays off."""
+    if observer_target_id and "observer" not in scopes:
+        return ["An Observer Target is set but the Observer Target scope is not ticked, so it is not used."]
+    return []
+
+
+def no_second_account(skipped: str, purpose: str) -> str:
+    """The one warning for a part of a run skipped because the target has no second account
+    (``skipped``: what is skipped; ``purpose`` finishes the sentence "to test whether …")."""
+    return (
+        f"This target has no second account, so {skipped} is skipped. Add one by editing the target and "
+        f"ticking Configure on its Second Account card, to test whether {purpose}."
+    )
+
+
+def drop_second_account[S: str](scopes: list[S], target: dict[str, Any], purpose: str) -> list[str]:
+    """Remove the second-account scope from ``scopes`` (in place) when the target has no second
+    account; the warnings to show (``purpose`` finishes the sentence: "to test whether …")."""
+    if "second_account" not in scopes or target.get("second_account"):
+        return []
+    scopes[:] = [s for s in scopes if s != "second_account"]
+    return [no_second_account("the Second Account scope", purpose)]

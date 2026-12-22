@@ -1,0 +1,13 @@
+# Keep the build context small and free of local data and secrets (.env holds API keys).
+**/__pycache__
+**/*.py[cod]
+.venv
+.pytest_cache
+.ruff_cache
+.env
+data
+tests
+docs
+examples
+Dockerfile
+.dockerignore

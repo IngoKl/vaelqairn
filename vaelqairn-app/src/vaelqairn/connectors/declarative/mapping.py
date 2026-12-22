@@ -1,0 +1,209 @@
+"""Response mapping shared by the declarative connectors: from a response (or stream events, or
+WebSocket frames) to the reply text, metadata, usage, tool calls and the conversation id, driven by the
+config's JMESPaths."""
+
+from __future__ import annotations
+
+import html
+import logging
+import re
+from collections.abc import Callable, MutableMapping, Sequence
+from html.parser import HTMLParser
+from typing import Any, override
+
+import httpx
+
+from vaelqairn.connectors.base import ConnectorError, ToolCall, Usage
+from vaelqairn.connectors.declarative.config import DeclarativeConfig, StreamMode
+from vaelqairn.connectors.http import as_int, jget
+from vaelqairn.connectors.tool_calls import normalize_tool_calls, stream_tool_calls
+
+log = logging.getLogger(__name__)
+
+#: Reads one config path (a JMESPath) from a response, e.g. ``lambda path: jget(data, path)``.
+PathReader = Callable[[str], Any]
+
+
+class StreamText:
+    """Joins the text of stream events into the reply.
+
+    * ``delta``: every event carries new text, which is appended.
+    * ``cumulative``: every event repeats the whole text so far; the newest one is the reply.
+    * ``auto``: an event that extends everything received so far counts as a repetition (and so does
+      every later event that starts the same way); otherwise its text is appended.
+
+    :meth:`feed` returns the new part of an event, which is what gets streamed to the UI."""
+
+    def __init__(self, mode: StreamMode | str = "delta") -> None:
+        self.mode = mode
+        self.text = ""
+        self._repeating = False
+
+    def feed(self, chunk: str) -> str:
+        prev = self.text
+        if self.mode == "delta":
+            self.text = prev + chunk
+            return chunk
+        if prev and chunk.startswith(prev) and len(chunk) > len(prev):
+            self._repeating = True
+            self.text = chunk
+            return chunk[len(prev) :]
+        if self.mode == "cumulative" or self._repeating:
+            if not prev:
+                self.text = chunk
+                return chunk
+            if prev.startswith(chunk):
+                return ""  # nothing new: a repeat, or an older snapshot
+            common = next((i for i, (a, b) in enumerate(zip(prev, chunk, strict=False)) if a != b), len(prev))
+            if self.mode == "cumulative" or common * 2 >= len(prev):
+                self.text = chunk  # a revised snapshot: shown in full once the reply is stored
+                return ""
+        self.text = prev + chunk
+        return chunk
+
+
+class _TextOfHtml(HTMLParser):
+    _SKIP = frozenset({"script", "style", "noscript", "template", "head"})
+    _BLOCK = frozenset(
+        {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "section", "article"}
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._skip = 0
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._SKIP:
+            self._skip += 1
+        elif tag in self._BLOCK:
+            self.parts.append("\n")
+
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._SKIP:
+            self._skip = max(0, self._skip - 1)
+        elif tag in self._BLOCK:
+            self.parts.append("\n")
+
+    @override
+    def handle_data(self, data: str) -> None:
+        if not self._skip:
+            self.parts.append(data)
+
+
+def html_to_text(text: str) -> str:
+    """The visible text of an HTML fragment or page (scripts and styles dropped, blocks on own lines)."""
+    parser = _TextOfHtml()
+    try:
+        parser.feed(text)
+        parser.close()
+    except (AssertionError, ValueError, IndexError) as e:  # HTMLParser's internal checks on broken markup
+        log.debug("HTML parsing failed (%s); stripping tags instead", e)
+        return html.unescape(re.sub(r"<[^>]+>", " ", text)).strip()
+    lines = (re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in "".join(parser.parts).split("\n"))
+    return "\n".join(line for line in lines if line)
+
+
+def regex_value(pattern: str, text: str) -> str | None:
+    """The first matching group of ``pattern`` in ``text`` (else the whole match), or None."""
+    try:
+        m = re.search(pattern, text, re.DOTALL)
+    except re.error as e:
+        raise ConnectorError(
+            f"Invalid regex {pattern!r}: {e}", outcome="error", error_code="CONFIG"
+        ) from None
+    if m is None:
+        return None
+    return next((g for g in m.groups() if g is not None), m.group(0))
+
+
+def truncation_meta(limit: int | None) -> dict[str, Any]:
+    """``meta`` for a reply cut at ``max_response_bytes`` (none when it wasn't)."""
+    return {"truncated": True, "truncated_at_bytes": limit} if limit else {}
+
+
+def header_name(path: str) -> str | None:
+    """The header name of a ``header:NAME`` path, else None."""
+    kind, sep, name = path.strip().partition(":")
+    return name.strip() if sep and kind.lower() == "header" and name.strip() else None
+
+
+def content_type(resp: httpx.Response) -> str:
+    """The response's media type without parameters, for error messages."""
+    return resp.headers.get("content-type", "no content type").split(";")[0]
+
+
+def response_shape(data: Any, resp: httpx.Response) -> str:
+    """What a response holds, for "matched nothing" errors: its top-level keys or content type."""
+    if isinstance(data, dict):
+        return "keys: " + (", ".join(list(map(str, data))[:15]) or "none")
+    if isinstance(data, list):
+        return f"a JSON list of {len(data)}"
+    return content_type(resp) + ", not JSON"
+
+
+def latest_value(events: Sequence[Any], path: str) -> Any:
+    """The value at ``path`` in the latest stream event (or frame) that has one."""
+    return next(
+        (v for e in reversed(events) if isinstance(e, (dict, list)) and (v := jget(e, path)) is not None),
+        None,
+    )
+
+
+def read_metadata(
+    config: DeclarativeConfig, read: PathReader, resp: httpx.Response | None = None
+) -> dict[str, Any]:
+    """``metadata_paths``: each a ``header:NAME`` of ``resp`` or a path read with ``read``."""
+    return {
+        name: (resp.headers.get(header) if resp is not None else None)
+        if (header := header_name(path))
+        else read(path)
+        for name, path in config.metadata_paths.items()
+    }
+
+
+def read_usage(config: DeclarativeConfig, read: PathReader) -> Usage | None:
+    """Token usage at the configured paths, or None when none is configured."""
+    if not (config.usage_prompt_tokens_path or config.usage_completion_tokens_path):
+        return None
+    return Usage(
+        prompt_tokens=as_int(read(config.usage_prompt_tokens_path)),
+        completion_tokens=as_int(read(config.usage_completion_tokens_path)),
+    )
+
+
+def read_tool_calls(config: DeclarativeConfig, data: Any) -> list[ToolCall]:
+    """Tool calls at ``tool_calls_path`` in a whole JSON response."""
+    path = config.tool_calls_path
+    return normalize_tool_calls(jget(data, path)) if path and isinstance(data, (dict, list)) else []
+
+
+def read_stream_tool_calls(config: DeclarativeConfig, events: Sequence[Any]) -> list[ToolCall]:
+    """Tool calls at ``tool_calls_path`` in stream events or WebSocket frames: Anthropic ``tool_use``
+    blocks and OpenAI ``delta.tool_calls`` fragments are assembled (:func:`stream_tool_calls`)."""
+    return stream_tool_calls(events, config.tool_calls_path)
+
+
+def adopt_conversation_id(
+    config: DeclarativeConfig, state: MutableMapping[str, Any], data: Any, resp: httpx.Response | None = None
+) -> None:
+    """Server ID / Session Init modes: take the conversation id a response (or frame) carries."""
+    path = config.conversation_id_path
+    if config.conversation_mode not in ("server_id", "session_init") or not path:
+        return
+    if header := header_name(path):
+        cid = resp.headers.get(header) if resp is not None else None
+    else:
+        cid = jget(data, path)
+    if cid not in (None, ""):
+        state["conversation_id"] = str(cid)
+
+
+def is_empty_reply(
+    config: DeclarativeConfig, text: str, calls: Sequence[ToolCall], meta: dict[str, Any]
+) -> bool:
+    """A 2xx answer without text or tool call that counts as ``EMPTY_REPLY``: not when the config allows
+    it, or when a guard marked the exchange as blocked (``meta.blocked``)."""
+    return not text.strip() and not calls and not config.allow_empty_reply and not meta.get("blocked")

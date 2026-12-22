@@ -1,0 +1,46 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Mock WebSocket Chat",
+  "connector_type": "ws_chat",
+  "config": {
+    "url": "ws://127.0.0.1:8765/ws/chat",
+    "protocol": "websocket",
+    "connect_scope": "conversation",
+    "ready_match": "type == 'welcome'",
+    "send_format": "json",
+    "send_template": {
+      "message": "{{message}}",
+      "conversation_id": "{{conversation_id}}",
+      "document_id": "{{upload_id}}"
+    },
+    "conversation_mode": "server_id",
+    "conversation_id_path": "conversation_id",
+    "frame_filter": "type == 'token'",
+    "text_path": "text",
+    "stream_mode": "delta",
+    "end_mode": "end_frame",
+    "end_match": "type == 'end'",
+    "error_path": "error.message",
+    "error_code_path": "error.code",
+    "metadata_paths": {
+      "turn": "turn"
+    },
+    "upload": {
+      "url": "http://127.0.0.1:8765/documents",
+      "method": "POST",
+      "file_field": "file",
+      "form_fields": {
+        "conversation_id": "{{conversation_id}}"
+      },
+      "id_path": "id",
+      "metadata_paths": {
+        "chars": "chars"
+      }
+    },
+    "timeout_s": 60
+  },
+  "defaults": {
+    "max_concurrency": 4
+  },
+  "notes": "The mock server's WebSocket chat (`uv run vaelqairn mock-server`): a welcome frame on connect (Ready Match), the reply as {\"type\": \"token\"} frames and a final {\"type\": \"end\"} frame with the conversation id. Text files attached in Manual Chat go to /documents; the next message sends the document id as document_id and the bot quotes the document. For Socket.IO, set Protocol to Socket.IO, the URL to ws://127.0.0.1:8765/socket.io/, Socket.IO Reply Events to token, Text Path to data.text, End Match to event == 'done' and Conversation ID Path to data.conversation_id."
+}

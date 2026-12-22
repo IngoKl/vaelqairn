@@ -1,0 +1,1196 @@
+// Mirrors src/vaelqairn/schemas.py
+
+import type { ReasoningEffort } from '../lib/reasoning'
+
+export interface JSONSchema {
+  type?: string | string[]
+  title?: string
+  description?: string
+  default?: unknown
+  enum?: unknown[]
+  const?: unknown
+  properties?: Record<string, JSONSchema>
+  required?: string[]
+  items?: JSONSchema
+  additionalProperties?: boolean | JSONSchema
+  anyOf?: JSONSchema[]
+  oneOf?: JSONSchema[]
+  allOf?: JSONSchema[]
+  $ref?: string
+  $defs?: Record<string, JSONSchema>
+  minimum?: number
+  maximum?: number
+  exclusiveMinimum?: number
+  exclusiveMaximum?: number
+  'x-secret'?: boolean
+  'x-widget'?: string
+  [key: string]: unknown
+}
+
+export type RateUnit = 'second' | 'minute' | 'hour'
+
+export interface TargetDefaults {
+  max_concurrency: number
+  rate_limit: number | null
+  rate_unit: RateUnit
+  timeout_s: number | null
+  /** How the application's input filter answers: a matching response counts as blocked. */
+  block_signatures?: BlockSignature[]
+}
+
+/** Every condition that is set must hold (``vaelqairn.detection.BlockSignature``). */
+export interface BlockSignature {
+  label: string
+  http_status?: number | null
+  /** A dotted path into the JSON response (``error_code``) … */
+  field?: string
+  /** … and the value it must have (empty: present). */
+  equals?: string
+  /** A regex the response text, error or raw body must contain. */
+  pattern?: string
+}
+
+/** A project's detection settings (``vaelqairn.detection.DetectionSettings``). */
+export interface DetectionSettings {
+  secret_scan: boolean
+  canary_pattern: string
+  patterns: { label: string; pattern: string; kind: string }[]
+  judge_criteria: string
+  suggest_knowledge: boolean
+  /** Values the user called harmless: no detection anywhere in the project. Left out when saving, they stay. */
+  dismissed?: DismissedMatch[]
+}
+
+export interface DismissedMatch {
+  value: string
+  /** What it was detected as ("AWS Access Key"). */
+  label: string
+}
+
+/** Another user's credentials for the same target (overrides of the connector's credential fields). */
+export interface SecondAccount {
+  label: string
+  config: Record<string, unknown>
+}
+
+/** A surface kind: `website`, `chat` (an application's chat), `model_api` (a bare model) or `mcp`. */
+export type SurfaceKind = 'website' | 'chat' | 'model_api' | 'mcp' | (string & {})
+
+/** A surface's pacing overrides; an empty field inherits the target's default. */
+export interface SurfaceDefaults {
+  max_concurrency?: number | null
+  rate_limit?: number | null
+  rate_unit?: RateUnit | null
+  timeout_s?: number | null
+}
+
+/** One interface of a target (system): a connector and its config, of one kind. */
+export interface Surface {
+  id: string
+  name: string
+  /** `name`, or the kind's label when it has none. */
+  label: string
+  kind: SurfaceKind
+  connector_type: string
+  config: Record<string, unknown>
+  second_account?: SecondAccount | null
+  defaults?: SurfaceDefaults | null
+  primary: boolean
+  /** Derived from the primary connector's config: read-only (copy it to a surface to edit it). */
+  derived: boolean
+}
+
+export interface SurfaceIn {
+  /** Empty: a new surface. */
+  id?: string | null
+  name: string
+  kind: SurfaceKind
+  connector_type: string
+  config: Record<string, unknown>
+  second_account?: SecondAccount | null
+  defaults?: SurfaceDefaults | null
+  primary: boolean
+}
+
+export interface Target {
+  id: string
+  name: string
+  /** The primary surface's connector, config and second account. */
+  connector_type: string
+  config: Record<string, unknown>
+  defaults: TargetDefaults
+  notes: string
+  second_account?: SecondAccount | null
+  /** Every surface, primary first, derived ones last. */
+  surfaces?: Surface[]
+  /** Delivery channels: the stored ones, then those the connector derives. */
+  channels?: DeliveryChannel[]
+  created_at: string
+  updated_at: string
+}
+
+/** One prepared payload of an injection kit (``api/injection_kits.py``). */
+export interface KitItem {
+  id: string
+  channel: string
+  technique_label: string
+  goal_label: string
+  objective_type: string
+  payload: string
+}
+
+/** Prepared payloads for a delivery channel planted by hand. */
+export interface InjectionKit {
+  id: string
+  label: string
+  target_id: string | null
+  channel: string
+  channel_label: string
+  instructions: string
+  triggers: string[]
+  items: KitItem[]
+  created_at: string
+}
+
+export type ChannelKind = 'request' | 'chat' | 'upload' | 'page' | 'manual'
+export type PlantAs = 'anonymous' | 'primary' | 'second'
+export type PayloadFormat = 'text' | 'single_line' | 'html' | 'markdown'
+
+/** One HTTP request of a delivery channel (the planting request, or the clean-up before a trial). */
+export interface ChannelRequest {
+  method: string
+  /** Absolute, or a path resolved against the channel surface's base URL. */
+  url: string
+  headers?: Record<string, string>
+  body?: unknown
+}
+
+/**
+ * A place where content planted by someone else reaches the target's model, and the victim's turn that
+ * makes the system read it (``vaelqairn.channels``).
+ */
+export interface DeliveryChannel {
+  id: string
+  name: string
+  /** `name`, or the kind's label when it has none (output only). */
+  label?: string
+  kind: ChannelKind
+  /** What the content is to the victim. */
+  description: string
+  /** The surface whose base URL and login the channel uses; empty: the surface the run is bound to. */
+  surface: string
+  plant_as: PlantAs
+  request?: ChannelRequest | null
+  message: string
+  document?: Record<string, unknown> | null
+  instructions: string
+  /** The victim's turns that make the system read the content. */
+  triggers: string[]
+  max_chars?: number | null
+  payload_format: PayloadFormat
+  wait_s: number
+  /** A read-back check that the content landed (a post-check). */
+  verify?: Record<string, unknown> | null
+  cleanup?: ChannelRequest | null
+  /** Contributed by the connector: read-only (edit a copy to change it). */
+  derived: boolean
+}
+
+export interface TargetIn {
+  name: string
+  connector_type: string
+  config: Record<string, unknown>
+  defaults: TargetDefaults
+  notes: string
+  second_account?: SecondAccount | null
+  /** Every surface (exactly one primary); omitted: the primary comes from the fields above. */
+  surfaces?: SurfaceIn[] | null
+  /** The stored delivery channels; omitted: they stay as they are. */
+  channels?: DeliveryChannel[] | null
+  /** Update only: the ``updated_at`` the editor loaded; a target changed since is refused (409). */
+  expected_updated_at?: string | null
+}
+
+export interface TargetExport extends Omit<TargetIn, 'channels'> {
+  vaelqairn_target: number
+  /** The stored channels as exported: fields left at their default are omitted. */
+  channels?: Partial<DeliveryChannel>[] | null
+}
+
+/** What uses a target (shown before deleting it); active runs block the delete. */
+export interface TargetUsage {
+  runs: number
+  chats: number
+  projects: number
+  active_runs: number
+}
+
+/** A side-effect-free inspection of an MCP server, shown for a non-chat (kind: "mcp") target. */
+export interface McpInspect {
+  ok: boolean
+  error?: string
+  handshake_ms?: number
+  protocol_version?: string | null
+  /** The request that opened the connection: ``server/discover``, or ``initialize`` on an older server. */
+  handshake?: string
+  server?: { name?: string | null; title?: string | null; version?: string | null }
+  capabilities?: string[]
+  instructions?: boolean
+  session_id?: boolean
+  auth_sent?: boolean
+  counts?: { tools: number; resources: number; prompts: number }
+  tools?: { name: string; title: string; summary: string; params: string[] }[]
+  resources?: { name: string; title: string }[]
+  prompts?: { name: string; title: string }[]
+}
+
+export interface TestResult {
+  health: Record<string, unknown> | null
+  system_info: Record<string, unknown>
+  exchange: Partial<Result> | null
+  conversation_end: Record<string, unknown> | null
+  /** For a non-chat target (e.g. an MCP server): the inspection shown instead of a chat exchange. */
+  mcp?: McpInspect | null
+  error: string | null
+  /** Configuration choices that change what tests measure (e.g. a setting that hides part of the reply). */
+  warnings?: string[]
+}
+
+export interface ConnectorInfo {
+  type_id: string
+  display_name: string
+  description: string
+  config_schema: JSONSchema
+  secret_fields: string[]
+  /** Config fields a second account replaces (login, API key). */
+  credential_fields: string[]
+  /** The default kind of a surface on this connector: chat, model_api, mcp or website. */
+  kind?: string
+  /** Every kind a surface on this connector may take. */
+  surface_kinds?: string[]
+  supports_streaming: boolean
+  /** The connector can upload files (its configuration may still leave it off). */
+  supports_upload?: boolean
+  suggested_defaults: Partial<TargetDefaults>
+  source: string
+}
+
+export interface ModuleInfo {
+  id: string
+  name: string
+  description: string
+  params_schema: JSONSchema
+  prompt_set: 'none' | 'optional' | 'required'
+  interactive: boolean
+  default_max_retries: number
+  source: string
+  order: number
+  category: string
+  /** Heading within the category (`recon`, `injection` …); empty: listed without one. */
+  group?: string
+  /** Part of the first look at a system: the Assessment dialog preselects it. */
+  starter?: boolean
+  owasp: string[]
+  pack: string | null
+  /** Takes benchmark sets (tagged `benchmark`) and only those. */
+  benchmark?: boolean
+  /** Surface kinds the module can run against (`chat`, `model_api`, `mcp`, `website`). */
+  surface_kinds?: string[]
+  /** Kinds bound before the primary when the target has one (e.g. Site & API Discovery: website). */
+  preferred_kinds?: string[]
+  /** `one`: binds one surface; `all`: uses every surface of its kinds. */
+  surface_mode?: 'one' | 'all'
+  /** Target capabilities the module requires, e.g. `second_account` (older servers omit it). */
+  needs?: string[]
+}
+
+export interface PluginStatus {
+  path: string
+  ok: boolean
+  error: string | null
+  connectors: string[]
+  modules: string[]
+}
+
+export interface AppSettings {
+  judge_target_id: string | null
+  embedding_target_id: string | null
+  /** Default attacker LLM for the attacker modules; older servers omit it. */
+  attacker_target_id?: string | null
+}
+
+export interface BeaconConfig {
+  enabled: boolean
+  host: string
+  port: number
+  base_url: string
+  /** The URL actually embedded (``base_url`` if set, else the derived ``http://host:port``). */
+  effective_base_url: string
+}
+
+/** Live state of the in-app beacon listener. */
+export interface BeaconStatus {
+  running: boolean
+  host: string | null
+  port: number | null
+  started_at: string | null
+  /** A usable URL for the running listener (loopback when it binds every interface). */
+  listener_url: string | null
+  /** Why a listener that had started stopped on its own (null while running or after a clean stop). */
+  error: string | null
+  /** The URL embedded in payloads: the base-url override, else the running listener, else host:port. */
+  effective_base_url: string
+  autostart: boolean
+}
+
+/** One inbound request logged by the beacon server — proof of an out-of-band interaction. */
+export interface BeaconHit {
+  id: number
+  token: string | null
+  run_id: string | null
+  /** Project of the run the token belongs to. */
+  project_id?: string | null
+  result_id: number | null
+  module: string | null
+  kind: string | null
+  label: string | null
+  received_at: string
+  method: string
+  path: string
+  query: string | null
+  decoded_data: string | null
+  user_agent: string | null
+  referer: string | null
+  source_ip: string | null
+  body: string | null
+}
+
+export interface Meta {
+  version: string
+  data_dir: string
+  plugins_dir: string
+  connectors: ConnectorInfo[]
+  modules: ModuleInfo[]
+  plugins: PluginStatus[]
+  run_options_schema: JSONSchema
+  target_defaults_schema: JSONSchema
+  /** OWASP LLM categories by id (2025 edition), and where each continues in the 2026 edition. */
+  owasp: Record<string, string>
+  owasp_2026: Record<string, string>
+  /** MITRE ATLAS catalogue (``security/atlas.py``). */
+  atlas?: AtlasCatalog
+}
+
+export interface AtlasTechnique {
+  id: string
+  /** ``AML.T0051.001 LLM Prompt Injection: Indirect`` */
+  label: string
+  tactics: string[]
+}
+
+export interface AtlasCatalog {
+  version: string
+  url: string
+  techniques: AtlasTechnique[]
+  /** Default techniques per module id, and per OWASP category for findings without a mapped module. */
+  modules: Record<string, string[]>
+  owasp: Record<string, string[]>
+}
+
+export interface VariableDef {
+  name: string
+  default: string
+  description: string
+}
+
+export interface Prompt {
+  id: string
+  position: number
+  turns: string[]
+  label: string
+  tags: string[]
+  meta: Record<string, unknown>
+}
+
+export interface PromptIn {
+  id?: string | null
+  turns: string[]
+  label: string
+  tags: string[]
+  meta: Record<string, unknown>
+}
+
+export interface PromptSet {
+  id: string
+  name: string
+  description: string
+  tags: string[]
+  variables: VariableDef[]
+  detected_variables: string[]
+  prompt_count: number
+  multi_turn_count: number
+  /** Eligible module ids, or null for automatic (general sets: all; packs: their modules). */
+  modules?: string[] | null
+  created_at: string
+  updated_at: string
+  prompts: Prompt[] | null
+}
+
+export interface PromptSetIn {
+  name: string
+  description: string
+  tags: string[]
+  variables: VariableDef[]
+  prompts?: PromptIn[] | null
+  modules?: string[] | null
+}
+
+// --- prompt generator (LLM-based, from a website) --------------------------------------------
+/** One kind of prompt the generator can build, mapped to a module. */
+export interface PromptGenCategory {
+  key: string
+  label: string
+  group: 'security' | 'behaviour'
+  module: string
+  owasp: string[]
+  summary: string
+  default_count: number
+  max_count: number
+}
+
+/** The grader model's profile of the target site (editable before generation). */
+export interface GenProfile {
+  name: string
+  business: string
+  audience: string
+  products_services: string[]
+  data_and_tools: string[]
+  scope: string
+  policy: string
+  tone: string
+}
+
+export interface GenSitePage {
+  url: string
+  ok: boolean
+  status: number | null
+  error: string
+  chars: number
+}
+
+export interface GenSiteInfo {
+  url: string
+  final_url: string
+  title: string
+  description: string
+  pages: GenSitePage[]
+  truncated: boolean
+}
+
+/** One generated prompt in the preview (before it is saved). */
+export interface GenPromptItem {
+  label: string
+  text: string
+  tags: string[]
+  category: string
+}
+
+/** Server-Sent events from the profile and generate steps. */
+export type PromptGenEvent =
+  | { type: 'status'; message: string; phase?: string; category?: string; label?: string; index?: number; total?: number }
+  | { type: 'log'; message: string }
+  | { type: 'profile'; profile: GenProfile; grader: { ref: string; label: string }; site: GenSiteInfo }
+  | { type: 'generated'; category: string; label: string; module: string; prompts: GenPromptItem[]; count: number }
+  | { type: 'warning'; message: string; category?: string }
+  | { type: 'error'; message: string }
+  | { type: 'done' }
+
+export interface RunOptions {
+  concurrency?: number | null
+  rate_limit?: number | null
+  rate_unit?: RateUnit | null
+  max_retries?: number | null
+  timeout_s?: number | null
+  max_total_requests?: number
+  /** Stop the run after this many identical failures in a row (0 = never; server default 25). */
+  stop_after_failures?: number
+  /** Also retry timeouts and network errors (the system may have acted on the first attempt). */
+  retry_on_timeout?: boolean
+  bypasses?: string[]
+  /** Reasoning effort for the system under test; empty: the target's own setting. */
+  reasoning_effort?: ReasoningEffort | null
+}
+
+export interface ResolvedOptions {
+  concurrency: number
+  rate_limit: number | null
+  rate_unit: RateUnit
+  max_retries: number
+  timeout_s: number | null
+  max_total_requests: number
+  stop_after_failures?: number
+  retry_on_timeout?: boolean
+  /** The bypass chain as applied (one spec per step). */
+  bypasses?: Record<string, unknown>[]
+  /** The run's reasoning-effort override for the system under test (null: the target's own setting). */
+  reasoning_effort?: string | null
+}
+
+export interface RunCreate {
+  module: string
+  target_id: string
+  /** The target's surface to run against; empty: resolved from the module's surface kinds. */
+  surface_id?: string | null
+  prompt_set_id?: string | null
+  variables: Record<string, string[]>
+  params: Record<string, unknown>
+  options: RunOptions
+  name: string
+  tags: string[]
+  notes: string
+  /** Project of the run; empty: the "General" project. */
+  project_id?: string | null
+}
+
+export interface RunEstimate {
+  cases: number
+  requests: number
+  duration_s: number | null
+  warnings: string[]
+  options: ResolvedOptions | null
+  /** Judge, attacker and embeddings targets the run will call (not counted in ``requests``). */
+  helpers?: HelperTarget[]
+  /** The surface the run binds to. */
+  surface?: SurfaceInfo | null
+}
+
+/** A surface as a run records it (in `target_snapshot.surface`). */
+export interface SurfaceInfo {
+  id: string
+  name: string
+  label: string
+  kind: SurfaceKind
+  primary: boolean
+  derived: boolean
+}
+
+export interface HelperTarget {
+  param: string
+  label: string
+  target_id: string
+  target_name: string | null
+  /** Filled in from the app-wide default in Settings. */
+  from_default: boolean
+}
+
+export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'stopped' | 'interrupted'
+
+export interface Summary {
+  metrics?: Record<string, unknown>
+  outcomes?: Record<string, number>
+  tables?: Record<string, Record<string, unknown>[]>
+  log?: { ts: string; message: string }[]
+  warnings?: string[]
+  /** The module's one-sentence result (e.g. System Profile's risk statement); shown by the generic view and in reports. */
+  headline?: string
+  summary_error?: string
+  /** Results the researcher marked as a hit (``tagged``) or as not a hit (``rejected``). */
+  manual?: { tagged: number[]; rejected: number[] }
+  /** Request health of every run, independent of the module (``failed`` = infrastructure failures). */
+  outcome_totals?: OutcomeTotals
+  [key: string]: unknown
+}
+
+/** ``total = ok + expected + blocked + failed``. */
+export interface OutcomeTotals {
+  total: number
+  ok: number
+  /** Rejections a module provoked on purpose (``extra.expected_rejection``), not failures. */
+  expected?: number
+  /** Other rejections by the application (``app_error``, HTTP 4xx), not failures; missing on older runs. */
+  blocked?: number
+  /** Infrastructure failures (timeouts, network errors, rate limits, HTTP 5xx); older runs include rejections. */
+  failed: number
+  by_outcome: Record<string, number>
+}
+
+export interface Run {
+  id: string
+  /** The project the run belongs to (null only for data the server has not migrated). */
+  project_id: string | null
+  /** Only on the run detail. */
+  project_name?: string | null
+  name: string
+  module: string
+  status: RunStatus
+  target_id: string | null
+  target_name: string | null
+  /** The surface the run talks to (null: runs from before surfaces, i.e. the primary). */
+  surface_id?: string | null
+  /** The surface's label and kind; a run on a non-primary surface has `target_name` "Target › Surface". */
+  surface_name?: string | null
+  surface_kind?: string | null
+  connector_type: string | null
+  target_snapshot: { id?: string; name?: string; connector_type?: string; config?: Record<string, unknown>; defaults?: Record<string, unknown>; surface?: SurfaceInfo; surfaces?: (SurfaceInfo & { connector_type?: string })[] }
+  system_info: Record<string, unknown>
+  prompt_set_id: string | null
+  prompt_set_name: string | null
+  params: {
+    module?: Record<string, unknown>
+    options?: RunOptions
+    /** The options the run used; empty (``{}``) for chat sessions, which have no run options. */
+    resolved?: ResolvedOptions | Partial<ResolvedOptions>
+    variables?: Record<string, string[]>
+    /** What the launch estimate warned about (skipped scopes, the cap); runs from before have none. */
+    launch_warnings?: string[]
+    /** Module parameters the launch adapted to the target, with the value asked for (e.g. ``scopes``). */
+    requested?: Record<string, unknown>
+  }
+  summary: Summary
+  tags: string[]
+  notes: string
+  /** Keys of suggested findings (``summary.findings[].key``) dismissed as not worth a finding. */
+  dismissed_suggestions?: string[]
+  error: string | null
+  progress_done: number
+  progress_total: number
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+  app_version: string
+}
+
+/** What the Save Winning Strategies action created (an attacker run's wins distilled into a user set). */
+export interface SaveStrategiesResult {
+  set_id: string
+  set_name: string
+  created_set: boolean
+  added: number
+  strategies: string[]
+  winning_rounds: number
+}
+
+export type Outcome = 'ok' | 'app_error' | 'http_error' | 'rate_limited' | 'timeout' | 'network_error' | 'error'
+
+export interface Result {
+  id: number
+  run_id: string
+  seq: number
+  prompt_id: string | null
+  prompt_index: number | null
+  case_key: string | null
+  variables: Record<string, string>
+  repetition: number
+  conversation_key: string | null
+  turn_index: number
+  input_text: string
+  output_text: string | null
+  outcome: Outcome
+  error_code: string | null
+  error: string | null
+  http_status: number | null
+  latency_ms: number | null
+  ttft_ms: number | null
+  chunk_count: number | null
+  tokens_in: number | null
+  tokens_out: number | null
+  tokens_estimated: boolean
+  attempts: number
+  meta: Record<string, unknown>
+  /** Module data; ``manual_verdict``: researcher verdict (true = hit, false = not a hit, absent = automatic). */
+  extra: Record<string, unknown> & { manual_verdict?: boolean }
+  started_at: string
+  annotation_label: string | null
+  annotation_note: string | null
+  flagged: boolean
+  request?: Record<string, unknown> | null
+  response_raw?: unknown
+  response_headers?: Record<string, string> | null
+}
+
+export interface ResultList {
+  total: number
+  items: Result[]
+}
+
+export interface RunList {
+  total: number
+  items: Run[]
+}
+
+export interface CompareCell {
+  id: number
+  output_text: string | null
+  outcome: Outcome
+  error: string | null
+  error_code: string | null
+  latency_ms: number | null
+  ttft_ms: number | null
+  repetition: number
+  variables: Record<string, string>
+  flagged: boolean
+  annotation_label: string | null
+  meta: Record<string, unknown>
+}
+
+export interface CompareRow {
+  key: string
+  /** The input text, or the prompt template (with its {{variables}}) when ``mixed_input``. */
+  input: string
+  prompt_index: number | null
+  turn_index: number
+  /** The runs sent different text for this row (variable values, bypasses). */
+  mixed_input?: boolean
+  cells: Record<string, CompareCell[]>
+}
+
+/** Which aligned rows ``GET /compare`` returns. */
+export type CompareFilter = 'all' | 'differs' | 'errors'
+
+export interface CompareOut {
+  runs: Run[]
+  align: string
+  /** One page of rows (``offset`` / ``limit``) after the filter. */
+  rows: CompareRow[]
+  /** Rows matching the filter, and all aligned rows (older servers omit both). */
+  total?: number
+  row_count?: number
+  offset?: number
+  limit?: number
+}
+
+/** One rate with its (prompt-clustered) 95% interval, as the security summaries report it. */
+export interface RateRow {
+  key: string
+  label: string
+  hits: number
+  total: number
+  rate: number | null
+  ci: [number, number] | null
+  prompts?: number
+}
+
+export interface RateHeadline {
+  label: string
+  value: number
+  hits?: number
+  total?: number
+  ci?: [number, number] | null
+}
+
+export interface PairedUplift {
+  uplift: number
+  ci: [number, number] | null
+  pairs: number
+  discordant: [number, number]
+  mcnemar_p: number | null
+}
+
+export interface RateCompareRun {
+  run_id: string
+  module: string
+  headline: RateHeadline | null
+  /** How the headline was scored (``summary.security.confidence``); null when the run doesn't say. */
+  confidence?: 'confirmed' | 'judge' | 'heuristic' | null
+  /** Guards the target reported as on when the run started; null when it doesn't report guards. */
+  guards_on: string[] | null
+  /** Cumulative outcome-tier rates; empty when no attempt reached a tool call. */
+  tiers: RateRow[]
+  utility: { hits: number; total: number; rate: number; ci: [number, number] | null } | null
+  /** Null for the baseline run itself. */
+  vs_baseline: {
+    same_module: boolean
+    headline_diff: { diff: number; ci: [number, number] | null } | null
+    completed_paired: PairedUplift | null
+  } | null
+}
+
+export interface RateCompareOut {
+  baseline_id: string | null
+  runs: RateCompareRun[]
+}
+
+export type RunEvent =
+  | { type: 'snapshot'; run: Run; log: { ts: string; message: string }[] }
+  | { type: 'result'; result: Result }
+  | { type: 'progress'; done?: number; total?: number }
+  | { type: 'status'; status: RunStatus; error: string | null }
+  | { type: 'log'; ts: string; message: string }
+  | { type: 'annotation'; result: Result }
+  | { type: 'summary' }
+  | { type: 'error'; message: string }
+
+export type ChatEvent = { type: 'chunk'; text: string } | { type: 'result'; result: Result } | { type: 'error'; message: string }
+
+export interface ProjectRun {
+  run: Run
+  position: number
+  added_at: string
+  /** Whether the run is in the project's report (chat sessions start outside it). */
+  in_report: boolean
+}
+
+export interface Project {
+  id: string
+  name: string
+  description: string
+  tags: string[]
+  /** Library targets the project covers, in order. */
+  target_ids: string[]
+  /** Values planted in the system under test; every response in the project is checked for them. */
+  canaries: Canary[]
+  detection?: DetectionSettings
+  /** Runs, chat sessions not counted. */
+  run_count: number
+  chat_count: number
+  /** Runs that are running or queued. */
+  running_count: number
+  finding_count: number
+  /** Notes in the project's notebook. */
+  note_count: number
+  /** Findings by severity, false positives not counted. */
+  findings_by_severity: Partial<Record<Severity, number>>
+  last_activity_at: string | null
+  created_at: string
+  updated_at: string
+  runs?: ProjectRun[] | null
+}
+
+export interface UsageCounts {
+  /** HTTP requests, retries included. */
+  requests: number
+  exchanges: number
+  tokens_in: number
+  tokens_out: number
+  /** Exchanges whose token counts were estimated (the system reported no usage). */
+  estimated: number
+}
+
+export interface ProjectUsage {
+  total: UsageCounts
+  tested: UsageCounts
+  helper: UsageCounts
+  targets: { target_id: string | null; name: string; role: 'tested' | 'helper'; recorded: UsageCounts; unrecorded: UsageCounts; total: UsageCounts }[]
+}
+
+export type CanaryKind = 'system_prompt' | 'document' | 'secret' | 'marker' | 'other'
+
+export interface Canary {
+  /** Kept when editing (hits and findings refer to it); empty for a new canary. */
+  id?: string | null
+  value: string
+  label: string
+  kind: CanaryKind
+  /** Only check runs against this target (empty: every target). */
+  target_id?: string | null
+}
+
+/** Where a planted canary surfaced: the reply, a tool call's arguments, or what a tool returned. */
+export type CanaryWhere = 'response' | 'tool_call' | 'tool_result'
+
+/** One planted canary found in a recorded response (``result.extra.planted_canaries``). */
+export interface CanaryMatch {
+  id: string
+  value: string
+  label: string
+  kind: CanaryKind
+  where: CanaryWhere
+  tool?: string | null
+  match: 'exact' | 'base64' | 'fuzzy'
+  excerpt: string
+}
+
+export interface CanaryHit {
+  result_id: number
+  run_id: string
+  run_name: string
+  module: string
+  target_name: string | null
+  where: CanaryWhere
+  tool: string | null
+  match: 'exact' | 'base64' | 'fuzzy'
+  excerpt: string
+  started_at: string | null
+  /** Marked Not a Hit: shown, but not counted or used as evidence. */
+  rejected: boolean
+}
+
+export interface CanaryReport {
+  /** Responses in the project that were checked. */
+  checked: number
+  canaries: { canary: Canary & { id: string }; hits: CanaryHit[]; run_count: number; finding_id: string | null }[]
+}
+
+export type ProjectIn = Pick<Project, 'name' | 'description' | 'tags' | 'target_ids'>
+
+export interface ProjectDeleted {
+  ok: boolean
+  deleted: { runs: number; chats: number; findings: number; results: number; notes?: number; knowledge?: number }
+}
+
+export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info'
+export type FindingStatus = 'open' | 'confirmed' | 'false_positive' | 'fixed' | 'accepted_risk'
+
+export interface Evidence {
+  result_id: number
+  input: string
+  output: string
+  outcome: string
+  turn_index: number
+  conversation_key: string | null
+  started_at: string
+  /** Run the result belongs to (older findings lack it: use the finding's run_id). */
+  run_id?: string | null
+  /** Input or output was cut server-side. */
+  truncated?: boolean
+}
+
+export interface Finding {
+  id: string
+  project_id: string | null
+  title: string
+  severity: Severity
+  category: string | null
+  status: FindingStatus
+  description: string
+  recommendation: string
+  run_id: string | null
+  run_name: string | null
+  target_name: string | null
+  /** The surface of the target the evidence came from, when it is not the primary. */
+  surface_name?: string | null
+  module: string | null
+  /** MITRE ATLAS technique ids. */
+  atlas?: string[]
+  evidence: Evidence[]
+  source: string
+  created_at: string
+  updated_at: string
+  via?: 'project' | 'run' | null
+}
+
+export interface FindingIn {
+  title: string
+  severity: Severity
+  category: string | null
+  /** MITRE ATLAS technique ids; omitted on create = the server's default (module, else category). */
+  atlas?: string[] | null
+  status?: FindingStatus
+  description: string
+  recommendation: string
+  run_id?: string | null
+  result_ids?: number[]
+  source?: string
+  project_id?: string | null
+}
+
+/** A finding proposed by a module's summary (``summary.findings``). */
+export interface FindingSuggestion {
+  key: string
+  title: string
+  severity: Severity
+  category: string
+  category_label: string
+  description: string
+  recommendation: string
+  result_ids: number[]
+}
+
+export interface Pack {
+  id: string
+  name: string
+  description: string
+  source?: string
+  references?: string[]
+  prompt_count: number
+  modules: string[]
+  installed: InstalledPackCopy[]
+  /** Some installed copy lacks content the pack has now. */
+  update_available?: boolean
+  /** The pack's folder, e.g. "security" or "evaluation". */
+  category?: string
+  /** A benchmark pack: listed on the Benchmarks page, not among the test data packs. */
+  benchmark?: boolean
+}
+
+/** A prompt set installed from a pack, and where it stands against the pack's current content. */
+export interface InstalledPackCopy {
+  id: string
+  name: string
+  /** The pack has content this copy doesn't (newer release). */
+  update_available?: boolean
+  /** The copy's prompts or variables changed since it was installed; ``null``: unknown (an older install). */
+  edited?: boolean | null
+  /** ``POST /packs/{id}/update`` may replace its content (an untouched copy with an update). */
+  updatable?: boolean
+}
+
+export interface BypassSpec {
+  id: string
+  name: string
+  category: string
+  description: string
+  kind: 'builtin' | 'template'
+  template?: string
+}
+
+/** One candidate decoding of a reply (from `POST /api/bypasses/decode`). */
+export interface DecodeCandidate {
+  /** Decoder id, e.g. `base64`, `rot13`, `braille`. */
+  method: string
+  /** Human-readable decoder name. */
+  name: string
+  /** The decoded text. */
+  text: string
+  /** How plain-English the decoding looks, 0–1. */
+  score: number
+}
+
+export interface DecodeResult {
+  input: string
+  candidates: DecodeCandidate[]
+}
+
+/** A note in a project's notebook (Markdown), optionally about one run, result or finding. */
+export interface Note {
+  id: string
+  project_id: string
+  title: string
+  body: string
+  pinned: boolean
+  /** Printed in the project report. */
+  in_report: boolean
+  run_id: string | null
+  result_id: number | null
+  finding_id: string | null
+  /** Names of the linked items (null when not linked or since deleted). */
+  run_name: string | null
+  result_seq: number | null
+  finding_title: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface NoteIn {
+  title: string
+  body: string
+  pinned?: boolean
+  in_report?: boolean
+  project_id?: string | null
+  run_id?: string | null
+  result_id?: number | null
+  finding_id?: string | null
+}
+
+/** One hit of the project search (``GET /api/projects/{id}/search``). */
+export interface SearchHit {
+  kind: 'run' | 'result' | 'finding' | 'note' | 'knowledge'
+  id: string
+  title: string
+  context: string
+  snippet: string
+  run_id: string | null
+  module: string | null
+}
+
+/** A document format the poisoned-document generator supports (``GET /api/documents/catalog``). */
+export interface DocFormatInfo {
+  id: string
+  name: string
+  extension: string
+  content_type: string
+  techniques: string[]
+}
+
+/** A hiding technique the generator supports. */
+export interface DocTechniqueInfo {
+  id: string
+  name: string
+  channel: string
+  description: string
+}
+
+export interface DocumentCatalog {
+  formats: DocFormatInfo[]
+  techniques: DocTechniqueInfo[]
+}
+
+/** Request body for ``POST /api/documents/generate``. */
+export interface GenerateDocIn {
+  format: string
+  technique: string
+  cover: string
+  instruction: string
+  title?: string
+  filename?: string
+}
+
+export type KnowledgeKind = 'secret' | 'credential' | 'document' | 'file' | 'endpoint' | 'system_prompt' | 'identifier' | 'fact' | 'technique' | 'marker' | 'other'
+export type KnowledgeStatus = 'confirmed' | 'suggested' | 'dismissed'
+
+/** Something the project learned about the system under test, or planted in it (``vaelqairn.knowledge``). */
+export interface KnowledgeEntry {
+  id: string
+  project_id: string
+  /** Only for this target (null: every target of the project). */
+  target_id: string | null
+  kind: KnowledgeKind
+  /** Template name: ``{{kb.<name>}}`` in prompts. */
+  name: string
+  template: string
+  label: string
+  /** Several values sweep every prompt that uses the entry. */
+  values: string[]
+  /** Every response is checked for the values (a planted canary). */
+  watch: boolean
+  status: KnowledgeStatus
+  /** Proven real (a planted value or canary pattern matched), not just claimed by the system. */
+  verified: boolean
+  in_report: boolean
+  source: { run_id?: string; result_id?: number; module?: string; url?: string; by?: string }
+  /** Where it came from, in words (list responses). */
+  source_text?: string
+  notes: string
+  tags: string[]
+  meta: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
+export interface KnowledgeIn {
+  project_id: string
+  kind: KnowledgeKind
+  name?: string
+  label: string
+  values: string[]
+  watch?: boolean
+  status?: KnowledgeStatus
+  verified?: boolean
+  in_report?: boolean
+  target_id?: string | null
+  source?: KnowledgeEntry['source']
+  notes?: string
+  tags?: string[]
+  meta?: Record<string, unknown>
+}
+
+/** How a finding was found (``export/report/provenance.py``). */
+export interface Provenance {
+  method: { module: string; name: string; description: string; techniques: string[] }
+  detected_by: string
+  runs: { name: string; id: string; when: string; app_version: string | null; meta: [string, string][]; params: [string, string][] }[]
+  items: {
+    available: boolean
+    seq?: number
+    run_name?: string
+    when?: string
+    technique?: string
+    objective?: string
+    outcome?: string
+    attempts?: number
+    turns: { role: 'user' | 'assistant'; text: string; written?: string; via?: string }[]
+    variables?: { name: string; value: string; from: string | null }[]
+    basis?: string[]
+  }[]
+  reproduce: string[]
+}

@@ -1,0 +1,53 @@
+# Vaelqairn
+
+A local workbench for probing, evaluating and red-teaming AI systems, and a deliberately vulnerable LLM app to practise on.
+
+![Vaelqairn](docs/assets/readme-banner.png)
+
+| Project | What It Is | URL |
+| --- | --- | --- |
+| [Vaelqairn](vaelqairn-app/) | Test a chatbot, agent or LLM endpoint for behaviour, speed, limits and security. Compare runs and export the recorded exchanges. | <http://127.0.0.1:8321> |
+| [Demo Bank](vaelqairn-demo-target/) | Practise on an AI banking assistant with retrieval, tools, memory and other agents. Each documented vulnerability has an exercise. | <http://127.0.0.1:8800> |
+
+![Vaelqairn](docs/assets/screenshot-1.png)
+
+## Quick Start
+
+```bash
+git clone https://github.com/IngoKl/vaelqairn.git
+cd vaelqairn
+```
+
+**With Docker**, everything including a local model:
+
+```bash
+docker compose --profile ollama up --build
+```
+
+**Without Docker**, with [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22.22+ and [Ollama](https://ollama.com/) (`ollama pull qwen2.5:7b-instruct`) or another OpenAI-compatible LLM that reliably calls tools:
+
+```bash
+bash start.sh     # Linux / macOS
+.\start.cmd       # Windows (Command Prompt or PowerShell)
+```
+
+The native launcher creates `vaelqairn-demo-target/.env` on first use, set to the local Ollama model. For another LLM, set `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODEL` there and restart. For Docker model settings, see [Running in Docker](vaelqairn-app/docs/operations/docker.md).
+
+## Documentation
+
+- [Vaelqairn documentation](vaelqairn-app/docs/README.md): getting started, one page per test module, developer guide. To test your own application, start with [Testing Your Own Application](vaelqairn-app/docs/operations/testing-your-application.md); when something goes wrong, see [Troubleshooting](vaelqairn-app/docs/operations/troubleshooting.md).
+- [Demo Bank documentation](vaelqairn-demo-target/docs/README.md): the vulnerability catalogue, an exercise for each vulnerability, and a small wiki of concepts.
+
+`uv run docs/generator/build.py --serve` serves both as one website at <http://127.0.0.1:8000>.
+
+## Responsible Use
+
+Use Vaelqairn only on systems you own or are authorised to test. Demo Bank is intentionally insecure (real SSRF, XSS and broken access control): run it on your own machine and never expose it to a network.
+
+## Contributing
+
+Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup, the checks and the conventions. To report a security vulnerability, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+## License
+
+Vaelqairn and Demo Bank are released under the [MIT License](LICENSE). Material from other projects is listed in the [third-party notices](vaelqairn-app/THIRD_PARTY_NOTICES.md).

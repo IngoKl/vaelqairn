@@ -1,0 +1,13 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Ollama (Local Model)",
+  "connector_type": "openai_chat",
+  "config": {
+    "base_url": "http://127.0.0.1:11434/v1",
+    "model": "llama3.1",
+    "stream": true,
+    "proxy_url": "direct"
+  },
+  "defaults": {"max_concurrency": 1, "timeout_s": 300},
+  "notes": "A local Ollama server through its OpenAI-compatible API (no key). vLLM (http://127.0.0.1:8000/v1) and LM Studio (http://127.0.0.1:1234/v1) work the same way. Proxy URL 'direct' keeps a corporate HTTPS_PROXY away from localhost."
+}

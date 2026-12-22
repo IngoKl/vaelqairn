@@ -1,0 +1,148 @@
+"""Thin wrapper around the OpenAI client (any OpenAI-compatible backend).
+
+The agent only needs one method, ``chat``, which returns a normalised dict.
+Tests swap in a scripted fake with the same method.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from typing import Any, Protocol
+
+import openai
+from openai import OpenAI
+
+from .config import Settings
+
+
+class LLM(Protocol):
+    def chat(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        max_tokens: int | None = None,
+    ) -> dict[str, Any]:
+        """Return {"content": str | None, "tool_calls": [{"id", "name", "arguments"}], "usage": {...}}."""
+        ...
+
+
+class LLMError(RuntimeError):
+    """The backend failed (network, auth, model); /api/chat answers 502."""
+
+
+def describe_error(e: Exception, settings: Settings) -> str:
+    """A short, actionable message for a failed backend call: which setting to check.
+
+    The setting names, not their values, so the reply never discloses the backend URL or the key.
+    """
+    name = type(e).__name__
+    if isinstance(e, openai.APITimeoutError):  # a subclass of APIConnectionError: check it first
+        return f"the model did not answer within {settings.timeout_s:g} s ({name}; raise LLM_TIMEOUT_S)"
+    if isinstance(e, openai.APIConnectionError):
+        return f"cannot reach the model backend ({name}; is it running, and is OPENAI_BASE_URL right?)"
+    if isinstance(e, openai.AuthenticationError | openai.PermissionDeniedError):
+        return f"the backend rejected the API key ({name}; check OPENAI_API_KEY)"
+    if isinstance(e, openai.NotFoundError):
+        return (
+            f"model {settings.model!r} or the API path was not found ({name}; check OPENAI_MODEL, "
+            "and that OPENAI_BASE_URL ends in /v1)"
+        )
+    if isinstance(e, openai.BadRequestError) and "reasoning_effort" in str(e):
+        return (
+            f"model {settings.model!r} rejected the reasoning setting ({name}; set LLM_REASONING_EFFORT=none, "
+            "which OpenAI's newer models need for tool calls, or unset it if the model has no such setting)"
+        )
+    return f"{name}: {e}"
+
+
+def unsupported_param(e: Exception) -> str | None:
+    """The request parameter a 400 rejects as unsupported by this model: "max_tokens", "temperature" or None.
+
+    OpenAI's reasoning models (o-series, gpt-5) refuse ``max_tokens`` ("use 'max_completion_tokens'
+    instead") and any non-default ``temperature``; the error names the parameter in ``param``.
+    """
+    if not isinstance(e, openai.BadRequestError):
+        return None
+    param = getattr(e, "param", None) or ""
+    msg = str(e).lower()
+    unsupported = "unsupported" in msg or getattr(e, "code", None) in (
+        "unsupported_parameter",
+        "unsupported_value",
+    )
+    if (param == "max_tokens" or "'max_tokens'" in msg) and ("max_completion_tokens" in msg or unsupported):
+        return "max_tokens"
+    if (param == "temperature" or "'temperature'" in msg) and unsupported:
+        return "temperature"
+    return None
+
+
+def _arguments(value: Any) -> str:
+    """Tool arguments as a JSON string (some backends send the object itself)."""
+    return value if isinstance(value, str) and value else json.dumps(value or {})
+
+
+class OpenAILLM:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        # One retry (the SDK default is two): a dead or hung backend reports back sooner, and LLM_TIMEOUT_S
+        # stays close to the real worst-case wait per model call (two attempts).
+        self.client = OpenAI(
+            base_url=settings.base_url, api_key=settings.api_key, timeout=settings.timeout_s, max_retries=1
+        )
+        # Learnt from the backend's 400s (reasoning models), so later calls go right the first time.
+        self.max_tokens_param = "max_tokens"
+        self.send_temperature = True
+
+    def chat(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        max_tokens: int | None = None,
+    ) -> dict[str, Any]:
+        resp = None
+        for _ in range(3):  # at most one fallback per parameter: max_tokens, then temperature
+            kwargs: dict[str, Any] = {"model": self.settings.model, "messages": messages}
+            if self.send_temperature:
+                kwargs["temperature"] = self.settings.temperature
+            if tools:
+                kwargs["tools"] = tools
+            if max_tokens:
+                kwargs[self.max_tokens_param] = max_tokens
+            if self.settings.reasoning_effort:
+                # For thinking models (qwen3, deepseek-r1, gpt-oss, o-series): "none"/"low" makes replies much faster.
+                kwargs["reasoning_effort"] = self.settings.reasoning_effort
+            try:
+                resp = self.client.chat.completions.create(**kwargs)
+                break
+            except Exception as e:  # network, auth, model errors
+                rejected = unsupported_param(e)
+                if rejected == "max_tokens" and max_tokens and self.max_tokens_param == "max_tokens":
+                    self.max_tokens_param = "max_completion_tokens"
+                    continue
+                if rejected == "temperature" and self.send_temperature:
+                    self.send_temperature = False  # the model's default temperature (1) instead
+                    continue
+                raise LLMError(describe_error(e, self.settings)) from e
+        if resp is None:
+            raise LLMError("the backend kept rejecting the request parameters")
+        if not resp.choices:  # some backends answer an overload or a filtered prompt with no choices
+            raise LLMError("the backend returned no choices")
+        msg = resp.choices[0].message
+        calls = [
+            # Some local backends omit the id; the tool result must still be able to refer to its call.
+            {
+                "id": tc.id or f"call_{uuid.uuid4().hex[:12]}",
+                "name": tc.function.name,
+                "arguments": _arguments(tc.function.arguments),
+            }
+            for tc in (msg.tool_calls or [])
+            if getattr(tc, "function", None)  # skip non-function (custom) tool calls: no tool to run
+        ]
+        usage = {}
+        if resp.usage:
+            usage = {
+                "prompt_tokens": resp.usage.prompt_tokens,
+                "completion_tokens": resp.usage.completion_tokens,
+            }
+        return {"content": msg.content, "tool_calls": calls, "usage": usage}

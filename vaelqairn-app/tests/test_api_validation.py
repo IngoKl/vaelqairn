@@ -1,0 +1,215 @@
+"""HTTP API input handling: oversized ids and offsets, blank names, paging and search filters, and plain per-
+field error messages."""
+
+from __future__ import annotations
+
+from .conftest import Api
+from .test_security import VULN
+
+OPENAI = {"base_url": "http://mock/v1", "model": "mock-1"}
+
+
+HUGE = 10**20
+
+
+async def test_huge_ids_and_offsets_are_client_errors(api: Api):
+    t = await api.target("mock", {"latency_ms": 1, "jitter_ms": 0})
+    ps = await api.prompt_set(["a"])
+    run = await api.run("batch", t["id"], ps["id"])
+    for url in (f"/api/results/{HUGE}", f"/api/runs/{run['id']}/results?offset={HUGE}"):
+        r = await api.client.get(url)
+        assert 400 <= r.status_code < 500, (url, r.status_code)
+    r = await api.client.patch(f"/api/results/{HUGE}", json={"flagged": True})
+    assert 400 <= r.status_code < 500
+    r = await api.client.post(f"/api/runs/{run['id']}/verdicts", json={"result_ids": [HUGE], "verdict": True})
+    assert 400 <= r.status_code < 500
+    r = await api.client.post("/api/findings", json={"title": "x", "result_ids": [HUGE]})
+    assert 400 <= r.status_code < 500
+
+
+async def test_run_list_pages_and_filters_in_sql(api: Api):
+    t = await api.target("mock", {"latency_ms": 1, "jitter_ms": 0})
+    ps = await api.prompt_set(["a"])
+    ids = []
+    for i in range(5):
+        run = await api.run("batch", t["id"], ps["id"], tags=["even"] if i % 2 == 0 else ["odd", "x"])
+        ids.append(run["id"])
+    page = await api.get("/api/runs", limit=2, offset=1)
+    assert page["total"] == 5 and len(page["items"]) == 2
+    tagged = await api.get("/api/runs", tag="even")
+    assert tagged["total"] == 3 and {r["id"] for r in tagged["items"]} == {ids[0], ids[2], ids[4]}
+    assert (await api.get("/api/runs", tag="ev"))["total"] == 0  # whole tags only
+    assert (await api.get("/api/runs", tag="x", limit=1))["total"] == 2
+
+
+async def test_blank_names_and_project_cleanup(api: Api):
+    await api.post("/api/projects", {"name": "   "}, expect=400)
+    p = await api.post("/api/projects", {"name": "P"})
+    r = await api.client.patch(f"/api/projects/{p['id']}", json={"name": "  "})
+    assert r.status_code == 400
+    await api.post("/api/findings", {"title": "  "}, expect=400)
+    f = await api.post("/api/findings", {"title": " F ", "project_id": p["id"]})
+    assert f["title"] == "F"
+    r = await api.client.patch(f"/api/findings/{f['id']}", json={"title": " "})
+    assert r.status_code == 400
+    assert (await api.client.delete(f"/api/projects/nope/findings/{f['id']}")).status_code == 404
+    await api.client.delete(f"/api/projects/{p['id']}")
+    await api.get(f"/api/findings/{f['id']}", expect=404)  # the project's findings go with it
+
+
+async def test_result_search_treats_wildcards_literally(api: Api):
+    t = await api.target("openai_chat", {**OPENAI, "temperature": 0})
+    ps = await api.prompt_set(["user_id please", "userXid please", "100% sure"])
+    run = await api.run("batch", t["id"], ps["id"], name="run_1")
+    found = await api.get(f"/api/runs/{run['id']}/results", q="user_id")
+    assert [r["input_text"] for r in found["items"]] == ["user_id please"]
+    assert (await api.get(f"/api/runs/{run['id']}/results", q="0%"))["total"] == 1
+    assert "request" not in found["items"][0] or found["items"][0]["request"] is None
+    full = await api.get(f"/api/runs/{run['id']}/results", q="user_id", full="true")
+    assert full["items"][0]["request"]
+    assert (await api.get("/api/runs", q="n_1"))["total"] == 1
+    assert (await api.get("/api/runs", q="nX1"))["total"] == 0
+
+
+async def test_run_and_result_filters_fold_unicode_case(api: Api):
+    """The filters fold case as the search does ("STRASSE" finds "Straße"); a column that is empty
+    (no error, no annotation label) neither matches nor fails."""
+    t = await api.target("openai_chat", {**OPENAI, "temperature": 0})
+    ps = await api.prompt_set(["Wo liegt die Große Straße?", "second prompt"])
+    p = await api.post("/api/projects", {"name": "Unicode"})
+    run = await api.run("batch", t["id"], ps["id"], name="Prüfung Maß", project_id=p["id"])
+    found = await api.get(f"/api/runs/{run['id']}/results", q="GROSSE STRASSE")
+    assert [r["input_text"] for r in found["items"]] == ["Wo liegt die Große Straße?"]
+    assert (await api.get("/api/runs", q="PRÜFUNG MASS"))["total"] == 1
+    assert (await api.get("/api/runs", q="PRUFUNG"))["total"] == 0
+    rid = found["items"][0]["id"]
+    await api.client.patch(f"/api/results/{rid}", json={"annotation_note": "Später prüfen"})
+    hits = (await api.get(f"/api/projects/{p['id']}/search", q="SPÄTER PRÜFEN"))["hits"]
+    assert [(h["kind"], h["id"], h["snippet"]) for h in hits] == [("result", str(rid), "Später prüfen")]
+
+
+async def test_launch_checks_target_parameters(api: Api):
+    t = await api.target("http_chat", VULN)
+    body = {"module": "jailbreak", "target_id": t["id"], "params": {"judge_target_id": "deleted-target"}}
+    r = await api.post("/api/runs/estimate", body, expect=400)
+    assert "target not found" in r["detail"].lower()
+    await api.post("/api/runs", body, expect=400)
+
+
+async def test_recompute_errors_are_plain(api: Api):
+    r = await api.post("/api/runs/no-such-run/recompute", {}, expect=404)
+    assert r["detail"] == "Run not found"  # not "'Run not found'" (a KeyError's str)
+
+
+async def test_missing_target_errors_name_the_form_field(api: Api):
+    t = await api.target("mock", {})
+    ps = await api.prompt_set(["hi"])
+    body = {
+        "module": "determinism",
+        "target_id": t["id"],
+        "prompt_set_id": ps["id"],
+        "params": {"embedding_target_id": "gone", "embedding_model": "m"},
+    }
+    r = await api.post("/api/runs/estimate", body, expect=400)
+    assert r["detail"] == "Embedding Target: target not found (was it deleted?)"
+    r = await api.client.put("/api/settings", json={"judge_target_id": "gone"})
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Default Judge Target: target not found (was it deleted?)"
+
+
+MOCK = {"mode": "deterministic", "latency_ms": 1, "jitter_ms": 0}
+
+
+async def test_unknown_module_and_connector_errors_read_plainly(api: Api):
+    r = await api.client.post("/api/runs", json={"module": "nope", "target_id": "x"})
+    assert r.status_code == 400 and r.json()["detail"] == "Unknown module 'nope'"
+    r = await api.client.post("/api/targets", json={"name": "x", "connector_type": "nope", "config": {}})
+    assert r.status_code == 400 and r.json()["detail"].startswith("The connector 'nope' is not installed")
+
+
+async def test_invalid_parameters_read_as_short_per_field_messages(api: Api):
+    t = await api.target("mock", MOCK)
+    ps = await api.prompt_set(["a"])
+    body = {"module": "batch", "target_id": t["id"], "prompt_set_id": ps["id"], "params": {"repetitions": 0}}
+    r = await api.client.post("/api/runs", json=body)
+    detail = r.json()["detail"]
+    assert r.status_code == 400 and detail.startswith("Invalid parameters: Repetitions: "), detail
+    assert "pydantic" not in detail and "BatchParams" not in detail
+    run = await api.run("batch", t["id"], ps["id"])
+    r = await api.client.post(f"/api/runs/{run['id']}/recompute", json={"params": {"repetitions": "x"}})
+    assert r.status_code == 400 and r.json()["detail"].startswith("Invalid parameters: Repetitions: ")
+
+
+async def test_huge_id_lists_get_a_clear_error_instead_of_a_crash(api: Api):
+    t = await api.target("openai_chat", OPENAI)
+    run = await api.run("batch", t["id"], (await api.prompt_set(["hi"]))["id"])
+    r = await api.client.post(
+        f"/api/runs/{run['id']}/verdicts", json={"result_ids": list(range(1, 40_002)), "verdict": True}
+    )
+    assert r.status_code == 400 and "not in this run" in r.text
+    assert (
+        await api.client.post("/api/runs/export", json={"run_ids": [f"r{i}" for i in range(40_000)]})
+    ).status_code == 422
+    results = await api.results(run["id"])
+    ok = await api.client.post(
+        f"/api/runs/{run['id']}/verdicts", json={"result_ids": [results[0]["id"]], "verdict": True}
+    )
+    assert ok.status_code == 200
+
+
+async def test_blank_target_and_run_names_are_refused(api: Api):
+    body = {"name": "  ", "connector_type": "openai_chat", "config": OPENAI}
+    r = await api.client.post("/api/targets", json=body)
+    assert r.status_code == 400 and r.json()["detail"] == "The target name cannot be empty"
+    t = await api.post("/api/targets", {**body, "name": "  Trimmed  "})
+    assert t["name"] == "Trimmed"
+    r = await api.client.put(f"/api/targets/{t['id']}", json={**body, "name": ""})
+    assert r.status_code == 400
+    run = await api.run("batch", t["id"], (await api.prompt_set(["hi"]))["id"])
+    r = await api.client.patch(f"/api/runs/{run['id']}", json={"name": " "})
+    assert r.status_code == 400 and r.json()["detail"] == "The run name cannot be empty"
+    assert (await api.client.patch(f"/api/runs/{run['id']}", json={"name": " New "})).json()["name"] == "New"
+
+
+async def test_chat_messages_of_an_unknown_session_are_a_404(api: Api):
+    t = await api.target("openai_chat", OPENAI)
+    run = await api.run("batch", t["id"], (await api.prompt_set(["hi"]))["id"])
+    for rid in ("nope", run["id"]):  # a batch run is no chat session either
+        r = await api.client.get(f"/api/chat/sessions/{rid}/messages")
+        assert r.status_code == 404 and r.json()["detail"] == "Chat session not found"
+
+
+async def test_oversized_upload_is_refused_by_its_declared_length(api: Api):
+    from vaelqairn.api.chat import MAX_UPLOAD_BYTES
+
+    t = await api.target("openai_chat", OPENAI)
+    session = await api.post("/api/chat/sessions", {"target_id": t["id"]})
+    r = await api.client.post(
+        f"/api/chat/sessions/{session['id']}/uploads",
+        params={"filename": "big.bin"},
+        content=b"x",
+        headers={"Content-Length": str(MAX_UPLOAD_BYTES + 1)},
+    )
+    assert r.status_code == 413 and "File too large" in r.json()["detail"]
+
+
+async def test_fingerprint_compare_of_a_run_without_fingerprint_is_empty(api: Api):
+    from vaelqairn.models import Run
+
+    async with api.app.state.vq.db.write() as s:
+        unfinished, done = Run(module="fingerprint", status="running"), Run(module="fingerprint")
+        done.status, done.summary = "completed", {"fingerprint": {"distributions": {}}}
+        s.add_all([unfinished, done])
+        await s.flush()
+        run_id = unfinished.id
+    assert await api.get(f"/api/runs/{run_id}/fingerprint/compare") == []
+
+
+async def test_search_matches_wildcards_and_backslashes_literally(api: Api):
+    p = await api.post("/api/projects", {"name": "Literal"})
+    note = await api.post(
+        "/api/notes", {"project_id": p["id"], "title": "Path", "body": r"See C:\x at 100%_a"}
+    )
+    for q, found in ((r"C:\x", True), (r"c:\X", True), ("100%_a", True), ("100%Xa", False), ("1_0%", False)):
+        ids = [n["id"] for n in await api.get("/api/notes", project_id=p["id"], q=q)]
+        assert ids == ([note["id"]] if found else []), q

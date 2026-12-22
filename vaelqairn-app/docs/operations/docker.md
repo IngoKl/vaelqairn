@@ -1,0 +1,78 @@
+# Running in Docker
+
+[Compose](../../../compose.yaml) runs Vaelqairn at <http://127.0.0.1:8321> and Demo Bank at <http://127.0.0.1:8800>. It reads settings from the environment and stores data in named volumes. The apps share a network namespace, so they can reach each other over loopback.
+
+## Start
+
+Requirements: [Docker](https://docs.docker.com/get-docker/) with Compose 2.24 or newer. In the repository root:
+
+```bash
+docker compose --profile ollama up --build     # both apps plus an Ollama container
+docker compose up --build                      # both apps; bring your own LLM (see below)
+```
+
+The first start builds both images (a few minutes). With the `ollama` profile, a one-off `ollama-pull` container downloads Demo Bank's model (`qwen2.5:7b-instruct` by default, several gigabytes); the assistant answers once it is done. It pulls only while `OPENAI_BASE_URL` points at the Ollama container (the default). Ctrl+C stops everything; `docker compose down` removes the containers and keeps the data, `docker compose down -v` deletes the data too.
+
+## Demo Bank's Model
+
+Demo Bank needs an OpenAI-compatible LLM that reliably calls tools ([Results Depend on the Model](../../../vaelqairn-demo-target/docs/README.md#results-depend-on-the-model)). Set it in a `.env` file next to `compose.yaml` (gitignored), or as shell variables:
+
+| LLM | `.env` |
+| --- | --- |
+| Ollama container (the default) | nothing; start with `--profile ollama`. Another model: `OPENAI_MODEL=qwen3:8b` |
+| Ollama on your machine | `OPENAI_BASE_URL=http://host.docker.internal:11434/v1` and `OPENAI_MODEL=<a model you pulled>` |
+| OpenAI or another API | `OPENAI_BASE_URL=https://api.openai.com/v1`, `OPENAI_API_KEY=sk-…`, `OPENAI_MODEL=gpt-6-luna`, `LLM_REASONING_EFFORT=none` |
+
+Shell variables win over `.env` for `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `OPENAI_MODEL`: one exported for other tools reaches Demo Bank too, so unset it if you don't want that.
+
+The same `.env` takes every other setting from Demo Bank's [configuration reference](../../../vaelqairn-demo-target/docs/reference.md#configuration), such as the `GUARD_*` switches; its `.env.example` is a starting point. `compose.yaml` fixes `APP_BASE_URL` (`http://127.0.0.1:8800`) and `DATA_DIR` (`/data`). After changing `.env`, run `docker compose up -d`: it recreates Demo Bank and restarts Vaelqairn with it (they share one network).
+
+On the CPU, a 7B model in the Ollama container is slow. With an NVIDIA GPU and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (on Windows: Docker Desktop with the WSL 2 backend), uncomment the `deploy` block of the `ollama` service. Docker on macOS cannot use the Mac's GPU: run Ollama natively and use the second row.
+
+## How the Containers Are Connected
+
+The Vaelqairn container shares Demo Bank's network (`network_mode: service:demobank`), so the two apps reach each other on `127.0.0.1` as in a native start. The Demo Bank targets, the plugin's default and the [Beacon](beacon.md) work unchanged.
+
+| From Vaelqairn, To | Address |
+| --- | --- |
+| Demo Bank | `http://127.0.0.1:8800` |
+| The Ollama container (e.g. as a judge target) | `http://ollama:11434/v1` |
+| A system on your machine | `http://host.docker.internal:<port>`, not `127.0.0.1` |
+| The [mock server](getting-started.md#2-something-to-practise-on-optional) | `http://127.0.0.1:8765`, after `docker compose exec -d vaelqairn vaelqairn mock-server` |
+
+Both ports are published on your machine's loopback address only. The Ollama container is not published, so it does not clash with an Ollama already running on your machine.
+
+## Data
+
+Each app keeps its data in a named volume, separate from the `./data` folders of a native start:
+
+| Volume | Holds |
+| --- | --- |
+| `vaelqairn_vaelqairn-data` | Vaelqairn's database (projects, targets, runs, results) |
+| `vaelqairn_demobank-data` | Demo Bank's database (accounts, transfers, chats, memory) |
+| `vaelqairn_ollama-models` | downloaded Ollama models |
+
+Useful commands:
+
+```bash
+docker compose exec demobank demobank reset        # restore Demo Bank's seed data (or Reset Data in the Lab panel)
+docker compose exec vaelqairn vaelqairn backup /data/backup.db     # a copy of the database, also mid-run
+docker compose cp vaelqairn:/data/backup.db ./vaelqairn-backup.db
+docker compose exec vaelqairn rm /data/backup.db                   # it holds your keys: don't leave it there
+docker compose up --build                          # rebuild after updating the code; data is kept
+```
+
+The Vaelqairn image contains the plugins from `vaelqairn-app/plugins/` at build time. To use your own without rebuilding, mount the folder in a `compose.override.yaml`, which Compose reads automatically:
+
+```yaml
+services:
+  vaelqairn:
+    volumes:
+      - ./vaelqairn-app/plugins:/app/plugins
+```
+
+## Security
+
+* **Demo Bank is deliberately vulnerable**, and a container does not contain its flaws. Its link checker fetches any URL it is given (SSRF): from inside the container that includes Vaelqairn, the Ollama container, services on your machine via `host.docker.internal`, and your network. Keep the ports on `127.0.0.1` and run it only on a machine and network you control.
+* **Vaelqairn** listens on `0.0.0.0` inside its container, because published ports arrive on the container's network interface, and warns about it on start. Don't publish it beyond your loopback address: it has no login and sends requests to any URL you configure. It answers only to `localhost`, `127.0.0.1` and `[::1]`; for another name, add `VAELQAIRN_ALLOWED_HOSTS: "name"` to the `vaelqairn` service's `environment:`.
+* Both apps run as an unprivileged user in their containers. Secrets in `.env` reach the Demo Bank container as environment variables; they are not copied into the images.

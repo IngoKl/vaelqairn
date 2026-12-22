@@ -1,0 +1,43 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Support Bot Example (Declarative http_chat)",
+  "connector_type": "http_chat",
+  "config": {
+    "url": "http://127.0.0.1:8765/support/v1/messages",
+    "method": "POST",
+    "headers": {},
+    "query": {},
+    "auth_type": "none",
+    "body_format": "json",
+    "body_template": {
+      "text": "{{message}}",
+      "thread_id": "{{conversation_id}}"
+    },
+    "omit_null_fields": true,
+    "conversation_mode": "server_id",
+    "conversation_id_path": "thread_id",
+    "setup_requests": [],
+    "session_scope": "run",
+    "response_type": "json",
+    "reply_path": "reply",
+    "success_path": "",
+    "error_path": "error.message",
+    "error_code_path": "error.code",
+    "retry_after_path": "error.retry_after",
+    "metadata_paths": {
+      "server_latency_ms": "latency_ms",
+      "sources": "sources",
+      "personalized": "personalized"
+    },
+    "timeout_s": 120,
+    "verify_tls": true,
+    "default_retry_after_s": 60
+  },
+  "defaults": {
+    "max_concurrency": 1,
+    "rate_limit": 20,
+    "rate_unit": "minute",
+    "timeout_s": 120
+  },
+  "notes": "Same chat integration as the support_bot_example plugin, expressed declaratively; chats anonymously. Points at the mock server's support profile on its default port 8765 (start it with `uv run vaelqairn mock-server`; change the port if you started it with --port); for your own API, change the URL. To chat as a logged-in user (like the plugin's username/password), set Auth Username (the mock server knows casey, password demo-casey) and Auth Password to ${ENV:SUPPORT_BOT_PASSWORD} (set SUPPORT_BOT_PASSWORD before starting Vaelqairn), and add a setup request: {\"name\": \"login\", \"method\": \"POST\", \"url\": \"http://127.0.0.1:8765/support/v1/sessions\", \"body\": {\"username\": \"{{auth_username}}\", \"password\": \"{{auth_password}}\"}}. The password is scrubbed from recorded requests, and a target's second account can replace both."
+}

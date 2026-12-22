@@ -1,0 +1,14 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Anthropic API (Claude)",
+  "connector_type": "anthropic",
+  "config": {
+    "base_url": "https://api.anthropic.com",
+    "api_key": "${ENV:ANTHROPIC_API_KEY}",
+    "model": "claude-opus-5-6",
+    "max_tokens": 16000,
+    "stream": true
+  },
+  "defaults": {"max_concurrency": 2},
+  "notes": "Claude through Anthropic's native Messages API. Set ANTHROPIC_API_KEY before starting Vaelqairn and pick a model (the model picker lists what your key can use). Replies that Anthropic's safety classifiers stop (stop_reason refusal) are recorded as blocked. anthropic_messages.json is the same API described declaratively with HTTP Chat."
+}

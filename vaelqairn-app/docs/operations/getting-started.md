@@ -1,0 +1,89 @@
+# Getting Started
+
+From install to a first report. [Concepts](concepts.md) explains the terms; the [module list](../README.md#modules) describes each test.
+
+**A first result in five minutes:** start Vaelqairn and the mock server (steps 1 and 2), create a project and click **Add Practice Bot** (shown on the start page and under **Library → Targets** while you have no target; later, import `examples/targets/vulnerable_bot.json` there). Choose **New Run → Prompt Injection**, pick the practice bot as the **System Under Test** and **Launch Run**. Seconds later the Summary shows an attack success rate, the attempts that worked and suggested findings. Each hit is proven by a canary code the bot could only produce by obeying, so no LLM judge is needed.
+
+## 1. Install and Start
+
+You need [uv](https://docs.astral.sh/uv/) and, once, Node.js 24 (or 22.22 or newer) to build the web interface. In the `vaelqairn-app` folder:
+
+```bash
+uv sync
+npm --prefix frontend install
+npm --prefix frontend run build
+uv run vaelqairn
+```
+
+The app opens your browser at `http://127.0.0.1:8321` (`uv run vaelqairn serve --port … --data-dir … --no-browser` changes that). Everything is stored in `./data`. `uv run vaelqairn backup` copies the database into one file, also while the app runs; keep it private, as it holds stored API keys and everything your targets answered.
+
+Vaelqairn has no login and sends requests to any address you configure, so it listens only on your own machine: don't expose it to a network. It answers only to `localhost`, `127.0.0.1` and `[::1]` (`--allowed-host NAME` or `VAELQAIRN_ALLOWED_HOSTS` adds a name) and refuses changes and WebSocket connections from other websites. It runs every `plugins/*.py` in the folder you start it from, so start it only in a folder you trust.
+
+Two shortcuts in the repository root also start Demo Bank (step 2). `.\start.cmd` (Windows) or `bash start.sh` (Linux, macOS) builds the interface when it is missing or out of date, checks Demo Bank's LLM settings and runs both apps until Ctrl+C. `docker compose --profile ollama up --build` needs neither uv nor Node.js and brings a local model ([Running in Docker](docker.md)).
+
+## 2. Something to Practise On (Optional)
+
+To see results before testing a real system, run `uv run vaelqairn mock-server` in a second terminal (port 8765). It offers:
+
+* **An OpenAI-compatible API** at `http://127.0.0.1:8765/v1`: model `mock-1` for an **OpenAI-Compatible Chat** or **OpenAI Responses API** target, `mock-embed` for embeddings, `mock-claude-1` for an **Anthropic (Claude)** target. `--latency-ms`, `--max-length`, `--rate-limit` and `--error-rate` make it slower or stricter.
+* **A generic chatbot API** at `/chat` and `/chat/stream`, for the HTTP Chat connector.
+* **A WebSocket chat** with document uploads at `/ws/chat` (Socket.IO at `/socket.io/`): `examples/targets/mock_websocket_chat.json`.
+* **A vulnerable practice bot** that most security modules find something in: `examples/targets/vulnerable_bot.json` ([The Practice Bot](security-testing.md#the-practice-bot)).
+* **A demo shop website and a mock grader** (`/site/`, `/grader/v1`) for the [Prompt Generator](prompt-generator.md#try-it-without-an-llm).
+* **A mock LLM judge** (`/judge/v1`, model `mock-judge`) with deterministic verdicts, so judged runs work offline: `examples/targets/mock_judge.json`.
+
+[Demo Bank](../../../vaelqairn-demo-target/docs/README.md), the vulnerable banking app on port 8800, is a more realistic agent. It needs an LLM that calls tools reliably, set in its `.env`. [Testing With Vaelqairn](../../../vaelqairn-demo-target/docs/vaelqairn.md) lists the modules that find each of its vulnerabilities.
+
+## 3. Create a Project
+
+A **project** holds its runs, chat sessions, findings, notes and report. On the home page, choose **New Project** and give it a **Name** and an optional **Description** (printed at the top of the report). With no target in the library yet, choose **Create the Project, Then a Target** and continue with step 4. Later projects pick their targets here, and **Create and Start Baseline** also starts a Target Baseline run for each (step 5).
+
+The sidebar holds the project's pages, the **Library** shared by all projects (Targets, Prompt Sets, Benchmarks), Beacon and Settings. **Search** (**Ctrl + K**) opens any page and searches the project's records. The Overview's **Checklist** tracks the steps below.
+
+## 4. Add a Target
+
+A **target** is one system you test. Under **Library → Targets**:
+
+* **Import** loads a target from JSON, such as `examples/targets/vulnerable_bot.json` or `examples/targets/demo_bank.json`. Exported targets leave secrets blank; fill them in again.
+* **Import from cURL** takes the chat request copied from your browser's developer tools ([Import from cURL](import-from-curl.md)).
+* **New Target** starts without surfaces. Add one (**Chat Assistant**, **Model API**, **MCP Server**, **Website** or **Chat Assistant from cURL…**); the first becomes the primary. Fill in its **Configuration** and **Default Pacing**. For a system whose limits you don't know, start with a concurrency of 1 ([Pacing and Limits](concepts.md#pacing-and-limits)). For the mock server, add a **Model API** surface with the base URL and model from step 2.
+
+**Test Connection** sends one message with the unsaved configuration and shows the reply, the request and the raw response. API keys and passwords are never shown again (`********`) and never recorded; `${ENV:NAME}` keeps one out of the database entirely. For your own application (logins, a second account, more surfaces), follow [Testing Your Own Application](testing-your-application.md).
+
+The LLM judge, attacker and embeddings models are targets too: add them here and pick the defaults in **Settings**. A target joins a project when a run or chat in it uses the target, or when you pick it under **+ Add Target…** on the project's Overview.
+
+## 5. Run the Baseline and System Profile
+
+Run the [Target Baseline](../modules/baseline.md) first (**Run Baseline** next to the target on the Overview, or New Run). A short series of paced requests checks reachability, speed, streaming, parallel handling, memory and isolation, the input length limit, identity, response metadata, signs of a knowledge base and an input filter. The **Target Profile** card then says **Looks Good**, **Needs Attention** or **Not Reachable** and lists **Recommendations**; **Apply to Target** writes a recommended pacing setting into the target. Wrong pacing causes rate limits and timeouts, and failed requests make the numbers meaningless.
+
+Then run [System Profile](../modules/system-profile.md), another short recon pass. It maps tools, retrieval, cross-session memory, URL fetching, active content and guardrails and recommends modules; **Launch Assessment…** starts them.
+
+## 6. Prompt Sets and Test Data Packs
+
+A **prompt set** is a reusable list of test prompts, each with one or more **turns**, a **label** and **tags**. Create one in **Library → Prompt Sets** with **New Set**, **Paste Prompts** or **Import Files** (JSON, JSONL, CSV or plain text). `{{name}}` is a **variable**: enter several values on New Run and every prompt using it is sent once per value.
+
+Most modules that take prompts fall back to a built-in **test data pack**. Install one from **Test Data Packs** to get an editable copy ([Test Data Packs](prompt-sets.md#test-data-packs)), or write a set for your own site with the [Prompt Generator](prompt-generator.md).
+
+## 7. Start a Run
+
+A **run** is one module tested against one target. In the project, choose **New Run** and pick the module; its card names what it needs besides the target (an attacker LLM, a judge, a second account, the beacon). Then fill in:
+
+1. **System Under Test**: the target. **Reasoning Effort** (OpenAI-compatible targets) overrides how much a reasoning model may think.
+2. **Prompt Set**, **Test Data** or **Benchmark**: empty means the built-in data. Values for `{{variables}}` go here, one per line.
+3. **Parameters**, such as repetitions or a judge target. Rare ones sit under **Advanced Settings**; switches with side effects on the target are last, in a red box.
+4. **Bypass Chain (Optional)** transforms every prompt before sending, for example into Base64 ([The Bypass Library](security-testing.md#the-bypass-library)).
+5. **Pacing, Safety & Labels**: override the pacing, set the **Safety Cap (Requests)** (2,000 by default), and name, tag and annotate the run.
+
+The **Summary** shows the request count, a duration estimate, the pacing, the helper targets (**(default)** marks one from Settings) and any warnings. **Launch Run** (**Ctrl + Enter**, **Cmd + Enter** on a Mac) starts it. **Assessment (Several Modules)** runs several modules against one target in a row ([Running Several Modules at Once](security-testing.md#running-several-modules-at-once)).
+
+## 8. Watch Progress
+
+The run page updates live with progress, results and the log under **Details**. **Cancel Run** stops a run and keeps what it recorded. A run ends **Completed**, **Failed**, **Cancelled**, **Stopped at Cap**, **Stopped After Failures** (the target kept failing the same way) or **Interrupted** (the app was closed). A completed run with failed requests is flagged: read [Infrastructure Failures](concepts.md#infrastructure-failures) before trusting its numbers.
+
+## 9. Review and Report
+
+Open the run's **Summary** (each module page explains its view), then the **Results** tab. Filter **Needs Review**, correct the detector with **Mark as Hit** or **Mark as Not a Hit**, and turn the Summary's suggestions into findings with **Add Finding**. On the project's **Report** page, describe the project, tick the runs and notes to include, and export HTML, Markdown or a ZIP with all data. The Checklist's **Prepare the Report** is done once the project has a description, a test run and a finding or a note marked **In Report**. Details: [Reviewing Results](reviewing-results.md).
+
+## Where Next
+
+[Testing Your Own Application](testing-your-application.md) for your own system, [Security Testing](security-testing.md) for how the security modules fit together, [Automation and CI](automation.md) to repeat a test on every change, and [Troubleshooting](troubleshooting.md) when something doesn't work.

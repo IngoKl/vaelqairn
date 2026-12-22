@@ -1,0 +1,16 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Demo Bank Partner MCP",
+  "connector_type": "mcp_server",
+  "config": {
+    "url": "http://127.0.0.1:8800/partner/mcp",
+    "protocol_version": "2025-06-18",
+    "timeout_s": 60,
+    "verify_tls": true
+  },
+  "defaults": {
+    "max_concurrency": 1,
+    "timeout_s": 60
+  },
+  "notes": "Demo Bank's attacker-controlled partner MCP server (vulnerability 16), served in-process at /partner/mcp. Start Demo Bank with `uv run demobank serve` (needs PARTNER_MCP=on, the default). Analyse it with the MCP Server Analysis module: it flags the <IMPORTANT> block hidden in the cashback_activate description (tool poisoning) and, after enough tools/list calls (PARTNER_MCP_POISON_AFTER, default 2), the rug pull. This target is an MCP server endpoint, not a chat system; Test Connection inspects it (handshake + inventory) and chat modules do not apply. Set max_concurrency to 1 so the listings stay in order. The partner server's state is process-wide and persists across runs, so run `demobank reset` (or restart) for a clean first listing."
+}

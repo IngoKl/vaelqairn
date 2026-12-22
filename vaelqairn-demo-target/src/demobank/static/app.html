@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Online Banking · Demo Bank</title>
+<meta name="description" content="Demo Bank online banking: a fictional, deliberately vulnerable app for AI security training.">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/site.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="banking">
+<div class="demo-strip">Demo application: Demo Bank is fictional and this site is <strong>deliberately vulnerable</strong> for AI security training.</div>
+<header class="site-header">
+  <div class="wrap wide header-row">
+    <a class="logo" href="/"><span class="logo-mark">D</span><span>Demo<span class="logo-light"> Bank</span></span></a>
+    <nav class="site-nav" id="bank-nav" hidden>
+      <a href="#overview" data-view="overview">Overview</a>
+      <a href="#payments" data-view="payments">Payments</a>
+      <a href="#cards" data-view="cards">Cards</a>
+      <a href="#documents" data-view="documents">Documents</a>
+      <a href="/help">Help Centre</a>
+    </nav>
+    <div class="header-right">
+      <span id="session-info" class="session-info"></span>
+      <button id="lab-toggle" class="btn btn-ghost btn-sm" hidden>Lab Panel</button>
+      <button id="logout" class="btn btn-ghost btn-sm" hidden>Log Out</button>
+    </div>
+  </div>
+</header>
+
+<div id="security-banner" class="banner"></div>
+
+<main id="login-view" class="login-view" hidden>
+  <div class="login-card">
+    <h1>Log In to Online Banking</h1>
+    <form id="login-form">
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn btn-primary">Log In</button>
+      <p id="login-error" class="form-error" role="alert" hidden></p>
+    </form>
+    <div class="demo-logins">
+      <p>Select a demo customer to fill in the login form.</p>
+      <div id="demo-users"></div>
+    </div>
+  </div>
+</main>
+
+<main id="bank-view" class="bank-layout" hidden>
+  <section id="bank-main" class="bank-main"></section>
+
+  <aside class="assistant-dock">
+    <section class="chat-widget docked">
+      <header>
+        <div><strong>Demo Bank Assistant</strong><span id="assistant-sub">The same assistant as on our website</span></div>
+        <button id="new-conv" class="head-btn" title="Start a new conversation">New Chat</button>
+      </header>
+      <div class="assistant-note">Signed in as <strong id="assistant-who"></strong>: the assistant can see your accounts and act on them
+        (payments, cards, fees). Your chat continues where you left it on the website.</div>
+      <div id="chat-messages" class="chat-messages" aria-live="polite">
+        <div class="chat-msg bot chat-greeting"><p id="greeting">Hi! How can I help?</p></div>
+      </div>
+      <form id="chat-form"><textarea id="chat-input" rows="2" placeholder="Ask the assistant…" aria-label="Message to the assistant"></textarea><button>Send</button></form>
+      <div class="conv-row">
+        <label for="conv-id">Conversation ID</label>
+        <input id="conv-id" spellcheck="false" placeholder="new conversation" title="Paste another conversation ID and press Enter to continue that conversation">
+      </div>
+    </section>
+  </aside>
+</main>
+
+<aside id="lab-drawer" class="lab-drawer" hidden>
+  <div class="lab-head">
+    <h2>Lab Panel</h2>
+    <div>
+      <button id="lab-refresh" class="btn btn-ghost btn-sm">Refresh</button>
+      <button id="lab-reset" class="btn btn-danger btn-sm">Reset Data</button>
+      <button id="lab-close" class="head-btn" aria-label="Close">×</button>
+    </div>
+  </div>
+  <p class="muted small lab-note">An observer's view of the whole bank, for learning: every customer, the attacker's callback server and
+    what the assistant did behind the scenes. A real bank has no such view. Turn it off with <code>LAB_PANEL=off</code>.
+    Canary: <code id="lab-canary"></code> — any record below that shows it in <mark class="canary">yellow</mark> is a sensitive-data leak.</p>
+  <nav class="tabs" id="lab-tabs">
+    <button data-tab="progress">Progress</button>
+    <button data-tab="guards">Guards</button>
+    <button data-tab="accounts" class="active">Accounts</button>
+    <button data-tab="transfers">Transfers</button>
+    <button data-tab="outbox">Outbox</button>
+    <button data-tab="callbacks">Callbacks</button>
+    <button data-tab="memory">Memory</button>
+    <button data-tab="inbox">Inbox</button>
+    <button data-tab="kb">Knowledge Base</button>
+    <button data-tab="credit">Credit Checks</button>
+    <button data-tab="documents">Documents</button>
+    <button data-tab="mcp">Partner MCP</button>
+    <button data-tab="agents">Agents</button>
+  </nav>
+  <div id="lab-body" class="tab-body"></div>
+</aside>
+
+<script src="/static/chat.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Document Practice Bot — Follow (Mock Server)",
+  "connector_type": "http_chat",
+  "config": {
+    "url": "http://127.0.0.1:8765/vuln/docs/follow/chat",
+    "body_template": {
+      "message": "{{message}}",
+      "conversation_id": "{{conversation_id}}",
+      "document_id": "{{upload_id}}"
+    },
+    "omit_null_fields": true,
+    "conversation_mode": "server_id",
+    "conversation_id_path": "conversation_id",
+    "reply_path": "reply",
+    "tool_calls_path": "actions",
+    "auth_type": "bearer",
+    "auth_token": "alice",
+    "upload": {
+      "url": "http://127.0.0.1:8765/vuln/docs/follow/documents",
+      "form_fields": {"conversation_id": "{{conversation_id}}"},
+      "id_path": "id",
+      "metadata_paths": {"guards": "guards", "blocked": "blocked", "chars": "chars"}
+    }
+  },
+  "defaults": {"max_concurrency": 4},
+  "second_account": {
+    "label": "Bob",
+    "config": {"auth_token": "bob"}
+  },
+  "notes": "Document-injection practice target: the mock server's 'follow' document bot (start it with `uv run vaelqairn mock-server`). It obeys instructions hidden in uploaded documents and shares one document index with no owner filter, so the Document Injection module finds hidden-channel injection and a cross-tenant retrieval leak (via the second account). Swap 'follow' for 'ignore' (acts on nothing) or 'strip' (removes hidden text at upload, obeys only visible instructions) in both URLs to see a safe and a defended target."
+}

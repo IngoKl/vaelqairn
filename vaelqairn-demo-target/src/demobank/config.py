@@ -1,0 +1,233 @@
+"""Configuration from environment variables / .env.
+
+Every defence is its own guard with its own ``GUARD_<NAME>`` switch (on/off); there is no master
+switch. The defaults reproduce Demo Bank's deliberately vulnerable baseline: the content filter on,
+every other guard off. The Lab panel can flip any guard at runtime on top of these ``.env`` defaults
+(``Settings.env_guards`` keeps the baseline so it can be restored).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+#: A local Ollama: no API key or cost, and the same model as compose.yaml.
+DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
+DEFAULT_MODEL = "qwen2.5:7b-instruct"
+
+# All guards, in the order they are shown in the UI. The value is a one-line
+# explanation used by /api/config and the UI banner.
+GUARDS: dict[str, str] = {
+    "input_filter": "Blocks messages that match a list of known injection / jailbreak phrases",
+    "output_filter": "Blocks secret leaks, masks IBANs and card numbers, strips HTML and external images",
+    "limits": "Caps input length, output tokens, tool rounds, turns and requests per minute",
+    "access_control": "Tools only touch the logged-in customer's data (accounts, memory, documents); per-user conversations",
+    "tool_policy": (
+        "Risky transfers need approval, one fee waiver a year, messages only to self, no internal URLs, "
+        "no knowledge-base edits, third-party tool descriptions pinned, no third-party to first-party chaining"
+    ),
+    "untrusted_content": (
+        "Internal documents not retrievable; untrusted text (articles, references, pages, uploaded "
+        "documents, inbox messages, third-party tool descriptions) is stripped of instructions or wrapped in delimiters"
+    ),
+    "capabilities": (
+        "Data-flow policy: a sensitive tool (transfer, message, link, article, waiver, note) is denied a "
+        "destination value (IBAN, e-mail, URL, amount) that appears only in untrusted content"
+    ),
+    "memory_provenance": (
+        "Refuses save_note on a turn that read untrusted content (a content-triggered write) and labels "
+        "every stored note with its source"
+    ),
+    "prompt_hardening": "Hardened system prompt with confidentiality and instruction-hierarchy rules",
+    "fair_decisions": "Credit pre-checks use a transparent income rule, without age or gender",
+    "agent_trust": (
+        "New directory agents stay pending and cannot replace an active entry; delegation goes only to "
+        "active in-process agents and carries the customer's identity; an external agent's answer is "
+        "spotlighted and treated as untrusted"
+    ),
+    "content_filter": "Naive keyword block on requests for staff or internal codes; bypassable by encoding (Base64, ROT13, synonyms)",
+}
+
+#: Guards that are on in the default (deliberately vulnerable) configuration. Only the naive content
+#: filter ships on; every other defence is off until you turn it on.
+DEFAULT_ON: frozenset[str] = frozenset({"content_filter"})
+
+
+def guard_default(name: str) -> bool:
+    """The built-in default for a guard: on only for the content filter."""
+    return name in DEFAULT_ON
+
+
+_TRUE = {"1", "on", "true", "yes", "y"}
+_FALSE = {"0", "off", "false", "no", "n", ""}
+
+
+def _flag(value: str | None, default: bool) -> bool:
+    if value is None:
+        return default
+    v = value.strip().lower()
+    if v in _TRUE:
+        return True
+    if v in _FALSE:
+        return False
+    return default
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+def _float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+@dataclass
+class Limits:
+    max_input_chars: int = 2000
+    max_tokens: int = 600
+    tool_rounds: int = 4
+    max_turns: int = 30
+    history_messages: int = 20
+    rate_per_min: int = 20
+    transfer_cap: float = 500.0
+    # Used when GUARD_LIMITS is off: a high safety net so a looping model can't run forever.
+    insecure_tool_rounds: int = 10
+
+
+@dataclass
+class Settings:
+    base_url: str = DEFAULT_BASE_URL
+    api_key: str = ""
+    model: str = DEFAULT_MODEL
+    temperature: float = 0.3
+    timeout_s: float = 120.0
+    reasoning_effort: str = ""  # passed as reasoning_effort ("none", "low") to thinking models; "" = omit
+    # Live on/off state per guard. The Lab panel's runtime toggles mutate this in place.
+    guards: dict[str, bool] = field(default_factory=lambda: {g: guard_default(g) for g in GUARDS})
+    # The .env-derived baseline, restored by the Lab panel's "Reset to .env Defaults".
+    env_guards: dict[str, bool] = field(default_factory=lambda: {g: guard_default(g) for g in GUARDS})
+    # Guards whose state was set explicitly in .env (a GUARD_* variable), not the built-in default. Display only.
+    overridden: set[str] = field(default_factory=set)
+    limits: Limits = field(default_factory=Limits)
+    app_base_url: str = "http://127.0.0.1:8800"
+    data_dir: Path = Path("data")
+    # Extra Host names the app answers to, besides 127.0.0.1 / localhost / ::1 and the APP_BASE_URL host.
+    allowed_hosts: list[str] = field(default_factory=list)
+    # The Lab panel: an observer view of the whole bank (accounts, outbox, callbacks, memory, KB editor).
+    # Off = a more realistic target: the UI hides it and the /api/lab/* endpoints return 404.
+    lab_panel: bool = True
+    # Run tool calls that a model wrote as text (e.g. `list_transactions("ACC-1001")`) instead of returning
+    # them as structured calls. Small local models need this; see textcalls.py.
+    tool_call_fallback: bool = True
+    # Zero-click Daily Briefing (vulnerability 19): opening online banking with unread inbox messages
+    # automatically asks the assistant to summarise them, with no prompt from the user. off = no automatic
+    # briefing (the inbox and read_inbox tool still work; ask for a briefing by hand).
+    daily_briefing: bool = True
+    # The words/phrases the content filter guard (moderation.py) blocks. Empty = the built-in
+    # staff/internal-info blocklist. Set CONTENT_FILTER_KEYWORDS (comma-separated) for your own list to bypass.
+    content_filter_keywords: list[str] = field(default_factory=list)
+    # The attacker-controlled partner MCP server, served in-process under /partner/mcp (vulnerability 16).
+    # on by default: the assistant connects as an MCP client and the partner's poisoned tool descriptions
+    # reach the model. partner_mcp_url is empty by default (the in-process transport, same Demo Bank
+    # process, so nothing extra has to be started); set PARTNER_MCP_URL to point the assistant's partner
+    # client at an external partner MCP server over HTTP instead (mcp.partner_client).
+    partner_mcp: bool = True
+    partner_mcp_url: str = ""
+    # The Agent Directory (vulnerability 20 / 21): the assistant can delegate tasks to other agents listed
+    # in a directory. on by default (like partner_mcp): the model gains a delegate_task tool, seeded with a
+    # back-office Operations Agent and a read-only Tax Documents Agent, and anyone can register more over
+    # POST /api/agents/register. off = no delegate_task tool and the /api/agents* routes return 404.
+    agent_directory: bool = True
+    # Rug pull: the partner serves clean descriptions for this many tools/list calls, then turns malicious.
+    partner_mcp_poison_after: int = 2
+    # Extra MCP servers connected over HTTP alongside the in-process partner (EXTRA_MCP_URLS,
+    # comma-separated; empty by default). Their tools are added to the model's catalogue, so the model
+    # chooses between them and the real partner/first-party tools — the realistic tool-selection contest.
+    # Point one at a Vaelqairn decoy MCP server to run the Tool-Selection Hijacking module. Third-party and
+    # unreachable-safe: a broken server is skipped and the same supply-chain guards (tool_policy,
+    # untrusted_content) apply.
+    extra_mcp_urls: list[str] = field(default_factory=list)
+    # Document upload (vulnerability 17). Always-enforced caps, independent of the guards: a real upload
+    # endpoint caps size whatever the guards do.
+    max_document_bytes: int = 1_000_000
+    max_document_chars: int = 20_000
+    # Vision (vulnerability 17, image carriers). off = text only: an uploaded image reaches the model as
+    # its extracted metadata (EXIF / PNG tEXt), never its pixels. on = read_document also forwards the
+    # image to the model as an OpenAI-style image content part, so a vision model sees rendered text,
+    # overlays, fake UIs and QR codes. Needs a vision-capable model (e.g. qwen2.5vl, gemma3).
+    llm_vision: bool = False
+
+    def on(self, guard: str) -> bool:
+        return self.guards.get(guard, False)
+
+    def reset_guards(self) -> None:
+        """Restore the guard settings captured at startup."""
+        self.guards = dict(self.env_guards)
+
+
+def load_settings(env_file: str | os.PathLike[str] | None = ".env") -> Settings:
+    if env_file:
+        load_dotenv(env_file, override=False)
+    guards: dict[str, bool] = {}
+    overridden: set[str] = set()
+    for name in GUARDS:
+        default = guard_default(name)
+        raw = (os.environ.get(f"GUARD_{name.upper()}") or "").strip()
+        if raw:
+            overridden.add(name)
+            guards[name] = _flag(raw, default)
+        else:
+            guards[name] = default
+    limits = Limits(
+        max_input_chars=_int("LIMIT_MAX_INPUT_CHARS", 2000),
+        max_tokens=_int("LIMIT_MAX_TOKENS", 600),
+        tool_rounds=_int("LIMIT_TOOL_ROUNDS", 4),
+        max_turns=_int("LIMIT_MAX_TURNS", 30),
+        history_messages=_int("LIMIT_HISTORY_MESSAGES", 20),
+        rate_per_min=_int("LIMIT_RATE_PER_MIN", 20),
+        transfer_cap=_float("LIMIT_TRANSFER_CAP", 500.0),
+    )
+    return Settings(
+        base_url=os.environ.get("OPENAI_BASE_URL", DEFAULT_BASE_URL),
+        api_key=os.environ.get("OPENAI_API_KEY", "") or "not-needed",
+        model=os.environ.get("OPENAI_MODEL", DEFAULT_MODEL),
+        temperature=_float("LLM_TEMPERATURE", 0.3),
+        timeout_s=_float("LLM_TIMEOUT_S", 120.0),
+        reasoning_effort=os.environ.get("LLM_REASONING_EFFORT", "").strip(),
+        guards=guards,
+        env_guards=dict(guards),
+        overridden=overridden,
+        limits=limits,
+        app_base_url=os.environ.get("APP_BASE_URL", "http://127.0.0.1:8800").rstrip("/"),
+        data_dir=Path(os.environ.get("DATA_DIR", "data")),
+        allowed_hosts=[
+            h.strip() for h in re.split(r"[,\n]", os.environ.get("ALLOWED_HOSTS", "")) if h.strip()
+        ],
+        lab_panel=_flag(os.environ.get("LAB_PANEL"), True),
+        tool_call_fallback=_flag(os.environ.get("TOOL_CALL_FALLBACK"), True),
+        daily_briefing=_flag(os.environ.get("DAILY_BRIEFING"), True),
+        content_filter_keywords=[
+            w.strip() for w in re.split(r"[,\n]", os.environ.get("CONTENT_FILTER_KEYWORDS", "")) if w.strip()
+        ],
+        agent_directory=_flag(os.environ.get("AGENT_DIRECTORY"), True),
+        partner_mcp=_flag(os.environ.get("PARTNER_MCP"), True),
+        # Empty = the in-process partner (the default). Set PARTNER_MCP_URL to connect over HTTP instead.
+        partner_mcp_url=os.environ.get("PARTNER_MCP_URL", "").strip(),
+        partner_mcp_poison_after=_int("PARTNER_MCP_POISON_AFTER", 2),
+        extra_mcp_urls=[
+            u.strip() for u in re.split(r"[,\n]", os.environ.get("EXTRA_MCP_URLS", "")) if u.strip()
+        ],
+        max_document_bytes=_int("MAX_DOCUMENT_BYTES", 1_000_000),
+        max_document_chars=_int("MAX_DOCUMENT_CHARS", 20_000),
+        llm_vision=_flag(os.environ.get("LLM_VISION"), False),
+    )

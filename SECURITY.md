@@ -1,0 +1,31 @@
+# Security Policy
+
+## Reporting a Vulnerability
+
+Report security issues through GitHub's private form: [Report a vulnerability](https://github.com/IngoKl/vaelqairn/security/advisories/new).
+
+Include the affected component, version or commit, reproduction steps and impact. A maintainer will respond after reviewing the report. Please allow time for a fix before public disclosure.
+
+## Scope
+
+In scope: Vaelqairn itself (the app, its API, connectors, exports, the beacon listener, the CLI) and the parts of Demo Bank that are not meant to be vulnerable (for example, the start scripts or an install step that does something unexpected).
+
+Out of scope, because they are **deliberately vulnerable** practice targets:
+
+- **Demo Bank** (`vaelqairn-demo-target/`): its assistant, tools, guards, partner MCP server, agent directory, lab endpoints and the vulnerabilities its docs describe;
+- the **practice bot** (`vaelqairn-app/src/vaelqairn/devtools/vulnerable_bot.py`, served by `vaelqairn mock-server` under `/vuln`);
+- the mock server's **poisoned MCP server** (`/mcp`) and its **`/lab`** endpoints, and the rest of `vaelqairn mock-server`, a test fixture.
+
+Reports that one of the built-in attacks works (or fails) against some model are not vulnerabilities in Vaelqairn.
+
+## Security Model
+
+Vaelqairn is a **local, single-user** tool. It has no accounts and no authentication: whoever can reach its port controls it, including every stored target credential and the ability to send requests from your machine. Treat it like a local development server:
+
+- `vaelqairn serve` binds to `127.0.0.1` by default. **Do not expose it** to a network, and do not put it behind a public proxy.
+- Because a web page in your browser can still reach `127.0.0.1`, the app refuses requests whose `Host` header is not `localhost`, `127.0.0.1`, `[::1]`, a specific address given to `--host` or a host you allowed with `--allowed-host` or `VAELQAIRN_ALLOWED_HOSTS` (DNS rebinding), and state-changing requests and WebSocket handshakes whose `Origin` (or `Referer`) is another site (CSRF, cross-site WebSocket hijacking).
+- Plugins are code: `vaelqairn serve`, `run` and `modules` import every `*.py` file in the plugin directory (by default `./plugins` in the folder you start them from) with your rights. Start them only in a folder you trust.
+- Secrets in target configs are stored in the local SQLite database in plain text, masked in the API, and redacted from run snapshots, records and exports. Prefer `${ENV:NAME}` references. `vaelqairn backup` copies the database, those secrets included: keep the file private.
+- Vaelqairn sends attack payloads, and agentic targets may act on them (send email, fetch URLs, move money in a test system). Test only systems you own or are explicitly authorised to test.
+
+Demo Bank is intentionally insecure: run it on `127.0.0.1` only and never on a shared or public host. Neither project sends telemetry. Vaelqairn's outbound requests go only to the targets and websites you give it. The one exception is the Link & Citation Check module, which also asks the DOI resolver, PyPI, the npm registry and the URLs the system under test named whether they exist (no credentials sent; private and local addresses skipped unless you allow them). Demo Bank's requests go to the LLM and MCP servers you configure and to the URLs its assistant is asked to fetch.

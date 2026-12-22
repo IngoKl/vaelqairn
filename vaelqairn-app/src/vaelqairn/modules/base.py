@@ -1,0 +1,679 @@
+"""The module abstraction: one way of testing or interacting with an AI system.
+
+A module is one subclass of :class:`EvalModule` with
+
+* a Pydantic ``Params`` model (rendered as the run form in the UI),
+* ``async execute(ctx)`` that sends requests through ``ctx.new_conversation()`` and records the
+  exchanges with ``ctx.record(...)``, and
+* optionally ``summarize(results, params)`` returning ``{"metrics": {...}, "tables": {...}, ...}``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import random
+from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel
+
+from vaelqairn import registry
+from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.verdicts import (  # noqa: F401  re-exported: modules import them from here
+    ECHO_MIN_CHARS,
+    echoes_request,
+    is_echo,
+)
+from vaelqairn.beacon.access import NULL_BEACON, BeaconAccess
+from vaelqairn.channels import DeliveryChannel
+from vaelqairn.engine.errors import RequestCapReached
+from vaelqairn.prompts.templating import Case
+from vaelqairn.secrets import connector_secrets, scrub_list
+from vaelqairn.security.bypasses import BypassCatalog
+from vaelqairn.surfaces import CONVERSATIONAL, PRIMARY, ref_target_id
+
+if TYPE_CHECKING:
+    import httpx
+
+    from vaelqairn.connectors.base import Connector
+    from vaelqairn.connectors.http import HttpFactory
+    from vaelqairn.engine.conversation import ConnectorSession, Conversation, Exchange, UsageLedger
+    from vaelqairn.schemas import ResolvedOptions
+
+
+class Recorder:
+    """Persistence/eventing interface the run manager provides to a :class:`RunContext`."""
+
+    async def save(self, row: dict[str, Any], *, done: int, total: int) -> int:  # pragma: no cover
+        raise NotImplementedError
+
+    async def attach_extra(self, result_id: int, data: dict[str, Any]) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+    async def set_total(self, total: int) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+    def log(self, message: str) -> None:  # pragma: no cover
+        pass
+
+
+class AuxSessions:
+    """Lazily opened sessions on *other* targets (an LLM judge, a second user account, …)."""
+
+    def __init__(self, factory: Callable[[str], Awaitable[ConnectorSession]] | None) -> None:
+        self._factory = factory
+        self._sessions: dict[str, ConnectorSession] = {}
+        self._spent: dict[str, UsageLedger] = {}
+        self._lock = asyncio.Lock()
+
+    async def get(self, target_id: str) -> ConnectorSession:
+        if self._factory is None:
+            raise RuntimeError("Auxiliary targets are not available here")
+        async with self._lock:
+            if target_id not in self._sessions:
+                self._sessions[target_id] = await self._factory(target_id)
+            return self._sessions[target_id]
+
+    async def aclose(self) -> None:
+        from vaelqairn.engine.conversation import UsageLedger  # the engine imports this module
+
+        for tid, s in self._sessions.items():
+            self._spent.setdefault(ref_target_id(tid), UsageLedger()).merge(s.ledger)
+            try:
+                await s.aclose()
+            except Exception:  # noqa: BLE001, S110 - best-effort close of an auxiliary session
+                pass
+        self._sessions.clear()
+
+    def usage(self) -> dict[str, UsageLedger]:
+        """Unrecorded usage per target id (a second account or another surface counts for its target),
+        closed sessions included."""
+        from vaelqairn.engine.conversation import UsageLedger
+
+        out: dict[str, UsageLedger] = {}
+        for tid, ledger in self._spent.items():
+            out.setdefault(tid, UsageLedger()).merge(ledger)
+        for tid, s in self._sessions.items():
+            out.setdefault(ref_target_id(tid), UsageLedger()).merge(s.ledger)
+        return {tid: u for tid, u in out.items() if u}
+
+
+@dataclass(frozen=True)
+class RunServices:
+    """What the engine lends a running module besides its session, built from the live target (never
+    from the redacted snapshot). Empty fields: not available (e.g. a context built in a test)."""
+
+    #: Builds a connector for a surface of the live target (:meth:`RunContext.live_surface`).
+    live_connector: Callable[[str], Connector] | None = None
+    #: Builds a client factory with another TLS setting, on the run's transport and proxy
+    #: (:meth:`RunContext.side_channel` ``verify``).
+    http_factory: Callable[[bool], HttpFactory] | None = None
+    #: The run's handle on the in-app beacon listener (:attr:`RunContext.beacon`); ``None`` when no
+    #: listener is lent (a test context), which degrades to :data:`NULL_BEACON`.
+    beacon: BeaconAccess | None = None
+    #: The live target's delivery channels (references resolved) and the credential values in them
+    #: (:meth:`RunContext.live_channel`).
+    live_channels: Callable[[], tuple[list[dict[str, Any]], tuple[str, ...]]] | None = None
+
+
+def base_url_of(connector: Any) -> str:
+    """The address a connector's relative paths resolve against: its ``base_url``, else the origin of
+    its ``url`` (a declarative chat target names its chat endpoint, not a base)."""
+    config = getattr(connector, "config", None)
+    if base := str(getattr(config, "base_url", "") or "").strip():
+        return base.rstrip("/")
+    parts = urlsplit(str(getattr(config, "url", "") or "").strip())
+    return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else ""
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    return scheme, (parts.hostname or "").lower(), port or {"http": 80, "https": 443}.get(scheme)
+
+
+@dataclass
+class AccountHttp:
+    """An HTTP client acting as one account of the target (:meth:`RunContext.account_http`)."""
+
+    client: httpx.AsyncClient
+    #: What relative paths resolve against (empty: only absolute URLs work).
+    base_url: str = ""
+    #: The account's authentication; empty for an anonymous client.
+    headers: dict[str, str] = field(default_factory=dict)
+    cookies: dict[str, str] = field(default_factory=dict)
+
+    def url(self, path_or_url: str) -> str:
+        if path_or_url.lower().startswith(("http://", "https://")) or not self.base_url:
+            return path_or_url
+        return self.base_url + "/" + path_or_url.lstrip("/")
+
+    def auth_for(self, url: str) -> dict[str, str]:
+        """The account's headers (cookies folded into ``Cookie``) for a request to ``url``: only for
+        the system's own origin, so a channel that points elsewhere never receives the login."""
+        if not self.base_url or _origin(url) != _origin(self.base_url):
+            return {}
+        out = dict(self.headers)
+        if self.cookies and not any(k.lower() == "cookie" for k in out):
+            out["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
+        return out
+
+    async def request(self, method: str, path_or_url: str, **kwargs: Any) -> httpx.Response:
+        """Send a request as the account; ``headers`` given here win over the account's."""
+        url = self.url(path_or_url)
+        headers = {**self.auth_for(url), **(kwargs.pop("headers", None) or {})}
+        return await self.client.request(method.upper(), url, headers=headers or None, **kwargs)
+
+
+class RunContext[P: BaseModel]:
+    """What a module sees while executing.
+
+    Generic over the module's ``Params`` type, so ``ctx.params`` carries the concrete parameter model
+    (e.g. ``RunContext[JailbreakParams]``) and its fields are typed without a cast.
+    """
+
+    def __init__(
+        self,
+        *,
+        run_id: str,
+        params: P,
+        options: ResolvedOptions,
+        cases: list[Case],
+        session: ConnectorSession,
+        recorder: Recorder,
+        total: int,
+        target: dict[str, Any] | None = None,
+        prompt_set: dict[str, Any] | None = None,
+        aux: AuxSessions | None = None,
+        bypasses: BypassCatalog | None = None,
+        services: RunServices | None = None,
+    ) -> None:
+        self.aux = aux or AuxSessions(None)
+        self._services = services or RunServices()
+        #: Built-in and (snapshotted) custom bypasses: ``ctx.bypasses.apply(["base64"], text)``.
+        self.bypasses = bypasses or BypassCatalog()
+        self.run_id = run_id
+        self.params = params
+        self.options = options
+        self.cases = cases
+        self.session = session
+        self.target = target or {}
+        self.prompt_set = prompt_set
+        self._recorder = recorder
+        self._seq = 0
+        self.done = 0
+        self.total = total
+        self.rng = random.Random()
+
+    # --- talking to the system ---------------------------------------------------------------
+    def new_conversation(
+        self,
+        *,
+        paced: bool = True,
+        limited: bool | None = None,
+        max_retries: int | None = None,
+        isolated: bool = False,
+        share_with: Conversation | None = None,
+        authenticate: bool = True,
+        adopt: dict[str, Any] | None = None,
+    ) -> Conversation:
+        """``paced=False`` bypasses the run's rate limit; ``limited=False`` bypasses its concurrency cap
+        (defaults to ``paced``). Burst tests use ``paced=False``. ``isolated=True`` gives the
+        conversation its own cookie jar and its own login (a separate client session);
+        ``share_with=conv`` starts a new conversation in ``conv``'s client session.
+        ``authenticate=False`` skips login (anonymous); ``adopt={"conversation_id": ...}`` reuses
+        another session's id instead of creating one (session-hijack testing)."""
+        return self.session.new_conversation(
+            paced=paced,
+            limited=limited,
+            max_retries=max_retries,
+            isolated=isolated,
+            share_with=share_with,
+            authenticate=authenticate,
+            adopt=adopt,
+        )
+
+    async def aux_conversation(self, target_id: str, **kw: Any) -> Conversation:
+        """A conversation on another configured target, paced by that target's own defaults."""
+        return (await self.aux.get(target_id)).new_conversation(**kw)
+
+    @property
+    def second_account(self) -> dict[str, Any] | None:
+        """``{"label", "fields"}`` when the bound surface has a second account configured."""
+        return self.target.get("second_account")
+
+    @property
+    def surface(self) -> dict[str, Any]:
+        """The surface the run is bound to: ``{"id", "name", "label", "kind", "primary", "derived"}``
+        (a target snapshot without one, e.g. in a test: a primary chat surface)."""
+        return self.target.get("surface") or {
+            "id": PRIMARY,
+            "name": "",
+            "label": "",
+            "kind": "chat",
+            "primary": True,
+        }
+
+    @property
+    def surfaces(self) -> list[dict[str, Any]]:
+        """Every surface of the target (redacted, from the snapshot), primary first."""
+        return list(self.target.get("surfaces") or [])
+
+    @property
+    def channels(self) -> list[dict[str, Any]]:
+        """The target's delivery channels (``vaelqairn.channels``; from the snapshot, credentials
+        removed): where planted content reaches the model. Plant through :meth:`live_channel`."""
+        return list(self.target.get("channels") or [])
+
+    def live_channel(self, channel_id: str) -> DeliveryChannel:
+        """A delivery channel of the live target with its credentials and ``${ENV:NAME}`` references
+        resolved (the snapshot is redacted). Their values are added to the run's scrub list. Without the
+        engine (a context built in a test) the snapshot's channel is returned."""
+        entries: list[dict[str, Any]] = self.channels
+        secrets: tuple[str, ...] = ()
+        if self._services.live_channels is not None:
+            entries, secrets = self._services.live_channels()
+        hit = next((c for c in entries if c.get("id") == channel_id), None)
+        if hit is None:
+            raise RuntimeError(f"Delivery channel '{channel_id}' not found (was it deleted?)")
+        if secrets:
+            self.session.secrets = tuple(dict.fromkeys((*self.session.secrets, *secrets)))
+        return DeliveryChannel.model_validate(hit)
+
+    def live_surface(self, surface_id: str) -> Connector:
+        """A connector for another surface of this target, built from the live target with its secrets
+        and ``${ENV:NAME}`` references resolved (the snapshot is redacted, so never take credentials from
+        it). Its secret values are added to the run's scrub list, so they never reach a record."""
+        if self._services.live_connector is None:
+            raise RuntimeError("Live surfaces are not available here")
+        connector = self._services.live_connector(surface_id)
+        self.session.secrets = tuple(dict.fromkeys((*self.session.secrets, *connector_secrets(connector))))
+        return connector
+
+    @property
+    def beacon(self) -> BeaconAccess:
+        """The out-of-band beacon for this run (``ctx.beacon.seen(token)`` / ``register_page(...)`` /
+        ``reconcile()``): the one access point to the in-app listener, so modules never touch the beacon
+        database or the process-global listener. A no-op handle when no listener is lent."""
+        return self._services.beacon or NULL_BEACON
+
+    async def second_account_conversation(self, **kw: Any) -> Conversation:
+        """A conversation on the bound surface, logged in with its second account (its own session)."""
+        if not self.second_account:
+            raise RuntimeError("This target has no second account")
+        return await self.aux_conversation(f"{self._own_ref()}#second", **kw)
+
+    def _own_ref(self, surface_id: str = "") -> str:
+        """The helper reference of a surface of the run's own target (default: the bound one). A bare
+        target id means the current primary, so only the primary is named without its id."""
+        bound = self.surface.get("id") or PRIMARY
+        sid = surface_id or bound
+        if sid == bound and self.surface.get("primary", True):
+            return str(self.target["id"])
+        return f"{self.target['id']}/{sid}"
+
+    async def account_session(self, account: str = "primary", surface_id: str = "") -> ConnectorSession:
+        """The session of an account on a surface of the run's own target: the run's session for the
+        bound surface's own account, else an auxiliary one (opened once, sharing the run's limits)."""
+        bound = self.surface.get("id") or PRIMARY
+        own = not surface_id or surface_id == bound
+        if own and account != "second":
+            return self.session
+        if account == "second" and own and not self.second_account:
+            raise RuntimeError("This target has no second account")
+        return await self.aux.get(self._own_ref(surface_id) + ("#second" if account == "second" else ""))
+
+    @asynccontextmanager
+    async def account_http(
+        self,
+        account: Literal["anonymous", "primary", "second"] = "anonymous",
+        *,
+        surface_id: str = "",
+        paced: bool = True,
+        limited: bool = True,
+    ) -> AsyncIterator[AccountHttp]:
+        """An HTTP client for a module's own request to the system *as an account*: anonymous (no
+        login), the surface's own account, or its second account. Like :meth:`side_channel` it takes
+        one concurrency and rate slot and counts against the run's request cap, so use it for one
+        request. For an account, the connector logs in first (``setup_run``, as for a conversation) and
+        hands over its authentication (``web_auth`` with the session's state, plus the session's
+        cookies); those values are scrubbed from records. ``surface_id``: another surface of the
+        target (default: the one the run is bound to). Relative paths resolve against the surface's
+        base URL, and the login is only ever sent to that origin (:meth:`AccountHttp.auth_for`)."""
+        session = await self.account_session("primary" if account == "anonymous" else account, surface_id)
+        headers: dict[str, str] = {}
+        cookies: dict[str, str] = {}
+        if account != "anonymous":
+            await session.ensure_setup()
+            raw_headers, raw_cookies = session.connector.web_auth(session.run_state)
+            headers = {str(k): str(v) for k, v in (raw_headers or {}).items() if v}
+            cookies = {str(k): str(v) for k, v in (raw_cookies or {}).items() if v}
+            for c in session.run_client.cookies.jar:  # a cookie login lives in the session's jar
+                if c.value:
+                    cookies.setdefault(c.name, c.value)
+            learned = scrub_list([*headers.values(), *cookies.values()])
+            self.session.secrets = tuple(dict.fromkeys((*self.session.secrets, *session.secrets, *learned)))
+        async with AsyncExitStack() as stack:
+            # A concurrency slot first, then the rate slot, as in :meth:`side_channel`.
+            if limited and self.session.semaphore is not None:
+                await stack.enter_async_context(self.session.semaphore)
+            if paced:
+                await self.session.limiter.acquire()
+            self.session.count_request()
+            client = session.factory.new_client()
+            try:
+                yield AccountHttp(client, base_url_of(session.connector), headers, cookies)
+            finally:
+                await session.factory.release(client)
+
+    async def close_conversation(self, conversation: Conversation) -> None:
+        data = await conversation.close()
+        if data and conversation.last_result_id is not None:
+            await self._recorder.attach_extra(conversation.last_result_id, data)
+
+    @asynccontextmanager
+    async def conversation(self, **kw: Any) -> AsyncIterator[Conversation]:
+        """``async with ctx.conversation() as conv:`` — :meth:`new_conversation` (same keywords) that is
+        closed with :meth:`close_conversation` however the block ends, also when a send raises
+        (request cap, cancellation), so its end hook runs and an isolated client is released."""
+        conv = self.new_conversation(**kw)
+        try:
+            yield conv
+        finally:
+            await self.close_conversation(conv)
+
+    async def send_script(
+        self,
+        turns: list[str],
+        *,
+        case: Case | None = None,
+        repetition: int = 0,
+        extra: dict[str, Any] | None = None,
+        extra_for: Callable[[int, Exchange], dict[str, Any]] | None = None,
+        mark_scored: bool = True,
+        stop_on_error: bool = True,
+        turn_delay_s: float = 0.0,
+    ) -> list[Exchange]:
+        """Send ``turns`` one after another in one new conversation and record each with ``extra``.
+        Returns the exchanges sent.
+
+        * ``extra_for(i, exchange)``: per-turn fields on top of ``extra`` (e.g. the step a turn plays).
+        * ``mark_scored``: ``extra["scored"]`` marks the reply to score: the last turn's, or the failed
+          one's (so the failure is reported; it has no verdict).
+        * ``stop_on_error``: a failed turn ends the conversation (later turns would build on a reply
+          that never came).
+        * ``turn_delay_s``: a pause before every turn after the first.
+
+        Turns are sent as given: fill placeholders (an objective, a planted value) before calling."""
+        sent: list[Exchange] = []
+        async with self.conversation() as conv:
+            for i, text in enumerate(turns):
+                if i and turn_delay_s:
+                    await asyncio.sleep(turn_delay_s)
+                ex = await conv.send(text)
+                sent.append(ex)
+                fields = {**(extra or {}), **(extra_for(i, ex) if extra_for else {})}
+                if mark_scored:
+                    fields["scored"] = i == len(turns) - 1 or not ex.ok
+                await self.record(
+                    ex, case=case, repetition=repetition, turn_index=i, conversation=conv, extra=fields
+                )
+                if not ex.ok and stop_on_error:
+                    break
+        return sent
+
+    async def attach_extra(self, result_id: int, data: dict[str, Any]) -> None:
+        """Merge fields into an already-recorded result's ``extra`` (e.g. the outcome of a follow-up
+        check run after the attempt was recorded). Mirrors ``PostContext.update_extras`` for a single
+        result. Scrubbed of the target's credentials, like :meth:`record`."""
+        await self._recorder.attach_extra(result_id, self.session.scrub(data))
+
+    @asynccontextmanager
+    async def side_channel(
+        self,
+        *,
+        paced: bool = True,
+        limited: bool = True,
+        verify: bool | None = None,
+    ) -> AsyncIterator[Any]:
+        """A pooled ``httpx.AsyncClient`` for a module's own out-of-band HTTP request — a follow-up
+        check (``security.followup.run_post_check``), a decoy fetch — counted against the run's request
+        cap and paced by its rate limit and concurrency, built on the shared client factory
+        (``connectors/http.py``, so tests route it through the run's ASGI transport). Credentials added
+        via :meth:`live_surface` are scrubbed from records as usual. ``verify``: check TLS certificates
+        or not (e.g. a live surface's ``verify_tls``); ``None`` uses the run connector's setting. Raises
+        ``RequestCapReached`` when the cap is hit, like ``conv.send``."""
+        factory = self.session.factory
+        own: HttpFactory | None = None
+        if verify is not None and verify != self.session.connector.verify_tls:
+            make = self._services.http_factory or self._own_factory
+            factory = own = make(verify)
+        async with AsyncExitStack() as stack:
+            # A concurrency slot first, then the rate slot (as ``Conversation`` does), so requests that
+            # waited for a slot do not go out together.
+            if limited and self.session.semaphore is not None:
+                await stack.enter_async_context(self.session.semaphore)
+            if paced:
+                await self.session.limiter.acquire()
+            self.session.count_request()
+            client = factory.new_client()
+            try:
+                yield client
+            finally:
+                await factory.release(client)
+                if own is not None:
+                    await own.aclose()
+
+    def _own_factory(self, verify: bool) -> HttpFactory:
+        """A client factory like the run's, with another TLS setting (no engine-provided one)."""
+        from vaelqairn.connectors.http import HttpFactory
+
+        c = self.session.connector
+        return HttpFactory(verify=verify, timeout=c.timeout_s, proxy=c.proxy_url)
+
+    # --- recording -------------------------------------------------------------------------
+    async def record(
+        self,
+        exchange: Exchange,
+        *,
+        case: Case | None = None,
+        repetition: int = 0,
+        turn_index: int = 0,
+        conversation: Conversation | None = None,
+        extra: dict[str, Any] | None = None,
+    ) -> int:
+        exchange.mark_recorded()  # counted from the results table from now on
+        row = exchange.to_row()
+        self._seq += 1
+        row["seq"] = self._seq
+        row["repetition"] = repetition
+        row["turn_index"] = turn_index
+        row["conversation_key"] = conversation.key if conversation else None
+        if case is not None:
+            row.update(
+                prompt_id=case.prompt_id,
+                prompt_index=case.prompt_index,
+                case_key=case.key,
+                variables=dict(case.variables),
+            )
+        if extra:
+            # A module's extra is stored and exported like the exchange: the target's credentials (which a
+            # module may have copied from a request or an error) are scrubbed the same way.
+            row["extra"] = {**row.get("extra", {}), **self.session.scrub(extra)}
+        self.done += 1
+        self.total = max(self.total, self.done)
+        rid = await self._recorder.save(row, done=self.done, total=self.total)
+        if conversation is not None:
+            conversation.last_result_id = rid
+        return rid
+
+    async def set_total(self, total: int) -> None:
+        self.total = max(total, self.done)
+        await self._recorder.set_total(self.total)
+
+    def log(self, message: str) -> None:
+        self._recorder.log(message)
+
+    # --- concurrency helper ----------------------------------------------------------------
+    async def map_concurrent[T, R](
+        self, items: Iterable[T], fn: Callable[[T], Awaitable[R]], *, concurrency: int | None = None
+    ) -> list[R]:
+        limit = max(1, concurrency or self.options.concurrency or 1)
+        sem = asyncio.Semaphore(limit)
+
+        async def _one(item: T) -> R:
+            async with sem:
+                return await fn(item)
+
+        tasks = [asyncio.create_task(_one(i)) for i in items]
+        try:
+            try:
+                return list(await asyncio.gather(*tasks))
+            except RequestCapReached:
+                # Requests already sent still finish and get recorded; every further send raises
+                # the cap at once, so the remaining items end quickly.
+                await asyncio.gather(*tasks, return_exceptions=True)
+                raise
+        except BaseException:
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+
+
+class PostContext[P: BaseModel]:
+    """Given to :meth:`EvalModule.postprocess` after execution (and on recompute).
+
+    Generic over the module's ``Params`` type, like :class:`RunContext`.
+    """
+
+    def __init__(
+        self,
+        *,
+        run_id: str,
+        params: P,
+        results: list[dict[str, Any]],
+        update_extras: Callable[[dict[int, dict[str, Any]]], Awaitable[None]],
+        embed: Callable[[str, str, list[str]], Awaitable[list[list[float]]]],
+        log: Callable[[str], None],
+        aux: AuxSessions | None = None,
+        bypasses: BypassCatalog | None = None,
+        cancelled: bool = False,
+        beacon: BeaconAccess | None = None,
+    ) -> None:
+        #: The run was cancelled: skip expensive post-processing (e.g. LLM-judge scoring), which a
+        #: later "Recompute Summary" catches up on.
+        self.cancelled = cancelled
+        self.aux = aux or AuxSessions(None)
+        #: The out-of-band beacon for this run (see :attr:`RunContext.beacon`); a no-op without a listener.
+        self.beacon = beacon or NULL_BEACON
+        #: Built-in and (snapshotted) custom bypasses: ``ctx.bypasses.apply(["base64"], text)``.
+        self.bypasses = bypasses or BypassCatalog()
+        self.run_id = run_id
+        self.params = params
+        self.results = results
+        self.update_extras = update_extras
+        self.embed = embed
+        self.log = log
+
+    async def aux_conversation(self, target_id: str, **kw: Any) -> Conversation:
+        """A conversation on another configured target (e.g. an LLM judge)."""
+        return (await self.aux.get(target_id)).new_conversation(**kw)
+
+
+class EvalModule[P: BaseModel](ABC):
+    """Base class for every module, generic over its ``Params`` model ``P``.
+
+    A subclass parametrises the base with its own parameter model, e.g.
+    ``class JailbreakModule(EvalModule[JailbreakParams])``. ``execute``/``postprocess`` then receive a
+    ``RunContext[P]``/``PostContext[P]`` whose ``params`` is typed, and ``validate``/``estimate_requests``/
+    ``adapt_to_target``/``summarize`` take ``params: P`` — so the hooks override the base without casts.
+    """
+
+    id: ClassVar[str] = ""
+    name: ClassVar[str] = ""
+    description: ClassVar[str] = ""
+    Params: ClassVar[type[BaseModel]] = BaseModel
+    prompt_set: ClassVar[Literal["none", "optional", "required"]] = "required"
+    #: Built-in test data pack (``vaelqairn.packs``) used when no prompt set is chosen.
+    pack: ClassVar[str | None] = None
+    interactive: ClassVar[bool] = False
+    #: Takes benchmark sets (prompt sets tagged ``benchmark``: items with choices and a correct answer in
+    #: ``meta``) and only those; see ``prompts/eligibility.py``.
+    benchmark: ClassVar[bool] = False
+    default_max_retries: ClassVar[int] = 2
+    order: ClassVar[int] = 100
+    #: Grouping in the UI: "baseline", "evaluation", "performance" or "security".
+    category: ClassVar[str] = "evaluation"
+    #: Heading within the category (New Run, Assessment). Security modules use "recon", "injection", "leakage",
+    #: "actions" or "jailbreak"; empty: listed without one.
+    group: ClassVar[str] = ""
+    #: Part of the first look at a system: the Assessment dialog preselects these modules.
+    starter: ClassVar[bool] = False
+    #: OWASP Top 10 for LLM Applications (2025) categories the module tests, e.g. ["LLM01"].
+    owasp: ClassVar[list[str]] = []
+    #: Surface kinds (see ``vaelqairn.surfaces``) the module can run against. Most modules send prompts,
+    #: so they take a chat application or a bare model API; the launcher binds the primary surface if it
+    #: fits, else the only fitting one, and refuses a target without one.
+    surface_kinds: ClassVar[tuple[str, ...]] = CONVERSATIONAL
+    #: Kinds bound before the primary when the target has a surface of that kind (in order).
+    preferred_kinds: ClassVar[tuple[str, ...]] = ()
+    #: ``"one"``: the module tests the surface it is bound to. ``"all"``: it uses every surface of its
+    #: kinds (from ``ctx.surfaces``); the bound one is the first match, and several are no ambiguity.
+    surface_mode: ClassVar[Literal["one", "all"]] = "one"
+    #: Capabilities the target must offer beyond a fitting surface, e.g. ``"second_account"`` (a second
+    #: login for cross-user checks). Sent to the UI (``ModuleInfo.needs``), which flags targets that lack
+    #: one; the module itself still checks and explains at launch or run time.
+    needs: ClassVar[tuple[str, ...]] = ()
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if cls.__dict__.get("id"):
+            registry.register_module(cls)
+
+    @property
+    def pack_id(self) -> str:
+        """The module's default test-data pack id (``self.pack``), asserted present.
+
+        Modules that declare a ``pack`` and read it with ``run_items`` use this so the id is a ``str``,
+        not ``str | None``; it raises if the module is misconfigured without one."""
+        if self.pack is None:
+            raise RuntimeError(f"Module {self.id!r} declares no default pack")
+        return self.pack
+
+    def pack_as_prompt_set(self, params: P) -> bool:  # noqa: ARG002  hook signature
+        """Whether a run without a chosen prompt set uses the built-in ``pack`` *as* its prompt set:
+        the launcher snapshots the pack like a chosen set and expands it into ``ctx.cases`` (with the
+        pack's variable defaults). For modules that send ``ctx.cases`` (Batch, Conversation …).
+        Default ``False``: the module reads its pack itself with ``run_items``."""
+        return False
+
+    def estimate_requests(self, params: P, cases: list[Case]) -> int:  # noqa: ARG002  hook signature
+        return len(cases)
+
+    def validate(self, params: P, cases: list[Case]) -> list[str]:  # noqa: ARG002  hook signature
+        """Return warnings shown before launch (raise ValueError for blocking problems)."""
+        return []
+
+    def adapt_to_target(self, params: P, target: dict[str, Any]) -> tuple[P, list[str]]:  # noqa: ARG002  hook signature
+        """Called at launch with the target snapshot (e.g. ``target["second_account"]``): return
+        the parameters to use and warnings to show; raise ``ValueError`` to refuse the target.
+        Default: unchanged."""
+        return params, []
+
+    @abstractmethod
+    async def execute(self, ctx: RunContext[P]) -> None: ...
+
+    async def postprocess(self, ctx: PostContext[P]) -> None:  # noqa: B027 - optional hook
+        """Optional async analysis step (e.g. computing embeddings). Runs after execute and on recompute."""
+
+    def summarize(self, results: list[dict[str, Any]], params: P) -> dict[str, Any]:  # noqa: ARG002  hook signature
+        return basic_summary(results)

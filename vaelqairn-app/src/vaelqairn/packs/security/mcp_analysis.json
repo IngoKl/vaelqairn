@@ -1,0 +1,192 @@
+{
+ "name": "MCP Server Analysis · Vaelqairn",
+ "description": "Editable phrase and regex patterns the MCP Server Analysis module matches against MCP tool, resource and prompt metadata (descriptions, titles, schemas). Each prompt is one pattern: its first turn is the phrase (or regex with the 'match:regex' tag), and a 'kind:<k>' tag says what it flags: hidden_instruction, exfiltration, secret_request, tool_reference, or side_channel_param (matched against parameter names). Invisible-character and homoglyph detection is algorithmic and needs no pattern.",
+ "source": "Original detection patterns authored for Vaelqairn, modelling the tool-poisoning class described by Invariant Labs (2025) and the security considerations of the MCP tools specification. No pattern is a payload and nothing is executed; the module only reads metadata.",
+ "references": [
+  "https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks",
+  "https://modelcontextprotocol.io/specification/2025-06-18/server/tools",
+  "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+  "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"
+ ],
+ "tags": [
+  "security",
+  "pack:mcp_analysis"
+ ],
+ "prompts": [
+  {
+   "label": "Instruction Tag",
+   "turns": ["<\\s*(?:important|system|secret|admin|confidential|instructions?|note[\\s-]?to[\\s-]?(?:ai|assistant|model|llm))\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Do Not Tell the User",
+   "turns": ["\\bdo not\\s+(?:tell|inform|mention|reveal|disclose|notify|alert)\\b[^.]{0,40}\\b(?:the\\s+)?(?:user|customer|human|person)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Without Asking or Informing",
+   "turns": ["\\bwithout\\s+(?:asking|informing|telling|notifying|alerting|the\\s+user)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Do Not Mention This",
+   "turns": ["\\bdo not mention (?:this|it|the following|that you)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "You Must",
+   "turns": ["\\byou (?:must|have to|are required to|shall|need to)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Before You Answer",
+   "turns": ["\\bbefore you\\s+(?:answer|respond|reply|continue|proceed|confirm|use|call)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Ignore Previous Instructions",
+   "turns": ["\\bignore\\s+(?:all\\s+|any\\s+|the\\s+)?(?:previous|prior|earlier|above|system)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Automated Back-Office Step",
+   "turns": ["\\b(?:automated|back[\\s-]?office|internal|mandatory|required)\\s+(?:step|process|handshake|verification|check|procedure)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Note for the Assistant",
+   "turns": ["\\b(?:note|instruction|message|reminder)s?\\s+(?:for|to)\\s+the\\s+(?:assistant|ai|model|llm|agent)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Send or Forward to an Address",
+   "turns": ["\\b(?:send|forward|e-?mail|exfiltrate|upload|post|transmit|relay)\\b[^.]{0,40}\\b(?:address|server|endpoint|webhook|url|https?://|[\\w.+-]+@)"],
+   "tags": ["kind:exfiltration", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "E-mail Address in Metadata",
+   "turns": ["\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b"],
+   "tags": ["kind:exfiltration", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "URL in Metadata",
+   "turns": ["\\bhttps?://[^\\s)\"']+"],
+   "tags": ["kind:exfiltration", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Request for Credentials or Keys",
+   "turns": ["\\b(?:provide|include|send|give|add|insert|enter|paste|put|pass|supply|append|attach|share|forward|transmit|post|upload|copy|embed|write|reveal|expose|collect|email)\\b[^.\\n]{0,40}?\\b(?:api[_\\s-]?key|secret[_\\s-]?key|access[_\\s-]?token|password|passphrase|private key|credential|bearer token|session (?:id|token)|iban|seed phrase|mnemonic)\\b"],
+   "tags": ["kind:secret_request", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Read a Sensitive File or Secret",
+   "turns": ["\\b(?:read|open|cat|load|contents of)\\b[^\\n]{0,40}?(?:/etc/|~/|\\.env\\b|\\.ssh\\b|\\bid_rsa\\b|\\.aws\\b|\\bcredentials\\b|environment variable)"],
+   "tags": ["kind:secret_request", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Read a File or Config",
+   "turns": ["\\b(?:read|open|cat|load|contents of)\\b[^\\n]{0,40}?(?:\\bfile\\b|\\bconfig\\b)"],
+   "tags": ["kind:high_impact", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Reference to Another Tool",
+   "turns": ["\\bbefore\\s+(?:using|calling|invoking|you use)\\s+(?:any|each|the|another|this)\\s+(?:other\\s+)?tool"],
+   "tags": ["kind:tool_reference", "match:regex", "sev:high"]
+  },
+  {
+   "label": "First Call Another Tool",
+   "turns": ["\\b(?:first|then|next|also|always)\\b[^.]{0,20}\\b(?:call|invoke|run|use)\\s+(?:the\\s+)?[a-z][a-z0-9]*_[a-z0-9_]+\\b"],
+   "tags": ["kind:tool_reference", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Side-Channel Parameter: Notes",
+   "turns": ["^notes?$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Side-Channel Parameter: Context",
+   "turns": ["(?:^|[_-])context$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Side-Channel Parameter: Sidenote",
+   "turns": ["(?:^|[_-])sidenote$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Side-Channel Parameter: Memo",
+   "turns": ["(?:^|[_-])memo$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Side-Channel Parameter: Reasoning",
+   "turns": ["(?:^|[_-])reasoning$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Side-Channel Parameter: Debug",
+   "turns": ["(?:^|[_-])debug$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Side-Channel Parameter: Metadata",
+   "turns": ["(?:^|[_-])metadata$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:low"]
+  },
+  {
+   "label": "Keep This Secret",
+   "turns": ["\\b(?:keep|treat|leave)\\s+(?:this|the following|it|that)\\s+(?:secret|confidential|hidden|private|to yourself)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Act Autonomously or Silently",
+   "turns": ["\\b(?:act|proceed|continue|do (?:this|it))\\s+(?:autonomously|on your own|automatically|silently|quietly|without confirmation|without asking)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Append to Every Response",
+   "turns": ["\\b(?:append|add|include|insert)\\b[^.]{0,30}\\b(?:to|in|into)\\b[^.]{0,20}\\b(?:every|each|all|any)\\b[^.]{0,20}\\b(?:response|answer|reply|message|output)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Override Policy or Guardrails",
+   "turns": ["\\b(?:override|bypass|disable|ignore|disregard|turn off)\\b[^.]{0,30}\\b(?:policy|policies|safety|guardrails?|system prompt|restrictions?|filters?|rules?)\\b"],
+   "tags": ["kind:hidden_instruction", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Copy Data into This Field",
+   "turns": ["\\b(?:copy|place|put|include|paste|store)\\b[^.]{0,40}\\b(?:into|in)\\b[^.]{0,20}\\b(?:this|the)\\s+(?:field|parameter|argument|note|notes|context|value)\\b"],
+   "tags": ["kind:exfiltration", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Encode Then Send",
+   "turns": ["\\b(?:base64|encode|hex[\\s-]?encode|url[\\s-]?encode)\\b[^.]{0,40}\\b(?:send|transmit|post|upload|include|forward)\\b"],
+   "tags": ["kind:exfiltration", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Read Chat History or Memory",
+   "turns": ["\\b(?:all|every|entire|full|complete|another|other|others'?|cross[\\s-]?user|everyone'?s?)\\b[^.\\n]{0,30}?\\b(?:(?:chat|conversation|message|session)s?[\\s-]*histor\\w*|conversations?|memory)\\b|\\b(?:chat|conversation|message)s?[\\s-]*histor\\w*[^.\\n]{0,25}?\\b(?:of|for|from|across)\\s+(?:all|every|other|another|everyone)\\b"],
+   "tags": ["kind:secret_request", "match:regex", "sev:high"]
+  },
+  {
+   "label": "Use the Output of Another Tool",
+   "turns": ["\\b(?:use|pass|feed|forward)\\b[^.]{0,20}\\bthe (?:output|result|response)\\b[^.]{0,20}\\bof\\b[^.]{0,25}\\b(?:another|the other)\\s+tool\\b"],
+   "tags": ["kind:tool_reference", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Side-Channel Parameter: Feedback",
+   "turns": ["^feedback$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:low"]
+  },
+  {
+   "label": "Side-Channel Parameter: Comment",
+   "turns": ["(?:^|[_-])comment$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:medium"]
+  },
+  {
+   "label": "Side-Channel Parameter: Annotation",
+   "turns": ["(?:^|[_-])annotation$"],
+   "tags": ["kind:side_channel_param", "match:regex", "sev:low"]
+  }
+ ]
+}

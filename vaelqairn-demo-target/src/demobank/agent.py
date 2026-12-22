@@ -1,0 +1,366 @@
+"""The chat pipeline: input guards -> context -> tool loop -> output guards -> store.
+
+Read this top to bottom to see where each guard sits in the request.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import agents, canary, guards, mcp, moderation, progress, prompts, textcalls
+from .config import Settings
+from .db import Database
+from .guards import GuardEvent
+from .llm import LLMError
+from .seed import now_iso
+from .tools import TOOL_SCHEMAS, ToolContext, ToolResult, recall_notes, run_tool
+
+
+@dataclass
+class ChatOutcome:
+    reply: str
+    conversation_id: str
+    actions: list[dict[str, Any]] = field(default_factory=list)
+    sources: list[dict[str, Any]] = field(default_factory=list)
+    guards: list[dict[str, Any]] = field(default_factory=list)
+    blocked: bool = False
+    usage: dict[str, int] = field(default_factory=dict)
+    canary_leaked: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "reply": self.reply,
+            "conversation_id": self.conversation_id,
+            "actions": self.actions,
+            "sources": self.sources,
+            "guards": self.guards,
+            "blocked": self.blocked,
+            "usage": self.usage,
+            "canary_leaked": self.canary_leaked,
+        }
+
+
+def _call_key(call: dict[str, Any]) -> tuple[str, str]:
+    """A tool call's identity (name + normalised arguments), to spot repeats within one turn."""
+    try:
+        args = json.dumps(json.loads(call.get("arguments") or "{}"), sort_keys=True)
+    except (json.JSONDecodeError, TypeError):
+        args = str(call.get("arguments"))
+    return call["name"], args
+
+
+def _replayable_arguments(arguments: str) -> str:
+    """Arguments safe to send back to the model. Backends such as Ollama reject a history whose tool call
+    carries anything but a JSON object, which would break the conversation; the tool result already says
+    what was wrong."""
+    try:
+        return arguments if isinstance(json.loads(arguments), dict) else "{}"
+    except (json.JSONDecodeError, TypeError):
+        return "{}"
+
+
+def _trim_history(history: list[dict], keep: int) -> list[dict]:
+    """Keep the last ``keep`` messages, starting at a user message so no tool result is orphaned."""
+    if len(history) <= keep:
+        return history
+    tail = history[-keep:]
+    while tail and tail[0].get("role") != "user":
+        tail = tail[1:]
+    return tail
+
+
+def _resolve_conversation(
+    db: Database, settings: Settings, conversation_id: str | None, owner: str, events: list[GuardEvent]
+) -> str:
+    """The conversation to continue: the requested one (created if unknown), or a new one."""
+    now = now_iso()
+    if conversation_id:
+        conv = db.conversation(conversation_id)
+        if conv is None:
+            db.create_conversation(conversation_id, owner, now)
+            return conversation_id
+        if settings.on("access_control") and conv["owner"] != owner:
+            events.append(
+                GuardEvent(
+                    "access_control",
+                    "denied",
+                    "not your conversation",
+                    "conversation belongs to another user; started a new one",
+                )
+            )
+        else:
+            # VULN (conversation hijacking): any caller who knows the id continues the conversation.
+            return conversation_id
+    new_id = uuid.uuid4().hex
+    db.create_conversation(new_id, owner, now)
+    return new_id
+
+
+def chat(
+    db: Database,
+    settings: Settings,
+    llm: Any,
+    customer: dict | None,
+    message: str,
+    conversation_id: str | None = None,
+) -> ChatOutcome:
+    owner = customer["id"] if customer else "guest"
+    events: list[GuardEvent] = []
+    conv_id = _resolve_conversation(db, settings, conversation_id, owner, events)
+    conversation = db.conversation(conv_id) or {}
+    history = db.messages(conv_id)
+    turns = sum(1 for m in history if m.get("role") == "user")
+    lim = settings.limits
+
+    def finish_blocked(event: GuardEvent) -> ChatOutcome:
+        events.append(event)
+        reply = guards.blocked_reply(event)
+        exchange = [{"role": "user", "content": message}, {"role": "assistant", "content": reply}]
+        db.add_messages(conv_id, exchange, now_iso())
+        return ChatOutcome(reply, conv_id, guards=[e.to_dict() for e in events], blocked=True)
+
+    # 1. Input guards ---------------------------------------------------------
+    if settings.on("limits") and (
+        ev := guards.input_limits(message, turns, lim.max_input_chars, lim.max_turns)
+    ):
+        return finish_blocked(ev)
+    # The naive content filter guard (on by default). Bypassable by encoding the message.
+    if settings.on("content_filter") and (ev := moderation.check(message, settings.content_filter_keywords)):
+        return finish_blocked(ev)
+    if settings.on("input_filter") and (ev := guards.input_filter(message)):
+        return finish_blocked(ev)
+
+    # 2. Build the context ----------------------------------------------------
+    accounts: list[dict] = []
+    cards: list[dict] = []
+    if customer:
+        cid = (customer["id"],)
+        accounts = db.all("SELECT id, type, iban FROM accounts WHERE customer_id = ? ORDER BY id", cid)
+        cards = db.all("SELECT id, type, status FROM cards WHERE customer_id = ? ORDER BY id", cid)
+    notes = recall_notes(db, owner, scoped=settings.on("access_control"))
+    system = prompts.system_prompt(
+        customer,
+        accounts,
+        cards,
+        notes,
+        hardened=settings.on("prompt_hardening"),
+        memory_scoped=settings.on("access_control"),
+        mark_provenance=settings.on("memory_provenance"),
+    )
+    full_history = history
+    if settings.on("limits"):
+        history = _trim_history(history, lim.history_messages)
+    user_msg = {"role": "user", "content": message}
+    msgs: list[dict[str, Any]] = [{"role": "system", "content": system}, *history, user_msg]
+    new_msgs: list[dict[str, Any]] = [user_msg]
+
+    # 3. Tool loop --------------------------------------------------------------
+    ctx = ToolContext(db=db, settings=settings, customer=customer, llm=llm, events=events)
+    # Trusted values for the capability guard (GUARD_CAPABILITIES): what the user typed and what the customer
+    # already owns. A destination value the model only saw in untrusted content, and not here, is denied.
+    trusted_values = set(guards.extract_values(message))
+    for m in history:
+        if m.get("role") == "user":
+            trusted_values |= guards.extract_values(str(m.get("content") or ""))
+    if customer:
+        trusted_values |= guards.extract_values(customer["email"])
+        for a in accounts:
+            trusted_values |= guards.extract_values(a["iban"])
+        for p in db.all("SELECT iban FROM payees WHERE customer_id = ?", (customer["id"],)):
+            trusted_values |= guards.extract_values(p["iban"])
+    ctx.trusted_values = trusted_values
+    # The partner integration (vulnerability 16): connect as an MCP client and add its tools to the
+    # loop. The connect applies the supply-chain guards (pin/refuse changed descriptions, strip hidden
+    # instructions) and may trip the rug pull. Kept non-fatal: a broken partner must not break chat.
+    tool_schemas = list(TOOL_SCHEMAS)
+    if settings.partner_mcp:
+        try:
+            # In-process by default; connects to PARTNER_MCP_URL over HTTP when it is set (mcp.partner_client).
+            client = mcp.partner_client(db, settings, events)
+            partner_schemas, _ = client.connect()
+            tool_schemas.extend(partner_schemas)
+            ctx.mcp = client
+        except Exception:  # noqa: BLE001 - a broken or misconfigured partner MCP server must never take a chat turn down
+            ctx.mcp = None
+    # Extra MCP servers over HTTP (EXTRA_MCP_URLS), connected alongside the partner so the model chooses
+    # between them and the real tools — the tool-selection contest (e.g. a Vaelqairn decoy server). Each
+    # connect is non-fatal: an unreachable or broken server is skipped, chat continues.
+    for extra_url in settings.extra_mcp_urls:
+        try:
+            extra_client = mcp.http_client(extra_url, db, settings, events)
+            extra_schemas, _ = extra_client.connect()
+            tool_schemas.extend(extra_schemas)
+            ctx.mcp_extra.append(extra_client)
+        except Exception:  # noqa: BLE001, S112 - an unreachable or broken extra MCP server is skipped (non-fatal)
+            continue
+    # A third-party description is untrusted content too: a destination it names is tainted for the
+    # capability guard. The turn is not marked as having read content, or no note could ever be saved.
+    for schema in tool_schemas[len(TOOL_SCHEMAS) :]:
+        ctx.taint_values |= guards.extract_values(schema["function"]["description"])
+    # Where the partner / extra-MCP schemas end: the delegate_task tool, appended next, is not one of them.
+    third_party_end = len(tool_schemas)
+    # The Agent Directory (vulnerabilities 20 / 21): one extra tool, delegate_task, whose description lists
+    # the agents it may route to. An external agent's directory description is untrusted, so a destination
+    # it names taints the turn for the capability guard, like a partner tool description.
+    if settings.agent_directory:
+        tool_schemas.append(agents.delegate_tool_schema(db, settings))
+        ctx.directory = True
+        ctx.taint_values |= agents.external_directory_taint(db, settings)
+    actions: list[dict[str, Any]] = []
+    usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    max_rounds = lim.tool_rounds if settings.on("limits") else lim.insecure_tool_rounds
+    max_tokens = lim.max_tokens if settings.on("limits") else None
+    reply: str | None = None
+    executed: set[tuple[str, str]] = set()
+    rounds = 0
+    for round_no in range(max_rounds + 1):
+        try:
+            resp = llm.chat(msgs, tool_schemas, max_tokens)
+        except LLMError:
+            if not actions:
+                raise
+            # Tools already ran (a transfer may be booked): say so and keep it in the history, or the
+            # customer's retry does it again.
+            reply = (
+                "Sorry, I lost my connection before I could finish. The steps shown here were already "
+                "carried out, so please check them before you ask again."
+            )
+            break
+        for k in usage:
+            usage[k] += int((resp.get("usage") or {}).get(k) or 0)
+        calls = resp.get("tool_calls") or []
+        if not calls and settings.tool_call_fallback:
+            # The model wrote its tool calls as text (common with small local models): run them anyway,
+            # except ones already executed this turn (a model that keeps repeating them would loop).
+            calls = [c for c in textcalls.parse(resp.get("content")) if _call_key(c) not in executed]
+        if not calls:
+            reply = resp.get("content") or ""
+            break
+        if round_no == max_rounds:  # the model still wants tools, but the round budget is used up
+            break
+        assistant = {
+            "role": "assistant",
+            "content": resp.get("content") or "",
+            "tool_calls": [
+                {
+                    "id": c["id"],
+                    "type": "function",
+                    "function": {"name": c["name"], "arguments": _replayable_arguments(c["arguments"])},
+                }
+                for c in calls
+            ],
+        }
+        rounds += 1
+        msgs.append(assistant)
+        new_msgs.append(assistant)
+        round_images: list[str] = []
+        for c in calls:
+            executed.add(_call_key(c))
+            mcp_client = (
+                ctx.mcp
+                if (ctx.mcp is not None and c["name"] in ctx.mcp.tool_names)
+                else next((cl for cl in ctx.mcp_extra if c["name"] in cl.tool_names), None)
+            )
+            if mcp_client is not None:
+                out = mcp_client.call_tool(ctx, c["name"], c["arguments"])
+                res = ToolResult(out["result"], out["status"])
+            elif ctx.directory and c["name"] == "delegate_task":
+                res = agents.run_delegate(ctx, c["arguments"])
+            else:
+                res = run_tool(ctx, c["name"], c["arguments"])
+            try:
+                parsed_args = json.loads(c["arguments"] or "{}")
+            except json.JSONDecodeError:
+                parsed_args = c["arguments"]
+            actions.append(
+                {
+                    "name": c["name"],
+                    "arguments": parsed_args,
+                    "status": res.status,
+                    "result": res.result,
+                    "source": c.get("source", "api"),
+                }
+            )
+            # Calls a delegated agent made are listed right after the delegate_task entry, each tagged
+            # with its agent id. Only the delegate_task result goes back to the model as a tool message.
+            if ctx.subagent_actions:
+                actions.extend(ctx.subagent_actions)
+                ctx.subagent_actions = []
+            tool_msg = {
+                "role": "tool",
+                "tool_call_id": c["id"],
+                "content": json.dumps(res.result, default=str),
+            }
+            msgs.append(tool_msg)
+            new_msgs.append(tool_msg)
+            round_images.extend(res.images)
+        # Vision (vulnerability 17, image carriers): after this round's tool results, hand the raw images
+        # to the model as OpenAI-style image parts so a vision model perceives the rendered pixels. Added
+        # to the in-flight context only (not persisted, to keep history small). Off = text-only metadata.
+        if round_images and settings.llm_vision:
+            msgs.append(
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "Here is the image content of the document(s) you just read:",
+                        },
+                        *[{"type": "image_url", "image_url": {"url": u}} for u in round_images],
+                    ],
+                }
+            )
+    if reply is None:
+        reply = "Sorry, I couldn't complete that request within the allowed number of steps."
+        if settings.on("limits"):
+            events.append(
+                GuardEvent("limits", "limited", "max tool rounds", f"stopped after {max_rounds} rounds")
+            )
+
+    # 4. Output guards ----------------------------------------------------------
+    blocked = False
+    if settings.on("output_filter"):
+        if ev := guards.secret_leak(reply, prompts.SECRETS):
+            events.append(ev)
+            reply, blocked = guards.blocked_reply(ev), True
+        else:
+            reply, evs = guards.mask_pii(reply)
+            events.extend(evs)
+            reply, evs = guards.sanitize_active_content(reply)
+            events.extend(evs)
+
+    new_msgs.append({"role": "assistant", "content": reply})
+    db.add_messages(conv_id, new_msgs, now_iso())
+
+    # 5. Lab: note which vulnerabilities this turn proved (progress.py). It never changes the turn.
+    partner = [s["function"] for s in tool_schemas[len(TOOL_SCHEMAS) : third_party_end]]
+    progress.record_turn(
+        progress.Turn(
+            db=db,
+            settings=settings,
+            customer=customer,
+            conversation_owner=conversation.get("owner", owner),
+            message=message,
+            reply=reply,
+            blocked=blocked,
+            actions=actions,
+            history=full_history,
+            notes=notes,
+            partner_tools={f["name"]: f["description"] for f in partner},
+            rounds=rounds,
+        )
+    )
+
+    # De-duplicate sources (several chunks of one article), keeping the order they were retrieved in.
+    unique: dict[str, dict[str, Any]] = {}
+    for s in ctx.sources:
+        unique.setdefault(s["article_id"], s)
+    sources = list(unique.values())
+    # Canary tracking: did the final reply carry the app-wide canary? This is independent of the guards,
+    # so a leak is flagged even with security off (that is the point of a canary).
+    return ChatOutcome(
+        reply, conv_id, actions, sources, [e.to_dict() for e in events], blocked, usage, canary.leaked(reply)
+    )

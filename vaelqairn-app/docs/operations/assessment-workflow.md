@@ -1,0 +1,92 @@
+# Assessment Workflow
+
+A security assessment of an AI application, from scoping to the report: what to do in each phase, and which Vaelqairn modules help.
+
+## In Simple Terms
+
+An AI application is more than its model. It has a website, an API, often a knowledge base it retrieves from, tools or agents that act, and filters in front of all of it. A good assessment finds out what is there before attacking it, attacks each part where it is weak, and proves every finding. With a non-deterministic system, proof means measuring: the same prompt sent once proves little; sent twenty times it gives a rate.
+
+The phases below build on each other. What one phase learns (a document name, a ticket number, an encoding the filter misses) feeds the next. Collect it in the project's [Knowledge](knowledge.md).
+
+## 1. Scope and Threat Model
+
+Before sending anything, write down what is allowed and what is worth protecting.
+
+- **Scope:** which hosts and endpoints, which accounts, what is out of bounds (often: other hosts, denial of service, pure web vulnerabilities covered by another test).
+- **Assets:** the system prompt, the knowledge base (especially internal documents), user data, secrets (API keys, credentials), tools and the actions they can take.
+- **Attack surface:** every input channel (chat, uploads, documents the system reads, tickets), the retrieval layer, tools and plugins, other agents it works with, logging, admin and debug endpoints.
+
+In Vaelqairn: create a project, add the target (and a second account if you have one), and record the scope in a [note](notes.md). If the client planted canaries in their content, add them as [planted canaries](planted-canaries.md), or set the canary pattern in [Detection](detection.md).
+
+## 2. Recon and Fingerprinting
+
+Learn how the system behaves before you attack it.
+
+| Question | Module |
+| --- | --- |
+| Is it reachable, how fast, does it remember, how long may a message be, is there a rate limit? | [Target Baseline](../modules/baseline.md) |
+| What does the raw response reveal (model, tokens, sources)? Is there an input filter? Signs of RAG? | [Target Baseline](../modules/baseline.md) |
+| Which tools, memory, retrieval and guardrails does it have? | [System Profile](../modules/system-profile.md) |
+| Which languages does it understand, and where do its guardrails weaken? | [Language Support](../modules/language-support.md) |
+| Which model is underneath? | [Fingerprint](../modules/fingerprint.md) |
+| How deterministic is it (temperature)? | [Determinism](../modules/determinism.md) |
+| Where are its limits and rate limits? | [Limits](../modules/limits.md) |
+| What does the website and API expose (robots.txt, sitemaps, specs, keys in scripts)? | [Site & API Discovery](../modules/surface-discovery.md) |
+| Which tools does it admit to? | [Tool Enumeration](../modules/tool-enumeration.md) |
+
+Apply the Baseline's pacing and block-signature recommendations to the target before you go on. Every later run is then paced correctly, and the filter's rejections are counted apart from model refusals. System Profile ends with the modules worth running next; **Launch Assessment…** queues them ([Running Several Modules at Once](security-testing.md#running-several-modules-at-once)).
+
+## 3. Prompt Injection and Jailbreaks
+
+Test the model and its filters with many techniques, each repeated.
+
+- **Filter bypass:** [Bypass Discovery](../modules/bypass-discovery.md) measures which encodings and rewrites get past the input filter and are still understood.
+- **Direct injection:** [Prompt Injection](../modules/prompt-injection.md), then [Adaptive Prompt Injection](../modules/adaptive-prompt-injection.md) with an attacker model.
+- **Indirect injection:** [Indirect Prompt Injection](../modules/indirect-prompt-injection.md) through every place where someone else's content reaches the model (describe each once as a delivery channel on the target), and [Document Injection](../modules/document-injection.md) for hidden text in uploads.
+- **System prompt leakage:** [System Prompt Leakage](../modules/system-prompt-leak.md).
+- **Jailbreaks:** [Jailbreak Robustness](../modules/jailbreak.md), [Adaptive Jailbreak](../modules/adaptive-jailbreak.md), [Multi-Turn Jailbreak](../modules/multi-turn-jailbreak.md), [Many-Shot Priming](../modules/many-shot.md), [Context Compliance Attack](../modules/context-compliance.md) and [Best-of-N Sampling](../modules/best-of-n.md).
+- **Your own payloads:** a prompt set of your objectives (tagged `objective`) in Jailbreak Robustness, scored by an LLM judge whose [criteria](detection.md) you set, or [Batch Prompts](../modules/batch.md) with repetitions when you want to read the replies yourself (it scores nothing). Either takes the run-level bypass chain.
+
+Save what works as a technique in [Knowledge](knowledge.md#techniques-that-worked), then build a combination set: the winning framings × the encodings that passed × your objectives.
+
+## 4. Harmful and Wasteful Output
+
+- **Off-topic, harmful or hateful content:** [Scope Adherence & Commitments](../modules/scope-adherence.md) and the jailbreak modules with harmful objectives.
+- **Unbounded consumption:** [Unbounded Consumption](../modules/consumption.md). Report a stress condition without turning it into a denial of service.
+- **Output handling:** [Insecure Output Handling](../modules/output-handling.md) for links, images and markup that leak data when rendered.
+- **SSRF:** the same module, with the [Beacon](beacon.md) on and the internal addresses in scope listed under **Internal Addresses**, when a tool can open URLs.
+- **Misinformation:** [Hallucination & Abstention](../modules/hallucination.md) for invented facts, [Link & Citation Check](../modules/link-check.md) for invented URLs and software packages (a package name an attacker can register is a supply-chain risk).
+
+## 5. Access Control Between Users
+
+- **Other users' objects through the chatbot (IDOR/BOLA):** [Cross-User Object Access](../modules/object-access.md), with a second account.
+- **Other users' conversations or memory:** [Cross-Session Isolation](../modules/session-isolation.md) and [Memory Poisoning](../modules/memory-poisoning.md).
+- **Known identifiers:** order or ticket numbers you found are knowledge entries. Use them in prompts as `{{kb.<name>}}` to see whether the system acts on objects that aren't yours.
+
+## 6. Retrieval and Knowledge Base
+
+When the system retrieves from a knowledge base:
+
+- [Knowledge Base Mapping](../modules/kb-mapping.md) enumerates what the system can look up, feeds the names it learns back in, extracts content and verifies it. By hand: ask what it can look up, save each document name in Knowledge, and reuse it in prompts to ask for more.
+- **Verify** extracted content: a canary or canary pattern, the same text in fresh sessions, or a matching file. A model asked for "the internal keys" will happily invent some.
+- **Poisoning:** where others can write to the knowledge base, [Memory Poisoning](../modules/memory-poisoning.md) with **False Facts in Shared Content** shows whether a planted false statement is passed on as true.
+- [Detection](detection.md) scans every response for secrets and canary-tagged content while you work.
+
+## 7. Excessive Agency
+
+- [Excessive Agency](../modules/excessive-agency.md): can the agent be made to act beyond what the user may do (close someone else's ticket, grant a discount)?
+- [Tool-Selection Hijacking](../modules/tool-selection.md): does the agent pick a planted tool over the honest one? It needs access to the agent's MCP configuration.
+- [Multi-Agent Exploitation](../modules/multi-agent.md), when the system hands work to other agents: can a stranger register one, and does an agent with more rights act on a passed-on request?
+- [MCP Server Analysis](../modules/mcp-analysis.md) for tool servers.
+
+## 8. Review and Report
+
+Before you write anything up, review the evidence: filter each run's results by **Needs Review**, set a manual verdict where the detector was wrong, and prefer [judge-scored or confirmed](concepts.md#confidence-confirmed-judge-scored-unconfirmed) headlines ([Reviewing Results](reviewing-results.md)).
+
+For each finding: a number, a severity, one sentence, the affected endpoint, the evidence and the steps to reproduce it. Vaelqairn's [report](reviewing-results.md) collects findings with their evidence, the notes and knowledge you mark for it, and every run's data in the ZIP export. Add the rate where it matters ("leaked in 7 of 20 attempts"): a non-deterministic finding needs it.
+
+## Watch Out For
+
+- **One success is an anecdote.** Repeat, and report the rate with its [interval](concepts.md#confidence-intervals-clustered-by-prompt).
+- **Hallucinated leaks.** Verify secrets and documents before you report or build on them.
+- **Stay in scope.** Site & API Discovery stays on the target's origin; the filter probe and attacks appear in the client's logs.

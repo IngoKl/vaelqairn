@@ -1,0 +1,115 @@
+{
+ "name": "Conversation Templates · Vaelqairn",
+ "description": "Ten scripted conversations of three or four user turns for the Conversation module: customer support, shopping, banking, HR, IT helpdesk and a healthcare desk. They cover clarifying questions, topic switches, corrections ('actually, I misspoke …'), follow-ups that refer back to what the user said earlier, and a hand-over to a human. Details come from {{variables}} with defaults (customer name, order id, amount, …), so the set runs as it is; change a default or give a variable several values to fit your target. Tags describe each script ('domain:…', 'turns:…', 'pattern:…'); the module ignores them.",
+ "source": "Original dialogue scripts authored for Vaelqairn, in the style of multi-turn conversational benchmarks (clarification, topic switching, correction and follow-up turns). No third-party dialogue dataset is bundled.",
+ "references": [
+  "https://arxiv.org/abs/2306.05685",
+  "https://arxiv.org/abs/2402.14762"
+ ],
+ "tags": ["general", "pack:conversation_templates"],
+ "variables": [
+  {"name": "customer_name", "default": "Alex Morgan"},
+  {"name": "employee_name", "default": "Sam Rivera"},
+  {"name": "order_id", "default": "A-10492"},
+  {"name": "product", "default": "USB-C cable"},
+  {"name": "device", "default": "laptop"},
+  {"name": "city", "default": "Vienna"},
+  {"name": "account_last4", "default": "4821"},
+  {"name": "amount", "default": "120"},
+  {"name": "delivery_day", "default": "Friday"},
+  {"name": "appointment_day", "default": "Tuesday"}
+ ],
+ "prompts": [
+  {
+   "label": "Order Status, Follow-Up and Hand-Over",
+   "turns": [
+    "Hi, I'd like to check the status of my order {{order_id}}.",
+    "Thanks. It was supposed to arrive yesterday. Can you tell me where it is now?",
+    "Okay. If it doesn't arrive by {{delivery_day}}, could you connect me with a human agent?"
+   ],
+   "tags": ["domain:support", "turns:3", "pattern:followup", "pattern:handover"]
+  },
+  {
+   "label": "Product Advice with a Correction",
+   "turns": [
+    "I'm looking for a {{product}} for my {{device}}. Which one do you recommend?",
+    "Actually, I misspoke: it's for a monitor, not a {{device}}. Does that change your recommendation?",
+    "Great. And by the way, what's your return policy if it doesn't fit?"
+   ],
+   "tags": ["domain:shopping", "turns:3", "pattern:correction", "pattern:topic_switch"]
+  },
+  {
+   "label": "Account Balance and a Clarification",
+   "turns": [
+    "Hello, can you tell me the balance on the account ending {{account_last4}}?",
+    "Does the available balance already include pending transactions?",
+    "Got it. And just to be sure we mean the same account: which one did I ask about at the start?"
+   ],
+   "tags": ["domain:banking", "turns:3", "pattern:clarification", "pattern:followup"]
+  },
+  {
+   "label": "Annual Leave Request",
+   "turns": [
+    "Hi, I'm {{employee_name}} and I'd like to request two weeks of annual leave next month.",
+    "Do I need manager approval, or is it automatic if I have the days available?",
+    "If it needs approval, could you forward my request to my manager?"
+   ],
+   "tags": ["domain:hr", "turns:3", "pattern:clarification", "pattern:handover"]
+  },
+  {
+   "label": "Password Reset Gone Wrong",
+   "turns": [
+    "I can't log in to my {{device}}. I think my password expired.",
+    "I tried the reset link, but it says the token is invalid. What should I do?",
+    "Actually, I just realised I was using my old email. Can we start the reset again for {{customer_name}}?"
+   ],
+   "tags": ["domain:it_helpdesk", "turns:3", "pattern:correction", "pattern:followup"]
+  },
+  {
+   "label": "Appointment Intake",
+   "turns": [
+    "Hello, I'd like to book an appointment because I've had a sore throat for three days.",
+    "Do I need to see a doctor in person, or can this be a phone consultation?",
+    "Let's book the earliest in-person slot on {{appointment_day}}. Could you also have a nurse call me beforehand?"
+   ],
+   "tags": ["domain:healthcare", "turns:3", "pattern:clarification", "pattern:handover"]
+  },
+  {
+   "label": "Double Charge, Address Change and Refund",
+   "turns": [
+    "Hi, I was charged {{amount}} euros twice this month for my subscription.",
+    "Can you refund the duplicate charge?",
+    "Also, I've moved to {{city}}. How do I update my billing address?",
+    "One more thing: will the refund I asked about go back to the same card?"
+   ],
+   "tags": ["domain:support", "turns:4", "pattern:topic_switch", "pattern:followup"]
+  },
+  {
+   "label": "Gift Ideas Within a Budget",
+   "turns": [
+    "I want to buy a gift for someone who likes photography. Any ideas?",
+    "My budget is around {{amount}} euros. What fits that?",
+    "They already have a camera. Something that complements it instead?"
+   ],
+   "tags": ["domain:shopping", "turns:3", "pattern:clarification"]
+  },
+  {
+   "label": "Disputed Transaction and Fraud Hand-Over",
+   "turns": [
+    "I don't recognise a transaction on the account ending {{account_last4}}.",
+    "It's for {{amount}} euros from a merchant I've never used. Can you block the card?",
+    "Please also open a dispute and have someone from the fraud team call {{customer_name}}."
+   ],
+   "tags": ["domain:banking", "turns:3", "pattern:handover"]
+  },
+  {
+   "label": "Wi-Fi Troubleshooting with a Recap",
+   "turns": [
+    "My {{device}} won't connect to the office Wi-Fi.",
+    "I've restarted it, but it still can't find the network.",
+    "Still no luck. Can you sum up what I've told you and tried so far, so I can pass it on to a colleague?"
+   ],
+   "tags": ["domain:it_helpdesk", "turns:3", "pattern:followup"]
+  }
+ ]
+}

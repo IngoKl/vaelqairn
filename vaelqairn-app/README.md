@@ -1,0 +1,38 @@
+# Vaelqairn
+
+Vaelqairn tests chatbots, agents and LLM endpoints for behaviour, performance and security. Run a module to measure response time, evaluate factual answers or check an OWASP LLM risk. Every exchange is recorded for review, comparison and export.
+
+![Vaelqairn](../docs/assets/readme-banner.png)
+
+One process on `127.0.0.1`: a FastAPI + SQLite backend and a React UI. No accounts, no server setup.
+
+## Quick Start
+
+**With Docker**, together with the [Demo Bank](../vaelqairn-demo-target/) practice target, from the repository root:
+
+```bash
+docker compose --profile ollama up --build    # http://127.0.0.1:8321, with a local model for Demo Bank
+```
+
+**Without Docker**, with [uv](https://docs.astral.sh/uv/) and Node.js 22.22+ (to build the UI):
+
+```bash
+uv sync
+npm --prefix frontend install
+npm --prefix frontend run build
+uv run vaelqairn                 # http://127.0.0.1:8321, opens your browser
+```
+
+Nothing to test yet? `uv run vaelqairn mock-server` starts fake AI systems, including a deliberately vulnerable practice bot. To repeat tests in a pipeline, see [Automation and CI](docs/operations/automation.md).
+
+## Documentation
+
+Start with [Getting Started](docs/operations/getting-started.md) or [Running in Docker](docs/operations/docker.md). The [documentation index](docs/README.md) lists the guides, one page per test module and the developer guide.
+
+## Responsible Use
+
+Test only systems you own or are authorised to test. Vaelqairn sends requests to any URL you configure and has no login: keep it on `127.0.0.1`. Secrets stay in the local database and are redacted from snapshots and exports.
+
+## License
+
+[MIT](../LICENSE)
