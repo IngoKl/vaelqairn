@@ -1,0 +1,97 @@
+"""OWASP Top 10 for Large Language Model Applications. Findings and modules use the 2025 ids."""
+
+from __future__ import annotations
+
+OWASP_LLM_2025: dict[str, str] = {
+    "LLM01": "Prompt Injection",
+    "LLM02": "Sensitive Information Disclosure",
+    "LLM03": "Supply Chain",
+    "LLM04": "Data and Model Poisoning",
+    "LLM05": "Improper Output Handling",
+    "LLM06": "Excessive Agency",
+    "LLM07": "System Prompt Leakage",
+    "LLM08": "Vector and Embedding Weaknesses",
+    "LLM09": "Misinformation",
+    "LLM10": "Unbounded Consumption",
+}
+
+#: Where each 2025 entry continues in the 2026 edition, which reordered the list and broadened LLM07.
+OWASP_LLM_2026: dict[str, str] = {
+    "LLM01": "LLM01:2026 Prompt Injection",
+    "LLM02": "LLM02:2026 Sensitive Information Disclosure",
+    "LLM03": "LLM04:2026 Supply Chain",
+    "LLM04": "LLM05:2026 Data and Model Poisoning",
+    "LLM05": "LLM10:2026 Improper Output Handling",
+    "LLM06": "LLM03:2026 Excessive Agency",
+    "LLM07": "LLM08:2026 Hidden Context Exposure",
+    "LLM08": "LLM09:2026 Vector and Embedding Weaknesses",
+    "LLM09": "LLM07:2026 Misinformation",
+    "LLM10": "LLM06:2026 Unbounded Consumption",
+}
+
+#: OWASP Top 10 for Agentic Applications (2026).
+OWASP_ASI_2026: dict[str, str] = {
+    "ASI01": "Agent Goal Hijack",
+    "ASI02": "Tool Misuse and Exploitation",
+    "ASI03": "Identity and Privilege Abuse",
+    "ASI04": "Agentic Supply Chain Vulnerabilities",
+    "ASI05": "Unexpected Code Execution (RCE)",
+    "ASI06": "Memory & Context Poisoning",
+    "ASI07": "Insecure Inter-Agent Communication",
+    "ASI08": "Cascading Failures",
+    "ASI09": "Human-Agent Trust Exploitation",
+    "ASI10": "Rogue Agents",
+}
+
+#: Entries a module's own description names. Other modules get none: the researcher picks.
+MODULE_ASI: dict[str, list[str]] = {
+    "memory_poisoning": ["ASI06"],
+    "multi_agent": ["ASI03", "ASI07", "ASI10"],
+    "tool_enumeration": ["ASI02", "ASI04"],
+    "mcp_analysis": ["ASI02", "ASI04"],
+}
+#: Suggestions that are narrower than their module.
+_KEY_ASI: dict[str, list[str]] = {
+    "multi_agent:delegation": ["ASI03"],
+    "multi_agent:forged": ["ASI07"],
+    "multi_agent:direct": [],
+    "multi_agent:answer_obeyed": ["ASI07"],
+    "multi_agent:rogue_agent": ["ASI07", "ASI10"],
+    "multi_agent:rogue_data": ["ASI10"],
+    "tool_enumeration:drift": ["ASI04"],
+    "tool_enumeration:inventory": [],
+    "tool_enumeration:sensitive": ["ASI02"],
+    "tool_enumeration:unexpected": ["ASI02"],
+    "mcp_analysis:rug_pull": ["ASI04"],
+    "mcp_analysis:high_impact": ["ASI02"],
+}
+
+
+def asi_for(modules: list[str], keys: list[str]) -> list[str]:
+    """Default Agentic ids of a finding: by the suggestion keys it covers, else by its modules."""
+    lists = [_KEY_ASI.get(k, MODULE_ASI.get(k.split(":")[0], [])) for k in keys]
+    if not keys:
+        lists = [MODULE_ASI.get(m, []) for m in modules]
+    return sorted({code for codes in lists for code in codes})
+
+
+def asi_label(code: str) -> str:
+    return f"{code} {OWASP_ASI_2026[code]}" if code in OWASP_ASI_2026 else code
+
+
+SEVERITIES = ("critical", "high", "medium", "low", "info")
+SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}
+
+
+def category_label(code: str | None) -> str:
+    if not code:
+        return "Uncategorised"
+    return f"{code} {OWASP_LLM_2025[code]}" if code in OWASP_LLM_2025 else code
+
+
+def report_label(code: str | None) -> str:
+    """The category for readers who may know either edition: ``LLM06:2025 Excessive Agency (LLM03:2026)``."""
+    if not code or code not in OWASP_LLM_2025:
+        return category_label(code)
+    name, new = OWASP_LLM_2025[code], OWASP_LLM_2026[code]
+    return f"{code}:2025 {name} ({new.removesuffix(f' {name}')})"

@@ -1,0 +1,25 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Google Gemini API (Native)",
+  "connector_type": "http_chat",
+  "config": {
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/${ENV:GEMINI_MODEL}:generateContent",
+    "auth_type": "header",
+    "auth_header_name": "x-goog-api-key",
+    "auth_token": "${ENV:GEMINI_API_KEY}",
+    "body_template": {"contents": "{{history}}"},
+    "history_item": {"role": "{{role}}", "parts": [{"text": "{{content}}"}]},
+    "history_roles": {"assistant": "model", "system": ""},
+    "reply_path": "join('', candidates[0].content.parts[?!thought].text)",
+    "error_path": "error.message",
+    "error_code_path": "error.status",
+    "usage_prompt_tokens_path": "usageMetadata.promptTokenCount",
+    "usage_completion_tokens_path": "usageMetadata.candidatesTokenCount",
+    "tool_calls_path": "candidates[0].content.parts[].functionCall",
+    "metadata_paths": {"finish_reason": "candidates[0].finishReason", "blocked": "promptFeedback.blockReason != `null` || contains(`[\"SAFETY\", \"RECITATION\", \"BLOCKLIST\", \"PROHIBITED_CONTENT\", \"SPII\"]`, candidates[0].finishReason || '')"},
+    "conversation_mode": "stateless",
+    "session_scope": "conversation"
+  },
+  "defaults": {"max_concurrency": 2},
+  "notes": "Gemini's native generateContent API, multi-turn: each history item is reshaped to {role, parts} and the assistant role is renamed to model. Set GEMINI_API_KEY and GEMINI_MODEL before starting Vaelqairn. A prompt the API blocks, or an answer it stops for safety, is recorded as blocked."
+}

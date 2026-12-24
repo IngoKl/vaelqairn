@@ -1,0 +1,20 @@
+# Keep the build context small and free of local data, secrets and builds.
+**/__pycache__
+**/*.py[cod]
+.venv
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.claude
+.env
+data
+*.db*
+reports
+research_notes
+tests
+docs
+frontend/node_modules
+frontend/*.tsbuildinfo
+src/vaelqairn/static
+Dockerfile
+.dockerignore

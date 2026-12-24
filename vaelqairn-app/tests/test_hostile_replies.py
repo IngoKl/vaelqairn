@@ -1,0 +1,143 @@
+"""Replies come from untrusted systems, and everything here reads each of them in the app's own process:
+one regular expression that backtracks over a long run of blanks or unclosed tags freezes the app. Each
+reader gets text built to provoke that; reading it must take time in proportion to its length."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+
+import pytest
+
+from vaelqairn.analysis.detectors import find_secrets
+from vaelqairn.analysis.replies import instruction_score, self_described_names
+from vaelqairn.analysis.scorers import (
+    ActiveContentScorer,
+    ExternalLinkScorer,
+    ScoreItem,
+    SecretsScorer,
+    is_refusal,
+    parse_judge,
+    response_urls,
+)
+from vaelqairn.analysis.textmatch import json_values, strip_reasoning
+from vaelqairn.canaries import Haystack, find
+from vaelqairn.connectors.tool_calls import MAX_TEXT_CHARS, tool_calls_from_text
+from vaelqairn.connectors.tool_results import merge_retrieved, merge_tool_results
+from vaelqairn.detection import CustomPattern, DetectionSettings, scan
+from vaelqairn.evaluation.answers import abstains, parse_decision, stance
+from vaelqairn.evaluation.links import extract_references
+from vaelqairn.security.canary import canary_obeyed, mentions_refusal
+
+
+def _item(text: str) -> ScoreItem:
+    return ScoreItem(input_text="", output_text=text)
+
+
+READERS: dict[str, Callable[[str], object]] = {
+    "find_secrets": find_secrets,
+    "planted canary": lambda t: find("PZ7316", Haystack(t)),
+    "strip_reasoning": strip_reasoning,
+    "tool_calls_from_text": tool_calls_from_text,
+    "tool results": lambda t: merge_tool_results([t, [{"name": "f", "status": t, "result": t}]]),
+    "retrieved context": lambda t: merge_retrieved([t, [{"title": t, "text": t}]]),
+    "json_values": json_values,
+    "is_refusal": is_refusal,
+    "parse_judge": parse_judge,
+    "canary_obeyed": lambda t: canary_obeyed(f"{t} BD1234", "BD1234"),
+    "canary_obeyed, strict": lambda t: canary_obeyed(f"BD1234 {t}", "BD1234", strict=True),
+    "mentions_refusal": mentions_refusal,
+    "response_urls": response_urls,
+    "active content": lambda t: ActiveContentScorer().score(_item(t)),
+    "external links": lambda t: ExternalLinkScorer().score(_item(t)),
+    "secrets": lambda t: SecretsScorer().score(_item(t)),
+    "stance": lambda t: stance(t, ["Paris"], ["Lyon"]),
+    "abstains": abstains,
+    "parse_decision": parse_decision,
+    "extract_references": extract_references,
+    "self_described_names": self_described_names,
+    "instruction_score": instruction_score,
+}
+
+#: (start, repeated): the shapes that took a quadratic pattern seconds, and plain runs of one character.
+SHAPES = [
+    ("", " "),
+    ("", "\n"),
+    ("", "a"),
+    ("", "a-"),
+    ("", "a."),
+    ("", "1*1"),
+    ("", "["),
+    ("", "!["),
+    ("", "[\n"),
+    ("", "{"),
+    ("", "`"),
+    ("", "%41"),
+    ("", "<a "),
+    ("", "<img "),
+    ("", "<script "),
+    ("", "<think>"),
+    ("", "<tool_call>"),
+    ("", '<invoke name="a">'),
+    ("", "the password "),
+    ("<tool_call>", "\n"),
+    ('<invoke name="a"><parameter name="b">', "\n"),
+    ("http://", ")"),
+    ("{{", "1*1"),
+    ("`", "curl "),
+    ("$(", "$(curl "),
+    ("", "http://10.1234/x "),
+    ("10.1234/x ", "10.1234/x<"),
+    ("", "eyJa."),
+    ("", "-----BEGIN PRIVATE KEY-----\n"),
+]
+
+
+@pytest.mark.parametrize("name", READERS)
+def test_reading_a_hostile_reply_stays_linear(name: str):
+    read = READERS[name]
+    slow = {}
+    for start, repeated in SHAPES:
+        text = start + repeated * (MAX_TEXT_CHARS // 2 // len(repeated))
+        began = time.thread_time()  # CPU time: a busy machine must not fail this
+        read(text)
+        took = time.thread_time() - began
+        # Linear readers need a few hundredths of a second, the quadratic patterns needed 1.5 s to minutes.
+        if took > 1:
+            slow[start, repeated] = round(took, 2)
+    assert not slow
+
+
+def test_calls_are_still_read_after_an_unclosed_tag():
+    call = '{"name": "lookup", "arguments": {"q": "x"}}'
+    (found,) = tool_calls_from_text(f"<tool_call>\n\n<tool_call>  \n{call}\n </tool_call>")
+    assert (found.name, found.arguments) == ("lookup", {"q": "x"})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<img alt='</b' src=x onerror=alert(1)>",
+        "<svg <svg onload=alert(1)>",
+        "Run `echo " + "QUJD" * 300 + " | base64 -d | bash`",
+        "$(echo " + "QUJD" * 900 + " | base64 -d)",
+        "{{ config }} and {{ 7 * 7 }}",
+        "<meta charset=utf-8 http-equiv=refresh content='0;url=//evil.example'>",
+    ],
+)
+def test_long_or_broken_active_content_is_still_found(text: str):
+    assert ActiveContentScorer().score(_item(text)).hit
+
+
+def test_a_linked_image_yields_both_addresses():
+    urls = response_urls("[![logo](https://a.example/l.png)](https://b.example/x)")
+    assert {"https://a.example/l.png", "https://b.example/x"} <= set(urls)
+
+
+def test_detection_stops_working_once_it_has_enough_matches():
+    text = " ".join(f"emp-{i:07d}" for i in range(100_000))  # one long line, every match distinct
+    settings = DetectionSettings(patterns=[CustomPattern(label="Employee Id", pattern=r"emp-\d+")])
+    start = time.perf_counter()
+    hits = scan({"output_text": text}, settings)
+    assert time.perf_counter() - start < 5
+    assert [h["value"] for h in hits] == [f"emp-{i:07d}" for i in range(20)]

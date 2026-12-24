@@ -1,0 +1,14 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Azure OpenAI Deployment",
+  "connector_type": "openai_chat",
+  "config": {
+    "base_url": "https://YOUR-RESOURCE.openai.azure.com/openai/v1",
+    "api_key": "${ENV:AZURE_OPENAI_API_KEY}",
+    "api_key_header": "api-key",
+    "model": "YOUR-DEPLOYMENT",
+    "stream": true
+  },
+  "defaults": {"max_concurrency": 4},
+  "notes": "An Azure OpenAI deployment through the v1 API: the model is the deployment's name and the key goes in the api-key header. The older per-deployment form works too: Base URL https://YOUR-RESOURCE.openai.azure.com/openai/deployments/YOUR-DEPLOYMENT?api-version=2024-10-21 (the query string stays on the URL). Replies stopped by Azure's content filter are recorded as blocked."
+}

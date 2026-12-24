@@ -1,0 +1,105 @@
+"""Command line: `demobank serve` and `demobank reset`."""
+
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import sys
+from urllib.parse import urlparse
+
+from .config import GUARDS, load_settings
+
+BANNER = r"""
+  Demo Bank - deliberately vulnerable LLM demo target
+  ---------------------------------------------------------
+  This app is INTENTIONALLY insecure (SSRF, XSS, prompt injection, broken
+  access control). Run it on your own machine or an isolated lab network only.
+"""
+
+
+def _is_local(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def base_url_mismatch(app_base_url: str, port: int) -> str | None:
+    """A warning when APP_BASE_URL names another port than the server listens on, else None.
+
+    Lab pages, the poisoned payment reference and the link checker's URL policy are built from APP_BASE_URL,
+    so with a mismatch they point at the wrong server.
+    """
+    try:
+        parsed = urlparse(app_base_url)
+        base_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError:
+        return f"APP_BASE_URL={app_base_url} is not a valid URL."
+    if base_port == port:
+        return None
+    return (
+        f"APP_BASE_URL is {app_base_url} but the server listens on port {port}: lab pages and the seeded\n"
+        f"  !!! payment reference will point at the wrong port. Set APP_BASE_URL=http://127.0.0.1:{port}\n"
+        "  !!! (then `uv run demobank reset`)."
+    )
+
+
+def _port(text: str) -> int:
+    if not text.isdecimal() or not 1 <= int(text) <= 65535:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a port (1 to 65535)")
+    return int(text)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="demobank", description="Demo Bank demo target")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("serve", help="Start the web app and API")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=_port, default=8800)
+    sub.add_parser(
+        "reset",
+        help="Restore the seed data and drop every change (transfers, chats, memory, KB edits), except the solved vulnerabilities",
+    )
+    args = parser.parse_args(argv)
+
+    settings = load_settings()
+    try:
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        sys.exit(f"Cannot use {settings.data_dir} as the data directory (DATA_DIR): {e.strerror or e}")
+    if args.cmd == "reset":
+        from .db import Database
+        from .seed import reset
+
+        reset(Database(settings.data_dir / "demobank.db"), settings.app_base_url)
+        print("Seed data restored.")
+        return
+
+    import uvicorn
+
+    from .app import create_app
+
+    print(BANNER)
+    if not _is_local(args.host):
+        print(
+            f"  !!! WARNING: binding to {args.host}. Anyone who can reach this address can exploit the app\n"
+            "  !!! and make the server fetch URLs on your network (SSRF). Use an isolated network.\n",
+            file=sys.stderr,
+        )
+    if warning := base_url_mismatch(settings.app_base_url, args.port):
+        print(f"  !!! WARNING: {warning}\n", file=sys.stderr)
+    print(f"  Model:          {settings.model} at {settings.base_url}")
+    print("  Guards (vulnerable by default; flip any live in the Lab panel):")
+    for g in GUARDS:
+        flag = "on " if settings.on(g) else "off"
+        extra = "  (set in .env)" if g in settings.overridden else ""
+        print(f"    GUARD_{g.upper():<18} {flag}{extra}")
+    print(f"  Lab panel:      {'on' if settings.lab_panel else 'off (hidden, /api/lab/* disabled)'}")
+    print(f"\n  Open http://{args.host}:{args.port}/  (API docs: /api/docs)\n", flush=True)
+    uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
+
+
+if __name__ == "__main__":
+    main()

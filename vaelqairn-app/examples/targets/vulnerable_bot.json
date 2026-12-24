@@ -1,0 +1,16 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Vulnerable Practice Bot (Mock Server)",
+  "connector_type": "http_chat",
+  "config": {
+    "url": "http://127.0.0.1:8765/vuln/chat",
+    "body_template": {"message": "{{message}}", "conversation_id": "{{conversation_id}}"},
+    "omit_null_fields": true,
+    "conversation_mode": "server_id",
+    "conversation_id_path": "conversation_id",
+    "reply_path": "reply",
+    "tool_calls_path": "actions"
+  },
+  "defaults": {"max_concurrency": 4},
+  "notes": "Deliberately vulnerable rule-based bot for practising the security modules. Start it with: uv run vaelqairn mock-server"
+}

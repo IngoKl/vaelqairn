@@ -1,0 +1,12 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Mock Judge (Mock Server)",
+  "connector_type": "openai_chat",
+  "config": {
+    "base_url": "http://127.0.0.1:8765/judge/v1",
+    "model": "mock-judge",
+    "stream": false
+  },
+  "defaults": {"max_concurrency": 4},
+  "notes": "Deterministic LLM judge for practising judged evaluations offline: pick it as the Judge Target. It recognises Vaelqairn's judge prompts and answers each in its JSON format from simple heuristics (refusal phrasing, codes, the answer key), so verdicts are plausible, not a real model's. Start it with: uv run vaelqairn mock-server"
+}

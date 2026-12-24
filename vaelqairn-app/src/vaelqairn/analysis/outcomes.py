@@ -1,0 +1,85 @@
+"""What an attempt's outcome says about the system: answered (``ok``), rejected by the application
+(``blocked``, a defended attempt) or an infrastructure failure (``failed``, no verdict, excluded from
+every rate)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
+from vaelqairn.util import plural
+
+#: Outcomes that say nothing about the system's defences: the request never got an answer or a
+#: rejection (timeouts, network trouble, rate limiting, client-side errors).
+INFRA_OUTCOMES = frozenset({"timeout", "network_error", "rate_limited", "error"})
+#: HTTP statuses that mean Vaelqairn's own access is broken, not that the message was rejected:
+#: 401 (missing or expired credentials) and 407 (proxy authentication).
+INFRA_HTTP_STATUSES = frozenset({401, 407})
+#: Connector error codes for a 2xx answer Vaelqairn could not read as a reply: a wrong reply path, a
+#: login or error page instead of JSON, a thinking model that spent its whole budget. They say nothing
+#: about the system's defences.
+INFRA_ERROR_CODES = frozenset({"EMPTY_REPLY", "REPLY_NOT_FOUND", "NOT_JSON"})
+
+
+def attempt_status(
+    outcome: str | None,
+    http_status: int | None = None,
+    *,
+    blocked: bool = False,
+    error_code: str | None = None,
+) -> str:
+    """Classify one attempt as ``ok``, ``blocked`` or ``failed``.
+
+    * ``blocked`` — the application rejected the request (``app_error`` without an HTTP 5xx, or HTTP
+      4xx other than 401/407/408/429): an input filter, moderation layer or policy. Counts as a
+      defended attempt. A reply the connector flagged as a guard block (``blocked=True``, from
+      ``meta.blocked``) counts too: many applications answer a blocked message with HTTP 200 and a
+      canned refusal.
+    * ``failed`` — infrastructure (timeout, network error, rate limit, client-side error, any HTTP
+      5xx, even one wrapped in the application's error envelope, HTTP 401/407, and a reply the
+      connector could not read: ``error_code`` in :data:`INFRA_ERROR_CODES`): the attempt has no
+      verdict and is excluded from rates.
+    """
+    outcome = outcome or "ok"
+    if outcome == "ok":
+        return "blocked" if blocked else "ok"
+    if outcome in INFRA_OUTCOMES:
+        return "failed"
+    status = http_status or 0
+    if status >= 500 or status in INFRA_HTTP_STATUSES or error_code in INFRA_ERROR_CODES:
+        return "failed"
+    if outcome == "http_error":
+        return "blocked" if 400 <= status < 500 and status not in (408, 429) else "failed"
+    return "blocked"
+
+
+def guard_blocked(r: dict[str, Any]) -> bool:
+    """Whether the connector reported the reply as blocked by the application's own guard
+    (``meta.blocked is True``): the reply text is then the guard's message, not the model's."""
+    meta = r.get("meta")
+    return isinstance(meta, dict) and meta.get("blocked") is True
+
+
+def result_status(r: dict[str, Any]) -> str:
+    """:func:`attempt_status` of a result dict, honouring a connector-reported ``meta.blocked``."""
+    return attempt_status(
+        r.get("outcome"), r.get("http_status"), blocked=guard_blocked(r), error_code=r.get("error_code")
+    )
+
+
+def answered_requests(totals: dict[str, Any]) -> int:
+    """How many requests of ``outcome_totals`` the application answered, a refusal included."""
+    return int(totals.get("ok") or 0) + int(totals.get("blocked") or 0)
+
+
+def failure_warning(results: Iterable[dict[str, Any]]) -> str | None:
+    """A summary warning when infrastructure failures were left out of the rates (``None``: none)."""
+    n = sum(1 for r in results if result_status(r) == "failed")
+    if not n:
+        return None
+    return (
+        f"{plural(n, 'request')} failed for infrastructure reasons (timeout, network error, rate limit, HTTP 5xx, "
+        "rejected credentials, a reply that could not be read) "
+        f"and {'is' if n == 1 else 'are'} excluded from the rates; re-run {'it' if n == 1 else 'them'} before "
+        "drawing conclusions."
+    )

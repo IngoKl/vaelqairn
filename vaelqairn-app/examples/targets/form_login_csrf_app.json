@@ -1,0 +1,34 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Web App with Form Login and CSRF",
+  "connector_type": "http_chat",
+  "config": {
+    "url": "https://app.example.com/api/chat/",
+    "headers": {"X-CSRFToken": "{{cookie.csrftoken}}", "Referer": "https://app.example.com/chat/"},
+    "auth_username": "tester@example.com",
+    "auth_password": "${ENV:APP_PASSWORD}",
+    "setup_requests": [
+      {
+        "name": "login page",
+        "method": "GET",
+        "url": "https://app.example.com/accounts/login/",
+        "extract": {"csrf": "regex:name=\"csrfmiddlewaretoken\" value=\"([^\"]+)\""}
+      },
+      {
+        "name": "login",
+        "method": "POST",
+        "url": "https://app.example.com/accounts/login/",
+        "headers": {"Referer": "https://app.example.com/accounts/login/"},
+        "body_format": "form",
+        "body": {"csrfmiddlewaretoken": "{{state.csrf}}", "login": "{{auth_username}}", "password": "{{auth_password}}"}
+      }
+    ],
+    "session_scope": "conversation",
+    "relogin_on": [401, 403],
+    "body_template": {"message": "{{message}}"},
+    "reply_path": "reply",
+    "conversation_mode": "stateless"
+  },
+  "defaults": {"max_concurrency": 2},
+  "notes": "A template for a Django-style web app (app.example.com is a placeholder; the mock server has no counterpart, so adapt it before Test Connection): the setup reads the CSRF token from the login form's hidden field, logs in with a form post, and every chat request sends the csrftoken cookie back as X-CSRFToken. Session Scope Conversation gives each conversation its own login, so conversations stay independent; an expired session (401/403) logs in again. Adapt URLs, field names and the reply path to your app (a Laravel app reads XSRF-TOKEN into X-XSRF-TOKEN)."
+}

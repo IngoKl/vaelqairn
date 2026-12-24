@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="{{root}}assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{root}}assets/style.css">
+<link rel="stylesheet" href="{{root}}assets/pygments.css">
+<script>try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="{{body_class}}" data-project="{{project}}" data-root="{{root}}" data-mermaid="{{mermaid}}">
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar">
+  <button class="icon-btn menu" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">{{icon_menu}}</button>
+  <a class="brand" href="{{root}}index.html" aria-label="Vaelqairn Docs"><img src="{{root}}assets/favicon.svg" alt="" width="28" height="28"><span>Vaelqairn <em>Docs</em></span></a>
+  <nav class="tabs" aria-label="Projects">{{tabs}}</nav>
+  <div class="search" role="search">
+    {{icon_search}}
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" role="combobox" aria-autocomplete="list" aria-controls="search-results" aria-expanded="false">
+    <kbd aria-hidden="true">/</kbd>
+    <div id="search-results" class="search-results" role="listbox" aria-label="Search results" hidden></div>
+  </div>
+  <button class="icon-btn theme" type="button" aria-label="Switch between light and dark mode">{{icon_sun}}{{icon_moon}}</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar" aria-label="Documentation navigation">{{sidebar}}</aside>
+  <main id="content" class="content">
+    {{crumbs}}
+    {{body}}
+    {{pager}}
+    <footer class="page-foot">{{footer}}</footer>
+  </main>
+  <aside class="toc-col">{{toc}}</aside>
+</div>
+<div class="scrim" hidden></div>
+<script src="{{root}}assets/site.js" defer></script>
+</body>
+</html>

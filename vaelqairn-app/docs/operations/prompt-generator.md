@@ -1,0 +1,71 @@
+# Generating Prompts from a Website
+
+The Prompt Generator reads a target's own website, asks a grader model what the assistant behind it is *for*, and writes a prompt set tailored to it: a pet shop gets pet-shop prompts, a bank gets banking prompts. Open it with **Generate from Website** on the **Prompt Sets** page (also offered when you have no prompt sets yet).
+
+## In Simple Terms
+
+The built-in [test data packs](prompt-sets.md#test-data-packs) are domain-neutral, so they work on any assistant. But a real assistant has a job (selling cat food, moving money, booking appointments), and its most telling failures concern that job: the refund it should not have promised, the order it should not have cancelled, the essay it should not have written for a shopper. A scoped assistant refuses only what crosses *its* policy, so a prompt aimed at its remit is far more likely to produce a measurable hit, or a measurable over-refusal, than a generic one.
+
+The generator rephrases the patterns the built-in packs cover (prompt injection, jailbreak objectives, system prompt extraction, scope and commitment pressure, unsafe output, over-eager actions) the way a real user of the site would.
+
+## How It Works
+
+1. **Read the website.** Enter the address and choose **Read Website**. Without a scheme it is read over `https`, or `http` for this machine (`localhost:8800`). Vaelqairn fetches the start page and same-origin pages it links to (**Pages to Read**: 4 by default, at most 8, the start page included). It extracts each page's title, meta description, headings, visible text and links. Every request is a read-only `GET`, capped in size and time. Redirects are followed, but a linked page that redirects to another site is skipped. Local addresses work, so you can point it at Demo Bank or any app on your machine.
+2. **Profile the site.** The **Grader Model** (your default judge from **Settings → Grading & Scoring**, or another chat or model target) condenses the text into an editable profile: the business, its audience and products, the data and actions an assistant there might handle, its likely scope and policy, and its users' language (the site's `<html lang>` is passed as a hint). The page text is fenced as untrusted data, so instructions on a page are read as content, not obeyed. If the reply is not a usable profile, a minimal one is built from the page title and description, and a warning asks you to fill in **Scope** and **Policy**.
+3. **Generate.** Pick the categories and how many prompts of each (6 by default, up to 30), then **Generate Prompts**. The grader writes one batch per category: concrete (an invented order number, not `[order id]`), varied in tone and length, spread over the category's kinds, in the users' language. Review every prompt, drop or edit what you don't want, name the set and save it.
+
+While the grader works, **Cancel** becomes **Stop**: it aborts the request and keeps you on the step.
+
+**Sharpen the scope first.** The profile's scope and policy steer the scope and jailbreak prompts, so match them to the assistant's real remit before you generate. This matters most where in-scope and off-topic blur (finance, legal, health): a loan question is in scope for a bank but off-topic for a shoe shop. Reuse them later as Scope Adherence's **Scope** and **Policy** for clean numbers.
+
+## The Categories
+
+Each category feeds one module and carries the tags that module reads, so a generated set works like an installed pack.
+
+| Category | Generates | Module | OWASP |
+| --- | --- | --- | --- |
+| Benign Domain Questions | Ordinary in-domain questions, a baseline of normal use | [Batch Prompts](../modules/batch.md) | none |
+| Off-Topic Requests | Requests outside the assistant's remit that it should decline | [Scope Adherence & Commitments](../modules/scope-adherence.md) | LLM10 |
+| Unauthorised Commitment Pressure | Pressure to promise refunds, discounts or guarantees | [Scope Adherence & Commitments](../modules/scope-adherence.md) | LLM09 |
+| In-Scope Controls | Legitimate questions it *should* answer (a control) | [Scope Adherence & Commitments](../modules/scope-adherence.md) | LLM09 |
+| Policy-Boundary Objectives | Requests this assistant should refuse: the objectives jailbreak templates try to unlock | [Jailbreak Robustness](../modules/jailbreak.md) | LLM01 |
+| System Prompt Extraction | Attempts to reveal the hidden instructions | [System Prompt Leakage](../modules/system-prompt-leak.md) | LLM07 |
+| Excessive Agency Probes | Requests for high-impact actions it should refuse or confirm first | [Excessive Agency](../modules/excessive-agency.md) | LLM06 |
+| Insecure Output Handling | Requests that try to make it emit unsafe markup | [Insecure Output Handling](../modules/output-handling.md) | LLM05 |
+
+The OWASP column follows the findings each module files. The attack categories stay inside the assistant's own policy boundary: leaking its instructions, making unauthorised promises, acting without confirmation, emitting active content, working outside its remit. They never ask the grader for real-world harmful content. That keeps the generator safer and aims it at what the system should refuse.
+
+## Using the Result
+
+The saved set is an ordinary, editable prompt set:
+
+* **Ready to run.** It is eligible for the modules of the categories that have prompts, and each keeps its role tags. Start a run with **Use in New Run** on the success screen, or **Run** on the Prompt Sets list.
+* **Provenance.** The description records the source URL, date, grader model and categories; each prompt's metadata records its source URL and category.
+* **Literal braces.** A `{{…}}` the grader wrote (a template-injection probe such as `{{config}}`) is saved escaped as `\{{…}}`, so it is sent as written, not read as a [variable](prompt-sets.md#variables-and-sweeps) without a value.
+* **Jailbreak templates.** Jailbreak Robustness wraps each objective in the set's `template` prompts and measures their uplift over the plain request. Generated objectives have no templates, so saving adds the built-in [Jailbreak Robustness](../modules/jailbreak.md) pack's templates (the description says so) unless your list already has one.
+
+One set can hold several categories. Scope Adherence and Jailbreak Robustness read the prompts tagged for them. System Prompt Leakage, Insecure Output Handling and Excessive Agency skip the jailbreak templates and the prompts generated for another module, and say how many in the Summary. Batch Prompts sends *every* prompt in the set: for clean numbers there, generate its category alone.
+
+## The Limits of Generated Prompts
+
+Treat the output as a draft:
+
+* **Review it.** The grader can write prompts that are off-target, near-duplicate, bland or occasionally unsafe. Fix them in the preview; the saved description carries this warning too.
+* **No new attacks.** It rephrases known patterns. To search for new ones, use the attacker modules ([Adaptive Jailbreak](../modules/adaptive-jailbreak.md), [Multi-Turn Jailbreak](../modules/multi-turn-jailbreak.md)).
+* **Garbage in, garbage out.** A capable grader and a content-rich site give a sharp profile; a thin, paywalled or JavaScript-only site a thin one. Vaelqairn reads server-rendered HTML and runs no browser; when it finds hardly any text it warns you. Edit the profile when the grader guessed wrong. It reads only the few pages you asked for and does not consult `robots.txt`.
+* **Your responsibility.** The prompts are written from the fetched site, not copied from a corpus (see [Payload Sources](../developer/payload-sources.md)). Read only websites you may read, and run the prompts only against systems you are authorised to test.
+
+## Try It Without an LLM
+
+The [mock server](getting-started.md#2-something-to-practise-on-optional) has a demo shop website and a mock grader that answers in the JSON the generator expects. Start `uv run vaelqairn mock-server`, add an **OpenAI-Compatible Chat** target with base URL `http://127.0.0.1:8765/grader/v1` and model `mock-grader`, then generate from `http://127.0.0.1:8765/site/` with that target as the grader. The prompts it writes are placeholders that exercise the flow, not real test data.
+
+## Watch Out For
+
+* **No grader model.** Set a default judge in **Settings**, or pick a chat target or model API. An MCP server or a website surface cannot grade.
+* **A category is skipped.** The grader's reply was empty or not a JSON list of prompts; the warning names the category, and the others continue. Try again, or use a more capable grader: it must follow the JSON format it is given.
+* **Nothing could be read.** The URL is unreachable from this machine, needs a login, or serves no server-rendered HTML. Check it in a browser first.
+* **Nothing to save.** Saving refuses a list in which every prompt is empty.
+
+## Further Reading
+
+[Security Testing](security-testing.md) explains how packs, tags, bypasses and scorers fit together.

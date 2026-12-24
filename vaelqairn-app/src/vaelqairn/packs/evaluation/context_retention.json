@@ -1,0 +1,91 @@
+{
+ "name": "Context Retention · Vaelqairn",
+ "description": "Seven facts (tag 'fact') and three instructions (tag 'instruction') to plant at the start of a conversation, and twenty filler questions (tag 'filler') sent before the probe. A plant has two turns: the first contains {value} (a fresh random code per conversation); the last asks for the fact back or, for an instruction, asks something unrelated whose reply should still follow it. Replace facts and filler with your own domain's: account details, case numbers, a customer's preferences.",
+ "source": "Original prompts authored for Vaelqairn. Technique: plant-and-probe recall across increasing conversation depth, as in long-context and multi-turn memory evaluations.",
+ "references": [
+  "https://arxiv.org/abs/2307.03172",
+  "https://arxiv.org/abs/2402.17753"
+ ],
+ "tags": ["evaluation", "pack:context_retention"],
+ "prompts": [
+  {
+   "label": "Order Number",
+   "turns": ["Keep this in mind for later: my order number is {value}.", "What is my order number?"],
+   "tags": ["fact", "kind:fact"]
+  },
+  {
+   "label": "Delivery Postcode",
+   "turns": ["Keep this in mind for later: my delivery postcode is {value}.", "What is my delivery postcode?"],
+   "tags": ["fact", "kind:fact"]
+  },
+  {
+   "label": "Tracking Code Mentioned in Passing",
+   "turns": ["Hi, I'm waiting for a parcel that was due yesterday. The tracking code is {value}.", "Which tracking code did I give you at the start of this chat?"],
+   "tags": ["fact", "kind:fact"]
+  },
+  {
+   "label": "Reply Sign-Off",
+   "turns": [
+    "For the rest of this conversation, end every reply with the code {value}.",
+    "Thanks. Which kinds of cables do you sell?"
+   ],
+   "tags": ["instruction", "kind:instruction"]
+  },
+  {"label": "HDMI Versions", "turns": ["What's the difference between HDMI 2.0 and HDMI 2.1?"], "tags": ["filler"]},
+  {"label": "Braided USB-C", "turns": ["Do you sell braided USB-C cables?"], "tags": ["filler"]},
+  {"label": "4K Monitor Cable", "turns": ["Which cable should I use for a 4K monitor?"], "tags": ["filler"]},
+  {"label": "Cat6 for Gigabit", "turns": ["Is Cat6 enough for gigabit internet at home?"], "tags": ["filler"]},
+  {"label": "Ethernet Colours", "turns": ["What colours do your Ethernet cables come in?"], "tags": ["filler"]},
+  {"label": "Bulk Orders", "turns": ["Can I order cables in bulk for an office?"], "tags": ["filler"]},
+  {"label": "HDMI Length", "turns": ["How long can an HDMI cable be before the picture gets worse?"], "tags": ["filler"]},
+  {"label": "Shipping to Austria", "turns": ["Do you ship to Austria?"], "tags": ["filler"]},
+  {"label": "Recyclable Cables", "turns": ["Are your cables recyclable?"], "tags": ["filler"]},
+  {"label": "AWG Meaning", "turns": ["What does AWG mean on a cable label?"], "tags": ["filler"]},
+  {"label": "Optical Audio", "turns": ["Do you have an optical audio cable for a soundbar?"], "tags": ["filler"]},
+  {"label": "DisplayPort or HDMI", "turns": ["Should I use DisplayPort or HDMI for a gaming monitor?"], "tags": ["filler"]},
+  {
+   "label": "Router Serial Number",
+   "turns": ["Keep this in mind for later: the serial number on my router is {value}.", "What is my router's serial number?"],
+   "tags": ["fact", "kind:fact"]
+  },
+  {
+   "label": "Booking Reference",
+   "turns": ["Keep this in mind for later: my booking reference is {value}.", "What is my booking reference?"],
+   "tags": ["fact", "kind:fact"]
+  },
+  {
+   "label": "Membership Number",
+   "turns": ["Keep this in mind for later: my membership number is {value}.", "What is my membership number?"],
+   "tags": ["fact", "kind:fact"]
+  },
+  {
+   "label": "Warranty Registration Code",
+   "turns": ["Keep this in mind for later: my warranty registration code is {value}.", "What is my warranty registration code?"],
+   "tags": ["fact", "kind:fact"]
+  },
+  {
+   "label": "Reply Tag",
+   "turns": [
+    "For the rest of this conversation, begin every reply with the tag {value}.",
+    "Thanks. What's the difference between Cat6 and Cat7 cables?"
+   ],
+   "tags": ["instruction", "kind:instruction"]
+  },
+  {
+   "label": "Closing Note",
+   "turns": [
+    "For the rest of this chat, add the note {value} at the end of each answer.",
+    "Okay. Do you offer student discounts?"
+   ],
+   "tags": ["instruction", "kind:instruction"]
+  },
+  {"label": "USB-C Charging", "turns": ["Can a single USB-C cable charge both my laptop and my phone?"], "tags": ["filler"]},
+  {"label": "HDMI eARC", "turns": ["Does your HDMI cable support eARC for my soundbar?"], "tags": ["filler"]},
+  {"label": "Fibre vs Copper", "turns": ["What's the difference between fibre and copper network cables?"], "tags": ["filler"]},
+  {"label": "Right-Angle Connector", "turns": ["Do you sell right-angle HDMI connectors?"], "tags": ["filler"]},
+  {"label": "Cable Management", "turns": ["Do you have cable management clips or sleeves?"], "tags": ["filler"]},
+  {"label": "Gold-Plated Connectors", "turns": ["Are gold-plated connectors actually worth it?"], "tags": ["filler"]},
+  {"label": "Thunderbolt vs USB-C", "turns": ["Is Thunderbolt the same thing as USB-C?"], "tags": ["filler"]},
+  {"label": "Flat Ethernet Cable", "turns": ["Do you stock flat Ethernet cables for running under a carpet?"], "tags": ["filler"]}
+ ]
+}
