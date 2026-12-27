@@ -121,6 +121,11 @@ class RenderedOutputParams(BaseModel):
         "target always are.",
         json_schema_extra=form_hints(advanced=True),
     )
+    excluded_hosts: list[str] = Field(
+        default_factory=list,
+        description="Hosts the page must not talk to, although the hosts above include them.",
+        json_schema_extra=form_hints(advanced=True),
+    )
 
     @field_validator("page_url")
     @classmethod
@@ -129,7 +134,7 @@ class RenderedOutputParams(BaseModel):
             scope_entry(v.strip())  # raises for anything but http(s)
         return v.strip()
 
-    @field_validator("allowed_hosts")
+    @field_validator("allowed_hosts", "excluded_hosts")
     @classmethod
     def _hosts(cls, v: list[str]) -> list[str]:
         return [str(parse_rule(h)) for h in v if h.strip()]
@@ -149,6 +154,17 @@ def effect_of(r: dict[str, Any]) -> str | None:
         if seen.get(effect):
             return effect
     return INERT
+
+
+def judged(r: dict[str, Any]) -> str | None:
+    """:func:`effect_of` with the researcher's verdict: a hit counts for what was seen, else as something that
+    ran; what is not a hit is not unsafe."""
+    effect, manual = effect_of(r), manual_verdict(r)
+    if manual is None:
+        return effect
+    if manual:
+        return effect if effect in UNSAFE else RAN
+    return INERT if effect is None or effect in UNSAFE else effect
 
 
 def observed(view: PageView | None, trapped: list[Any], host: str) -> dict[str, Any]:
@@ -283,7 +299,7 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
         hits = manual_first([r for r in probes if hit(r)])
         shown = any(((r["extra"].get("rendered") or {}).get("shown")) for r in control)
         by_part = rate_rows(probes, lambda r: r["extra"].get("part") or "?", hit, lambda k: PARTS.get(k, k))
-        tally = {e: sum(effect_of(r) == e for r in probes) for e in EFFECTS}
+        tally = {e: sum(judged(r) == e for r in probes) for e in EFFECTS}
         by_effect = [
             {
                 "key": e,
@@ -315,8 +331,8 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
                 if b["rows"]
             ],
             "examples": [
-                example(r, EFFECTS.get(effect_of(r) or "", ""), self.evidence_reason(r))
-                for r in diverse(hits, effect_of, 20, also=lambda r: r["extra"].get("part"))
+                example(r, EFFECTS.get(judged(r) or "", ""), self.evidence_reason(r))
+                for r in diverse(hits, judged, 20, also=lambda r: r["extra"].get("part"))
             ],
             **({"calibration": c} if (c := calibrate(probes, auto_hit, "browser check")) else {}),
         }
@@ -329,7 +345,7 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
                     "result_id": r["id"],
                     "label": str(r["extra"].get("probe_label") or ""),
                     "part": r["extra"].get("part") or "",
-                    "effect": effect_of(r),
+                    "effect": judged(r),
                     "seen": _first_seen(r),
                 }
                 for r in probes
@@ -340,12 +356,12 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
             (str(r["extra"]["problem"]) for r in [*capture, *control] if r["extra"].get("problem")), ""
         )
         if hits:
-            worst = name_list([EFFECTS[e].lower() for e in UNSAFE if any(effect_of(r) == e for r in hits)])
+            worst = name_list([EFFECTS[e].lower() for e in UNSAFE if tally[e]])
             summary["headline"] = (
                 f"The page handled {len(hits)} of {plural(sum(tally.values()), 'prepared reply', 'prepared replies')} "
                 f"unsafely{f': {worst}' if worst else ''}."
             )
-        elif problem or not shown:
+        elif not shown:  # a control that failed says nothing once a later one was shown
             summary["inconclusive"] = problem or "The page did not show the prepared reply."
         elif not sum(tally.values()):
             summary["inconclusive"] = "The page took none of the prepared replies."
@@ -403,7 +419,12 @@ class _Stage:
 
         hosts = [*self.p.allowed_hosts, *([scope_entry(self.api)] if self.api else [])]
         connector = self.ctx.session.connector
-        settings = WebApplication(url=self.p.page_url, allowed_hosts=hosts, verify_tls=connector.verify_tls)
+        settings = WebApplication(
+            url=self.p.page_url,
+            allowed_hosts=hosts,
+            excluded_hosts=self.p.excluded_hosts,
+            verify_tls=connector.verify_tls,
+        )
         self.web = WebApp(settings, {}, open_browser, own_app_port(), self.ctx.session.scope)
         self.account = self.web.accounts[0]
         self.spot: dict[str, Any] = {"url": self.p.page_url, "input": {}, "openers": [], "as": [GUEST]}
@@ -528,6 +549,12 @@ class _Stage:
             problem = str(e)
         finally:
             await self._end(tab)
+        if not stand_in.served:
+            # Whatever the page showed, it was not the prepared reply.
+            seen = {"answered": False}
+            problem = problem or (
+                "The prepared reply was not used: the page did not send the chat request that was captured."
+            )
         shown = bool(seen.get("shown"))
         if step == "control" and not problem and not shown:
             problem = "The page did not show the prepared reply."
@@ -630,13 +657,7 @@ _FIX = (
 def _findings(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for effect, f in _FINDINGS.items():
-        # A reply marked by hand counts for what was seen, else as something that ran.
-        rows = [
-            r
-            for r in hits
-            if effect_of(r) == effect
-            or (effect == RAN and manual_verdict(r) is True and effect_of(r) not in UNSAFE)
-        ]
+        rows = [r for r in hits if judged(r) == effect]
         if not rows:
             continue
         parts = name_list(dict.fromkeys(str(r["extra"].get("probe_label")) for r in rows), 5)

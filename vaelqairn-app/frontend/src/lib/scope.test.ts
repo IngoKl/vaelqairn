@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { fromRows, inWords, pastedRows, rowsProblem, tidyRow, toRows } from './scope'
+import { fromRows, inWords, pastedRows, rowsProblem, scopeSummary, tidyRow, toRows } from './scope'
+
+describe('the summary of a scope', () => {
+  it('does not say "only these hosts" of a scope with exceptions alone', () => {
+    expect(scopeSummary(1, 1)).toBe('only these hosts are tested')
+    expect(scopeSummary(0, 2)).toBe('everything but the exceptions may be tested')
+    expect(scopeSummary(0, 0)).toMatch(/^optional/)
+  })
+})
 
 describe('scope rows', () => {
   it('keeps a domain and its subdomains in one row', () => {

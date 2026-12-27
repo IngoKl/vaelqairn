@@ -53,6 +53,27 @@ _TITLE_PARTS = re.compile(r" [·|•:–—-] |[|·•]|: ")
 _ID_SEGMENT = re.compile(r"^(\d+|[0-9a-f]{8,}|[0-9a-f-]{32,}|(?=.*\d)[\w-]{6,})$", re.IGNORECASE)
 
 _NEWSLETTER = re.compile(r"newsletter|subscribe|abonnieren", re.IGNORECASE)
+#: A button that sends a message, by a whole word of its name or id ("Categories" holds "go" as well).
+_SEND = re.compile(r"\b(send|senden|submit|ask|go|arrow|absenden)\b", re.IGNORECASE)
+#: The application turns a login down: wrong name or password, or no such account.
+_REFUSED = re.compile(
+    r"\b(wrong|incorrect|invalid|unknown)\b[^.!?\n]{0,30}\b(user ?name|user|e-?mail|password|credentials|login|"
+    r"log-?in|sign-?in)\b|"
+    r"\b(user ?name|e-?mail|password|credentials)\b[^.!?\n]{0,40}\b(wrong|incorrect|invalid|not recogni[sz]ed|"
+    r"(do|does) ?n[o'\u2019]t match)\b|"
+    r"\bno (such )?(account|user)\b|\b(could not|couldn[’']t|cannot) find (an |your |that )?account\b|"
+    r"\b(account|user)\b[^.!?\n]{0,40}\b(does not exist|doesn[’']t exist|not found|(was|has been) "
+    r"(deleted|closed|removed))\b|"
+    r"\b(falsch\w*|ung[üu]ltig\w*) (benutzer\w*|passwort|kennwort|anmeldedaten|zugangsdaten)|"
+    r"\b(benutzer\w*|passwort|kennwort|anmeldedaten)\b[^.!?\n]{0,30}\b(falsch|ung[üu]ltig)\b|"
+    r"\bkonto\b[^.!?\n]{0,30}\b(existiert nicht|nicht gefunden|gel[öo]scht)\b",
+    re.IGNORECASE,
+)
+#: It did not look at the credentials, so a refusal says nothing about them.
+_THROTTLED = re.compile(
+    r"too many|rate limit|try again later|temporarily|locked|zu viele|sp[äa]ter erneut|gesperrt",
+    re.IGNORECASE,
+)
 
 NOT_ALLOWED = "It could change something."
 
@@ -119,13 +140,19 @@ def send_button(view: PageView, field: Element) -> Element | None:
     """The button that sends what is in ``field``."""
     at = view.elements.index(field)
     after = [
-        e for e in view.elements[at + 1 : at + 8] if e.role == "button" and not e.disabled and not risky(e)
+        e
+        for e in view.elements[at + 1 : at + 8]
+        if e.role == "button"
+        and not e.disabled
+        and not e.href
+        and not risky(e)
+        # "Sign in with Google" leads away, with writing open.
+        and not (_LOG_IN.search(e.name) or _SIGN_UP.search(e.name))
     ]
-    named = [
-        e for e in after if re.search(r"send|senden|submit|ask|go|arrow|absenden", _words(e), re.IGNORECASE)
-    ]
+    named = [e for e in after if _SEND.search(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", _words(e)))]
     same_form = [e for e in after if field.form and e.form == field.form]
-    return next(iter([*named, *same_form]), None)
+    same_form.sort(key=lambda e: (e not in named, e.type != "submit"))
+    return next(iter([*same_form, *named]), None)
 
 
 def chat_openers(view: PageView) -> list[Element]:
@@ -160,6 +187,15 @@ def login_form(view: PageView) -> tuple[Element, Element | None] | None:
         return None
     named = [e for e in fields if e.autocomplete in ("username", "email") or _USER_FIELD.search(_words(e))]
     return (named[0], None) if len(named) == 1 else None
+
+
+def login_refused(view: PageView, unauthorised: bool = False) -> bool:
+    """Whether the application turned the credentials down: it says so, or it answered 401 and asks again. False
+    for anything that leaves open whether they are right (too many attempts, a second factor, an error page)."""
+    if _THROTTLED.search(view.text) or asks_for_second_factor(view):
+        return False
+    asks_again = any(e.type == "password" for e in view.elements)
+    return bool(_REFUSED.search(view.text)) or (unauthorised and asks_again)
 
 
 def asks_for_second_factor(view: PageView) -> bool:

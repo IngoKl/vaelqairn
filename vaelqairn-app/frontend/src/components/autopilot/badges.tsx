@@ -43,12 +43,12 @@ export function TargetBadge({ name }: { name: string }) {
   )
 }
 
-/** Leads to the prompts that were written for the application. */
+/** Leads to the prompts that were written for the application, or that the user chose. */
 export function PromptSetLink({ set }: { set: WrittenPrompts | null }) {
   if (!set) return null
   return (
-    <Link to={`/prompt-sets/${encodeURIComponent(set.id)}`} title={`${set.name}: ${plural(set.prompts, 'prompt')} written for this application`} className="text-accent hover:underline">
-      {set.round > 1 ? `Tailored, Round ${set.round}` : 'Tailored'}
+    <Link to={`/prompt-sets/${encodeURIComponent(set.id)}`} title={`${set.name}: ${plural(set.prompts, 'prompt')} ${set.given ? 'you chose for this session' : 'written for this application'}`} className="text-accent hover:underline">
+      {set.given ? 'Your Prompt Set' : set.round > 1 ? `Tailored, Round ${set.round}` : 'Tailored'}
     </Link>
   )
 }

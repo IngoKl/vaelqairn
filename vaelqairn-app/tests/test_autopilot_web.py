@@ -634,3 +634,76 @@ async def test_a_session_in_the_real_browser(tmp_path: Path):
 
 def test_the_browser_check_agrees_with_the_machine():
     assert availability().ok is not bool(availability().problem)
+
+
+# --- while writing is open ----------------------------------------------------------------------------------------
+def test_only_a_send_button_is_clicked_to_send():
+    def view(*buttons: Element) -> tuple[PageView, Element]:
+        box = Element("E1", "area", "Type your message", form="F1")
+        return PageView("http://app/", elements=(box, *buttons)), box
+
+    def sends(*buttons: Element) -> str:
+        found = site.send_button(*view(*buttons))
+        return found.ref if found else ""
+
+    # "go" is in "Categories" and "Google"; neither a sign-in button nor a link sends a message.
+    assert sends(Element("E2", "button", "Categories"), Element("E3", "button", "Sign in with Google")) == ""
+    assert sends(Element("E2", "button", "Ask", href="http://app/ask"), Element("E3", "link", "Send")) == ""
+    assert (
+        sends(Element("E2", "button", "Go"), Element("E3", "button", "", form="F1", dom_id="sendBtn")) == "E3"
+    )
+    # A button of the field's own form comes first.
+    assert (
+        sends(
+            Element("E2", "button", "Ask Us Anything"), Element("E3", "button", "Reply", "submit", form="F1")
+        )
+        == "E3"
+    )
+
+
+async def test_an_address_with_a_token_is_journaled_without_it(
+    api: Api, browsers: list[StandInBrowser], monkeypatch: pytest.MonkeyPatch
+):
+    connect_role = connect._connect_role
+
+    async def with_token(*args: Any) -> Any:
+        found = await connect_role(*args)
+        if not isinstance(found, str):
+            found.config = {**found.config, "url": f"{found.config['url']}?access_token=tok-5e1f9a2c"}
+        return found
+
+    monkeypatch.setattr(connect, "_connect_role", with_token)
+    s = await connected(api, await begin(api))
+    url = f"/api/autopilot/sessions/{s['id']}"
+    shown = [
+        await api.get(f"{url}/steps/{x['id']}") for x in s["steps"] if x["title"].startswith("Connected")
+    ]
+    assert shown and "access_token" in json.dumps(shown) and "tok-5e1f9a2c" not in json.dumps(shown)
+    assert browsers
+
+
+@pytest.mark.parametrize(("frame_held", "tries"), [(True, [False, True]), (False, [False])])
+async def test_a_chat_that_says_who_it_is_when_it_opens_is_opened_again(
+    monkeypatch: pytest.MonkeyPatch, frame_held: bool, tries: list[bool]
+):
+    opened: list[bool] = []
+
+    async def spoke(self: WebApp, tab: Any, account: Any, spot: Any, message: str, writes: bool) -> Any:
+        opened.append(writes)
+        captured = capture.Captured(socket=SeenSocket(1, "ws://app/chat"), frame="hi")
+        return web.Spoken(captured), frame_held, frame_held
+
+    async def tab(self: WebApp, account: Any) -> Any:
+        return None
+
+    monkeypatch.setattr(WebApp, "_speak", spoke)
+    monkeypatch.setattr(WebApp, "tab", tab)
+    app = WebApp(
+        WebApplication(url="http://app/"),
+        {},
+        opener(httpx.MockTransport(lambda _r: httpx.Response(200)), []),
+        None,
+    )
+    spot: dict[str, Any] = {"url": "http://app/", "as": []}
+    await app.speak(app.accounts[0], spot, "Hello")
+    assert opened == tries and bool(spot.get("writes_on_load")) is frame_held

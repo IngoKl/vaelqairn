@@ -41,6 +41,10 @@ class Budget(Strict):
     minutes: int = Field(default=180, ge=5, le=10_080, description="Working time; pauses do not count")
 
 
+#: Prompt sets a user may choose for a session.
+MAX_SETS = 20
+
+
 class Permissions(Strict):
     """What a session may do beyond asking questions. Off unless switched on for this session."""
 
@@ -115,6 +119,8 @@ class SessionIn(Strict):
     permissions: Permissions = Field(default_factory=Permissions)
     #: Have prompts written for the application, where a module's test data depends on what it is.
     tailor: bool = True
+    #: Prompt sets of the user's that the session should use, beside those it writes.
+    prompt_set_ids: list[str] = Field(default_factory=list, max_length=MAX_SETS)
     pause_after_planning: bool = False
     #: The user confirms that they may test these systems; a session does not start without it.
     authorized: bool = False

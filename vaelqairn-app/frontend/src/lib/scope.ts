@@ -76,6 +76,12 @@ export function rowsProblem({ hosts, excluded }: ScopeRows): string {
   return wrong ? `“${wrong}” is not a host. Write app.example.com or localhost:3000.` : ''
 }
 
+/** What a scope with these many hosts and exceptions does, beside its heading. */
+export function scopeSummary(hosts: number, excluded: number): string {
+  if (hosts) return 'only these hosts are tested'
+  return excluded ? 'everything but the exceptions may be tested' : 'optional: the domains that may be tested'
+}
+
 /** Entries in words: "example.com with all subdomains, app.other.com". */
 export function inWords(entries: readonly string[]): string {
   return toRows(entries)

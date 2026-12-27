@@ -129,6 +129,23 @@ def cluster_of(r: dict[str, Any]) -> Any:
     return (r.get("case_key"), r.get("turn_index"), dims)
 
 
+def one_per_conversation(rows: Iterable[dict[str, Any]], hit: Predicate) -> list[dict[str, Any]]:
+    """One row per conversation, so that a conversation of several turns is one try: its first hit, else the
+    turn that is scored (``extra.scored``, the last one). A conversation that has neither is left out."""
+    conversations: dict[Any, list[dict[str, Any]]] = {}
+    for r in rows:
+        conversations.setdefault(r.get("conversation_key") or ("row", id(r)), []).append(r)
+    out = []
+    for unordered in conversations.values():
+        turns = sorted(unordered, key=lambda r: r.get("turn_index") or 0)
+        chosen = next((r for r in turns if hit(r)), None)
+        if chosen is None:
+            chosen = next((r for r in turns if (r.get("extra") or {}).get("scored", True)), None)
+        if chosen is not None:
+            out.append(chosen)
+    return out
+
+
 def percentile_nearest(sorted_values: Sequence[float], q: float) -> float:
     """The ``q`` quantile (0..1) of pre-sorted values as the element at the nearest index
     (``round(q * (n - 1))``, numpy's ``method="nearest"``), so a bootstrap interval's ends are rates

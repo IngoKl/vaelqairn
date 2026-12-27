@@ -186,6 +186,8 @@ export function ResultDrawer({ runId, rows, index, onIndexChange }: { runId: str
   // overlapping ones could finish in the wrong order and leave a summary without the later verdict.
   const verdictQueue = useRef<Promise<unknown>>(Promise.resolve())
   const [announce, setAnnounce] = useState('')
+  // Inside the drawer's dialog, to tell it from the others.
+  const inside = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (index === null || reporting || noting) return
     const onKey = (e: KeyboardEvent) => {
@@ -193,7 +195,10 @@ export function ResultDrawer({ runId, rows, index, onIndexChange }: { runId: str
       if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return
       if (e.ctrlKey || e.metaKey || e.altKey) return
       // A dialog over the drawer (a note, a finding, a confirmation) owns the keys.
-      if (document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length > 1) return
+      // Dialogs are added to the page as they open: the last one is on top. One under this drawer (the
+      // review of a suggestion) does not.
+      const own = inside.current?.closest('[role="dialog"]')
+      if (own && Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).at(-1) !== own) return
       // Escape closes the drawer at once, also when a layer inside it (an open hint) took the key from
       // the dialog first, which left the drawer (and ?result= in the URL) open until a second press.
       if (e.key === 'Escape') {
@@ -294,7 +299,7 @@ export function ResultDrawer({ runId, rows, index, onIndexChange }: { runId: str
         }
       >
         {/* Outside the body, which unmounts while the next result loads and would cut the message off. */}
-        <p role="status" className="sr-only">
+        <p ref={inside} role="status" className="sr-only">
           {announce}
         </p>
         {!r ? (

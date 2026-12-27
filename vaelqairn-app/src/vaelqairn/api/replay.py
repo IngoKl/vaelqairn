@@ -216,6 +216,7 @@ async def start_replay(
         prompt_set_id=old.prompt_set_id,
         variables=stored.get("variables") or {},
         knowledge=stored.get("knowledge") or {},
+        scope=stored.get("scope"),
         params=known_params(old.module, asked_params(stored)),
         options=options,
         name=name[:RUN_NAME_MAX],

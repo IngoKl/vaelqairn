@@ -61,13 +61,17 @@ def _same_application(a: AutopilotSession, b: AutopilotSession) -> bool:
     return bool(set(a.target_ids or []) & set(b.target_ids or []))
 
 
-async def _described(s: AsyncSession, project_id: str) -> list[AutopilotSession]:
+async def _with_description(s: AsyncSession, project_id: str) -> list[AutopilotSession]:
     q = (
         select(AutopilotSession)
-        .where(AutopilotSession.project_id == project_id, AutopilotSession.app_in_report.is_(True))
+        .where(AutopilotSession.project_id == project_id)
         .order_by(AutopilotSession.created_at)
     )
     return [x for x in (await s.scalars(q)).all() if x.app_model]
+
+
+async def _described(s: AsyncSession, project_id: str) -> list[AutopilotSession]:
+    return [x for x in await _with_description(s, project_id) if x.app_in_report is not False]
 
 
 async def take_over(s: AsyncSession, session: AutopilotSession) -> bool:
@@ -96,14 +100,15 @@ async def update_note(s: AsyncSession, session: AutopilotSession, old: str) -> N
 async def for_report(
     s: AsyncSession, project_id: str, notes: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The applications the report describes, and its ``notes`` without the same text in their test logs."""
-    sessions = await _described(s, project_id)
+    """The applications the report describes, and its ``notes`` without the text in their test logs: it is in
+    the report's own section, or the assessor left it out."""
+    every = await _with_description(s, project_id)
+    sessions = [x for x in every if x.app_in_report is not False]
     ids = {t for x in sessions for t in x.target_ids or []}
     names = dict((await s.execute(select(Target.id, Target.name).where(Target.id.in_(ids)))).all())
-    found, repeated = [], {}
+    found = []
     for x in sessions:
-        section = section_of(x)
-        if not section:
+        if not section_of(x):
             continue
         model = x.app_model or {}
         targets = [names[t] for t in x.target_ids or [] if t in names]
@@ -119,8 +124,7 @@ async def for_report(
                 "lists": [[label, v] for label, v in lists if v],
             }
         )
-        if x.note_id:
-            repeated[x.note_id] = section
+    repeated = {x.note_id: section for x in every if x.note_id and (section := section_of(x))}
     kept = [
         {**n, "body": (n.get("body") or "").replace(repeated[n["id"]] + "\n\n", "", 1)}
         if n.get("id") in repeated

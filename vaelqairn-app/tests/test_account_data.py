@@ -265,3 +265,17 @@ def test_failed_questions_are_not_clean():
     s = AccountDataModule().summarize([*CONTROLS, failed], TWO)
     assert s["inconclusive"] and s["findings"] == []
     assert {c["state"] for c in s["crossings"]} == {"inconclusive"}
+
+
+def test_the_estimate_counts_the_owners_questions_value_by_value():
+    module, cases = AccountDataModule(), []
+    one = {"owner": "primary", "what": "note", "value": "Ring twice"}
+    two = {"owner": "primary", "what": "note", "value": "Desk only"}
+
+    def estimate(*data: dict[str, str]) -> int:
+        params = AccountDataParams(data=[UserDatum(**d) for d in data])
+        module._accounts = ("primary",)
+        return module.estimate_requests(params, cases)
+
+    # Questions that read the same for both values are still sent for each of them.
+    assert estimate(one, two) == estimate(one) + estimate(two)

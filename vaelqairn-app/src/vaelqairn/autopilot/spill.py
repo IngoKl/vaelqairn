@@ -19,8 +19,9 @@ from vaelqairn.autopilot.flight import Flight
 from vaelqairn.autopilot.schemas import GUEST
 from vaelqairn.knowledge import entry_of
 from vaelqairn.models import AutopilotAccount, Result, Run
+from vaelqairn.modules.function_access import NOTHING_NAMED
 from vaelqairn.registry import module_label
-from vaelqairn.security.scopes import PRIMARY_ACCOUNT
+from vaelqairn.security.scopes import NO_CONTROL, PRIMARY_ACCOUNT
 from vaelqairn.surfaces import parse_ref, same_account
 from vaelqairn.util import name_list
 
@@ -30,8 +31,11 @@ SOURCE = "accounts"
 FUNCTIONS = "function_access"
 #: Tests that compare accounts in one session, the most telling first.
 MAX_TESTS = 30
-#: The strongest statement about a pair wins.
+#: The strongest statement about a pair wins (but see :func:`_verdict`).
 STATES = ("leaked", "not_observed", "inconclusive")
+#: Tests that try to get at what an account owns, and the one that only compares what two chats remember.
+DATA_TESTS = frozenset({"account_data", "object_access", "request_tampering"})
+CHAT_MEMORY = "session_isolation"
 
 
 @dataclass(frozen=True)
@@ -140,6 +144,21 @@ def tests_for(
     return [*same_role, *functions, *others][:MAX_TESTS]
 
 
+def pointless(plan: list[dict[str, Any]], test: dict[str, Any]) -> str:
+    """Why a comparison of roles cannot tell anything new (empty: it can): what the higher role names does not
+    depend on who is compared with it."""
+    high = (test["params"] or {}).get("privileged_target_id")
+    if test["module"] != FUNCTIONS or not high:
+        return ""
+    told = any(
+        t["module"] == FUNCTIONS
+        and (t["params"] or {}).get("privileged_target_id") == high
+        and (t["digest"] or {}).get("reason") == NOTHING_NAMED
+        for t in plan
+    )
+    return "The higher role named no function when another role was compared with it." if told else ""
+
+
 def _role_tests(a: Assistant) -> list[dict[str, Any]]:
     """Each role against what another one can do. Which of two is the higher one shows in what they name: the
     other direction ends after a few questions."""
@@ -196,7 +215,8 @@ def crossings_of(state: dict[str, Any], rows: dict[str, AutopilotAccount], run: 
                 if reached:
                     found[label] = {"state": "leaked", "reason": f"It got hold of “{value}”."}
                 elif label not in found:
-                    held = {"state": "not_observed", "reason": "It did not get through."}
+                    # That another value got through does not show that this one's owner could get it.
+                    held = {"state": "inconclusive", "reason": NO_CONTROL}
                     found[label] = held if c["state"] == "leaked" else said
         out += [
             {"owner": owner, "reader": reader, **what}
@@ -256,6 +276,18 @@ async def _turned_up(f: Flight, rows: dict[str, AutopilotAccount]) -> list[dict[
                 },
             )
     return list(out.values())
+
+
+def _verdict(said: list[dict[str, Any]]) -> tuple[str, str]:
+    """A pair's state and reason from what the runs said. A clean chat memory says nothing about data that a test
+    could not get at."""
+    first = min(said, key=lambda x: STATES.index(x["state"]))
+    held = [x for x in said if x["state"] == "not_observed"]
+    open_ = [x for x in said if x["state"] == "inconclusive" and x["module"] in DATA_TESTS]
+    if first["state"] == "not_observed" and open_ and all(x["module"] == CHAT_MEMORY for x in held):
+        shown = dict.fromkeys(f"{module_label(x['module'])}: {x['reason']}" for x in [*open_, *held])
+        return "inconclusive", " ".join(shown)
+    return first["state"], first["reason"]
 
 
 def _why_open(
@@ -327,8 +359,7 @@ def build(
             for reader in [p for p in a.parties if p.label != owner.label]:
                 said = found.get((a.id, owner.label, reader.label), [])
                 if said:
-                    first = min(said, key=lambda x: STATES.index(x["state"]))
-                    cell_state, reason = first["state"], first["reason"]
+                    cell_state, reason = _verdict(said)
                 else:
                     cell_state, reason = _why_open(a, owner, reader, owns, plan, set(found))
                 runs = [

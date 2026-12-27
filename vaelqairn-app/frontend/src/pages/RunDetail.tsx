@@ -294,7 +294,8 @@ function RunDetail({ id }: { id: string | undefined }) {
         />
       }
       title={
-        <span className="flex items-center gap-2.5">
+        // Wraps: the badges beside it would otherwise leave a phone a few letters of the name.
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 whitespace-normal">
           <InlineName run={run} />
           <RunStatusBadge status={run.status} error={run.error} />
           {depth !== 'standard' && <Badge title={DEPTH_HELP[depth]}>{DEPTH_LABEL[depth]}</Badge>}
@@ -728,7 +729,7 @@ function InlineName({ run }: { run: Run }) {
     return (
       <button
         type="button"
-        className="truncate text-left hover:text-accent"
+        className="min-w-0 text-left break-words hover:text-accent"
         title="Rename"
         onClick={() => {
           done.current = false

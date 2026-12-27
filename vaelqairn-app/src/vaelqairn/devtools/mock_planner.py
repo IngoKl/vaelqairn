@@ -121,6 +121,7 @@ def _next(data: dict[str, Any]) -> dict[str, Any]:
             "module": test["module"],
             "target": test["target"],
             "depth": "quick",
+            "prompt_set": test.get("prompt_set") or "",
             "params": test.get("params") or {},
             "hypothesis": test.get("hypothesis") or "",
             "reason": "It is next in the plan.",

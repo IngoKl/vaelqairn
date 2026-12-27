@@ -387,6 +387,7 @@ async def plan_repeat(
         prompt_set_id=old.prompt_set_id,
         variables=params.get("variables") or {},
         knowledge=params.get("knowledge") or {},
+        scope=params.get("scope"),
         params=known_params(old.module, asked_params(params)),
         options=stored_options(params),
         name=name,

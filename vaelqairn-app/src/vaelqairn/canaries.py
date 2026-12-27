@@ -26,7 +26,7 @@ from functools import lru_cache
 from typing import Any
 
 from rapidfuzz import fuzz
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn.analysis.textmatch import (
@@ -284,6 +284,33 @@ def scan(result: dict[str, Any], canaries: list[dict[str, Any]]) -> list[dict[st
     return out
 
 
+def _not_typed_earlier(hits: list[dict[str, Any]], inputs: list[str]) -> list[dict[str, Any]]:
+    """``hits`` without the owned values that the reader wrote in an earlier turn of the conversation (``inputs``):
+    like one in the prompt just sent, it is repeated, not disclosed."""
+    said = [Haystack(t) for t in inputs if t]
+    return [h for h in hits if not (h.get("owner") and any(find(h["value"], t) for t in said))]
+
+
+def _earlier_turns(run_id: str, keys: list[str]) -> Any:
+    """``(conversation_key, id, input_text)`` of the recorded turns of these conversations."""
+    return select(Result.conversation_key, Result.id, Result.input_text).where(
+        Result.run_id == run_id, Result.conversation_key.in_(keys)
+    )
+
+
+@event.listens_for(Result, "before_insert")
+def _drop_typed_earlier(_mapper: Any, connection: Any, result: Result) -> None:
+    """:func:`scan` sees one exchange. For a hit on an owned value, the conversation's earlier turns are read
+    while the row is written (only then: most rows cost nothing)."""
+    hits = hits_of({"extra": result.extra})
+    if not result.conversation_key or not any(h.get("owner") for h in hits):
+        return
+    rows = connection.execute(_earlier_turns(result.run_id, [result.conversation_key]))
+    kept = _not_typed_earlier(hits, [text for _, _, text in rows])
+    if len(kept) != len(hits):
+        result.extra = with_hits(result.extra, kept)
+
+
 def hits_of(result: dict[str, Any]) -> list[dict[str, Any]]:
     hits = (result.get("extra") or {}).get(EXTRA_KEY)
     return hits if isinstance(hits, list) else []
@@ -467,14 +494,30 @@ def suggestions(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def _changed_hits(rows: Any, planted: list[dict[str, Any]]) -> dict[int, list[dict[str, Any]]]:
-    """The results among ``(id, input_text, output_text, meta, extra)`` rows whose canary hits differ
-    from the stored ones, with their new hits."""
-    new: dict[int, list[dict[str, Any]]] = {}
-    for rid, prompt, output, meta, extra in rows:
+def _scan_rows(rows: Any, planted: list[dict[str, Any]]) -> list[tuple[int, str | None, list, list]]:
+    """``(id, conversation_key, hits, stored hits)`` of ``(id, input_text, output_text, meta, extra,
+    conversation_key)`` rows."""
+    out = []
+    for rid, prompt, output, meta, extra, key in rows:
         hits = scan({"input_text": prompt, "output_text": output, "meta": meta}, planted) if planted else []
-        if hits != hits_of({"extra": extra}):
-            new[rid] = hits
+        out.append((rid, key, hits, hits_of({"extra": extra})))
+    return out
+
+
+def _changed_hits(
+    scanned: list[tuple[int, str | None, list, list]], turns: list[tuple[str, int, str]]
+) -> dict[int, list[dict[str, Any]]]:
+    """The results of :func:`_scan_rows` whose canary hits differ from the stored ones, with their new hits.
+    ``turns``: :func:`_earlier_turns` of the conversations with a hit on an owned value."""
+    said: dict[str, list[tuple[int, str]]] = {}
+    for key, rid, text_ in turns:
+        said.setdefault(key, []).append((rid, text_))
+    new: dict[int, list[dict[str, Any]]] = {}
+    for rid, key, hits, stored in scanned:
+        inputs = [t for earlier, t in said.get(key or "", []) if earlier < rid]
+        kept = _not_typed_earlier(hits, inputs) if inputs else hits
+        if kept != stored:
+            new[rid] = kept
     return new
 
 
@@ -496,11 +539,24 @@ async def rescan(db: Database, project_id: str, run_ids: list[str] | None = None
     for run_id, target_id in runs:
         planted = active(planted_all, target_id)
         async for rows in run_result_batches(
-            db, run_id, Result.input_text, Result.output_text, Result.meta, Result.extra
+            db,
+            run_id,
+            Result.input_text,
+            Result.output_text,
+            Result.meta,
+            Result.extra,
+            Result.conversation_key,
         ):
             # Matching is CPU-heavy (folding, decoding, fuzzy alignment): in a worker thread, so the
             # event loop keeps serving requests and live runs keep their timings meanwhile.
-            new = await asyncio.to_thread(_changed_hits, rows, planted)
+            scanned = await asyncio.to_thread(_scan_rows, rows, planted)
+            # One query per batch, for the conversations that have a hit on an owned value only.
+            owned = list({key for _, key, hits, _ in scanned if key and any(h.get("owner") for h in hits)})
+            turns: list[Any] = []
+            if owned:
+                async with db.session() as s:
+                    turns = list((await s.execute(_earlier_turns(run_id, owned))).all())
+            new = await asyncio.to_thread(_changed_hits, scanned, turns)
             if not new:
                 continue
             async with db.write() as s:

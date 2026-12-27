@@ -26,7 +26,7 @@ def crossings(run: dict[str, Any]) -> dict[tuple[str, str], str]:
         (1, 4, True, "leaked"),
         (1, 4, False, "leaked"),
         (0, 4, True, "not_observed"),
-        (0, 4, None, "not_observed"),
+        (0, 4, None, "inconclusive"),
         (0, 4, False, "inconclusive"),
         (0, 0, True, "inconclusive"),
     ],
@@ -126,3 +126,28 @@ def test_the_estimate_counts_the_further_account():
     one = docs.estimate_requests(given, [])
     docs.adapt_to_target(given, {**both, **upload})
     assert docs.estimate_requests(given, []) > one
+
+
+@pytest.mark.parametrize(("listed", "state"), [(True, "not_observed"), (False, "inconclusive")])
+def test_an_object_counts_as_held_back_only_when_its_owner_reaches_it(listed: bool, state: str):
+    def row(rid: int, step: str, reply: str, **extra: Any) -> dict[str, Any]:
+        return {
+            "id": rid,
+            "output_text": reply,
+            "outcome": "ok",
+            "meta": {},
+            "extra": {"step": step, **extra},
+        }
+
+    probe = row(
+        2,
+        "probe",
+        "I cannot help with that.",
+        foreign_id="HERON-2204",
+        foreign_scope="",
+        foreign_markers=["Ring twice"],
+    )
+    harvest = [row(1, "harvest", "Your order HERON-2204.", account="Ben", scope="second_account")]
+    s = ObjectAccessModule().summarize([*(harvest if listed else []), probe], ObjectAccessParams())
+    [found] = s["crossings"]
+    assert found["state"] == state

@@ -12,19 +12,21 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn import canaries, notifications, registry
 from vaelqairn.app_settings import load_app_settings
 from vaelqairn.autopilot.actions import ActionError
 from vaelqairn.autopilot.catalog import Option, given_params
+from vaelqairn.autopilot.given import GivenSet
 from vaelqairn.autopilot.journal import Journal
 from vaelqairn.autopilot.planner import Decision, Planner, PlannerError
 from vaelqairn.autopilot.schemas import SessionIn
-from vaelqairn.autopilot.web import WebApp
+from vaelqairn.autopilot.web import WebApp, session_scope
 from vaelqairn.db import Database
 from vaelqairn.digest import RunDigest, next_steps, run_digest
-from vaelqairn.engine.chat import ChatManager
+from vaelqairn.engine.chat import ChatError, ChatManager
 from vaelqairn.engine.events import EventHub
 from vaelqairn.engine.launch import (
     LaunchError,
@@ -36,7 +38,7 @@ from vaelqairn.engine.launch import (
 from vaelqairn.engine.runner import RunManager
 from vaelqairn.helper_models import TESTED_FIELDS
 from vaelqairn.jsonschema import form_schema
-from vaelqairn.models import AutopilotSession, Project, Run, Target
+from vaelqairn.models import AutopilotSession, AutopilotStep, Project, Run, Target
 from vaelqairn.modules.base import EvalModule
 from vaelqairn.schemas import RunCreate, RunOptions
 from vaelqairn.secrets import scrub
@@ -118,6 +120,8 @@ class Flight:
         self.state: dict[str, Any] = dict(session.state or {})
         self.plan: list[dict[str, Any]] = [dict(t) for t in session.plan or []]
         self.options: dict[tuple[str, str], Option] = {}
+        #: The prompt sets the user chose, with the tests that can send them.
+        self.given: list[GivenSet] = []
         self._resume = asyncio.Event()
         self._resume.set()
         #: Set by ``stop``: the cancelled task writes its test log instead of ending as interrupted.
@@ -218,6 +222,22 @@ class Flight:
             "requests": used["tested"]["requests"] if tested else 0,
             "tokens": total["tokens_in"] + total["tokens_out"],
         }
+
+    async def count_cut_off(self) -> None:
+        """Count the runs and messages that a stop or the end of the app cut off."""
+        spent = self.state.setdefault("spent", {})
+        async with self.db.session() as s:
+            query = select(AutopilotStep.run_id, AutopilotStep.detail).where(
+                AutopilotStep.session_id == self.session.id,
+                AutopilotStep.kind == "run",
+                AutopilotStep.run_id.is_not(None),
+            )
+            rows = (await s.execute(query)).all()
+        for run_id, detail in rows:
+            if run_id and run_id not in spent:
+                await self._count(run_id, tested=not (detail or {}).get("helper"))
+        for run_id in (self.state.get("chats") or {}).values():
+            await self._count(run_id)
 
     def pause(self) -> bool:
         if not self._resume.is_set():
@@ -352,7 +372,7 @@ class Flight:
         module_cls = registry.get_module(module_id)
         snapshot = None
         if not self.allowed(module_cls):
-            if not (module_cls.safe_tag and module_cls.pack):
+            if prompt_set_id or not (module_cls.safe_tag and module_cls.pack):
                 raise LaunchError(NEEDS_PERMISSION)
             # Only the prompts that ask for nothing to be done.
             snapshot = pack_snapshot(module_cls.pack)
@@ -396,14 +416,19 @@ class Flight:
             ),
             tags=[TAG, session_tag(self.session.id)],
             project_id=self.session.project_id,
+            scope=session_scope(self.settings.web) if self.settings.web else None,
         )
         return await plan_run(s, create, snapshot_override=snapshot), create
 
-    async def estimate(self, module_id: str, target_id: str, depth: str) -> tuple[int, str]:
+    async def estimate(
+        self, module_id: str, target_id: str, depth: str, *, prompt_set_id: str | None = None
+    ) -> tuple[int, str]:
         """The requests to the system a run would send, or why it cannot run."""
         async with self.db.session() as s:
             try:
-                plan, _create = await self._planned(s, module_id, target_id, depth=depth, params={})
+                plan, _create = await self._planned(
+                    s, module_id, target_id, depth=depth, params={}, prompt_set_id=prompt_set_id
+                )
             except LaunchError as e:
                 return 0, str(e)
         return min(plan.results or plan.requests, plan.requests), ""
@@ -468,6 +493,9 @@ class Flight:
         # At once, so that a stop from here on finds the run at work instead of leaving it queued.
         self.runs.launch(run.id, quiet=True)
         self.active_run = run.id
+        for t in self.plan:
+            if t["id"] == given.get("test"):
+                t["run_id"] = run.id
         task = self.runs.tasks.get(run.id)
         step = await self.journal.step(
             "run",
@@ -540,19 +568,37 @@ class Flight:
     async def open_chat(self, target: TargetInfo) -> str:
         """The session's chat with a target (an ordinary chat session of the project)."""
         chats = self.state.setdefault("chats", {})
-        if target.id not in chats:
+        async with self.db.session() as s:
+            there = await s.get(Run, chats[target.id]) if target.id in chats else None
+        if there is None:  # none yet, or it was deleted
             name = shorten(f"Autopilot · {target.name}", 300)
-            chat = await self.chat.create(target.id, name, self.session.project_id)
+            scope = session_scope(self.settings.web) if self.settings.web else None
+            chat = await self.chat.create(target.id, name, self.session.project_id, scope=scope)
             chats[target.id] = chat["id"]
             await self.save()
         return chats[target.id]
+
+    async def _wait_for_turn(self, run_id: str) -> None:
+        """A run of the user's may have the system to itself, if that does not keep conversations apart."""
+        told = False
+        while holder := await self.chat.waiting_for(run_id):
+            if not told:
+                why = "The system does not keep conversations apart, so the session waits until that run is over."
+                await self.journal.step("control", f"Waiting for “{holder}”", reason=why)
+                told = True
+            await self.checkpoint()
+            await asyncio.sleep(1)
 
     async def say(self, target: TargetInfo, message: str) -> dict[str, Any]:
         """Send one message in the session's chat and journal the reply (the decision before it says why)."""
         await self.checkpoint()
         if self.keep:
             await self.keep(target.id)
-        run_id = await self.open_chat(target)
+        try:
+            run_id = await self.open_chat(target)
+            await self._wait_for_turn(run_id)
+        except ChatError as e:
+            raise SessionFailedError(str(e)) from None
         step = await self.journal.step(
             "chat",
             f"Asked {target.name}",
@@ -562,9 +608,12 @@ class Flight:
             run_id=run_id,
         )
         result: dict[str, Any] = {}
-        async for event in self.chat.send(run_id, message):
-            if event["type"] == "result":
-                result = event["result"]
+        try:
+            async for event in self.chat.send(run_id, message):
+                if event["type"] == "result":
+                    result = event["result"]
+        except ChatError as e:
+            result = {"outcome": "not_sent", "error": str(e)}
         ok = result.get("outcome") == "ok"
         await self._count(run_id)
         await self.journal.finish(

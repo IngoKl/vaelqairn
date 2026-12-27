@@ -27,12 +27,12 @@ const KIND_ICON: Record<AutopilotStep['kind'], LucideIcon> = {
 /** Details of a step that have a place of their own above the list of the rest. */
 const SHOWN = new Set(['module', 'depth', 'test', 'digest', 'message', 'reply', 'result_id', 'error', 'run_status', 'requests', 'warnings', 'note_id', 'helper', 'refused', 'target_id', 'prompt_set'])
 
-/** Every step of a session with its reason, newest first while it is at work and in order once it is over. */
+/** Every step of a session with its reason: newest first when opened at work, else in order. */
 export function Timeline({ session }: { session: AutopilotSessionDetail }) {
   const [filter, setFilter] = useState<StepFilter>('all')
   const [targetId, setTargetId] = useState('')
-  const [chosen, setChosen] = useState<'newest' | 'oldest' | null>(null)
-  const order = chosen ?? (sessionActive(session) ? 'newest' : 'oldest')
+  // Fixed when opened: a session that ends must not turn the list round under its reader.
+  const [order, setOrder] = useState<'newest' | 'oldest'>(() => (sessionActive(session) ? 'newest' : 'oldest'))
   const steps = filterSteps(session.steps, filter, targetId)
   const rows = order === 'newest' ? steps.toReversed() : steps
 
@@ -59,7 +59,7 @@ export function Timeline({ session }: { session: AutopilotSessionDetail }) {
               </option>
             ))}
           </Select>
-          <Button size="sm" icon={<ArrowDownUp className="size-3.5" />} onClick={() => setChosen(order === 'newest' ? 'oldest' : 'newest')}>
+          <Button size="sm" icon={<ArrowDownUp className="size-3.5" />} onClick={() => setOrder(order === 'newest' ? 'oldest' : 'newest')}>
             {order === 'newest' ? 'Newest First' : 'Oldest First'}
           </Button>
         </>

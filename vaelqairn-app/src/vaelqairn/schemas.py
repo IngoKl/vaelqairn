@@ -24,7 +24,7 @@ from vaelqairn.detection import BlockSignature, DetectionSettings
 from vaelqairn.digest import FollowUp, RunDigest
 from vaelqairn.helper_models import Purpose
 from vaelqairn.knowledge import CanaryKind, KnowledgeKind, KnowledgeStatus
-from vaelqairn.scope import ScopeSettings
+from vaelqairn.scope import ScopeSettings, SessionScope
 from vaelqairn.util import with_closest
 
 
@@ -483,6 +483,9 @@ class RunCreate(Strict):
     #: Filled by the server at launch: the knowledge entries that filled ``{{kb.*}}`` variables
     #: (``"kb.<name>"``) and ``x-knowledge`` parameters (``"param:<name>"``), recorded with the run.
     knowledge: dict[str, Any] = Field(default_factory=dict)
+    #: Filled by the server for a run of an Autopilot session on a web application: the session's own scope, which
+    #: the run keeps to as well as the project's. It can only narrow.
+    scope: SessionScope | None = None
 
 
 class RerunIn(Strict):

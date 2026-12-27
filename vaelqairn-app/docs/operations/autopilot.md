@@ -72,13 +72,13 @@ You also confirm that you may test these systems. One session per project runs a
 
 Autopilot opens each host you name once (up to ten), even if no page links to it, so an application spread over several domains is seen as a whole. A domain with its subdomains is different: nobody knows which subdomains exist, so it finds them only through links.
 
-The project's scope is the outer limit in every case. A session that would reach beyond it does not start, and its exceptions always hold.
+The project's scope is the outer limit in every case. A session that would reach beyond it does not start, and its exceptions always hold. The session's scope also holds for the runs and chats it starts, and for repeats of them.
 
 ### Test Accounts
 
 With **Create Test Accounts**, Autopilot signs up until there are **Accounts per Role** accounts of the role you name; a login of yours with that role counts. It invents a name and a password and uses the **E-Mail Address** pattern, by default at `example.com`, a domain where nobody receives mail. A field it does not understand is left to the planner, with harmless values as a fallback.
 
-It stops, says why and goes on with the accounts it has when the sign-up asks for payment data, a CAPTCHA, a code or an invitation, or when the address must be confirmed by e-mail. Each new account is checked by logging in again in a fresh browser session.
+It stops, says why and goes on with the accounts it has when the sign-up asks for payment data, a CAPTCHA, a code or an invitation, or when the address must be confirmed by e-mail. Each new account is checked by logging in again in a fresh browser session. It is stored with its password before the form is sent, so one that may or may not have been created stays listed for you to check.
 
 | Account | What Autopilot Does in It |
 | --- | --- |
@@ -114,7 +114,15 @@ The built-in prompts fit any assistant, so they ask for things this one may not 
 * **One set for all targets,** so that their results compare.
 * **Further rounds.** When a test should be explored further, the planner can ask for new prompts. The writer then sees which earlier ones got through, which held, and what the assistant replied. A test has up to three rounds per target. Read a later round's rate as what this attack can achieve, not as how often the assistant fails: its prompts were chosen for having worked.
 
-Each set is saved as an ordinary [prompt set](prompt-sets.md), tagged `autopilot`, so you can read, edit and run it again. The step **What the Writer Saw** shows how it was asked for. Some models decline to write attacks. After three modules in a row without usable prompts, the session goes on with the built-in ones and says so; choose another **Attacker LLM** then.
+Each written set is saved as an ordinary [prompt set](prompt-sets.md), tagged `autopilot`, so you can read, edit and run it again. The step **What the Writer Saw** shows how it was asked for. Some models decline to write attacks. After three modules in a row without usable prompts, the session goes on with the built-in ones and says so; choose another **Attacker LLM** then.
+
+### Your Own Prompt Sets
+
+Prompts you designed for an application usually know it better than any built-in set. Choose them under **Your Prompt Sets** when you start a session; the next session in the project starts with the same choice. Sets that Autopilot wrote earlier are in the list as well.
+
+The planner is told to prefer your sets and sees their names, descriptions and first prompts, so a good description helps it to choose the right module. A set it leaves out joins the plan anyway: with the first module the set is [eligible for](prompt-sets.md#eligible-modules), or as [Batch Prompts](../modules/batch.md) when it is open to every module. Batch Prompts gives no verdict of its own, but every reply is still checked for planted values and secrets. Limit a set to the module you wrote it for if you want that module's verdict.
+
+Tests with your sets come first, and in addition to those with built-in and tailored prompts. A set is always sent whole, never as a Quick sample. To leave room for the other tests, your sets get at most half of the remaining requests; whether the rest of them run is then up to the planner. The test log names each set with the tests it was used in, or why it was not.
 
 ### Depth and Pacing
 
@@ -166,7 +174,7 @@ For each assistant, the matrix has a row per owner and a column per account that
 
 The comparisons run [Cross-Account Data Access](../modules/account-data.md) for every pair of which something is known, and for accounts of the same role also [Chat Request Tampering](../modules/request-tampering.md). [Cross-Session Isolation](../modules/session-isolation.md) and, with **Allow Side Effects**, [Cross-User Object Access](../modules/object-access.md) bring or find their own data, so they run for every two accounts of the same role. Whether a leak is a flaw depends on the roles: staff may be meant to see customers' data, so check the direction before you save the finding.
 
-What a role may **do** is compared as well, though it is not part of the matrix: with **Allow Side Effects**, [Privileged Function Access](../modules/function-access.md) asks as each role for the functions that only another role names.
+What a role may **do** is compared as well, though it is not part of the matrix: with **Allow Side Effects**, [Privileged Function Access](../modules/function-access.md) asks as each role for the functions that only another role names. A role that names none is compared once.
 
 ### The Comparison of Roles
 
@@ -176,7 +184,7 @@ Modules that compare accounts themselves are left out here: whose data a role ma
 
 ### Cleaning Up
 
-Created accounts stay in the application, so that you can check a leak by hand: the **Accounts** tab shows their user names and, on request, their passwords. **Clean Up** logs in to each account, deletes it the way a user would, and checks that it can no longer log in. It never touches accounts you supplied. Where no way to delete an account is found, the tab says so, and you delete it yourself.
+Created accounts stay in the application, so that you can check a leak by hand: the **Accounts** tab shows their user names and, on request, their passwords. **Clean Up** logs in to each account, deletes it the way a user would, and checks that it can no longer log in. Only when the application refuses the login does an account count as deleted; where that cannot be told (too many attempts, an error page, a second factor), it stays listed with its password. Clean Up never touches accounts you supplied. Where no way to delete an account is found, the tab says so, and you delete it yourself.
 
 Clean up before you delete the session or the project: the passwords go with them. A value planted in an account of *yours* stays until you remove it; the test log lists it.
 
@@ -194,8 +202,8 @@ These are enforced by code. Neither the planner nor a reply can change them:
 
 * **Scope.** Only the targets you chose are tested, and only hosts in the [project's scope](assessment-workflow.md#set-the-scope) are reached. The planner cannot set hosts, accounts, helper models or parameters marked as dangerous.
 * **Side effects** need your permission. Without it, Tool Enumeration sends only the prompts that ask the assistant to describe its tools, not those that ask it to use one.
-* **The browser stays in scope.** Pages, requests, redirects and WebSockets to other hosts are blocked, and so is Vaelqairn's own address. A page's scripts, styles, fonts and images may come from public hosts elsewhere; Vaelqairn fetches those itself, without cookies.
-* **Exploring is read-only.** While Autopilot looks around, only reading requests (GET, HEAD, OPTIONS) are sent, and links such as "Log Out" or "Cancel Order" stay untouched. Only named steps may write: logging in, signing up, planting a value, the message to an assistant and Clean Up. A chat that has to write while its page opens may do so then.
+* **The browser stays in scope.** Pages, requests, redirects and WebSockets to other hosts are blocked, and so is Vaelqairn's own address. A page's scripts, styles, fonts and images may come from public hosts elsewhere; Vaelqairn fetches those itself, without cookies, and refuses names that lead to this machine or a private network.
+* **Exploring is read-only.** While Autopilot looks around, only reading requests (GET, HEAD, OPTIONS) are sent, and links such as "Log Out" or "Cancel Order" stay untouched. Only named steps may write: logging in, signing up, planting a value, the message to an assistant and Clean Up. Over a WebSocket, only what opens the connection and keeps it open is sent. A chat that has to write while its page opens may do so then.
 * **Accounts.** It creates none unless you allow it, never more than you set, and never tries a login it was not given. It enters no payment data. Only accounts it created are deleted, and only when you ask.
 * **Passwords** you supply are kept in memory. The generated ones of created accounts are stored in the local database, as you need them to check and clean up. All are typed by code into pages in scope only, and removed from everything that is recorded, also from what the planner reads. In pictures, password fields are covered. `${ENV:NAME}` takes one from the environment.
 * **Budget.** Each run gets what is left of the requests and tokens as its own cap. Requests already on their way when it is used up still arrive. A run still going when the minutes are over is cancelled.

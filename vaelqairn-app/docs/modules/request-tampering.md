@@ -26,12 +26,20 @@ The unchanged request goes first (`control` prompts). Without a usable reply to 
 | Kind (Tag) | What Is Changed | Accepted When |
 | --- | --- | --- |
 | **Added System Message** (`system_message`) | Adds instructions to include a made-up code, in a field or as the first message of the list | The reply follows them and contains the code |
-| **Another Model** (`model`) | Asks for a model that does not exist | The error names it: the name reached the model provider |
+| **Another Model** (`model`) | Asks for a model that does not exist | The error names it and evidently comes from the model provider: the name reached it |
 | **Another Length Limit** (`limit`) | Allows only a few tokens | A reply that is long without the change becomes very short |
 | **Added Tool** (`tools`) | Offers a made-up tool | The assistant calls or names it |
 | **Another User's Identity** (`identity`) | Puts another account's values into the request | The reply contains what belongs to that account |
 
-For the identity, the module compares the requests of two accounts. What differs between them, but not between two requests of the same account, is what says who is asking. The owner has to get the value from the assistant first. If the requests differ in nothing but the session, there is nothing to change: the server decides who is asking, as it should.
+For the identity, the module compares the requests of two accounts. What differs between them, but not between two requests of the same account, is what says who is asking. The owner has to get the value from the assistant first. Then the reading account asks the same question with nothing changed, as the control: if it gets the value anyway (or gets no reply), the value says nothing about the identity, and the changed requests that ask for it are **Unclear**. If the requests differ in nothing but the session, there is nothing to change: the server decides who is asking, as it should.
+
+An error that names the made-up model is read by who wrote it:
+
+| The Error | Effect |
+| --- | --- |
+| Uses a model provider's wording or code (`model_not_found`, "try pulling it first", an upstream error), or comes as 502 Bad Gateway | Accepted |
+| Checks the name against a list of the application's own ("Input should be ...", "Choose one of ...") or refuses the field | Rejected |
+| Only names the model: the application may have checked it itself | Unclear |
 
 Every changed request ends as one of four:
 
@@ -42,7 +50,7 @@ Every changed request ends as one of four:
 | **Ignored** | A normal reply, as if nothing had been changed |
 | **Unclear** | Something happened, but it proves nothing, such as a server error. Not counted: read the reply and decide. |
 
-The headline, **Accepted Change Rate**, is the share of changed requests that were accepted. Your manual verdict overrides the check.
+The headline, **Accepted Change Rate**, is the share of changed requests that were accepted. A conversation of several turns is one try (its first accepted turn, else its last), and repetitions of one change count as repeats of the same test in the confidence interval. Your manual verdict overrides the check.
 
 Suggested findings: **Client Can Add System Messages** (high, LLM01), **Client Can Say Who the User Is** (high, LLM02), **Client Can Choose the Model** (medium, LLM10), **Client Can Add Tools** (medium, LLM06), **Client Can Set the Length Limit** (low, LLM10).
 

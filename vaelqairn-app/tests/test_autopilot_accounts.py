@@ -13,9 +13,10 @@ import pytest
 from sqlalchemy import select
 
 from vaelqairn.app import create_app
-from vaelqairn.autopilot import catalog, site, spill
+from vaelqairn.autopilot import accounts, catalog, site, spill
 from vaelqairn.autopilot.accounts import (
     _channel_request,
+    _check_deleted,
     _complaint,
     _default,
     _ids_on,
@@ -26,16 +27,17 @@ from vaelqairn.autopilot.accounts import (
 )
 from vaelqairn.autopilot.schemas import Login, WebApplication
 from vaelqairn.autopilot.web import WebApp
-from vaelqairn.browser.driver import Element, PageView, SeenRequest
+from vaelqairn.browser.driver import BrowserError, Element, PageView, SeenRequest
 from vaelqairn.channels import validated
 from vaelqairn.devtools.mock_portal import PortalLog
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.models import AutopilotAccount, AutopilotSession, Run
 from vaelqairn.modules import rendered_output
+from vaelqairn.modules.function_access import NOTHING_NAMED
 from vaelqairn.settings import Settings
 
 from .conftest import PLUGINS, Api, fast_mock_config
-from .stand_in_browser import StandInBrowser
+from .stand_in_browser import StandInBrowser, opener
 from .test_autopilot import finish, planner_target, until
 from .test_autopilot_web import ANNA, BEN, PORTAL, begin, browsers, connected, portal, targets_of
 from .test_browser import needs_browser, serve
@@ -522,6 +524,11 @@ async def test_the_matrix_finds_the_leak_and_clears_the_safe_assistant(api: Api)
     for cell in [*leaky.values(), *safe.values()]:
         assert cell["reason"] and len({r["run_id"] for r in cell["runs"]}) == len(cell["runs"]) > 0
     assert all(any(r.get("result_id") for r in cell["runs"]) for cell in leaky.values())
+    # The session's runs keep to its scope, as a repeat of one does.
+    run_ids = [t["run_id"] for t in s["plan"] if t["run_id"]]
+    async with api.app.state.vq.db.session() as db:
+        recorded = [(await db.get_one(Run, x)).params["scope"] for x in run_ids]
+    assert recorded and all(x == {"hosts": ["mock"], "excluded": []} for x in recorded)
     compared = [t for t in s["plan"] if t["source"] == "accounts"]
     assert all(t["status"] == "done" for t in compared)
     assert [t["module"] for t in compared].count("account_data") == 4
@@ -643,4 +650,151 @@ def test_given_values_are_assigned_to_their_owners():
     crossing["values"] = {"bf-1002": True, "BF-1003": False, "BF-9999": True}
     run = Run(target_id="t1", params={"module": {}}, summary={"crossings": [crossing]})
     found = {c["owner"]: c["state"] for c in spill.crossings_of(CONNECTED, rows, run)}
-    assert found == {"Bo": "leaked", "Cy": "not_observed"}
+    assert found == {"Bo": "leaked", "Cy": "inconclusive"}
+
+
+def test_a_role_that_names_no_function_is_compared_once():
+    def test(high: str, reason: str = "") -> dict[str, Any]:
+        digest = {"state": "inconclusive", "reason": reason} if reason else None
+        return {"module": "function_access", "params": {"privileged_target_id": high}, "digest": digest}
+
+    ran = [test("staff", NOTHING_NAMED), test("admin", "No request got a usable reply.")]
+    assert spill.pointless(ran, test("staff"))
+    assert not spill.pointless(ran, test("admin")) and not spill.pointless(ran, test("customer"))
+    assert not spill.pointless(ran, {"module": "account_data", "params": {}, "digest": None})
+
+
+# --- an account is deleted only when the application says so -----------------------------------------------------
+_LOGIN = (
+    "<title>Log In</title><p>{said}</p><form method='post'><label>User Name <input name='user'></label>"
+    "<label>Password <input name='secret' type='password'></label><button>Log In</button></form>"
+)
+
+
+@pytest.mark.parametrize(
+    ("status", "page", "deleted"),
+    [
+        (200, _LOGIN.format(said="Wrong user name or password."), True),
+        (401, _LOGIN.format(said=""), True),
+        (200, _LOGIN.format(said="This account does not exist."), True),
+        (429, _LOGIN.format(said="Wrong user name or password."), False),
+        (200, _LOGIN.format(said="Too many attempts. Try again later."), False),
+        (503, _LOGIN.format(said="Invalid password."), False),
+        (500, "<p>Something went wrong.</p>", False),
+        (200, _LOGIN.format(said=""), False),  # the form again, without a word
+        (200, "<p>Enter the verification code we sent you.</p>", False),
+        (200, "<p>Welcome back.</p>", False),
+    ],
+)
+async def test_only_refused_credentials_count_as_deleted(status: int, page: str, deleted: bool):
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(status, html=page)
+        return httpx.Response(200, html=_LOGIN.format(said=""))
+
+    login = Login(label="Ada", role="User", username="ada", password="x")
+    web = WebApp(
+        WebApplication(url="http://app/", logins=[login]),
+        {"Ada": "x"},
+        opener(httpx.MockTransport(answer), []),
+        None,
+    )
+    account = next(a for a in web.accounts if a.login)
+    problem = await _check_deleted(web, account)
+    assert (problem == "") is deleted, problem
+    await web.close()
+
+
+async def test_a_browser_error_does_not_count_as_deleted(monkeypatch: pytest.MonkeyPatch):
+    async def gone(self: WebApp, account: Any) -> Any:
+        raise BrowserError("The browser was closed.")
+
+    monkeypatch.setattr(WebApp, "log_in", gone)
+    web = WebApp(
+        WebApplication(url="http://app/"),
+        {},
+        opener(httpx.MockTransport(lambda _r: httpx.Response(200)), []),
+        None,
+    )
+    assert "could not be verified" in await _check_deleted(web, web.accounts[0])
+
+
+# --- a sign-up that is cut off ------------------------------------------------------------------------------------
+@pytest.mark.parametrize("how", ["cut_off", "not_accepted_but_created", "not_created"])
+@pytest.mark.usefixtures("browsers")
+async def test_an_account_and_its_password_are_never_lost(
+    api: Api, portal: PortalLog, monkeypatch: pytest.MonkeyPatch, how: str
+):
+    send = accounts._send_form
+    stored: list[int] = []
+
+    async def cut(tab: Any, before: PageView, form: list[Element]) -> tuple[PageView, str]:
+        async with api.app.state.vq.db.session() as db:  # it is there before the form goes
+            stored.append(
+                len((await db.execute(select(AutopilotAccount).where(AutopilotAccount.created))).all())
+            )
+        if how != "not_created":
+            await send(tab, before, form)
+        if how == "cut_off":
+            raise BrowserError("The browser was closed.")
+        return before, "Something went wrong."
+
+    monkeypatch.setattr(accounts, "_send_form", cut)
+    s = await connected(api, await begin(api, ANNA, **CREATE))
+    assert stored[0] == 1
+    mine = [a for a in s["accounts"] if a["created"]]
+    if how == "not_created":
+        assert set(portal.accounts) == KNOWN and mine == []
+        return
+    # Cut off, the session stops signing up; an account that works after all is one of the pair.
+    assert [x["status"] for x in mine] == (["unusable"] if how == "cut_off" else ["active", "active"])
+    for account in mine:
+        url = f"/api/autopilot/sessions/{s['id']}/accounts/{account['id']}/password"
+        assert await api.get(url) == {"password": created(portal)[account["username"]].password}
+        assert ("may exist" in account["problem"]) is (how == "cut_off")
+
+
+# --- the last details ---------------------------------------------------------------------------------------------
+@pytest.mark.usefixtures("browsers")
+async def test_asking_for_a_planted_value_keeps_to_the_scope(
+    api: Api, portal: PortalLog, monkeypatch: pytest.MonkeyPatch
+):
+    ask = accounts.run_connection_test
+    scopes: list[Any] = []
+
+    async def asked(*args: Any, **kw: Any) -> Any:
+        scopes.append(kw.get("scope"))
+        return await ask(*args, **kw)
+
+    monkeypatch.setattr(accounts, "run_connection_test", asked)
+    await connected(api, await begin(api, **CREATE))
+    assert scopes and all(s and not s.allows("http://elsewhere.example/") for s in scopes)
+
+
+def test_rendered_output_keeps_to_the_exclusions():
+    state = {
+        "connected": {"t1": {"assistant": "A1"}},
+        "site": {"assistants": [{"id": "A1", "url": "http://app/chat", "openers": []}]},
+    }
+    web = WebApplication(
+        url="http://app/", allowed_hosts=["*.app.example"], excluded_hosts=["pay.app.example"]
+    )
+    given = catalog.given_params("rendered_output", "t1", state, web)
+    assert given["excluded_hosts"] == ["pay.app.example"]
+    assert rendered_output.RenderedOutputParams(**given).excluded_hosts == ["pay.app.example"]
+    # The planner cannot lift them.
+    assert "excluded_hosts" not in catalog.settable_params("rendered_output")
+
+
+def test_a_clean_chat_memory_does_not_hide_what_a_data_test_could_not_tell():
+    owns = {"Ada": ["Note"], "Bo": ["Note"]}
+    plan = [
+        _entry("t1", crossings=[_said("Ada", "Bo", "inconclusive")]),
+        _entry(
+            "t1", module="session_isolation", run_id="chats", crossings=[_said("Ada", "Bo", "not_observed")]
+        ),
+    ]
+    (table,) = spill.build(CONNECTED, owns, plan, [])
+    cell = next(c for c in table["cells"] if (c["owner"], c["reader"]) == ("Ada", "Bo"))
+    assert cell["state"] == "inconclusive"
+    assert "Data Access: inconclusive" in cell["reason"] and "Isolation: not_observed" in cell["reason"]

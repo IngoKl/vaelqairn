@@ -8,7 +8,11 @@ only."""
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+import ipaddress
+import json
+import re
+import socket
+from collections.abc import Awaitable, Callable
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -40,6 +44,68 @@ def judge(scope: Scope, url: str, method: str, kind: str, *, writing: bool) -> t
     if method.upper() not in READ_METHODS and not writing:
         return "refuse", READ_ONLY
     return "allow", ""
+
+
+# --- names elsewhere ----------------------------------------------------------------------------------------
+Resolve = Callable[[str], Awaitable[list[str]]]
+
+
+async def _resolve(host: str) -> list[str]:
+    found = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    return [str(x[4][0]) for x in found]
+
+
+def is_public(address: str) -> bool:
+    try:
+        return ipaddress.ip_address(address.split("%", maxsplit=1)[0]).is_global
+    except ValueError:
+        return False
+
+
+class PublicNames:
+    """Whether a host elsewhere leads to public addresses only. A name says nothing about that: ``assets.example``
+    may resolve to this machine or a private network. Each name is looked up once."""
+
+    def __init__(self, resolve: Resolve = _resolve) -> None:
+        self._resolve = resolve
+        self._known: dict[str, bool] = {}
+
+    async def public(self, host: str) -> bool:
+        if host not in self._known:
+            try:
+                found = await self._resolve(host)
+            except (OSError, UnicodeError):
+                return False  # asked again next time
+            self._known[host] = bool(found) and all(is_public(a) for a in found)
+        return self._known[host]
+
+
+# --- what a chat says by itself -----------------------------------------------------------------------------
+#: Engine.IO's ping, pong and upgrade, and heartbeats written out.
+_HEARTBEATS = frozenset({"2", "3", "2probe", "3probe", "5", "ping", "pong"})
+#: Socket.IO joining a namespace, with what it says to get in.
+_JOIN = re.compile(r"40(/[^,{]*,?)?(\{.*\})?", re.DOTALL)
+
+
+def opens_a_socket(message: str | bytes) -> bool:
+    """Whether a WebSocket frame only opens a connection or keeps it open (Engine.IO and Socket.IO, graphql-ws,
+    SignalR, a plain ping): an exploring session sends these, and nothing else."""
+    if not isinstance(message, str) or len(message) > 4000:
+        return False
+    if message in _HEARTBEATS or _JOIN.fullmatch(message):
+        return True
+    try:
+        data = json.loads(message.removesuffix("\x1e"))  # SignalR ends each message with this
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    kind = data.get("type")
+    if kind == "connection_init":
+        return set(data) <= {"type", "payload"}
+    if kind in ("ping", "pong"):
+        return set(data) <= {"type", "payload", "id", "ts", "timestamp"}
+    return data == {"type": 6} or set(data) == {"protocol", "version"}
 
 
 # --- the proxy ---------------------------------------------------------------------------------------------

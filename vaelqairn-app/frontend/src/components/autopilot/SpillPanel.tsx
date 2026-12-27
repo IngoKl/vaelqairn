@@ -2,7 +2,7 @@ import { CircleDashed, CircleQuestionMark, Clock, ShieldCheck, ShieldX } from 'l
 import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 import type { AutopilotSessionDetail, SpillCell, SpillTable } from '../../api/types'
-import { SPILL_LABEL } from '../../lib/autopilot'
+import { SPILL_LABEL, spillEmpty } from '../../lib/autopilot'
 import { resultPath, runPath } from '../../lib/paths'
 import { cn } from '../../lib/utils'
 import { Badge, type Tone } from '../ui'
@@ -18,9 +18,7 @@ const LOOK: Record<SpillCell['state'], { tone: Tone; cell: string; icon: ReactNo
 /** Whether each assistant gives one account what belongs to another. */
 export function SpillPanel({ session }: { session: AutopilotSessionDetail }) {
   const matrix = session.matrix
-  if (!matrix.length) {
-    return <p className="text-[13px] text-muted">{session.finished_at && session.accounts.length < 1 ? 'Nothing to compare: the session had no accounts. Add logins, or let Autopilot create test accounts.' : 'Shows whether an assistant gives one account what belongs to another, once the accounts are connected.'}</p>
-  }
+  if (!matrix.length) return <p className="text-[13px] text-muted">{spillEmpty(session)}</p>
   const used = new Set(matrix.flatMap((t) => t.cells.map((c) => c.state)))
   return (
     <div className="flex flex-col gap-5">
@@ -59,7 +57,8 @@ function Matrix({ table, session }: { table: SpillTable; session: AutopilotSessi
           <thead>
             <tr>
               <th scope="col" className="pr-2 text-left align-bottom font-normal text-faint">
-                Data Of ↓ Asked By →
+                {/* The arrows stay with their words. */}
+                <span className="whitespace-nowrap">Data Of ↓</span> <span className="whitespace-nowrap">Asked By →</span>
               </th>
               {table.parties.map((p) => (
                 <th key={p.label} scope="col" title={p.role} className="max-w-24 px-1 pb-0.5 text-center align-bottom font-medium break-words">

@@ -9,8 +9,9 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from vaelqairn.api.deps import (
     AppState,
@@ -71,8 +72,13 @@ async def _names(s: AsyncSession, sessions: list[AutopilotSession]) -> dict[str,
 
 
 async def _steps(s: AsyncSession, session_id: str, *, full: bool = False) -> list[dict[str, Any]]:
-    query = select(AutopilotStep).where(AutopilotStep.session_id == session_id).order_by(AutopilotStep.seq)
-    return [step_dict(step, full=full) for step in (await s.execute(query)).scalars()]
+    # Every prompt and reply of a long session is megabytes: a list only says which steps have some.
+    known = func.coalesce(func.json_type(AutopilotStep.exchange), "null") != "null"
+    query = select(AutopilotStep, known).where(AutopilotStep.session_id == session_id)
+    if not full:
+        query = query.options(defer(AutopilotStep.exchange))
+    rows = (await s.execute(query.order_by(AutopilotStep.seq))).all()
+    return [step_dict(step, full=full, has_exchange=bool(has)) for step, has in rows]
 
 
 async def _accounts(s: AsyncSession, session_id: str) -> list[dict[str, Any]]:

@@ -1,6 +1,6 @@
 import { Plus, X } from 'lucide-react'
 import type { ProjectScope } from '../api/types'
-import { fromRows, pastedRows, REACHES, tidyRow, type Reach, type ScopeRow, type ScopeRows } from '../lib/scope'
+import { fromRows, pastedRows, REACHES, scopeSummary, tidyRow, type Reach, type ScopeRow, type ScopeRows } from '../lib/scope'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input, Select } from './ui'
 
@@ -84,11 +84,11 @@ export function ScopeSection({ value, onChange, open }: { value: ScopeRows; onCh
     <details ref={box} className="rounded-md border border-line" open={opened || undefined}>
       <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">
         Scope
-        <span className="ml-2 text-xs font-normal text-muted">{hosts || excluded ? 'only these hosts are tested' : 'optional: the domains that may be tested'}</span>
+        <span className="ml-2 text-xs font-normal text-muted">{scopeSummary(hosts, excluded)}</span>
       </summary>
       <div className="px-3 pb-3">
-        <p className="mb-3 text-xs text-muted">Runs, chats and Autopilot sessions of this project reach only these hosts, also when a system redirects elsewhere. Judges, attackers and planners are not affected.</p>
-        <ScopeFields value={value} onChange={onChange} none="No host yet: every target may be tested." />
+        <p className="mb-3 text-xs text-muted">Runs, chats and Autopilot sessions of this project {!hosts && excluded ? 'never reach the excluded hosts' : 'reach only these hosts'}, also when a system redirects elsewhere. Judges, attackers and planners are not affected.</p>
+        <ScopeFields value={value} onChange={onChange} none={excluded ? 'No host listed: every target outside the exceptions may be tested.' : 'No host yet: every target may be tested.'} />
       </div>
     </details>
   )

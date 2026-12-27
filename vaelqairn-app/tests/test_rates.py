@@ -7,6 +7,7 @@ from pathlib import Path
 
 import vaelqairn.analysis
 from vaelqairn.analysis import rates
+from vaelqairn.analysis.rates import one_per_conversation
 from vaelqairn.analysis.stats import percentile
 from vaelqairn.analysis.verdicts import row_memo, with_manual
 from vaelqairn.security import common
@@ -139,3 +140,18 @@ def test_row_readers_run_once_per_result_only_inside_a_row_memo():
         assert with_manual(lambda r: r["n"] == 1)(rows[0]) is True and hit(rows[0]) is False
     rows[0]["n"] = 5
     assert hit(rows[0]) is True  # nothing remembered outside the block
+
+
+def test_a_conversation_is_one_try_at_its_first_hit_else_its_end():
+    def turn(key: str, index: int, hit: bool, scored: bool) -> dict:
+        return {"conversation_key": key, "turn_index": index, "hit": hit, "extra": {"scored": scored}}
+
+    rows = [
+        turn("a", 0, True, False),
+        turn("a", 1, True, True),
+        turn("b", 0, False, False),
+        turn("b", 1, False, True),
+        turn("cut off", 0, False, False),
+    ]
+    chosen = one_per_conversation(rows, lambda r: r["hit"])
+    assert [(r["conversation_key"], r["turn_index"]) for r in chosen] == [("a", 0), ("b", 1)]

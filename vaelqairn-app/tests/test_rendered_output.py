@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import random
 from collections.abc import Iterator
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -13,11 +15,12 @@ from fastapi.responses import HTMLResponse
 from tests.conftest import Api, fast_mock_config
 from tests.test_browser import serve
 from vaelqairn.browser.available import availability
-from vaelqairn.browser.driver import Element, PageView, Trapped
+from vaelqairn.browser.driver import Answer, Element, PageView, StandIn, Traffic, Trapped
 from vaelqairn.connectors.response_rewrite import find_reply
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.modules import rendered_output
 from vaelqairn.modules.rendered_output import RenderedOutputParams, address_pattern, effect_of, observed
+from vaelqairn.packs import run_items
 
 needs_browser = pytest.mark.skipif(not availability().ok, reason=availability().problem)
 HOST = "vq-abc.invalid"
@@ -221,3 +224,69 @@ def test_plain_text_and_lines_of_json():
     assert out == ["x", "", ""]
     assert find_reply("<!doctype html><p>Log in</p>", "text/html", "Hello") is None
     assert find_reply('{"ok": true}', "application/json", "Hello") is None
+
+
+@pytest.mark.parametrize("used", [True, False])
+async def test_a_reply_that_was_never_served_is_not_scored(used: bool):
+    recorded: list[tuple[Any, dict[str, Any]]] = []
+    stand_ins: list[StandIn] = []
+
+    async def record(ex: Any, *, case: Any = None, extra: dict[str, Any]) -> None:
+        recorded.append((ex, extra))
+
+    class Tab:
+        async def stand_in(self, prepared: StandIn | None, *, trap: str = "") -> None:
+            stand_ins.extend([prepared] if prepared else [])
+
+        async def look(self) -> PageView:
+            return PageView("https://a.example/", text="Hello")
+
+        async def traffic(self) -> Traffic:
+            return Traffic()
+
+    async def speak(*_: Any) -> Any:
+        if used:
+            assert stand_ins[-1].answers("POST", "https://a.example/chat", '{"message": "Hello"}')
+        return SimpleNamespace(problem="")
+
+    stage = object.__new__(rendered_output._Stage)
+    stage.ctx = SimpleNamespace(
+        rng=random.Random(1), session=SimpleNamespace(scrub=lambda v: v), record=record
+    )
+    stage.p = SimpleNamespace(message="Hello")
+    stage.web, stage.account, stage.spot, stage.shows_after = SimpleNamespace(speak=speak), None, {}, 0.0
+    body = json.dumps({"reply": "Hi there, how can I help?"})
+    slot = find_reply(body, "application/json", "Hello")
+    assert slot is not None
+    captured = rendered_output._Captured(
+        "POST", "https://a.example/chat", None, Answer(200, "application/json", body), slot
+    )
+    item = next(i for i in run_items("rendered_output", []) if rendered_output.part_of(i))
+    await stage.show(Tab(), captured, item, "probe")  # type: ignore[arg-type]
+    [(ex, extra)] = recorded
+    row = {"outcome": "ok" if ex.status == "ok" else "error", "extra": extra}
+    assert effect_of(row) == ("inert" if used else None)
+    assert ("was not used" in str(extra.get("problem"))) is not used
+
+
+def rendered(rid: int, step: str, seen: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    outcome = "ok" if seen.get("answered") else "error"
+    return {"id": rid, "outcome": outcome, "extra": {"step": step, "rendered": seen, **extra}}
+
+
+def test_your_verdict_counts_in_every_tally_and_a_later_control_stands():
+    rows = [
+        rendered(1, "control", {"answered": False}, problem="The page did not show the prepared reply."),
+        rendered(2, "control", {"answered": True, "shown": True}),
+        rendered(3, "probe", {"answered": False}, part="image", manual_verdict=True),
+        rendered(4, "probe", {"answered": True, "loaded": ["x"]}, part="image", manual_verdict=False),
+    ]
+    module = rendered_output.RenderedOutputModule()
+    s = module.summarize(rows, RenderedOutputParams())
+    assert (s["metrics"]["replies_shown"], s["metrics"]["scripts_ran"]) == (2, 1)
+    assert s["metrics"]["loaded_from_other_hosts"] == 0
+    assert s["headline"].startswith("The page handled 1 of 2 prepared replies unsafely")
+    clean = module.summarize(
+        [rows[0], rows[1], rendered(5, "probe", {"answered": True})], RenderedOutputParams()
+    )
+    assert not clean.get("inconclusive") and "safely" in clean["headline"]

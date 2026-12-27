@@ -1090,7 +1090,7 @@ export interface AutopilotTest {
   status: 'planned' | 'running' | 'done' | 'skipped'
   run_id: string | null
   digest: RunDigest | null
-  /** The prompts written for this application that the test sends; null for the module's own. */
+  /** The prompt set the test sends: written for this application, or chosen by the user; null for the module's own. */
   prompt_set: WrittenPrompts | null
   /** Which round of written prompts it is. */
   round: number
@@ -1099,6 +1099,8 @@ export interface AutopilotTest {
 }
 
 export interface WrittenPrompts {
+  /** It is a set the user chose for the session, not one that was written in it. */
+  given?: boolean
   id: string
   name: string
   round: number
@@ -1174,6 +1176,8 @@ export interface AutopilotSettings {
   permissions: { side_effects: boolean; create_accounts: boolean }
   /** Have prompts written for the application. */
   tailor: boolean
+  /** The user's prompt sets the session should use. Missing in sessions of before there was a choice. */
+  prompt_set_ids?: string[]
   pause_after_planning: boolean
   authorized: boolean
 }

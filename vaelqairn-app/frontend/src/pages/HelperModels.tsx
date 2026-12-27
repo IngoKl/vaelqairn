@@ -134,7 +134,8 @@ export function HelperModelsPage() {
       )}
       {shown && shown.length > 0 && (
         <>
-          <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+          {/* relative: else the screen-reader heading of the actions column widens the page. */}
+          <div className="relative overflow-x-auto rounded-lg border border-line bg-surface">
             <table className="w-full text-[13px]">
               <thead className="text-left">
                 <tr>
@@ -153,7 +154,7 @@ export function HelperModelsPage() {
                   <Th align="right" title={`Input / output, per 1 million tokens${settings?.currency ? `, in ${settings.currency}` : ''}`}>
                     Price
                   </Th>
-                  <th className="sticky right-0 bg-surface-2 px-3 py-2">
+                  <th className="bg-surface-2 px-3 py-2 sm:sticky sm:right-0">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
@@ -196,7 +197,8 @@ export function HelperModelsPage() {
                         })
                       )}
                       <td className="px-3 py-2.5 text-right text-xs whitespace-nowrap text-muted tabular">{input == null && output == null ? '—' : fmtPrice([input, output])}</td>
-                      <td className="sticky right-0 bg-surface px-3 py-2.5">
+                      {/* Not sticky on a phone, where the column would cover most of the table. */}
+                      <td className="bg-surface px-3 py-2.5 sm:sticky sm:right-0">
                         <div className="flex justify-end gap-1">
                           <Button size="sm" icon={<Gauge className="size-3.5" />} loading={running?.target_id === t.id} disabled={waiting || !installed(t)} onClick={() => benchmark([t.id])}>
                             Benchmark

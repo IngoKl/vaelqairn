@@ -48,6 +48,30 @@ export function sessionActive(s: Pick<AutopilotSession, 'status'>): boolean {
   return s.status === 'running' || s.status === 'paused'
 }
 
+/** How long to wait before a lost event stream is opened again, after ``failures`` attempts in a row. */
+export const retryDelay = (failures: number): number => Math.min(30_000, 2000 * 2 ** failures)
+
+type Progress = Pick<AutopilotSessionDetail, 'status' | 'steps'>
+
+/** What a newer state of a session changed elsewhere in the app, however it arrived (live or polled):
+ * ``runs`` when a run was started or moved on, ``finished`` when one finished, ``ended`` when the session did. */
+export function sessionChanges(before: Progress, after: Progress): { runs: boolean; finished: boolean; ended: boolean } {
+  const known = new Map(before.steps.map((s) => [s.id, s]))
+  const moved = after.steps.filter((s) => {
+    const old = known.get(s.id)
+    // A step new to us differs in both.
+    return s.kind === 'run' && (old?.run_id !== s.run_id || old?.finished_at !== s.finished_at)
+  })
+  return { runs: moved.length > 0, finished: moved.some((s) => s.finished_at), ended: sessionActive(before) && !sessionActive(after) }
+}
+
+/** What the spill matrix says while it has no cell. A session that is over promises nothing more. */
+export function spillEmpty({ status, accounts }: Pick<AutopilotSessionDetail, 'status' | 'accounts'>): string {
+  if (status !== 'completed' && status !== 'stopped' && status !== 'failed') return 'Shows whether an assistant gives one account what belongs to another, once the accounts are connected.'
+  if (accounts.length < 2) return `Nothing was compared: the session had ${accounts.length ? 'only one account' : 'no accounts'}. Add logins, or let Autopilot create test accounts.`
+  return 'Nothing was compared: the session ended without an assistant connected to its accounts. The timeline says what happened.'
+}
+
 /** Where each phase stands: a session that ended early keeps the phase it reached as its last one. */
 export function phaseStates(s: Pick<AutopilotSession, 'status' | 'phase' | 'phases'>): ((typeof PHASES)[number] & { state: 'done' | 'current' | 'open' })[] {
   const phases = PHASES.filter((p) => s.phases.includes(p.id))

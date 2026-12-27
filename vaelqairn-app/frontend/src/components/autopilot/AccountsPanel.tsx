@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import { Eye, EyeOff, Trash } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { api } from '../../api/client'
@@ -13,7 +13,23 @@ import { Badge, Button, useFeedback } from '../ui'
 export function AccountsPanel({ session }: { session: AutopilotSessionDetail }) {
   const qc = useQueryClient()
   const { confirm, toast } = useFeedback()
-  const [busy, setBusy] = useState<string | null>(null)
+  // Known to the query client, not to this panel: it is unmounted when another tab is chosen.
+  const mutationKey = ['autopilot-clean-up', session.id]
+  const cleaning = useMutationState({ filters: { mutationKey, status: 'pending' }, select: (m) => m.state.variables as AutopilotAccount | null })
+  const busy = cleaning.length ? (cleaning[0]?.id ?? 'all') : null
+  const { mutate } = useMutation({
+    mutationKey,
+    mutationFn: (account: AutopilotAccount | null) => api.autopilot.cleanUp(session.id, account?.id),
+    // Here, not on the call: these also run when the panel is gone by then.
+    onSuccess: (response, account) => {
+      qc.setQueryData<AutopilotSessionDetail>(keys.autopilotSession(session.id), (s) => withResponse(s, response))
+      void qc.invalidateQueries({ queryKey: keys.projects })
+      const left = deletableAccounts(response).filter((a) => !account || a.id === account.id)
+      if (left.length) toast(`${plural(left.length, 'account')} could not be deleted: see the reason on the account`, 'err')
+      else toast(account ? `Deleted the account of ${account.label}` : 'The accounts are deleted', 'ok')
+    },
+    onError: (e) => toast(errorMessage(e), 'err'),
+  })
   const deletable = deletableAccounts(session)
   const active = sessionActive(session)
 
@@ -21,19 +37,7 @@ export function AccountsPanel({ session }: { session: AutopilotSessionDetail }) 
     const what = account ? `the account of ${account.label}` : plural(deletable.length, 'account')
     const body = `Autopilot logs in and deletes ${what} in the application, with everything in ${!account && deletable.length > 1 ? 'them' : 'it'}. Accounts you supplied are not touched. This takes a moment.`
     if (!(await confirm({ title: account ? 'Delete the Account?' : 'Clean Up?', body, confirmLabel: 'Delete in the Application', danger: true }))) return
-    setBusy(account?.id ?? 'all')
-    try {
-      const response = await api.autopilot.cleanUp(session.id, account?.id)
-      qc.setQueryData<AutopilotSessionDetail>(keys.autopilotSession(session.id), (s) => withResponse(s, response))
-      qc.invalidateQueries({ queryKey: keys.projects })
-      const left = deletableAccounts(response).filter((a) => !account || a.id === account.id)
-      if (left.length) toast(`${plural(left.length, 'account')} could not be deleted: see the reason on the account`, 'err')
-      else toast(account ? `Deleted the account of ${account.label}` : 'The accounts are deleted', 'ok')
-    } catch (e) {
-      toast(errorMessage(e), 'err')
-    } finally {
-      setBusy(null)
-    }
+    mutate(account ?? null)
   }
 
   if (!session.accounts.length) {

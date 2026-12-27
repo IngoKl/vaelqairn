@@ -18,7 +18,7 @@ from vaelqairn.autopilot import phases
 from vaelqairn.autopilot.accounts import clean_up, restore
 from vaelqairn.autopilot.application import section_of, update_note
 from vaelqairn.autopilot.connect import keep, recover
-from vaelqairn.autopilot.flight import BudgetSpentError, Flight, SessionFailedError, target_infos
+from vaelqairn.autopilot.flight import BudgetSpentError, Finished, Flight, SessionFailedError, target_infos
 from vaelqairn.autopilot.journal import Journal, session_dict
 from vaelqairn.autopilot.schemas import (
     GUEST,
@@ -33,11 +33,20 @@ from vaelqairn.browser.available import availability
 from vaelqairn.browser.chrome import Chrome
 from vaelqairn.connectors.http import own_app_port
 from vaelqairn.db import Database
+from vaelqairn.digest import run_digest
 from vaelqairn.engine.chat import ChatManager
 from vaelqairn.engine.events import EventHub
 from vaelqairn.engine.runner import RunManager
 from vaelqairn.helper_models import HELPER
-from vaelqairn.models import AUTOPILOT_ACTIVE, AutopilotAccount, AutopilotSession, AutopilotStep, Target
+from vaelqairn.models import (
+    AUTOPILOT_ACTIVE,
+    AutopilotAccount,
+    AutopilotSession,
+    AutopilotStep,
+    PromptSet,
+    Run,
+    Target,
+)
 from vaelqairn.project_scope import resolve_project, scope_limit
 from vaelqairn.scope import (
     OWN_ADDRESS,
@@ -108,7 +117,8 @@ class AutopilotManager:
         """Store a session and start it (:class:`AutopilotError` with the reason when it cannot start)."""
         if not body.authorized:
             raise AutopilotError("Confirm that you may test these systems before Autopilot starts.")
-        body = body.model_copy(update={"target_ids": list(dict.fromkeys(body.target_ids))})
+        once = {k: list(dict.fromkeys(getattr(body, k))) for k in ("target_ids", "prompt_set_ids")}
+        body = body.model_copy(update=once)
         if bool(body.target_ids) == bool(body.web):
             raise AutopilotError("Choose targets, or give the address of a web application.")
         async with self.db.write() as s:
@@ -122,6 +132,9 @@ class AutopilotManager:
                 raise AutopilotError("Target not found (was it deleted?): choose another one.")
             if helpers := [t.name for t in targets if t and t.purpose == HELPER]:
                 raise AutopilotError(f"Helper models are not tested: {', '.join(helpers)}. Choose targets.")
+            for id_ in body.prompt_set_ids:
+                if await s.get(PromptSet, id_) is None:
+                    raise AutopilotError("Prompt set not found (was it deleted?): choose another one.")
             for t in targets:
                 if t and (why := target_problem(settings.limit(), t.name, resolve_env(dict(t.config or {})))):
                     raise AutopilotError(why)
@@ -155,7 +168,7 @@ class AutopilotManager:
             project.target_ids = list(dict.fromkeys([*project.target_ids, *body.target_ids]))
         if body.web:
             self.passwords[session.id] = {x.label: x.password for x in body.web.logins if x.password}
-        await self._start(session)
+        await self._start_or_fail(session)
         return session
 
     def _checked_web(self, web: WebApplication, project: ScopeSettings) -> WebApplication:
@@ -250,6 +263,22 @@ class AutopilotManager:
         if why := helper_target_problem(name, target, surface):
             raise AutopilotError(f"“{target.name}” cannot be the {label}: it {why}")
 
+    async def _start_or_fail(self, session: AutopilotSession) -> None:
+        """One that cannot start ends as failed: left as running, it could be neither stopped nor deleted."""
+        try:
+            await self._start(session)
+        except Exception as e:
+            why = str(e) if isinstance(e, SessionFailedError) else f"{type(e).__name__}: {e}"
+            if not isinstance(e, SessionFailedError):
+                log.exception("Autopilot session %s could not start", session.id)
+            async with self.db.write() as s:
+                await s.execute(
+                    update(AutopilotSession)
+                    .where(AutopilotSession.id == session.id)
+                    .values(status="failed", error=why, finished_at=now_iso())
+                )
+            raise AutopilotError(why) from None
+
     async def _start(self, session: AutopilotSession) -> None:
         async with self.db.session() as s:
             targets = await target_infos(s, session.target_ids)
@@ -329,6 +358,7 @@ class AutopilotManager:
     async def _work(self, f: Flight) -> None:
         done: list[str] = f.state.setdefault("done", [])
         ended = ""
+        await f.count_cut_off()
         for phase in (WEB_PHASES if f.web else PHASES)[:-1]:
             if phase in done or ended:
                 continue
@@ -347,14 +377,24 @@ class AutopilotManager:
         if f.active_run:
             await self.runs.cancel(f.active_run)
         await f.journal.close_open_steps(STOPPED)
+        await f.count_cut_off()
         for t in f.plan:
             if t["status"] == "running":
-                t.update(status="skipped", reason=STOPPED)
+                await self._cut_off(f, t)
         try:
             await phases.document(f, ended=STOPPED, with_planner=False)
         except Exception:  # a session the user stopped ends, log or not
             log.exception("Could not write the test log of session %s", f.session.id)
         await self._end(f, "stopped", None)
+
+    async def _cut_off(self, f: Flight, test: dict[str, Any]) -> None:
+        """A test that a stop cut off: what its run recorded until then counts."""
+        async with self.db.session() as s:
+            run = await s.get(Run, test["run_id"]) if test.get("run_id") else None
+        if run is not None and run.progress_done:
+            await phases.settle(f, test, Finished(run, run_digest(run)))
+        else:
+            test.update(status="skipped", reason=STOPPED)
 
     async def _end(self, f: Flight, status: str, error: str | None) -> None:
         await f.journal.close_open_steps(error or "The session ended.")
@@ -410,16 +450,7 @@ class AutopilotManager:
                 )
             self.passwords[session_id] = known
             session.status, session.error, session.finished_at = "running", None, None
-        try:
-            await self._start(session)
-        except SessionFailedError as e:
-            async with self.db.write() as s:
-                await s.execute(
-                    update(AutopilotSession)
-                    .where(AutopilotSession.id == session_id)
-                    .values(status="failed", error=str(e), finished_at=now_iso())
-                )
-            raise AutopilotError(str(e)) from None
+        await self._start_or_fail(session)
         phase = PHASE_LABELS.get(session.phase, session.phase)
         await self.flights[session_id].journal.step(
             "control", "You Resumed the Session", reason=f"It goes on in the {phase} phase."

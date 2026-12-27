@@ -43,7 +43,7 @@ from vaelqairn.schemas import (
     TargetDefaults,
     unknown_names,
 )
-from vaelqairn.scope import refusal, target_problem
+from vaelqairn.scope import narrowed, refusal, target_problem
 from vaelqairn.secrets import (
     env_secret_values,
     missing_env,
@@ -810,7 +810,8 @@ async def _check_scope(
     surface: Surface,
 ) -> None:
     """Refuse a run that would reach a system the project may not test (``LaunchError``)."""
-    limit = None if module.tests_helper else await scope_limit(s, payload.project_id)
+    recorded = payload.scope.model_dump() if payload.scope else None
+    limit = None if module.tests_helper else narrowed(await scope_limit(s, payload.project_id), recorded)
     if limit is None:
         return
     systems: list[tuple[Target | None, Surface | None]] = [(target, surface)]
@@ -960,6 +961,8 @@ def make_run(plan: PlannedRun, payload: RunCreate) -> Run:
             "variables": payload.variables,
             # Where knowledge-filled values came from (entries as they were at launch).
             **({"knowledge": payload.knowledge} if payload.knowledge else {}),
+            # An Autopilot session's scope: the run, and every repeat of it, keeps to it (``scope.narrowed``).
+            **({"scope": payload.scope.model_dump()} if payload.scope else {}),
             "bypass_catalog": plan.bypass_catalog,
             # What the estimate warned about at launch (a skipped scope, no second account, the cap),
             # so the result views and the report can explain parts that are missing from the run.

@@ -9,14 +9,16 @@ import threading
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
+import httpx
 import pytest
 import uvicorn
-from fastapi import Request
+from fastapi import Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 
 from vaelqairn.browser import available
+from vaelqairn.browser import chrome as chrome_module
 from vaelqairn.browser.available import availability
-from vaelqairn.browser.chrome import Chrome
+from vaelqairn.browser.chrome import NOT_PUBLIC, Chrome, _Tab
 from vaelqairn.browser.driver import (
     BrowserError,
     BrowserOptions,
@@ -26,7 +28,7 @@ from vaelqairn.browser.driver import (
     Tab,
     find,
 )
-from vaelqairn.browser.scope import READ_ONLY, ScopeProxy, judge
+from vaelqairn.browser.scope import READ_ONLY, PublicNames, ScopeProxy, judge, opens_a_socket
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.scope import OUT_OF_SCOPE, OWN_ADDRESS, Scope, ScopeError, parse_rule, scope_entry
 
@@ -136,6 +138,18 @@ FORM = """<title>Form</title><form id=f onsubmit="return false"><label>Name <inp
 <button type=button onclick="document.title = confirm('Sure?') ? 'Yes' : 'No'">Delete It</button>"""
 
 
+#: Says something as soon as the socket is open, again much later, and on a click.
+SOCKETS = """<title>Sockets</title><button id=b>Send</button><script>
+const ws = new WebSocket(location.origin.replace('http', 'ws') + '/echo')
+const say = (type) => ws.send(JSON.stringify({type, text: 'hi'}))
+ws.onopen = () => { say('opened'); ws.send('{"type":"connection_init"}'); ws.send('2');
+  setTimeout(() => say('late'), 1500) }
+document.querySelector('#b').onclick = () => say('clicked')
+</script>"""
+#: A script that never ends, started by a click.
+STUCK = """<title>Stuck</title><button onclick="setTimeout(() => { for (;;) {} }, 0); document.title='Gone'">Hang</button>"""
+
+
 @pytest.fixture(scope="module")
 def mock_web() -> Iterator[tuple[str, Any]]:
     """The mock server over real HTTP: its address, and the app."""
@@ -145,6 +159,25 @@ def mock_web() -> Iterator[tuple[str, Any]]:
     async def _form(request: Request) -> HTMLResponse:
         extra = "<div class='h-captcha'>Prove it</div>" if "captcha" in request.query_params else ""
         return HTMLResponse(FORM + extra)
+
+    app.state.frames = []
+
+    @app.get("/sockets", include_in_schema=False)
+    async def _sockets() -> HTMLResponse:
+        return HTMLResponse(SOCKETS)
+
+    @app.get("/stuck", include_in_schema=False)
+    async def _stuck() -> HTMLResponse:
+        return HTMLResponse(STUCK)
+
+    @app.websocket("/echo")
+    async def _echo(ws: WebSocket) -> None:
+        await ws.accept()
+        try:
+            while True:
+                app.state.frames.append(await ws.receive_text())
+        except WebSocketDisconnect:
+            pass
 
     with serve(app) as port:
         yield f"127.0.0.1:{port}", app
@@ -372,3 +405,107 @@ async def test_a_browser_that_is_gone_is_named(chrome: Chrome, mock_web: tuple[s
     await tab.close()
     with pytest.raises(BrowserError, match="closed"):
         await tab.goto(f"http://{mock_web[0]}/portal/")
+
+
+@needs_browser
+async def test_a_socket_says_nothing_but_hello_while_looking(chrome: Chrome, mock_web: tuple[str, Any]):
+    netloc, app = mock_web
+    app.state.frames.clear()
+    tab = await chrome.open()
+    await tab.goto(f"http://{netloc}/sockets")
+    await asyncio.sleep(2)  # past the settle window: the delayed one is due
+    view = await tab.click(_ref(await tab.look(), "Send"))
+    assert app.state.frames == ['{"type":"connection_init"}', "2"]
+    assert ("SEND", f"ws://{netloc}/echo", READ_ONLY) in [
+        (r.method, r.url, r.reason) for r in (await tab.traffic()).refused
+    ]
+    await tab.allow_writes(True)
+    await tab.click(_ref(view, "Send"))
+    assert app.state.frames[-1] == '{"type":"clicked","text":"hi"}'
+
+
+@needs_browser
+async def test_a_page_that_never_answers_costs_its_tab_only(
+    chrome: Chrome, mock_web: tuple[str, Any], monkeypatch: pytest.MonkeyPatch
+):
+    tab = await chrome.open()
+    view = await tab.goto(f"http://{mock_web[0]}/stuck")
+    monkeypatch.setattr(chrome_module, "CALL_TIMEOUT_S", 6.0)
+    with pytest.raises(BrowserError, match="did not respond"):
+        await tab.click(_ref(view, "Hang"))
+        await tab.look()
+    assert (await tab.goto(f"http://{mock_web[0]}/form")).title == "Form"
+
+
+@pytest.mark.parametrize(
+    ("frame", "opens"),
+    [
+        ("2", True),
+        ("3probe", True),
+        ("40", True),
+        ('40/chat,{"token":"x"}', True),
+        ('{"type":"connection_init","payload":{}}', True),
+        ('{"type":"ping"}', True),
+        ('{"protocol":"json","version":1}\x1e', True),
+        ('42["message","hi"]', False),
+        ('{"type":"subscribe","payload":{}}', False),
+        ('{"type":"ping","text":"delete everything"}', False),
+        ("hello", False),
+        (b"2", False),
+    ],
+)
+def test_which_frames_only_open_a_socket(frame: str | bytes, opens: bool):
+    assert opens_a_socket(frame) is opens
+
+
+class _Asked:
+    """A page's request for an asset, and what it got."""
+
+    def __init__(self, url: str) -> None:
+        self.request: Any = type("R", (), {"url": url, "headers": {}, "resource_type": "image"})()
+        self.got: int | str = ""
+
+    async def fulfill(self, *, status: int, **_kw: Any) -> None:
+        self.got = status
+
+    async def abort(self, why: str) -> None:
+        self.got = why
+
+
+async def test_an_asset_is_fetched_from_public_addresses_only():
+    addresses = {
+        "cdn.example.net": ["93.184.216.34"],
+        "inside.example.net": ["10.0.0.5"],
+        "home.example.net": ["93.184.216.34", "::1"],
+        "meta.example.net": ["169.254.169.254"],
+    }
+    looked_up: list[str] = []
+    fetched: list[str] = []
+
+    async def resolve(host: str) -> list[str]:
+        looked_up.append(host)
+        return addresses[host]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        fetched.append(request.url.host)
+        if request.url.path == "/moved":
+            return httpx.Response(302, headers={"location": "http://inside.example.net/x.png"})
+        return httpx.Response(200, content=b"x")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        tab = _Tab(None, Scope(["app.example.net"]), None, client, PublicNames(resolve))  # type: ignore[arg-type]
+
+        async def get(url: str) -> int | str:
+            route = _Asked(url)
+            await tab._asset(route)  # type: ignore[arg-type]
+            return route.got
+
+        assert await get("http://cdn.example.net/a.png") == 200
+        assert await get("http://cdn.example.net/b.png") == 200
+        for host in ("inside", "home", "meta"):
+            assert await get(f"http://{host}.example.net/a.png") == "failed"
+        assert await get("http://cdn.example.net/moved") == "failed"  # every hop is looked at
+        assert await get("http://app.example.net/a.png") == 200  # in scope: wherever it is
+    assert fetched == ["cdn.example.net", "cdn.example.net", "cdn.example.net", "app.example.net"]
+    assert looked_up.count("cdn.example.net") == 1 and "app.example.net" not in looked_up
+    assert NOT_PUBLIC in [r.reason for r in tab._refused]

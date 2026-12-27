@@ -80,7 +80,7 @@ def put(conn: Connection, table: str, **values: Any) -> None:
 
 
 def test_an_older_database_is_told_apart_once(old: Connection):
-    for tid in ("bot", "judge", "both", "idle"):
+    for tid in ("bot", "judge", "both", "idle", "seen", "named"):
         put(old, "targets", id=tid, name=tid.title(), connector_type="openai_chat", config=CHAT)
     put(old, "projects", id="p", name="P", target_ids=["bot", "judge", "both"])
     put(old, "settings", key="app", value={"judge_target_id": "judge", "attacker_target_id": "both/s1"})
@@ -91,13 +91,18 @@ def test_an_older_database_is_told_apart_once(old: Connection):
         project_id="p",
         target_id="bot",
         module="jailbreak",
-        params={"judge_target_id": "judge"},
+        params={"module": {"judge_target_id": "judge", "observer_target_id": "seen"}, "options": {}},
     )
     put(old, "runs", id="r2", project_id="p", target_id="both", module="jailbreak", params={})
+    # A judge that only a run names is told apart as well.
+    params = {"module": {"judge_target_id": "named"}}
+    put(old, "runs", id="r4", project_id="p", target_id="bot", module="jailbreak", params=params)
     put(old, "runs", id="r3", project_id="p", target_id="judge", module="judge_check", params={})
     split_helpers(old)
     rows = old.exec_driver_sql("SELECT id, name, purpose FROM targets").all()
-    assert {r[0]: r[2] for r in rows if r[0] in ("bot", "judge", "both", "idle")} == {
+    assert {r[0]: r[2] for r in rows if r[1] != "Both" or r[0] == "both"} == {
+        "seen": "tested",
+        "named": "helper",
         "bot": "tested",
         "judge": "helper",
         "both": "tested",
@@ -109,7 +114,7 @@ def test_an_older_database_is_told_apart_once(old: Connection):
     assert app == {"judge_target_id": "judge", "attacker_target_id": f"{copy[0]}/s1"}
     assert json.loads(old.exec_driver_sql("SELECT target_ids FROM projects").scalar_one()) == ["bot", "both"]
     split_helpers(old)  # at every start, but once per database
-    assert len(old.exec_driver_sql("SELECT id FROM targets").all()) == 5
+    assert len(old.exec_driver_sql("SELECT id FROM targets").all()) == 7
 
 
 async def measured(api: Api, *ids: str) -> list[dict[str, Any]]:

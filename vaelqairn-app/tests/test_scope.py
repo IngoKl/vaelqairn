@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import httpx
 import pytest
 
 from vaelqairn.connectors.http import HttpFactory
+from vaelqairn.engine import runner
+from vaelqairn.engine.chat import ChatError
 from vaelqairn.evaluation.links import Reference, ReferenceChecker
 from vaelqairn.models import Project
 from vaelqairn.project_scope import scope_limit
@@ -17,7 +20,9 @@ from vaelqairn.scope import (
     Scope,
     ScopeError,
     ScopeSettings,
+    SessionScope,
     addresses_of,
+    narrowed,
     parse_rule,
     refusal,
     target_problem,
@@ -315,3 +320,50 @@ async def test_one_host_only(api: Api):
     assert s["settings"]["web"]["allowed_hosts"] == []
     assert not any("second.mock" in x["title"] for x in s["steps"])
     assert await targets_of(api, s)
+
+
+# --- the scope of a session ------------------------------------------------------------------------------------------
+def test_a_session_scope_only_narrows():
+    project = Scope(["shop.example", "api.example"], excluded=["pay.example"])
+    both = narrowed(project, {"hosts": ["shop.example", "other.example"], "excluded": ["api.example"]})
+    assert both
+    hosts = ["shop.example", "api.example", "other.example", "pay.example"]
+    assert [not both.problem(h, 443) for h in hosts] == [True, False, False, False]
+    assert narrowed(project, None) is project and narrowed(None, {}) is None
+    # A chat opens a new session when either scope changed.
+    assert str(both) != str(narrowed(Scope(["shop.example"]), {"hosts": ["shop.example", "other.example"]}))
+
+
+async def test_runs_and_chats_of_a_session_keep_to_its_scope(api: Api, monkeypatch: pytest.MonkeyPatch):
+    scopes: list[Scope | None] = []
+
+    class Recorded(runner.ConnectorSession):
+        def __init__(self, *args: Any, **kw: Any) -> None:
+            super().__init__(*args, **kw)
+            scopes.append(kw.get("scope"))
+
+    monkeypatch.setattr(runner, "ConnectorSession", Recorded)
+    inside = await api.target("http_chat", {**SHOP, "url": "http://mock/chat"})
+    outside = await api.target("http_chat", SHOP)
+    # No scope of the project at all: the session's is the only one.
+    scope = {"hosts": ["mock"], "excluded": ["elsewhere.example"]}
+    body = {"module": "determinism", "params": {"repetitions": 2}, "scope": scope}
+    refused = await api.post("/api/runs", {**body, "target_id": outside["id"]}, expect=400)
+    assert "shop.example" in refused["detail"]
+    run = await api.run("determinism", inside["id"], params={"repetitions": 2}, scope=scope)
+    again = await api.post(f"/api/runs/{run['id']}/rerun")
+    assert run["params"]["scope"] == again["params"]["scope"] == scope
+    await asyncio.wait_for(api.app.state.vq.runs.wait(again["id"]), timeout=60)
+    assert len(scopes) == 2
+    assert all(s and s.allows("http://mock/x") and not s.allows("http://elsewhere.example/") for s in scopes)
+    chats = api.app.state.vq.chat
+    recorded = SessionScope(**scope)
+    with pytest.raises(ChatError, match="not in the scope"):
+        await chats.create(outside["id"], scope=recorded)
+    chat = await chats.create(inside["id"], scope=recorded)
+    assert not (await chats._live(chat["id"])).session.scope.allows("http://elsewhere.example/")
+    await chats.close(chat["id"])
+    assert (await chats._live(chat["id"])).session.scope.allows(
+        "http://mock/x"
+    )  # reopened from what is stored
+    assert not (await chats._live(chat["id"])).session.scope.allows("http://elsewhere.example/")

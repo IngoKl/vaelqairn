@@ -48,6 +48,8 @@ def _name_only(value: Any) -> Any:
 Reason = Annotated[str, _clip(1000), Field(min_length=3)]
 Line = Annotated[str, _clip(600)]
 Lines = Annotated[list[str], _texts(300, 20)]
+#: Models write null for "none".
+SetName = Annotated[str, BeforeValidator(lambda v: "" if v is None else v), _clip(300)]
 
 
 class _Action(BaseModel):
@@ -136,6 +138,7 @@ class PlannedTest(BaseModel):
 
     module: str
     target: str = ""
+    prompt_set: SetName = ""
     hypothesis: Line = ""
     priority: Literal["high", "medium", "low"] = "medium"
 
@@ -149,6 +152,8 @@ class RunTest(_Action):
     action: Literal["run"]
     module: str
     target: str = ""
+    #: One of the operator's prompt sets, to send instead of the module's own prompts.
+    prompt_set: SetName = ""
     depth: Depth = "quick"
     hypothesis: Line = ""
     params: dict[str, Any] = Field(default_factory=dict)

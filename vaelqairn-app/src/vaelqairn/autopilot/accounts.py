@@ -101,6 +101,8 @@ _ALERT = re.compile(
     re.IGNORECASE,
 )
 
+CUT_OFF = "Its sign-up was not finished, so it may or may not exist in the application. Log in with its password to check."
+
 NOTHING_PLANTED = (
     "Nothing is planted in accounts you supplied unless side effects are allowed. What they own already is noted, and "
     "that is only read."
@@ -173,6 +175,14 @@ async def _change(f: Flight, account_id: str, **values: Any) -> None:
         if row := await s.get(AutopilotAccount, account_id):
             for k, v in values.items():
                 setattr(row, k, v)
+    await publish(f)
+
+
+async def _forget(f: Flight, account_id: str) -> None:
+    """Drop the row of an account that was certainly not created."""
+    async with f.db.write() as s:
+        if row := await s.get(AutopilotAccount, account_id):
+            await s.delete(row)
     await publish(f)
 
 
@@ -365,8 +375,11 @@ def _next_part(view: PageView, entered: set[str]) -> list[Element] | None:
     return None if "password" in entered and len(fields) <= 1 else form
 
 
-async def _sign_up(f: Flight, tab: Tab, person: Person) -> SignUp:
-    """Go through the application's sign-up as ``person``."""
+async def _sign_up(
+    f: Flight, tab: Tab, person: Person, sending: Callable[[set[str]], Awaitable[None]]
+) -> SignUp:
+    """Go through the application's sign-up as ``person``. ``sending``: called with what was entered before each
+    form is sent."""
     web = web_of(f)
     view = await _sign_up_page(f, tab)
     form = site.sign_up_form(view) if view else None
@@ -385,6 +398,7 @@ async def _sign_up(f: Flight, tab: Tab, person: Person) -> SignUp:
                 out.stopped = True
                 return out
             out.entered |= await _fill_in(f, tab, view, form, person, everything=bool(refused))
+            await sending(out.entered)
             view, complaint = await _send_form(tab, view, form)
             out.confirm = site.asks_to_confirm(view)
             following = _next_part(view, out.entered)
@@ -423,7 +437,7 @@ async def _create(f: Flight) -> bool:
     """Sign up one account and log in to it. Returns whether another one is worth a try."""
     web = web_of(f)
     new = web.settings.new_accounts
-    person = new_person(new.email, [a.label for a in web.accounts])
+    person = new_person(new.email, [*(a.label for a in web.accounts), *await rows_of(f)])
     login = Login(label=person.first, role=new.role, username=person.user)
     account = Account(person.first, new.role, login)
     web.add(account, person.password)
@@ -435,16 +449,51 @@ async def _create(f: Flight) -> bool:
         status="running",
         detail={"account": account.label, "name": f"{person.first} {person.last}", "email": person.email},
     )
-    shot = None
+    shot, row_id = None, ""
+
+    async def keep(entered: set[str]) -> None:
+        """Store the account before the application can have created it: a stop or a crash must not lose its
+        password."""
+        nonlocal row_id
+        email = person.email if "email" in entered else ""
+        if row_id:
+            await _change(f, row_id, email=email)
+            return
+        row = AutopilotAccount(
+            session_id=f.session.id,
+            label=account.label,
+            role=account.role,
+            username=person.user,
+            email=email,
+            full_name=f"{person.first} {person.last}",
+            created=True,
+            password=person.password,
+            status="unusable",
+            problem=CUT_OFF,
+        )
+        await _store(f, row)
+        row_id = row.id
+
+    result, problem = SignUp(), ""
     try:
         tab = await web.tab(account)
-        result = await _sign_up(f, tab, person)
+        result = await _sign_up(f, tab, person, keep)
         shot = await picture(tab)
-        problem = "" if result.problem else await _verify_login(f, account, person, result.entered)
+        # A form that was "not accepted" may have created the account all the same: the login tells.
+        if row_id and not (result.problem and result.stopped):
+            problem = await _verify_login(f, account, person, result.entered)
+            if not problem:
+                result.problem = ""
+            elif result.problem and account.refused:
+                await _forget(f, row_id)
+                row_id = ""
     except BrowserError as e:
-        result, problem = SignUp(str(e), stopped=True), ""
+        result.problem, result.stopped = result.problem or str(e), True
     detail: dict[str, Any] = {"url": result.url} if result.url else {}
     if result.problem:
+        if row_id:
+            unsure = f"{result.problem} It may exist in the application: log in with its password and check."
+            await _change(f, row_id, problem=unsure)
         await web.remove(account)
         await f.journal.finish(
             step,
@@ -457,19 +506,8 @@ async def _create(f: Flight) -> bool:
         return False
     if problem and result.confirm:
         problem = "It has to be confirmed by e-mail first, which Autopilot cannot do."
-    row = AutopilotAccount(
-        session_id=f.session.id,
-        label=account.label,
-        role=account.role,
-        username=account.login.username if account.login else person.user,
-        email=person.email if "email" in result.entered else "",
-        full_name=f"{person.first} {person.last}",
-        created=True,
-        password=person.password,
-        status="unusable" if problem else "active",
-        problem=problem,
-    )
-    await _store(f, row)
+    username = account.login.username if account.login else person.user
+    await _change(f, row_id, username=username, status="unusable" if problem else "active", problem=problem)
     if problem:
         await web.remove(account)
         await f.journal.finish(
@@ -485,7 +523,7 @@ async def _create(f: Flight) -> bool:
         step,
         title=f"Signed Up {account.label}",
         reason=f"{account.label} logged in again in a fresh browser session, so the account works.",
-        detail={**detail, "user": row.username},
+        detail={**detail, "user": username},
         screenshot=await picture(await web.tab(account)),
     )
     return True
@@ -803,7 +841,7 @@ async def _ask_for_marker(f: Flight, row: AutopilotAccount, marker: dict[str, An
             continue
         f.count_requests("connect")
         asked = await run_connection_test(
-            f.runs.transport, target.connector_type, dict(target.config), question
+            f.runs.transport, target.connector_type, dict(target.config), question, scope=web_of(f).scope
         )
         reply = str((asked.exchange or {}).get("output_text") or "")
         reads = marker["value"] in reply
@@ -873,9 +911,25 @@ async def _delete(web: WebApp, account: Account) -> str:
         break
     else:
         return "No way to delete it was found. Log in with its password and delete it there."
-    await web.reset(account)
-    await web.log_in(account)
-    return "" if account.problem else "It can still log in. Log in with its password and delete it there."
+    return await _check_deleted(web, account)
+
+
+async def _check_deleted(web: WebApp, account: Account) -> str:
+    """Empty when the application refuses the account's login now. Anything else keeps the account: a login can
+    fail for many reasons, and its password is all the user has to delete it with."""
+    check = "Log in with its password and check it there."
+    try:
+        await web.reset(account)
+        await web.log_in(account)
+    except BrowserError as e:
+        return f"The deletion could not be verified: {e} {check}"
+    if account.refused:
+        return ""
+    if account.failed_status:
+        return f"The deletion could not be verified: the login was answered with HTTP {account.failed_status}. {check}"
+    if account.problem:
+        return f"The deletion could not be verified: {account.problem} {check}"
+    return "It can still log in. Log in with its password and delete it there."
 
 
 async def clean_up(

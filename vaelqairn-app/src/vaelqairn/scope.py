@@ -169,7 +169,8 @@ class Scope:
 
     def __str__(self) -> str:
         allowed = "every host" if self.rules is None else ", ".join(str(r) for r in self.rules)
-        return allowed + (f", except {', '.join(str(r) for r in self.excluded)}" if self.excluded else "")
+        allowed += f", except {', '.join(str(r) for r in self.excluded)}" if self.excluded else ""
+        return allowed + (f" (within {self.within})" if self.within else "")
 
     def problem(self, host: str, port: int) -> str:
         """Why this address is refused; empty: it is in scope."""
@@ -223,6 +224,22 @@ class ScopeSettings(BaseModel):
 def scope_of(stored: Mapping[str, Any] | None) -> ScopeSettings:
     """A project's scope from its column."""
     return ScopeSettings.model_validate(dict(stored or {}))
+
+
+class SessionScope(ScopeSettings):
+    """The scope of an Autopilot session on a web application, recorded with its runs and chats (no secrets)."""
+
+    hosts: list[str] = Field(default_factory=list, max_length=1000)
+    excluded: list[str] = Field(default_factory=list, max_length=1000)
+
+
+def narrowed(limit: Scope | None, session: Mapping[str, Any] | None) -> Scope | None:
+    """What is in the project's scope ``limit`` and, for a run or chat of a session, in the session's recorded one
+    as well. A recorded scope can only narrow."""
+    own = SessionScope.model_validate(dict(session or {}))
+    if not own.hosts and not own.excluded:
+        return limit
+    return Scope(own.hosts or None, excluded=own.excluded, within=limit)
 
 
 # --- targets ------------------------------------------------------------------------------------------------

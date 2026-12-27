@@ -11,6 +11,7 @@ import asyncio
 import logging
 import sys
 import threading
+import urllib.request
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import replace
 from pathlib import Path
@@ -34,7 +35,15 @@ from vaelqairn.browser.driver import (
     Trapped,
     carries,
 )
-from vaelqairn.browser.scope import READ_METHODS, READ_ONLY, ScopeProxy, judge
+from vaelqairn.browser.scope import (
+    READ_METHODS,
+    READ_ONLY,
+    PublicNames,
+    ScopeProxy,
+    is_public,
+    judge,
+    opens_a_socket,
+)
 from vaelqairn.connectors.http import HttpFactory
 from vaelqairn.scope import EXCLUDED, OUT_OF_SCOPE, Scope, host_port
 
@@ -52,17 +61,21 @@ if TYPE_CHECKING:
         Response,
         Route,
         WebSocket,
+        WebSocketRoute,
     )
 
 log = logging.getLogger("vaelqairn")
 
 _HERE = Path(__file__).parent
 _SNAPSHOT = (_HERE / "snapshot.js").read_text(encoding="utf-8")
-_HOLD_SOCKETS = (_HERE / "hold_sockets.js").read_text(encoding="utf-8")
 
 VIEWPORT = {"width": 1280, "height": 800}
 GOTO_TIMEOUT_MS = 30_000
 ACTION_TIMEOUT_MS = 8_000
+#: One call on a tab, whatever it does in the page: a script that never ends would hold the session for good.
+CALL_TIMEOUT_S = 90.0
+RESET_TIMEOUT_S = 10.0
+NOT_PUBLIC = "It is elsewhere, and its name does not lead to a public address."
 #: A page counts as loaded once nothing was in flight for this long, or after the limit.
 QUIET_S = 0.5
 SETTLE_LIMIT_S = 8.0
@@ -105,6 +118,14 @@ def _first_line(e: BaseException) -> str:
     return (str(e).splitlines() or [type(e).__name__])[0].strip()
 
 
+def _public_peer(response: httpx.Response) -> bool:
+    """Whether the answer came from a public address. Through a proxy of the environment the peer is the proxy, and
+    a transport may not say."""
+    stream = response.extensions.get("network_stream")
+    peer = stream.get_extra_info("server_addr") if stream is not None else None
+    return not peer or bool(urllib.request.getproxies()) or is_public(str(peer[0]))
+
+
 class _Loop:
     """A thread with an event loop that can start processes."""
 
@@ -131,8 +152,16 @@ class _Tab:
     """One account's window (the :class:`~vaelqairn.browser.driver.Tab` that does the work). Everything but the
     public methods runs in the browser's thread."""
 
-    def __init__(self, loop: _Loop, scope: Scope, context: BrowserContext, http: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        loop: _Loop,
+        scope: Scope,
+        context: BrowserContext,
+        http: httpx.AsyncClient,
+        names: PublicNames | None = None,
+    ) -> None:
         self._loop, self._scope, self._context, self._http = loop, scope, context, http
+        self._names = names or PublicNames()
         self._page: Page | None = None
         self._writing = False
         self._seen: dict[int, SeenRequest] = {}
@@ -157,8 +186,8 @@ class _Tab:
     async def _prepare(self) -> None:
         context = self._context
         context.set_default_timeout(ACTION_TIMEOUT_MS)
-        await context.add_init_script(_HOLD_SOCKETS)
         await context.route("**/*", self._route)
+        await context.route_web_socket("**/*", self._route_socket)
         context.on("page", self._adopt)
         context.on("request", self._on_request)
         context.on("requestfinished", self._on_done)
@@ -282,6 +311,20 @@ class _Tab:
         ws.on("framesent", frame("sent"))
         ws.on("framereceived", frame("received"))
 
+    def _route_socket(self, ws: WebSocketRoute) -> None:
+        """Every frame the page wants to send over a WebSocket, from the first on: while the session only looks,
+        nothing but what opens the connection and keeps it open gets out."""
+        server = ws.connect_to_server()
+
+        def send(message: str | bytes) -> None:
+            if self._writing or opens_a_socket(message):
+                server.send(message)
+            else:
+                self._changed()
+                self.refuse("SEND", ws.url, READ_ONLY)
+
+        ws.on_message(send)
+
     def refuse(self, method: str, url: str, reason: str) -> None:
         refusal = Refusal(method, bare_url(url), reason)
         if refusal not in self._refused and len(self._refused) < MAX_SEEN:
@@ -342,17 +385,26 @@ class _Tab:
         headers = {k: v for k, v in request.headers.items() if k in ("accept", "user-agent", "origin")}
         try:
             for _ in range(MAX_ASSET_HOPS):
-                if judge(self._scope, str(url), "GET", request.resource_type, writing=False)[0] == "refuse":
+                verdict = judge(self._scope, str(url), "GET", request.resource_type, writing=False)[0]
+                if verdict == "refuse":
                     break
-                resp = await self._http.get(url, headers=headers, follow_redirects=False)
-                if resp.is_redirect and (target := resp.headers.get("location")):
-                    url = url.join(target)
-                    continue
-                if len(resp.content) > MAX_ASSET_BYTES:
+                elsewhere = verdict == "asset"
+                if elsewhere and not await self._names.public(url.host):
+                    self.refuse("GET", str(url), NOT_PUBLIC)
+                    break
+                async with self._http.stream("GET", url, headers=headers, follow_redirects=False) as resp:
+                    if elsewhere and not _public_peer(resp):  # the name led elsewhere the second time
+                        self.refuse("GET", str(url), NOT_PUBLIC)
+                        break
+                    if resp.is_redirect and (target := resp.headers.get("location")):
+                        url = url.join(target)
+                        continue
+                    content = await resp.aread()
+                if len(content) > MAX_ASSET_BYTES:
                     break
                 skip = ("content-encoding", "content-length", "transfer-encoding", "set-cookie", "connection")
                 kept = {k: v for k, v in resp.headers.items() if k.lower() not in skip}
-                await route.fulfill(status=resp.status_code, headers=kept, body=resp.content)
+                await route.fulfill(status=resp.status_code, headers=kept, body=content)
                 return
         except httpx.HTTPError as e:
             log.debug("An asset could not be fetched: %s", _first_line(e))
@@ -447,27 +499,10 @@ class _Tab:
             raise BrowserError(f"There is no element {ref} on the page.")
         return node
 
-    async def _hold_sockets(self, on: bool) -> int:
-        held = 0
-        for frame in self._current.frames:
-            try:
-                held += int(await frame.evaluate("on => window.__vaelqairnHoldSockets?.(on) ?? 0", on))
-            except Exception as e:  # noqa: BLE001  a frame that is just loading
-                log.debug("A frame did not hold its sockets: %s", _first_line(e))
-        return held
-
     async def _act(self, act: Callable[[], Awaitable[None]]) -> PageView:
         """Do something on the page and wait for what it does."""
-        looking = not self._writing
-        if looking:
-            await self._hold_sockets(True)
-        try:
-            await act()
-            await self._settle()
-        finally:
-            page = self._page
-            if looking and page is not None and not page.is_closed() and await self._hold_sockets(False):
-                self.refuse("SEND", page.url, READ_ONLY)
+        await act()
+        await self._settle()
         return await self._view()
 
     async def _screenshot(self) -> bytes:
@@ -515,6 +550,19 @@ class _Tab:
         self._stand_in, self._trap = prepared, trap.lower()
         self._trapped.clear()
 
+    async def _reset(self) -> None:
+        """A new page in place of one that no longer answers; the account's cookies and storage stay."""
+        stuck, self._page = list(self._context.pages), None
+        self._nodes.clear()
+        self._in_flight.clear()
+        self._last_url = ""
+        for page in stuck:
+            try:
+                await asyncio.wait_for(page.close(), RESET_TIMEOUT_S)
+            except Exception as e:  # noqa: BLE001  it goes on with a new one all the same
+                log.debug("A stuck page could not be closed: %s", _first_line(e))
+        self._page = await asyncio.wait_for(self._context.new_page(), RESET_TIMEOUT_S)
+
     async def _close(self) -> None:
         for task in list(self._background):
             task.cancel()
@@ -523,9 +571,17 @@ class _Tab:
     # --- for the app's thread ------------------------------------------------------------------------------
     async def _call[T](self, work: Coroutine[Any, Any, T]) -> T:
         try:
-            return await self._loop.call(work)
+            return await asyncio.wait_for(self._loop.call(work), CALL_TIMEOUT_S)
         except (BrowserError, asyncio.CancelledError):
             raise
+        except TimeoutError as e:
+            try:
+                await asyncio.wait_for(self._loop.call(self._reset()), 3 * RESET_TIMEOUT_S)
+            except Exception as again:  # noqa: BLE001  the next call says that there is no window
+                log.debug("A stuck tab could not be reset: %s", _first_line(again))
+            raise BrowserError(
+                f"The page did not respond within {CALL_TIMEOUT_S:.0f} seconds, so its tab was reset."
+            ) from e
         except Exception as e:
             line = _first_line(e)
             raise BrowserError(
@@ -596,6 +652,7 @@ class Chrome:
         self._loop = _Loop()
         self._proxy = ScopeProxy(self.scope, self._on_refused)
         self._tabs: list[_Tab] = []
+        self._names = PublicNames()
         self._playwright: Playwright | None = None
         self._browser: PlaywrightBrowser | None = None
         self._factory = HttpFactory(verify=options.verify_tls, timeout=15)
@@ -650,7 +707,7 @@ class Chrome:
             service_workers="block",
             accept_downloads=False,
         )
-        tab = _Tab(self._loop, self.scope, context, self._http)
+        tab = _Tab(self._loop, self.scope, context, self._http, self._names)
         self._tabs.append(tab)
         await tab._prepare()
         return tab

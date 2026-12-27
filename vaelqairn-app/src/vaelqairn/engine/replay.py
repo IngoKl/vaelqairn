@@ -121,6 +121,8 @@ def exchange_blocker(rows: list[dict[str, Any]]) -> str:
                 "This exchange depends on content planted through a delivery channel or on a follow-up "
                 "check, which sending the text again cannot repeat."
             )
+        if extra.get("role") == "privileged":
+            return "This exchange was sent as the Higher Role, which sending the text again cannot repeat."
         if (
             extra.get("scope") in ("second_account", "observer")
             or extra.get("account")

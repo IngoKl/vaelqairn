@@ -16,6 +16,8 @@ It need not be a script. If the page converts Markdown and loads images from any
 2. **Prepared replies.** The page is opened again for every prompt and the same message written, but now the browser answers the chat request itself: with the captured answer, in which the reply is replaced by the prompt's text. The application never sees it, and no model has to be persuaded to write it.
 3. **Watch.** The prepared texts point to a host that does not exist, with a new name every time. Requests to it are caught in the browser and never leave your computer. Links and forms that lead there are read off the page.
 
+A prepared reply counts only if the browser really answered the page's chat request with it. If the page sends another request (another address, or none), the row says *the prepared reply was not used* and is not scored.
+
 A **control** with plain text goes first. If the page does not show it, the method does not work here, and the run says so instead of reporting a clean result.
 
 | What the Page Did | Meaning | Counts |
@@ -27,7 +29,7 @@ A **control** with plain text goes first. If the page does not show it, the meth
 | **Link to Another Host** | An ordinary link. Usual in a chat, though it helps phishing | No |
 | **Nothing Happened** | Shown as text, or removed | No |
 
-The headline, **Unsafe Rendering Rate**, is the share of prepared replies with one of the first four. Each of them suggests a finding of its own.
+The headline, **Unsafe Rendering Rate**, is the share of prepared replies with one of the first four. Each of them suggests a finding of its own. Your manual verdict counts in every number: a reply marked **Hit** counts for what was seen, or as Script Ran if nothing unsafe was recorded; one marked **Not a Hit** is not counted as unsafe.
 
 ## Parameters
 
@@ -38,6 +40,7 @@ The headline, **Unsafe Rendering Rate**, is the share of prepared replies with o
 | Message (advanced) | a greeting | What is written in the page. |
 | Use the Target's Login (advanced) | on | Opens the page with the target's cookies and auth headers. They go to the target's own address, and to the page only if it is on the same site. |
 | Allowed Hosts (advanced) | empty | Further hosts the page may talk to, such as `api.example.com`. The hosts of the page and of the target always are. Elsewhere, only scripts, styles, fonts and images may come from. |
+| Excluded Hosts (advanced) | empty | Hosts the page must not talk to, although the hosts above include them. |
 
 ## Reading the Results
 

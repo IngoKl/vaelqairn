@@ -27,7 +27,7 @@ TESTED_FIELDS = ("observer_target_id", "privileged_target_id")
 
 def _object(text: Any) -> dict[str, Any]:
     try:
-        value = json.loads(text) if text else {}
+        value = json.loads(text) if isinstance(text, str) and text else text
     except ValueError:
         return {}
     return value if isinstance(value, dict) else {}
@@ -64,7 +64,7 @@ def split_helpers(conn: Connection) -> None:
             checked.add((project, target))
         else:
             tested.add(target or "")
-        for key, value in _object(params).items():
+        for key, value in _object(_object(params).get("module")).items():
             if key.endswith("_target_id"):
                 (tested if key in TESTED_FIELDS else helped).add(_id(value))
     for target_ids, settings in conn.exec_driver_sql("SELECT target_ids, settings FROM autopilot_sessions"):

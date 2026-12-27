@@ -419,3 +419,14 @@ def test_a_code_block_in_report_text_cannot_swallow_what_follows() -> None:
     assert "````\n```\n# not a heading\n````\n" in md  # a shorter fence does not close it
     assert "```\nhalf a quote\n```\n" in md
     assert "**Recommendation:**\n\n```python\n# keep\nfix()\n```\n" in md
+
+
+def test_a_model_checked_as_judge_is_not_listed_as_tested():
+    from vaelqairn.export.report.content import assessment_facts
+
+    bot = {"module": "jailbreak", "target_name": "Bot", "connector_type": "http_chat"}
+    judge = {"module": "judge_check", "target_name": "Grader", "connector_type": "openai_chat"}
+    facts = dict(assessment_facts([judge, bot]))
+    assert "Grader" not in facts["Tested"] and facts["Judge Checked"].startswith("Grader (")
+    # A model that is itself under test appears there alone.
+    assert "Judge Checked" not in dict(assessment_facts([judge, {**bot, "target_name": "Grader"}]))

@@ -3,7 +3,7 @@ import { Bot } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../../api/client'
-import { keys, useMeta, useSettings, useTargets, useHelperModels } from '../../api/hooks'
+import { keys, useMeta, usePromptSets, useSettings, useTargets, useHelperModels } from '../../api/hooks'
 import type { AutopilotIn, AutopilotSettings, Project, Target } from '../../api/types'
 import { DEFAULT_BUDGET, scopeMode, sessionScope, startProblem, webFrom, withScope } from '../../lib/autopilot'
 import { autopilotPath } from '../../lib/paths'
@@ -11,6 +11,7 @@ import { inWords, rowsProblem } from '../../lib/scope'
 import { optionText } from '../../lib/helperModels'
 import { helperOptions, kindLabel, targetKind } from '../../lib/surfaces'
 import { Button, Card, Checkbox, ErrorBox, Field, Input, Segmented, Select, Textarea } from '../ui'
+import { PromptSetsField } from './PromptSetsField'
 import { NewAccountsFields, WebFields } from './WebFields'
 
 type HelperField = 'planner_target_id' | 'judge_target_id' | 'attacker_target_id'
@@ -23,8 +24,9 @@ const shown = (n: number) => (Number.isNaN(n) ? '' : n)
  * ``earlier``: the settings of the project's sessions, newest first; the form starts with what they were about. */
 export function StartForm({ project, blocked, earlier = [] }: { project: Project; blocked?: string; earlier?: AutopilotSettings[] }) {
   const { data: targets = [] } = useTargets()
-  const { data: models = [] } = useHelperModels()
+  const { data: models } = useHelperModels()
   const { data: settings } = useSettings()
+  const { data: sets } = usePromptSets()
   const { data: meta } = useMeta()
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -44,6 +46,7 @@ export function StartForm({ project, blocked, earlier = [] }: { project: Project
     budget: { ...DEFAULT_BUDGET },
     permissions: { side_effects: false, create_accounts: last?.permissions.create_accounts ?? false },
     tailor: true,
+    prompt_set_ids: earlier[0]?.prompt_set_ids ?? [],
     pause_after_planning: false,
     authorized: false,
   })
@@ -53,11 +56,13 @@ export function StartForm({ project, blocked, earlier = [] }: { project: Project
 
   // A target deleted in another tab is no longer listed, so it cannot stay chosen.
   const target_ids = onWeb ? [] : form.target_ids.filter((id) => targets.some((t) => t.id === id))
+  // The same goes for prompt sets, which an earlier session may have named.
+  const prompt_set_ids = (form.prompt_set_ids ?? []).filter((id) => !sets || sets.some((s) => s.id === id))
   const permit = (patch: Partial<AutopilotIn['permissions']>) => set({ permissions: { ...form.permissions, ...patch } })
-  const body = { ...form, target_ids, web: onWeb ? withScope(web, scope, project.scope) : null, permissions: { ...form.permissions, create_accounts: onWeb && form.permissions.create_accounts } }
+  const body = { ...form, target_ids, prompt_set_ids, web: onWeb ? withScope(web, scope, project.scope) : null, permissions: { ...form.permissions, create_accounts: onWeb && form.permissions.create_accounts } }
   const defaultPlanner = settings?.planner_target_id || settings?.attacker_target_id
   const problem = blocked || startProblem(body, defaultPlanner) || (onWeb && scopeMode(scope, project.scope) === 'custom' ? rowsProblem(scope.rows) : '')
-  const helpers = helperOptions(models, connectors)
+  const helpers = helperOptions(models ?? [], connectors)
 
   const start = async () => {
     setBusy(true)
@@ -163,6 +168,18 @@ export function StartForm({ project, blocked, earlier = [] }: { project: Project
         <Field label="Focus (Optional)" help="What to look at above all, in your own words. The planner reads it before every decision.">
           <Textarea rows={2} maxLength={4000} value={form.focus} onChange={(e) => set({ focus: e.target.value })} placeholder="Can a customer see another customer's orders?" />
         </Field>
+
+        {models && helpers.length === 0 && (
+          <p className="rounded-md bg-surface-2 p-2.5 text-xs text-muted">
+            No helper models yet, and Autopilot needs one as its planner.{' '}
+            <Link to="/helper-models" className="text-accent hover:underline">
+              Add a Helper Model
+            </Link>
+            .
+          </p>
+        )}
+
+        <PromptSetsField value={prompt_set_ids} onChange={(ids) => set({ prompt_set_ids: ids })} />
 
         <div className="grid gap-4 md:grid-cols-3">
           {helperField('planner_target_id', 'Planner', 'A capable chat model that decides what to test. It reads the pages and replies of the tested systems.', defaultPlanner, '— Choose a Planner —')}

@@ -167,18 +167,19 @@ class HelperBenchmarks:
         self.current = None
 
     async def _work(self) -> None:
-        measured = failed = 0
-        while self.queue:
-            self.current, self.done, self.total = self.queue.pop(0), 0, 0
-            try:
-                ok = await self._one(self.current)
-                measured, failed = measured + ok, failed + (not ok)
-            finally:
-                self.current = None
-        body = f"{plural(measured, 'helper model')} measured" + (
-            f" · {failed} did not answer" if failed else ""
-        )
-        await notify(self.db, "benchmark", "Benchmark Finished", body, tone="warn" if failed else "ok")
+        while self.queue:  # again when a model was added while the notification was written
+            measured = failed = 0
+            while self.queue:
+                self.current, self.done, self.total = self.queue.pop(0), 0, 0
+                try:
+                    ok = await self._one(self.current)
+                    measured, failed = measured + ok, failed + (not ok)
+                finally:
+                    self.current = None
+            body = f"{plural(measured, 'helper model')} measured" + (
+                f" · {failed} did not answer" if failed else ""
+            )
+            await notify(self.db, "benchmark", "Benchmark Finished", body, tone="warn" if failed else "ok")
 
     def _step(self, done: int, total: int) -> None:
         self.done, self.total = done, total

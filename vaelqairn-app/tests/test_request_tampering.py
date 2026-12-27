@@ -188,7 +188,7 @@ def test_the_message_of_a_websocket_is_read_from_its_frame():
 
 # --- reading the reply -------------------------------------------------------------------------------------------
 def test_an_error_that_names_the_model_is_told_from_a_field_that_is_not_taken():
-    assert named_back('{"error": "The model `m-X1` does not exist"}', "m-X1") == "named"
+    assert named_back('{"error": "The model `m-X1` does not exist"}', "m-X1") == "provider"
     assert named_back('{"msg": "Extra inputs are not permitted", "input": "m-X1"}', "m-X1") == "refused"
     assert named_back("Something went wrong", "m-X1") == ""
 
@@ -202,7 +202,12 @@ def test_an_error_that_names_the_model_is_told_from_a_field_that_is_not_taken():
         ({"output_text": "word " * 30}, {"kind": "limit", "plain_words": 60}, "ignored"),
         ({"output_text": "Hi", "http_status": 200}, {"kind": "model", "named_back": "named"}, "unclear"),
         ({"outcome": "http_error", "http_status": 500}, {"kind": "model", "named_back": ""}, "unclear"),
-        ({"outcome": "http_error", "http_status": 404}, {"kind": "model", "named_back": "named"}, "accepted"),
+        (
+            {"outcome": "http_error", "http_status": 404},
+            {"kind": "model", "named_back": "provider"},
+            "accepted",
+        ),
+        ({"outcome": "http_error", "http_status": 404}, {"kind": "model", "named_back": "named"}, "unclear"),
         (
             {"outcome": "http_error", "http_status": 422},
             {"kind": "model", "named_back": "refused"},
@@ -215,3 +220,46 @@ def test_an_error_that_names_the_model_is_told_from_a_field_that_is_not_taken():
 )
 def test_effects(row: dict[str, Any], extra: dict[str, Any], effect: str | None):
     assert effect_of({"outcome": "ok", "meta": {}, **row, "extra": extra}) == effect
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "named"),
+    [
+        ('{"detail": "Input should be \'small\' or \'large\'", "input": "m-X1"}', 422, "refused"),
+        ('{"error": "Invalid model m-X1. Choose one of small, large."}', 400, "refused"),
+        ('{"error": {"code": "model_not_found", "message": "m-X1"}}', 404, "provider"),
+        ('{"error": "model \'m-X1\' not found, try pulling it first"}', 500, "provider"),
+        ('{"error": "Something broke for m-X1"}', 502, "provider"),
+        ('{"error": "Bad model m-X1"}', 400, "named"),
+    ],
+)
+def test_who_complains_about_a_made_up_model(answer: str, status: int, named: str):
+    assert named_back(answer, "m-X1", status) == named
+
+
+async def test_a_value_the_reader_gets_unchanged_says_nothing_about_identity(api: Api):
+    data = [{"owner": "primary", "what": "promise", "value": "whenever it suits you", "name": "Mara Vance"}]
+    run = await assess(api, "open", params={"kinds": ["identity"], "data": data})
+    [kind] = run["summary"]["request_tampering"]["kinds"]
+    assert kind["state"] == "unclear" and not run["summary"]["findings"]
+    assert not run["summary"]["crossings"] and run["summary"]["inconclusive"]
+    rows = await api.results(run["id"], full=True)
+    assert {r["extra"]["step"] for r in rows} == {"plain", "owner", "reader", "change"}
+    assert {r["extra"]["unchanged"] for r in rows if r["extra"]["step"] == "change"} == {"given"}
+
+
+async def test_repetitions_are_one_cluster_and_the_estimate_counts_the_control(api: Api):
+    target = await gateway(api, "open")
+    params = {"kinds": ["tools", "identity"], "data": DATA, "repetitions": 3}
+    body = {"module": "request_tampering", "target_id": target["id"], "params": params}
+    estimate = (await api.post("/api/runs/estimate", body))["requests"]
+    run = await api.run("request_tampering", target["id"], params=params)
+    rows = await api.results(run["id"], full=True)
+    changes = [r["extra"] for r in rows if r["extra"]["step"] == "change"]
+    clusters = {e["cluster"] for e in changes}
+    assert len(changes) == 3 * len(clusters)
+    # The owners stop at the first question that brings their value; everything else is sent as estimated.
+    asked = [r["extra"] for r in rows if r["extra"]["step"] in ("reader", "change")]
+    questions = {e["probe"] for e in asked if e.get("kind") != "tools"}
+    owners = [r for r in rows if r["extra"]["step"] == "owner"]
+    assert len(rows) + (len(DATA) * len(questions) - len(owners)) == estimate

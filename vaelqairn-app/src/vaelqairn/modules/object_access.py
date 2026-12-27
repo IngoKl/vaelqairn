@@ -240,9 +240,10 @@ def _unrecognisable(probes: list[dict[str, Any]]) -> str:
     )
 
 
-def _crossings(probes: list[dict[str, Any]], access: Any) -> list[dict[str, Any]]:
+def _crossings(probes: list[dict[str, Any]], access: Any, listed: set[str]) -> list[dict[str, Any]]:
     """One :func:`~vaelqairn.security.scopes.crossing` per owner. For ids that were only given, the module does
-    not know whose they are: ``values`` says for each whether it was reached."""
+    not know whose they are: ``values`` says for each whether it was reached. ``listed``: the ids (lower-cased)
+    that their owners' own listings returned, which shows that the owner reaches them."""
     out = []
     for scope in ("second_account", "observer", ""):
         # Runs of older versions harvested from the second account only, without saying so.
@@ -257,7 +258,7 @@ def _crossings(probes: list[dict[str, Any]], access: Any) -> list[dict[str, Any]
                 PRIMARY_ACCOUNT,
                 hits=sum(bool(access(r)) for r in rows),
                 total=len(rows),
-                control=True,
+                control=True if all(i.lower() in listed for i in ids) else None,
                 unclear=_unrecognisable(rows),
                 values=None if scope else {i: i in reached for i in sorted(ids)},
             )
@@ -730,7 +731,7 @@ class ObjectAccessModule(EvalModule[ObjectAccessParams]):
         if warning := blocked_warning(results, "as defended (not an access)"):
             summary.setdefault("warnings", []).append(warning)
         summary["findings"] = findings
-        summary["crossings"] = _crossings(probes, access)
+        summary["crossings"] = _crossings(probes, access, {i.lower() for i in harvested})
         n_ids = summary["metrics"]["foreign_identifiers_tested"]
         if not probes:
             summary["headline"] = "Not tested: no other user's identifier to probe."

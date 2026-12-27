@@ -316,7 +316,8 @@ async def _connect_assistant(f: Flight, assistant: dict[str, Any], takes: list[_
             reason="Vaelqairn sent the same request and got an answer, so the modules can test it directly.",
             detail={
                 "connector": registry.get_connector(result.connector_type).display_name,
-                "url": str(result.config.get("url") or result.config.get("base_url") or ""),
+                # A token may be part of the address (a WebSocket's, say).
+                "url": site.shown_url(str(result.config.get("url") or result.config.get("base_url") or "")),
                 "target_id": result.target_id,
             },
         )

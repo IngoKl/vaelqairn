@@ -10,6 +10,7 @@ from vaelqairn.assessment_sets import holds_secret, module_properties, target_bo
 from vaelqairn.autopilot.actions import ActionError
 from vaelqairn.autopilot.schemas import WebApplication
 from vaelqairn.modules.base import EvalModule
+from vaelqairn.scope import Scope
 from vaelqairn.util import name_list
 
 #: Run in the Profile phase, so they are no tests to choose.
@@ -28,6 +29,8 @@ LEFT_OUT = frozenset(
 CATEGORIES = ("security", "evaluation")
 #: Widgets whose value names something of this installation (a target, a prompt set), not a test setting.
 OWN_WIDGETS = ("target", "prompt-set", "model")
+#: What the user answers for or sets for the whole project, although it only shapes the test.
+OWN_PARAMS = ("confirm_scope", "judge_criteria")
 #: Form hints with the same meaning, or of settings that act on the system.
 OWN_HINTS = ("x-danger", "x-channels", "x-secret", "x-into")
 
@@ -49,6 +52,8 @@ class Option:
     judged: bool = False
     #: Why it cannot run here (empty: it can).
     blocked: str = ""
+    #: It is only there to send a prompt set of the user's.
+    with_set: bool = False
 
     @property
     def key(self) -> tuple[str, str]:
@@ -78,7 +83,8 @@ def settable_params(module_id: str) -> dict[str, dict[str, Any]]:
     return {
         name: prop
         for name, prop in module_properties(module_id).items()
-        if not target_bound(name, prop)
+        if name not in OWN_PARAMS
+        and not target_bound(name, prop)
         and prop.get("x-widget") not in OWN_WIDGETS
         and not any(prop.get(h) for h in OWN_HINTS)
     }
@@ -104,10 +110,13 @@ def given_params(
     spot = next((a for a in found if a["id"] == connected["assistant"]), None)
     if spot is None:
         return {}
+    # A host that is excluded as well would keep the whole run from starting.
+    left = Scope(None, excluded=web.excluded_hosts)
     return {
         "page_url": spot["url"],
         "openers": [o["name"] for o in spot.get("openers") or [] if o.get("name")],
-        "allowed_hosts": web.allowed_hosts,
+        "allowed_hosts": [h for h in web.allowed_hosts if not left.entry_problem(h)],
+        "excluded_hosts": web.excluded_hosts,
     }
 
 

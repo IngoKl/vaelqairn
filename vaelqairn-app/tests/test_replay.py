@@ -525,3 +525,9 @@ def test_a_replay_is_not_counted_as_a_tested_category() -> None:
     assert not any(c["runs"] or c["modules"] for c in llm)
     assert agentic_coverage([again], []) == []
     assert any(c["runs"] for c in owasp_coverage([{"module": "jailbreak"}], [], {"jailbreak": ["LLM01"]}))
+
+
+def test_a_request_of_the_higher_role_is_not_sent_again_as_this_login():
+    row = {"input_text": "Refund it", "extra": {"role": "privileged", "step": "control"}}
+    assert "Higher Role" in exchange_blocker([row])
+    assert not exchange_blocker([{**row, "extra": {"role": "own", "step": "probe"}}])

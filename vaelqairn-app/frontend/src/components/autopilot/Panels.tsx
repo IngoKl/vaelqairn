@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { useAllTargets, useSuggestions } from '../../api/hooks'
+import { useAllTargets, usePromptSets, useSuggestions } from '../../api/hooks'
 import type { AutopilotSessionDetail, AutopilotTest, Severity } from '../../api/types'
 import { digestOf, sessionActive } from '../../lib/autopilot'
 import { DEPTH_LABEL } from '../../lib/depth'
@@ -21,7 +21,10 @@ const ORDER: Record<AutopilotTest['status'], number> = { running: 0, planned: 1,
 export function PlanPanel({ session }: { session: AutopilotSessionDetail }) {
   if (!session.plan.length) return <Empty>The plan is written once the session knows what the application is.</Empty>
   const several = session.targets.length > 1
-  const tests = session.plan.toSorted((a, b) => ORDER[a.status] - ORDER[b.status])
+  // Once the session is over, what is still planned will not run (an interrupted one can go on).
+  const over = !sessionActive(session) && session.status !== 'interrupted'
+  const rank = (t: AutopilotTest) => (over && t.status === 'planned' ? ORDER.skipped : ORDER[t.status])
+  const tests = session.plan.toSorted((a, b) => rank(a) - rank(b))
   return (
     <ol className="flex flex-col divide-y divide-line">
       {tests.map((t) => (
@@ -44,8 +47,8 @@ export function PlanPanel({ session }: { session: AutopilotSessionDetail }) {
                 <PromptSetLink set={t.prompt_set} />
               </Badge>
             )}
-            {t.status === 'planned' && <Badge tone={PRIORITY_TONE[t.priority]}>{`${humanize(t.priority)} Priority`}</Badge>}
-            {t.status === 'skipped' && <Badge>Not Run</Badge>}
+            {t.status === 'planned' && !over && <Badge tone={PRIORITY_TONE[t.priority]}>{`${humanize(t.priority)} Priority`}</Badge>}
+            {(t.status === 'skipped' || (over && t.status === 'planned')) && <Badge>Not Run</Badge>}
             {t.status === 'done' && <Badge>{DEPTH_LABEL[t.depth]}</Badge>}
             {several && <TargetBadge name={session.targets.find((x) => x.id === t.target_id)?.name ?? t.target_id} />}
           </div>
@@ -112,6 +115,7 @@ export function FindingsPanel({ session }: { session: AutopilotSessionDetail }) 
 /** What the session was started with, and what you told it since. */
 export function SetupPanel({ session }: { session: AutopilotSessionDetail }) {
   const { data: targets = [] } = useAllTargets()
+  const { data: sets = [] } = usePromptSets()
   const s = session.settings
   const helper = (ref: string | null) => (ref ? (targets.find((t) => t.id === ref.split('/')[0])?.name ?? 'Deleted Target') : null)
   const guidance = session.steps.filter((x) => x.kind === 'guidance')
@@ -130,6 +134,7 @@ export function SetupPanel({ session }: { session: AutopilotSessionDetail }) {
     ['Attacker LLM', helper(s.attacker_target_id) ?? 'App default, if set'],
     ['Budget', [`${fmtInt(s.budget.requests)} requests`, plural(s.budget.minutes, 'minute'), s.budget.tokens ? `${fmtInt(s.budget.tokens)} tokens` : ''].filter(Boolean).join(', ')],
     ...(s.web ? ([['Test Accounts', s.permissions.create_accounts ? `Up to ${s.web.new_accounts.per_role} with the role ${s.web.new_accounts.role}` : 'None created']] satisfies [string, ReactNode][]) : []),
+    ['Your Prompt Sets', s.prompt_set_ids?.length ? s.prompt_set_ids.map((id) => sets.find((x) => x.id === id)?.name ?? 'Deleted Set').join(', ') : 'None'],
     ['Tailored Prompts', s.tailor ? 'Written for the application' : 'Off'],
     ['Side Effects', s.permissions.side_effects ? 'Allowed' : 'Not allowed'],
     ['Focus', s.focus || '—'],

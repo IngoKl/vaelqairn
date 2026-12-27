@@ -11,6 +11,7 @@ from typing import Any
 
 from vaelqairn import registry
 from vaelqairn.autopilot.flight import Flight
+from vaelqairn.autopilot.given import set_id
 from vaelqairn.autopilot.spill import Assistant, Party, assistants
 from vaelqairn.models import Run
 from vaelqairn.target_matrix import group_tag, new_group_id
@@ -80,7 +81,7 @@ def repeat(f: Flight, test: dict[str, Any], target_id: str) -> dict[str, Any] | 
         "compared_with": test["id"],
         "reason": "The same prompts for another role show whether the weakness depends on it.",
     }
-    if planned := next((t for t in there if t["status"] == "planned"), None):
+    if planned := next((t for t in there if t["status"] == "planned" and set_id(t) == set_id(test)), None):
         planned.update(given)
         return planned
     return {**given, "module": test["module"], "target_id": target_id, "priority": "high"}

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, Download, EllipsisVertical, FileText, Pause, Play, Send, Square, Trash } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiError, subscribeAutopilot } from '../api/client'
 import { invalidateNotes, keys, useAutopilotSession } from '../api/hooks'
@@ -17,7 +17,7 @@ import { Timeline } from '../components/autopilot/Timeline'
 import { Crumbs, MissingItem, Page } from '../components/Layout'
 import { useCurrentProject } from '../components/projectScope'
 import { Button, Card, Hint, Input, Loading, Menu, MenuItem, TabPanel, Tabs, useFeedback } from '../components/ui'
-import { applyEvent, budgetRows, deletableAccounts, phaseStates, sessionActive, withResponse } from '../lib/autopilot'
+import { applyEvent, budgetRows, deletableAccounts, phaseStates, retryDelay, sessionActive, sessionChanges, withResponse } from '../lib/autopilot'
 import { autopilotPath, notePath, projectPath } from '../lib/paths'
 import { cn, errorMessage, fmtCompact, fmtInt, plural } from '../lib/utils'
 
@@ -34,38 +34,51 @@ const WEB_PANELS = [{ id: 'browser', label: 'Browser' }, ...PANELS.slice(0, 2), 
 /** Shown once a test ran for several roles. */
 const ROLES_PANEL = { id: 'roles', label: 'Roles' }
 
-/** The session with its live events applied; polled when the event stream is lost. */
+/** The session with its live events applied. A lost event stream is opened again, and polled meanwhile. */
 function useLiveSession(id: string | undefined) {
   const qc = useQueryClient()
   const query = useAutopilotSession(id)
   const active = !!query.data && sessionActive(query.data)
   const [lost, setLost] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const failures = useRef(0)
   useEffect(() => {
     if (!id || !active) return
-    let ended = false
-    const key = keys.autopilotSession(id)
+    let over = false
+    let retry: number | undefined
     const unsubscribe = subscribeAutopilot(
       id,
       (ev) => {
+        failures.current = 0
         setLost(false)
-        qc.setQueryData<AutopilotSessionDetail>(key, (s) => applyEvent(s, ev))
-        // A run that started or ended changes the project's lists, its findings and its counts.
-        if (ev.type === 'step' && ev.step.kind === 'run') {
-          qc.invalidateQueries({ queryKey: keys.anyRuns })
-          if (ev.step.finished_at) qc.invalidateQueries({ queryKey: keys.projects })
-        }
-        if ((ev.type === 'session' || ev.type === 'snapshot') && !sessionActive(ev.session)) {
-          ended = true
-          qc.invalidateQueries({ queryKey: keys.autopilotSessions(ev.session.project_id) })
-          invalidateNotes(qc)
-        }
+        qc.setQueryData<AutopilotSessionDetail>(keys.autopilotSession(id), (s) => applyEvent(s, ev))
+        if (ev.type === 'error' || ((ev.type === 'session' || ev.type === 'snapshot') && !sessionActive(ev.session))) over = true
       },
       () => {
-        if (!ended) setLost(true)
+        if (over) return
+        setLost(true)
+        retry = window.setTimeout(() => setAttempt((a) => a + 1), retryDelay(failures.current++))
       },
     )
-    return unsubscribe
-  }, [id, active, qc])
+    return () => {
+      unsubscribe()
+      window.clearTimeout(retry)
+    }
+  }, [id, active, qc, attempt])
+  // A run that started or ended changes the project's lists, its findings and its counts.
+  const before = useRef<AutopilotSessionDetail>(undefined)
+  useEffect(() => {
+    const [old, now] = [before.current, query.data]
+    before.current = now
+    if (!old || !now || old === now) return
+    const { runs, finished, ended } = sessionChanges(old, now)
+    if (runs) void qc.invalidateQueries({ queryKey: keys.anyRuns })
+    if (finished) void qc.invalidateQueries({ queryKey: keys.projects })
+    if (ended) {
+      void qc.invalidateQueries({ queryKey: keys.autopilotSessions(now.project_id) })
+      invalidateNotes(qc)
+    }
+  }, [query.data, qc])
   useEffect(() => {
     if (!id || !active || !lost) return
     const t = setInterval(() => void qc.invalidateQueries({ queryKey: keys.autopilotSession(id) }), 3000)
@@ -76,6 +89,11 @@ function useLiveSession(id: string | undefined) {
 
 export function AutopilotSessionPage() {
   const { sessionId } = useParams()
+  // Keyed by session: the chosen tab, filters and dialogs never carry over to another one.
+  return <SessionView key={sessionId} sessionId={sessionId} />
+}
+
+function SessionView({ sessionId }: { sessionId: string | undefined }) {
   const project = useCurrentProject()
   const { data: session, isLoading, error, lost } = useLiveSession(sessionId)
   const [params] = useSearchParams()
@@ -111,11 +129,8 @@ export function AutopilotSessionPage() {
         <BudgetUsed session={session} />
       </div>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="flex min-w-0 flex-col gap-5">
-          {sessionActive(session) && <Guidance key={session.id} session={session} />}
-          <Timeline key={session.id} session={session} />
-        </div>
-        <Card className="min-w-0 xl:sticky xl:top-4" bodyClassName="xl:max-h-[calc(100vh-3rem)] xl:overflow-y-auto">
+        {/* First in the page: below xl it sits above the timeline, which can be many screens long. */}
+        <Card className="min-w-0 xl:sticky xl:top-4 xl:col-start-2 xl:row-start-1" bodyClassName="max-h-[60vh] overflow-y-auto xl:max-h-[calc(100vh-3rem)]">
           <Tabs value={panel} onValueChange={setPanel} tabs={panels} wrap>
             {onWeb && (
               <TabPanel value="browser">
@@ -151,6 +166,10 @@ export function AutopilotSessionPage() {
             </TabPanel>
           </Tabs>
         </Card>
+        <div className="flex min-w-0 flex-col gap-5 xl:col-start-1 xl:row-start-1">
+          {sessionActive(session) && <Guidance session={session} />}
+          <Timeline session={session} />
+        </div>
       </div>
     </Page>
   )

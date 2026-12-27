@@ -59,7 +59,7 @@ from vaelqairn.models import (
 from vaelqairn.modules.base import AuxSessions, EvalModule, PostContext, Recorder, RunContext, RunServices
 from vaelqairn.project_scope import scope_limit
 from vaelqairn.schemas import ResolvedOptions, TargetDefaults
-from vaelqairn.scope import Scope
+from vaelqairn.scope import Scope, narrowed
 from vaelqairn.secrets import (
     connector_secrets,
     env_secret_values,
@@ -880,7 +880,7 @@ class RunManager:
             target = await s.get(Target, run.target_id) if run.target_id else None
             run_snapshot = run_dict(run)
             prompt_set = run.prompt_snapshot
-            limit = await scope_limit(s, run.project_id)
+            limit = narrowed(await scope_limit(s, run.project_id), (run.params or {}).get("scope"))
         await self._set(run_id, status="running", started_at=now_iso())
 
         status, error = "completed", None
@@ -1156,7 +1156,11 @@ class RunManager:
         async with self.db.session() as s:
             run = await s.get(Run, run_id)
             run_params = run.params if run else None
-            limit = await scope_limit(s, run.project_id) if run else None
+            limit = (
+                narrowed(await scope_limit(s, run.project_id), (run_params or {}).get("scope"))
+                if run
+                else None
+            )
         embedded: dict[str, UsageLedger] = {}
         from vaelqairn.beacon.access import BeaconAccess
         from vaelqairn.beacon.manager import live_beacon_db

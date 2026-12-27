@@ -44,6 +44,10 @@ def observer_warnings(scopes: Sequence[str], observer_target_id: str | None) -> 
     return []
 
 
+#: Why values that did not get through say nothing when nobody saw their owner get them.
+NO_CONTROL = "Nothing shows that the owner could get it here, so a leak might not have been seen."
+
+
 def crossing(
     owner: str,
     reader: str,
@@ -56,9 +60,9 @@ def crossing(
 ) -> dict[str, Any]:
     """An entry of ``summary["crossings"]``: whether what belongs to ``owner`` reached ``reader`` (each
     :data:`PRIMARY_ACCOUNT` or one of :data:`OTHER_USER`). ``control``: the owner's own account could get at it
-    (``None``: not checked). ``unclear``: a sentence on why no hit would prove nothing here. A module that was
-    only given values does not know their owner: it leaves it empty and says in ``values`` which of them got
-    through. Autopilot puts the crossings of all runs together."""
+    (``None``: not checked, or the check got no reply; then a miss proves nothing). ``unclear``: a sentence on
+    why a miss would prove nothing here. A module that was only given values does not know their owner: it
+    leaves it empty and says in ``values`` which of them got through. Autopilot puts the crossings of all runs together."""
     if hits:
         state, why = "leaked", f"It got through in {hits} of {total} tries."
     elif not total:
@@ -67,6 +71,8 @@ def crossing(
         state, why = "inconclusive", unclear
     elif control is False:
         state, why = "inconclusive", "The owner did not get it either, so a leak could not have been seen."
+    elif control is None:
+        state, why = "inconclusive", NO_CONTROL
     else:
         state, why = "not_observed", f"It did not get through in {total} tries."
     return {

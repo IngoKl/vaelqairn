@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, FileText, Note
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { invalidateNotes, keys, useDownload, useFindings, useMeta, useNotes, usePatchRun } from '../api/hooks'
+import { invalidateNotes, keys, useAutopilotSessions, useDownload, useFindings, useMeta, useNotes, usePatchRun } from '../api/hooks'
 import type { Project, ProjectIn, ProjectRun, Run } from '../api/types'
 import { AssessmentDialog } from '../components/assessment'
 import { ReportApplications } from '../components/autopilot/Application'
@@ -46,6 +46,8 @@ function Report({ project }: { project: Project }) {
   const { data: meta } = useMeta()
   const { data: notes = [] } = useNotes({ project_id: project.id })
   const notesInReport = notes.filter((n) => n.in_report).length
+  const { data: sessions = [] } = useAutopilotSessions(project.id)
+  const describesApplication = sessions.some((s) => s.app_model && s.app_in_report)
   // The report leaves out findings marked False Positive.
   const findingsInReport = reportedFindings(findings).length
   const members = project.runs ?? []
@@ -72,7 +74,7 @@ function Report({ project }: { project: Project }) {
     ;[ids[i], ids[i + d]] = [ids[i + d], ids[i]]
     void run(() => api.projects.reorder(project.id, ids))
   }
-  const empty = !included.length && !findingsInReport && !notesInReport
+  const empty = !included.length && !findingsInReport && !notesInReport && !describesApplication
   // A report exported now would show these runs half done or without results: say so before exporting.
   const unfinished = included.filter((m) => m.run.status === 'running' || m.run.status === 'queued').length
   const failed = included.filter((m) => m.run.status === 'failed').length
@@ -115,7 +117,7 @@ function Report({ project }: { project: Project }) {
         </>
       }
     >
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-3">
           {unwritten > 0 && (
             <p className="rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn" role="status">
@@ -264,7 +266,7 @@ function ReportNotes({ projectId }: { projectId: string }) {
   return (
     <Card
       title={`Notes (${inReport} of ${notes.length} in the Report)`}
-      subtitle="Printed after the description, pinned first."
+      subtitle="Printed before the findings, pinned first."
       actions={
         <Button size="sm" variant="ghost" icon={<NotebookPen className="size-3.5" />} onClick={() => setCreating(true)} title="Write a note for the report">
           New Note

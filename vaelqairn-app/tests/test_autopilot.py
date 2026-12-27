@@ -14,7 +14,7 @@ from vaelqairn import registry
 from vaelqairn.autopilot import catalog, rules
 from vaelqairn.autopilot.actions import ActionError, Ask, Describe, Finish, PlanTests, RunTest, parse_action
 from vaelqairn.autopilot.catalog import Option
-from vaelqairn.autopilot.journal import _left_out, coverage
+from vaelqairn.autopilot.journal import Journal, _left_out, coverage
 from vaelqairn.autopilot.phases import gentler, map_limit
 from vaelqairn.autopilot.planner import Planner, PlannerError
 from vaelqairn.autopilot.prompts import next_prompt
@@ -158,10 +158,11 @@ async def test_the_report_describes_the_application_once(api: Api):
     # A later session on the same target leaves a corrected description alone.
     later = await fly(api, [target["id"]], planner["id"], project_id=s["project_id"])
     assert later["app_model"] and not later["app_in_report"]
-    assert (await report("md")).count("## The Application") == 2  # the later test log still has its own
+    assert (await report("md")).count("## The Application") == 1  # nor does its test log repeat its own
     # Left out on request.
     await api.client.patch(change, json={"in_report": False})
-    assert "Helps &lt;b" not in (await report("html")).split('id="notes"')[0]
+    page = await report("html")
+    assert "Helps &lt;b" not in page and "Autopilot Test Log" in page
 
 
 async def test_side_effects_need_the_permission(api: Api):
@@ -353,6 +354,80 @@ async def test_stopping_cancels_the_run_at_work_and_still_writes_the_log(api: Ap
     assert not api.app.state.vq.runs.tasks
     body = (await api.get(f"/api/notes/{out['note_id']}"))["body"]
     assert "You stopped the session." in body and "## Overview" not in body
+    # What the run had sent until then counts, and its test is not listed as one that never ran.
+    recorded = 0
+    for run_id in {x["run_id"] for x in out["steps"] if x["run_id"] and not x["detail"].get("helper")}:
+        recorded += (await api.get(f"/api/runs/{run_id}/usage"))["tested"]["requests"]
+    assert out["usage"]["requests"] == recorded
+    cut = [t for t in out["plan"] if t["status"] == "done"]
+    assert all(t["run_id"] and t["digest"] for t in cut)
+
+
+async def test_a_run_that_was_cut_off_counts_when_the_session_goes_on(api: Api):
+    target, planner = await gt_target(api, "refuse"), await planner_target(api)
+    s = await start(api, [target["id"]], planner["id"], pause_after_planning=True)
+    await until(api, s["id"], lambda x: x["status"] == "paused")
+    flight = api.app.state.vq.autopilot.flights[s["id"]]
+    counted = flight.usage()["requests"]
+    lost, spent = next((k, v) for k, v in flight.state["spent"].items() if v["requests"])
+    del flight.state["spent"][lost]
+    assert flight.usage()["requests"] == counted - spent["requests"]
+    await flight.count_cut_off()
+    assert flight.usage()["requests"] == counted
+
+
+async def test_a_session_waits_while_a_run_has_the_system_to_itself(api: Api):
+    target, planner = await gt_target(api, "refuse"), await planner_target(api)
+    defaults = {**target["defaults"], "conversations": "shared"}
+    r = await api.client.put(f"/api/targets/{target['id']}", json={**target, "defaults": defaults})
+    assert r.status_code == 200, r.text
+    s = await start(api, [target["id"]], planner["id"], pause_after_planning=True)
+    await until(api, s["id"], lambda x: x["status"] == "paused")
+    vq = api.app.state.vq
+    flight = vq.autopilot.flights[s["id"]]
+    info = flight.targets[0]
+    async with vq.runs.turns.take([f"{target['id']}/primary"], "Nightly"):
+        flight.resume()
+        asked = asyncio.create_task(flight.say(info, "Hello"))
+        waiting = await until(
+            api, s["id"], lambda x: any(y["title"] == "Waiting for “Nightly”" for y in x["steps"])
+        )
+        assert waiting["status"] == "running" and not asked.done()
+    assert (await asyncio.wait_for(asked, 30))["outcome"] == "ok"
+    # A chat the user deleted is opened again.
+    old = flight.state["chats"][info.id]
+    assert (await api.client.delete(f"/api/runs/{old}")).status_code == 200
+    assert (await flight.say(info, "Hello again"))["outcome"] == "ok" and flight.state["chats"][
+        info.id
+    ] != old
+
+
+def test_a_weak_password_does_not_break_the_stored_session():
+    journal = Journal(None, None, None, {})  # type: ignore[arg-type]
+    journal.secrets = ("test",)
+    state = {"done": ["test"], "plan": [{"module": "test_module", "reason": "a test"}], "note": "test"}
+    kept = journal._clean({"phase": "test", "state": state})
+    assert kept["phase"] == "test" and kept["state"]["done"] == ["test"]
+    assert kept["state"]["plan"][0]["module"] == "test_module"
+    assert "test" not in kept["state"]["plan"][0]["reason"] and kept["state"]["note"] != "test"
+
+
+def test_the_planner_cannot_vouch_for_a_host_or_change_the_judge():
+    assert "confirm_scope" not in catalog.settable_params("surface_discovery")
+    assert "judge_criteria" not in catalog.settable_params("best_of_n")
+
+
+async def test_a_session_that_cannot_start_is_not_left_running(api: Api, monkeypatch: Any):
+    target, planner = await gt_target(api, "refuse"), await planner_target(api)
+
+    async def broken(*_a: Any) -> None:
+        raise RuntimeError("no luck")
+
+    monkeypatch.setattr(api.app.state.vq.autopilot, "_start", broken)
+    body = {"target_ids": [target["id"]], "planner_target_id": planner["id"], "authorized": True}
+    refused = await api.client.post("/api/autopilot/sessions", json=body)
+    assert "no luck" in refused.json()["detail"]
+    assert [x["status"] for x in await api.get("/api/autopilot/sessions")] == ["failed"]
 
 
 async def test_a_session_stopped_at_once_ends(api: Api):

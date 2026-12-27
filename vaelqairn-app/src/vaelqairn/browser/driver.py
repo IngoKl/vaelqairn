@@ -170,14 +170,20 @@ class StandIn:
     answer: Answer
     #: The reply in the answer: a request that holds it is not sent, so the application never stores it.
     reply: str
+    #: The requests that got this answer. Empty after the page was used: it never got the prepared reply.
+    served: list[str] = field(default_factory=list, compare=False)
 
     def answers(self, method: str, url: str, body: str | None) -> bool:
+        """Whether this answer is for the request; if so, it is noted in :attr:`served`."""
         parts = urlsplit(url)
-        return (
+        found = (
             method == self.method
             and self.address.fullmatch(f"{parts.scheme}://{parts.netloc}{parts.path}") is not None
             and (carries(body, self.message) or carries(parts.query, self.message))
         )
+        if found:
+            self.served.append(url)
+        return found
 
 
 class Tab(Protocol):

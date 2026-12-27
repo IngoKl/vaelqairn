@@ -856,17 +856,21 @@ def retest_lines(finding: Row) -> list[str]:
 def assessment_facts(runs: list[Run]) -> list[tuple[str, str]]:
     """What was tested, when and with what."""
     targets: dict[str, str] = {}
+    judges: dict[str, str] = {}  # models that were only checked as judges of the tests
     for r in runs:
         connector = (r.get("target_snapshot") or {}).get("connector_type") or r.get("connector_type") or "?"
         model = model_name(r)
         name = str(r.get("target_name") or "—")
         model_part = f", model {model}" if model else ""
-        targets.setdefault(name, f"{name} ({connector_label(connector)}{model_part})")
+        group = judges if r["module"] == "judge_check" else targets
+        group.setdefault(name, f"{name} ({connector_label(connector)}{model_part})")
     times = sorted(
         t for r in runs for t in (r.get("started_at") or r.get("created_at"), r.get("finished_at")) if t
     )
     modules = list(dict.fromkeys(module_label(r["module"]) for r in runs))
     facts = [("Tested", "; ".join(targets.values()) or "Nothing yet")]
+    if checked := [text for name, text in judges.items() if name not in targets]:
+        facts.append(("Judge Checked", "; ".join(checked)))
     if times:
         facts.append(("Period", f"{fmt_date(times[0])} to {fmt_date(times[-1])}"))
     facts.append(

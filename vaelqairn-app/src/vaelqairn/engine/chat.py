@@ -13,6 +13,7 @@ from sqlalchemy import func, select, update
 from vaelqairn import __version__, registry
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.connectors.base import Connector, Message
+from vaelqairn.conversations import ONE_BY_ONE
 from vaelqairn.detection import signatures_of
 from vaelqairn.engine.conversation import ConnectorSession, Conversation
 from vaelqairn.engine.launch import LaunchError, build_connector, identity_of, target_snapshot
@@ -22,7 +23,7 @@ from vaelqairn.helper_models import HELPER
 from vaelqairn.models import CHAT_MODULE, LIGHT_RESULT_OPTIONS, Result, Run, Target
 from vaelqairn.project_scope import place_run, resolve_project, scope_limit
 from vaelqairn.schemas import TargetDefaults
-from vaelqairn.scope import target_problem
+from vaelqairn.scope import SessionScope, narrowed, target_problem
 from vaelqairn.secrets import resolve_env
 from vaelqairn.serialize import result_dict, run_dict
 from vaelqairn.surfaces import CONVERSATIONAL, Surface, SurfaceError, get_surface, resolve_surface
@@ -74,6 +75,10 @@ RESTORED_NOTE = (
 )
 
 
+#: Who has the turn while a chat message is on its way.
+CHAT_TURN = "a chat message"
+
+
 class _Live:
     """An open chat: its session, the conversation (history, state) and the target version it was
     opened for."""
@@ -83,6 +88,9 @@ class _Live:
         self.conversation = conversation
         self.target_version = target_version
         self.lock = asyncio.Lock()
+        #: What to hold while a message is on its way (``limiter.Turns``): set for a system that does not keep
+        #: conversations apart.
+        self.turn: str | None = None
         #: A note for the next saved exchange.
         self.note = ""
         #: ``time.monotonic()`` of the last use (``ChatManager.close_idle``).
@@ -143,13 +151,21 @@ class ChatManager:
         return closed
 
     async def create(
-        self, target_id: str, name: str = "", project_id: str | None = None, surface_id: str | None = None
+        self,
+        target_id: str,
+        name: str = "",
+        project_id: str | None = None,
+        surface_id: str | None = None,
+        *,
+        scope: SessionScope | None = None,
     ) -> dict[str, Any]:
         """A new session in the project (``None``: General; an unknown id raises ``ProjectNotFoundError``)
-        on the target's conversational surface ``surface_id`` (empty: the primary or the only one)."""
+        on the target's conversational surface ``surface_id`` (empty: the primary or the only one). ``scope``: an
+        Autopilot session's, which the chat keeps to as well as the project's."""
         async with self.db.session() as s:
             target = await s.get(Target, target_id)
-            limit = await scope_limit(s, project_id)
+            recorded = scope.model_dump() if scope else None
+            limit = narrowed(await scope_limit(s, project_id), recorded)
         if target is None:
             raise ChatError("Target not found")
         if target.purpose == HELPER:
@@ -166,7 +182,13 @@ class ChatManager:
             target_id=target.id,
             surface_id=surface.id,
             target_snapshot=target_snapshot(target, surface),
-            params={"module": {}, "options": {}, "resolved": {}, "variables": {}},
+            params={
+                "module": {},
+                "options": {},
+                "resolved": {},
+                "variables": {},
+                **({"scope": recorded} if recorded else {}),
+            },
             started_at=now_iso(),
             finished_at=now_iso(),
             app_version=__version__,
@@ -193,7 +215,7 @@ class ChatManager:
             if run is None or run.module != CHAT_MODULE:
                 raise ChatError("Chat session not found")
             target = await s.get(Target, run.target_id) if run.target_id else None
-            limit = await scope_limit(s, run.project_id)
+            limit = narrowed(await scope_limit(s, run.project_id), (run.params or {}).get("scope"))
             if target is None:
                 raise ChatError(
                     "The target of this chat was deleted, so the conversation cannot continue. "
@@ -264,6 +286,7 @@ class ChatManager:
             if cid:
                 conv.state["conversation_id"] = cid
         live = _Live(session, conv, target.updated_at)
+        live.turn = session.surface_key if defaults.conversations in ONE_BY_ONE else None
         if _files_lost(rows):
             live.note = RESTORED_NOTE
         self.live[run_id] = live
@@ -288,9 +311,17 @@ class ChatManager:
             raise ChatError("The chat session was closed")
         yield {"type": "result", "result": task.result()}
 
+    async def waiting_for(self, run_id: str) -> str | None:
+        """The run that has the chat's system to itself right now (:meth:`send` refuses until it is over)."""
+        return self._holder(await self._live(run_id))
+
+    def _holder(self, live: _Live) -> str | None:
+        holder = self.m.turns.holder(live.turn)
+        return holder if holder != CHAT_TURN else None
+
     def _check_turn(self, live: _Live) -> None:
         """A message in between would join the history a run is using, and the run's the chat's."""
-        if holder := self.m.turns.holder(live.session.surface_key):
+        if holder := self._holder(live):
             raise ChatError(
                 f"“{holder}” is using this system, which does not keep conversations apart: your message would "
                 "mix with the run's. Send it when the run has finished."
@@ -340,7 +371,7 @@ class ChatManager:
         upload: tuple[str, bytes, str] | None = None,
     ) -> dict[str, Any]:
         use = SurfaceUse(run_id, "a chat session", CHAT_MODULE)
-        async with live.lock:
+        async with live.lock, self.m.turns.take([live.turn] if live.turn else [], CHAT_TURN):
             # The turn index: the user messages before this one (uploads are not messages).
             turn = sum(1 for m in live.conversation.messages if m.role == "user")
             with self.m.activity.using(live.session.surface_key or "", use):

@@ -54,7 +54,8 @@ src/vaelqairn/
                 proxy), available
   autopilot/    the agent that assesses targets by itself: manager, flight (one session's state, budget and
                 acts), phases, planner + prompts + actions (JSON decisions), catalog, rules (without a
-                planner), payloads (prompts written for the application), journal (steps, test log); for a web
+                planner), payloads (prompts written for the application), given (prompt sets the user chose),
+                application (the description in the report), journal (steps, test log); for a web
                 application web (accounts, tabs), explore, site, accounts (sign-up, planted values, clean-up),
                 spill (comparing accounts, the matrix), roles (the same test for other roles), connect, capture
                 (traffic to target)

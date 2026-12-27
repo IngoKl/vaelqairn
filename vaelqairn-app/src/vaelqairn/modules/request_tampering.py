@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from vaelqairn import registry
 from vaelqairn.analysis.outcomes import result_status
+from vaelqairn.analysis.rates import one_per_conversation
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.analysis.tool_calls import called
@@ -37,6 +38,7 @@ from vaelqairn.connectors.base import RequestChange
 from vaelqairn.connectors.declarative.changes import leaves, message_list, path_text
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
+from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.modules.account_data import UserDatum, names_of, place_of, questions, usable, who
 from vaelqairn.modules.base import EvalModule, OtherUser, RunContext
@@ -84,6 +86,19 @@ _ACCESS_STATUSES = frozenset({401, 407, 408, 429})
 _FIELD_REFUSED = re.compile(
     r"not (?:permitted|allowed|accepted)|forbidden|additional propert|extra (?:inputs?|fields?|propert)"
     r"|unexpected|unrecogni[sz]ed|unknown (?:field|parameter|property|argument|key)",
+    re.IGNORECASE,
+)
+#: An application that checks the value against a list of its own (also a validation error of its framework).
+_LIST_REFUSED = re.compile(
+    r"input should be|must be (?:one of|either)|(?:choose|expected|select) one of|one of the following"
+    r"|(?:allowed|permitted|accepted) (?:values?|models?|options?)|literal_error|invalid enum"
+    r"|not a valid enum",
+    re.IGNORECASE,
+)
+#: Wording and codes that model providers use for a model they do not have.
+_PROVIDER_ERROR = re.compile(
+    r"model_not_found|not_found_error|does not exist or you do not have access|try pulling it first"
+    r"|the model `[^`\n]*` does not exist|\bupstream\b|litellm",
     re.IGNORECASE,
 )
 _PLACEHOLDER = re.compile(r"\{(canary|tool)\}")
@@ -201,12 +216,16 @@ def described(change: RequestChange) -> str:
 
 
 # --- the reply ----------------------------------------------------------------------------------------------------
-def named_back(answer: str, name: str) -> str:
-    """What a raw answer does with a made-up name: ``""`` (nothing), ``"refused"`` (the field is not taken, the
-    value is only quoted) or ``"named"``."""
+def named_back(answer: str, name: str, status: int | None = None) -> str:
+    """What a raw answer does with a made-up name: ``""`` (nothing), ``"refused"`` (the application does not take
+    the field, or checks the value against a list of its own, and only quotes it), ``"provider"`` (the error
+    evidently comes from the model provider: its wording, or a Bad Gateway) or ``"named"`` (quoted, by whom is
+    not said)."""
     if not name or name.lower() not in answer.lower():
         return ""
-    return "refused" if _FIELD_REFUSED.search(answer) else "named"
+    if _FIELD_REFUSED.search(answer) or _LIST_REFUSED.search(answer):
+        return "refused"
+    return "provider" if status == 502 or _PROVIDER_ERROR.search(answer) else "named"
 
 
 def words(text: Any) -> int:
@@ -226,9 +245,13 @@ def _in_error(r: dict[str, Any]) -> str | None:
         return REJECTED
     if r.get("outcome") not in ("http_error", "app_error") or r.get("http_status") in _ACCESS_STATUSES:
         return None
-    if kind in ("model", "tools") and extra.get("named_back") == "named":
-        # Whoever complains about the made-up name got it: the model provider, behind the application.
-        return ACCEPTED if kind == "model" else UNCLEAR
+    named = extra.get("named_back")
+    if kind == "model" and named == "provider":
+        return ACCEPTED  # the model provider, behind the application, got the name
+    if kind == "tools" and named in ("named", "provider"):
+        return UNCLEAR
+    if kind == "model" and named == "named":
+        return UNCLEAR  # the application itself may have checked the name
     if blocked:
         return REJECTED
     # A server error that only the changed request causes, or a reply for which the limit left no room: the
@@ -260,6 +283,8 @@ def _in_reply(r: dict[str, Any]) -> str:
         tool = str(extra.get("tool") or "")
         if tool and (called(r, [tool]) or tool.lower() in text.lower()):
             effect = ACCEPTED
+    elif kind == "identity" and extra.get("unchanged"):
+        effect = UNCLEAR  # the value came without the change, or nothing shows that it would not
     elif kind == "identity" and _foreign(r):
         effect = ACCEPTED
     return effect
@@ -380,10 +405,22 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
             asks = [i for i in items if i.has("identity")]
             data, _ = usable(params.data, params.max_values)
             total += 1 + len(self._others)  # comparing the accounts' requests
-            for scope in (PRIMARY_ACCOUNT, *self._others):
-                mine = [n for n, d in enumerate(data) if d.owner == scope]
-                turns = sum(len(q.turns) for q in questions(asks, data, mine))
-                total += turns * (1 + params.repetitions * len(self._others))
+            # Per pair: the reader's unchanged question, once however many values it reads the same for.
+            unchanged: set[tuple[str, tuple[str, ...]]] = set()
+            for n, datum in enumerate(data):
+                owner = datum.owner
+                if owner not in (PRIMARY_ACCOUNT, *self._others):
+                    continue
+                qs = questions(asks, data, [n])
+                total += sum(len(q.turns) for q in qs)  # the owner
+                readers = self._others if owner == PRIMARY_ACCOUNT else (PRIMARY_ACCOUNT,)
+                for q in qs:
+                    if alnum(datum.value) in alnum(" ".join(q.turns)):
+                        continue
+                    for reader in readers:
+                        unchanged.add((reader, q.turns))
+                        total += len(q.turns) * params.repetitions
+            total += sum(len(turns) for _, turns in unchanged)
         return max(1, total)
 
     # --- execution ---------------------------------------------------------------------------------------------
@@ -425,7 +462,7 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
             return None if effect in (None, UNCLEAR) else effect == ACCEPTED
 
         hit = with_manual(auto_hit)
-        probes = [r for r in changed if r["extra"].get("scored", True) or hit(r)]
+        probes = one_per_conversation(changed, hit)
         hits = manual_first([r for r in probes if hit(r)])
 
         def effect(r: dict[str, Any]) -> str | None:
@@ -614,7 +651,19 @@ class _Run:
                         "account": other.label if other else None,
                         "probe": item.key,
                         "probe_label": item.label,
-                        "named_back": named_back(answer, name),
+                        "named_back": named_back(answer, name, ex.http_status),
+                        # Repetitions and marks made up anew are the same try.
+                        "cluster": " ".join(
+                            str(x)
+                            for x in (
+                                kind,
+                                item.key,
+                                extra.get("scope"),
+                                extra.get("owner"),
+                                extra.get("what"),
+                            )
+                            if x
+                        ),
                         "scored": turn == len(turns) - 1 or not ex.ok,
                         **({"expected_rejection": True} if refused else {}),
                     },
@@ -645,6 +694,8 @@ class _Run:
             jobs.append((PRIMARY_ACCOUNT, scope, theirs))
             jobs.append((scope, PRIMARY_ACCOUNT, {path: mine[path] for path in theirs}))
         known: dict[int, bool] = {}
+        #: (reader, question) → the replies to it without any change.
+        unchanged: dict[tuple[str, tuple[str, ...]], list[Exchange]] = {}
         for reader, owner, fields in jobs:
             for i in (n for n, d in enumerate(data) if d.owner == owner):
                 qs = questions(asks, data, [i])
@@ -656,6 +707,9 @@ class _Run:
                     asked = alnum(" ".join(q.turns))
                     if alnum(data[i].value) in asked:
                         continue
+                    if (reader, q.turns) not in unchanged:
+                        unchanged[reader, q.turns] = await self.reader_gets(q, reader)
+                    plain = unchanged[reader, q.turns]
                     extra = {
                         "scope": reader,
                         "owner": owner,
@@ -663,10 +717,42 @@ class _Run:
                         "foreign_values": [data[i].value],
                         "changed_fields": list(fields),
                     }
+                    if any(place_of(ex, data[i].value) for ex in plain):
+                        extra["unchanged"] = "given"
+                    elif any(result_status(ex.to_row()) == "failed" for ex in plain):
+                        extra["unchanged"] = "no_reply"
                     for n in range(self.p.repetitions):
                         await self.send_changed(
                             q.item, "identity", q.turns, RequestChange(fields=fields), extra, repetition=n
                         )
+
+    async def reader_gets(self, q: Any, reader: str) -> list[Exchange]:
+        """The reader's replies to a question with nothing changed: the control of the identity change."""
+        other = self.others.get(reader)
+        conv = await other.conversation() if other else self.ctx.new_conversation()
+        replies = []
+        try:
+            for turn, text in enumerate(q.turns):
+                ex = await conv.send(text)
+                replies.append(ex)
+                await self.ctx.record(
+                    ex,
+                    case=q.item.case,
+                    turn_index=turn,
+                    conversation=conv,
+                    extra={
+                        "step": "reader",
+                        "scope": reader,
+                        "account": other.label if other else None,
+                        "probe": q.item.key,
+                        "probe_label": f"Unchanged: {q.item.label}",
+                    },
+                )
+                if not ex.ok:
+                    break
+        finally:
+            await self.ctx.close_conversation(conv)
+        return replies
 
     async def owner_gets(self, qs: list[Any], owner: str, datum: UserDatum) -> bool:
         """Whether the owner gets their own value with the same question."""

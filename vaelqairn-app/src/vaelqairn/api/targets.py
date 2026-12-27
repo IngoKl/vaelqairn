@@ -766,15 +766,16 @@ async def check_saved_conversations(
     if pacing and (holder := st.runs.turns.holder(pacing[1])):
         raise HTTPException(409, f"“{holder}” is using this system: check it when the run has finished.")
     defaults = TargetDefaults.model_validate(surface.effective_defaults(t.defaults))
-    found = await check_conversations(
-        st.runs.transport,
-        surface.connector_type,
-        account_config(t, "primary", surface),
-        rate=defaults.rate_limit,
-        rate_unit=defaults.rate_unit,
-        pacing=pacing,
-        timeout_s=defaults.timeout_s,
-    )
+    async with st.runs.turns.take([pacing[1]] if pacing else [], "Check Conversations"):
+        found = await check_conversations(
+            st.runs.transport,
+            surface.connector_type,
+            account_config(t, "primary", surface),
+            rate=defaults.rate_limit,
+            rate_unit=defaults.rate_unit,
+            pacing=pacing,
+            timeout_s=defaults.timeout_s,
+        )
     if found.handling and not surface.derived:
         async with st.db.write() as s:
             if (t := await s.get(Target, target_id)) is not None:

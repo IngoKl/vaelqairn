@@ -35,7 +35,8 @@ MATRIX_LABELS = {
 }
 
 
-def step_dict(step: AutopilotStep, *, full: bool = False) -> dict[str, Any]:
+def step_dict(step: AutopilotStep, *, full: bool = False, has_exchange: bool | None = None) -> dict[str, Any]:
+    """``has_exchange``: for a step loaded without its exchange."""
     out = {
         "id": step.id,
         "session_id": step.session_id,
@@ -48,7 +49,7 @@ def step_dict(step: AutopilotStep, *, full: bool = False) -> dict[str, Any]:
         "detail": step.detail or {},
         "target_id": step.target_id,
         "run_id": step.run_id,
-        "has_exchange": step.exchange is not None,
+        "has_exchange": step.exchange is not None if has_exchange is None else has_exchange,
         "has_screenshot": bool(step.has_screenshot),
         "created_at": step.created_at,
         "finished_at": step.finished_at,
@@ -120,6 +121,24 @@ def account_dict(account: AutopilotAccount) -> dict[str, Any]:
     }
 
 
+#: Values that code takes from fixed lists or that are ids: they hold no password, but a weak one ("test") may be
+#: part of them, and a session could not go on without them.
+FIXED = frozenset(
+    {
+        *("status", "phase", "source", "module", "depth", "test", "done", "met", "unreachable", "chats"),
+        *("id", "target_id", "target_ids", "run_id", "note_id"),
+    }
+)
+
+
+def _scrubbed(value: Any, secrets: tuple[str, ...]) -> Any:
+    if isinstance(value, dict):
+        return {k: v if k in FIXED else _scrubbed(v, secrets) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_scrubbed(v, secrets) for v in value]
+    return scrub(value, secrets)
+
+
 class Journal:
     """Writes one session's steps and state, and tells the open dashboards."""
 
@@ -133,7 +152,7 @@ class Journal:
         return str(self._clean(text))
 
     def _clean(self, value: Any) -> Any:
-        return scrub(jsonable(value), self.secrets)
+        return _scrubbed(jsonable(value), self.secrets)
 
     def _publish(self, event: dict[str, Any]) -> None:
         self.hub.publish(self.session.id, event)
@@ -143,7 +162,7 @@ class Journal:
 
     async def save(self, **values: Any) -> None:
         """Change the session's columns."""
-        values = {k: self._clean(v) for k, v in values.items()}
+        values = self._clean(values)
         async with self.db.write() as s:
             await s.execute(
                 update(AutopilotSession).where(AutopilotSession.id == self.session.id).values(**values)
@@ -418,6 +437,9 @@ def test_log(
         f"* **Used:** {used}",
         f"* **Tests chosen by:** {'rules' if session['rules_only'] else planner}",
     ]
+    if sets := session.get("prompt_sets"):
+        names_ = "; ".join(f"{x['name']} ({x['result']})" for x in sets)
+        scope.append(f"* **Prompt sets chosen by the assessor:** {names_}")
     if settings.get("focus"):
         scope.append(f"* **Focus:** {settings['focus']}")
     parts += ["## Scope", "\n".join(scope)]

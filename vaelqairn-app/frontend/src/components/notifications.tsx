@@ -8,7 +8,7 @@ import { api } from '../api/client'
 import { keys, useNotifications } from '../api/hooks'
 import type { AppNotification, NotificationList } from '../api/types'
 import { arrived, desktopOn, desktopSupported, notificationPath, setDesktop } from '../lib/notifications'
-import { cn, fmtRelative } from '../lib/utils'
+import { cn, errorMessage, fmtRelative } from '../lib/utils'
 import { useFeedback } from './ui'
 
 const DOT = { ok: 'bg-ok', warn: 'bg-warn', err: 'bg-err' }
@@ -64,8 +64,10 @@ export function NotificationBell() {
   const [desktop, setOn] = useState(desktopOn)
   /** Unread when the list was opened: marked while it is open. */
   const [fresh, setFresh] = useState<ReadonlySet<number>>(new Set())
-  const act = (p: Promise<NotificationList>) => void p.then((l) => qc.setQueryData(keys.notifications, l)).catch(() => undefined)
-  const read = (ids?: number[]) => act(api.notifications.read(ids))
+  const show = (p: Promise<NotificationList>) => p.then((l) => void qc.setQueryData(keys.notifications, l))
+  // Marking as read happens by itself: a failure there is not worth a toast.
+  const read = (ids?: number[]) => void show(api.notifications.read(ids)).catch(() => undefined)
+  const clear = () => void show(api.notifications.clear()).catch((e: unknown) => toast(`Could not clear the notifications: ${errorMessage(e)}`, 'err'))
   useAnnouncements(data, read)
   const items = data?.items ?? []
   const unread = data?.unread ?? 0
@@ -108,7 +110,7 @@ export function NotificationBell() {
           <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
             <span className="text-[13px] font-semibold">Notifications</span>
             {items.length > 0 && (
-              <RMenu.Item onSelect={() => act(api.notifications.clear())} className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-muted outline-none data-[highlighted]:bg-surface-2 data-[highlighted]:text-fg">
+              <RMenu.Item onSelect={clear} className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-muted outline-none data-[highlighted]:bg-surface-2 data-[highlighted]:text-fg">
                 Clear All
               </RMenu.Item>
             )}

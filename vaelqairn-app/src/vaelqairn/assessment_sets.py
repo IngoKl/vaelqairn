@@ -41,6 +41,7 @@ TARGET_PARAMS = frozenset(
         "allow_private_hosts",
         "allowed_domains",
         "allowed_hosts",
+        "excluded_hosts",
         "api_docs",
         "base_url",
         "delivery",

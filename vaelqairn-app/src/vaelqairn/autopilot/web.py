@@ -32,7 +32,7 @@ from vaelqairn.browser.driver import (
     find,
 )
 from vaelqairn.browser.scope import READ_ONLY
-from vaelqairn.scope import Scope, scope_entry
+from vaelqairn.scope import Scope, SessionScope, scope_entry
 from vaelqairn.secrets import resolve_env, scrub_list
 from vaelqairn.util import shorten
 
@@ -55,6 +55,12 @@ LOGIN_POLL_S = 0.5
 MAX_EARLIER = 12
 
 
+def session_scope(settings: WebApplication) -> SessionScope:
+    """Where a session on ``settings`` may go: recorded with its runs and chats, which keep to it as well."""
+    hosts = [scope_entry(settings.url), *settings.allowed_hosts]
+    return SessionScope(hosts=hosts, excluded=list(settings.excluded_hosts))
+
+
 @dataclass
 class Account:
     """Who looks at the application: a guest, or one of the logins."""
@@ -67,6 +73,10 @@ class Account:
     logged_in: bool = False
     #: Where its login led.
     home: str = ""
+    #: The last login: the application turned the name or password down (not merely: it did not work).
+    refused: bool = False
+    #: The last login: a status that says the application could not answer it (429 or 5xx), else 0.
+    failed_status: int = 0
 
 
 @dataclass
@@ -99,10 +109,10 @@ class WebApp:
         """``limit``: the project's scope, which the session's own cannot widen."""
         self.settings, self._open = settings, open_browser
         self._passwords = {k: str(resolve_env(v)) for k, v in passwords.items()}
-        hosts = (scope_entry(settings.url), *settings.allowed_hosts)
+        scope = session_scope(settings)
         self.options = BrowserOptions(
-            scope=hosts,
-            excluded=tuple(settings.excluded_hosts),
+            scope=tuple(scope.hosts),
+            excluded=tuple(scope.excluded),
             within=limit,
             own_port=own_port,
             visible=settings.show_browser,
@@ -217,6 +227,7 @@ class WebApp:
     async def log_in(self, account: Account) -> PageView:
         """Log the account in and look at where that leads. ``account.problem`` says why it did not work."""
         tab = await self.tab(account)
+        account.refused, account.failed_status = False, 0
         if account.login is None:
             return await tab.goto(self.settings.url)
         view = await self.login_page(tab)
@@ -230,6 +241,7 @@ class WebApp:
         if user.action and not self.scope.allows(user.action):
             account.problem = f"The login form goes to {site.shown_url(user.action)}, which is not in scope."
             return view
+        before = max((r.id for r in (await tab.traffic()).requests), default=0)
         async with self.writing(tab):
             await tab.fill(user.ref, account.login.username)
             if password is None:  # the password is asked for next
@@ -237,6 +249,7 @@ class WebApp:
                 password = next((e for e in view.elements if e.type == "password"), None)
                 if password is None:
                     account.problem = "The application asked for no password after the user name."
+                    account.refused = site.login_refused(view)
                     return view
             await tab.fill(password.ref, self._passwords.get(account.label, ""))
             view = await tab.press(password.ref, "Enter")
@@ -245,7 +258,20 @@ class WebApp:
                     break
                 await asyncio.sleep(LOGIN_POLL_S)
                 view = await tab.look()
-        return self._judge_login(account, view)
+        sent = [
+            r
+            for r in (await tab.traffic()).requests
+            if r.id > before and r.kind in ("document", "xhr", "fetch") and r.status
+        ]
+        account.failed_status = next(
+            (r.status or 0 for r in sent if r.status == 429 or (r.status or 0) >= 500), 0
+        )
+        self._judge_login(account, view)
+        unauthorised = any(r.status == 401 and r.method != "GET" for r in sent)
+        account.refused = (
+            bool(account.problem) and not account.failed_status and site.login_refused(view, unauthorised)
+        )
+        return view
 
     def _judge_login(self, account: Account, view: PageView) -> PageView:
         if site.asks_for_second_factor(view):
@@ -277,17 +303,26 @@ class WebApp:
         opens (to start a conversation, say) does not work that way: then it is opened again and may, and ``spot``
         remembers it for the next account."""
         tab = await self.tab(account)
-        out, held = await self._speak(tab, account, spot, message, bool(spot.get("writes_on_load")))
-        if out.problem and held and not out.logged_out and (out.sent or account.label in spot["as"]):
-            out, _ = await self._speak(tab, account, spot, message, True)
-            if not out.problem:
+        opened = bool(spot.get("writes_on_load"))
+        out, held, unsaid = await self._speak(tab, account, spot, message, opened)
+        failed = (
+            bool(out.problem) and held and not out.logged_out and (out.sent or account.label in spot["as"])
+        )
+        # Over a WebSocket, an answer may only say that the chat does not know who is there.
+        unsure = not out.problem and unsaid and out.captured.socket is not None
+        if not opened and (failed or unsure):
+            again, _, _ = await self._speak(tab, account, spot, message, True)
+            if not again.problem:
                 spot["writes_on_load"] = True
+            if failed or not again.problem:
+                return again
         return out
 
     async def _speak(
         self, tab: Tab, account: Account, spot: dict[str, Any], message: str, writes_on_load: bool
-    ) -> tuple[Spoken, bool]:
-        """:meth:`speak` once, and whether something the page wanted to send while it opened was held back."""
+    ) -> tuple[Spoken, bool, bool]:
+        """:meth:`speak` once, whether something the page wanted to send while it opened was held back, and whether
+        that was on a WebSocket."""
         await tab.traffic(clear=True)
         async with self.writing(tab) if writes_on_load else nullcontext():
             view = await tab.goto(spot["url"])
@@ -297,13 +332,14 @@ class WebApp:
                     view = await tab.click(button.ref)
                     field_ = find(view, spot["input"])
         field_ = field_ or site.chat_field(view)
-        held = any(r.reason == READ_ONLY for r in (await tab.traffic()).refused)
+        refused = [r for r in (await tab.traffic()).refused if r.reason == READ_ONLY]
+        held, unsaid = bool(refused), any(r.method == "SEND" for r in refused)
         if field_ is None:
             logged_out = account.login is not None and site.login_form(view) is not None
             problem = "Its message field is not there for this account."
-            return Spoken(view=view, problem=problem, logged_out=logged_out, sent=False), held
+            return Spoken(view=view, problem=problem, logged_out=logged_out, sent=False), held, unsaid
         async with self.writing(tab):
-            return await self._send(tab, view, field_, message), held
+            return await self._send(tab, view, field_, message), held, unsaid
 
     async def _send(self, tab: Tab, view: PageView, field_: Element, message: str) -> Spoken:
         await tab.fill(field_.ref, message)

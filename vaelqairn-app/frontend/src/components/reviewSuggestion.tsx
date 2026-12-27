@@ -28,7 +28,9 @@ export function SuggestionReview({ projectId, groups, openId, onOpen }: { projec
   const { data: meta } = useMeta()
   const { dismiss, attach } = useSuggestionActions(projectId)
   const [draft, setDraft] = useState<Partial<FindingIn> | null>(null)
-  const [result, setResult] = useState<{ runId: string; index: number } | null>(null)
+  // The rows as they were when a result was opened: a verdict given there rebuilds the evidence, and the
+  // drawer must stay on its result.
+  const [result, setResult] = useState<{ runId: string; rows: Result[]; index: number } | null>(null)
   const [how, setHow] = useState(false)
   const at = groups.findIndex((g) => g.id === openId)
   const group = at < 0 ? undefined : groups[at]
@@ -36,7 +38,13 @@ export function SuggestionReview({ projectId, groups, openId, onOpen }: { projec
     // The results too: a verdict changed from here changes what the suggestion rests on.
     queryKey: ['suggestion-evidence', projectId, group?.id, group?.draft.result_ids],
     queryFn: group ? () => api.findings.suggestionEvidence(projectId, group.id) : skipToken,
+    // The same suggestion keeps its evidence on screen while it is fetched again.
+    placeholderData: (previous, query) => (query?.queryKey[2] === group?.id ? previous : undefined),
   })
+  const openResult = (evidence: Provenance, runId: string, id: number) => {
+    const rows = rowsOf(evidence, runId)
+    setResult({ runId, rows, index: rows.findIndex((r) => r.id === id) })
+  }
   const next = () => onOpen(neighbourOf(groups, openId))
   const runs = group ? groupRuns(group) : []
   return (
@@ -93,7 +101,7 @@ export function SuggestionReview({ projectId, groups, openId, onOpen }: { projec
                     action={
                       item.run_id &&
                       item.result_id != null && (
-                        <Button size="xs" variant="ghost" icon={<ExternalLink className="size-3.5" />} aria-label={`Open result #${item.seq}`} title="The whole exchange, with Hit and Not a Hit" onClick={() => setResult({ runId: item.run_id ?? '', index: rowsOf(data, item.run_id ?? '').findIndex((r) => r.id === item.result_id) })}>
+                        <Button size="xs" variant="ghost" icon={<ExternalLink className="size-3.5" />} aria-label={`Open result #${item.seq}`} title="The whole exchange, with Hit and Not a Hit" onClick={() => openResult(data, item.run_id ?? '', item.result_id ?? 0)}>
                           Open Result
                         </Button>
                       )
@@ -140,7 +148,7 @@ export function SuggestionReview({ projectId, groups, openId, onOpen }: { projec
           </div>
         )}
       </Drawer>
-      {result && data && <ResultDrawer runId={result.runId} rows={rowsOf(data, result.runId)} index={result.index} onIndexChange={(i) => setResult(i === null ? null : { ...result, index: i })} />}
+      {result && <ResultDrawer runId={result.runId} rows={result.rows} index={result.index} onIndexChange={(i) => setResult(i === null ? null : { ...result, index: i })} />}
       <FindingDialog open={!!draft} onOpenChange={(v) => !v && setDraft(null)} initial={draft ?? undefined} onSaved={next} />
     </>
   )

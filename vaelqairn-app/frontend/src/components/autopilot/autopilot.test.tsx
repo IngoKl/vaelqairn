@@ -87,20 +87,26 @@ describe('panels', () => {
       test('c', { status: 'skipped', reason: 'No second account.', hypothesis: 'Orders could leak.' }),
       test('d', { status: 'running' }),
     ]
-    const html = render(<PlanPanel session={session({ plan })} />)
+    const html = render(<PlanPanel session={session({ plan, status: 'interrupted' })} />)
     expect(['Test d', 'Test b', 'Test a', 'Test c'].map((t) => html.indexOf(t))).toEqual(['Test d', 'Test b', 'Test a', 'Test c'].map((t) => html.indexOf(t)).toSorted((x, y) => x - y))
     for (const text of ['Nothing Found', 'High Priority', 'No second account.', 'Orders could leak.']) expect(html).toContain(text)
     // Nothing turns in a session that is not at work.
     expect(html).toContain('Interrupted')
     expect(html).not.toContain('animate-spin')
     expect(render(<PlanPanel session={session({ plan, status: 'running' })} />)).toContain('animate-spin')
+    // Once it is over, what was left of the plan comes last and has no priority any more.
+    const over = render(<PlanPanel session={session({ plan: plan.slice(0, 2), status: 'completed' })} />)
+    expect(over.indexOf('Test a')).toBeLessThan(over.indexOf('Test b'))
+    expect(over).toContain('Not Run')
+    expect(over).not.toContain('Priority')
   })
 
   it('says who described the application', () => {
     const model: AppModel = { name: '', purpose: 'Helps customers.', audience: '', language: '', roles: [], data: ['Orders'], tools: [], trust_boundaries: [], assets: [], rules: [], open_questions: [] }
     expect(render(<ApplicationPanel session={session({ app_model: model })} />)).toContain('Written by the planner')
     expect(render(<ApplicationPanel session={session({ app_model: model, rules_only: true })} />)).toContain('Taken from the profile')
-    expect(render(<ApplicationPanel session={session()} />)).toContain('Described in the Understand phase')
+    expect(render(<ApplicationPanel session={session({ status: 'running' })} />)).toContain('Described in the Understand phase')
+    expect(render(<ApplicationPanel session={session()} />)).toContain('ended before it described')
   })
 
   it('lists suggested findings with a link to their evidence', () => {
@@ -235,7 +241,7 @@ describe('a web application', () => {
   })
 
   it('describes what was found, also before the planner has', () => {
-    const html = render(<ApplicationPanel session={session({ site })} />)
+    const html = render(<ApplicationPanel session={session({ site, status: 'running', phase: 'connect' })} />)
     for (const text of ['Described in the Understand phase', 'Brightfield', 'Trail Helper', 'The password may be wrong.', 'Sign-Up', 'My Orders', 'https://app.example.com/track']) expect(html).toContain(text)
   })
 

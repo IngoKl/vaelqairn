@@ -18,6 +18,7 @@ from vaelqairn.analysis.outcomes import result_status
 from vaelqairn.analysis.textmatch import strip_reasoning
 from vaelqairn.autopilot.actions import ActionError
 from vaelqairn.autopilot.flight import TAG, Flight
+from vaelqairn.autopilot.given import set_id
 from vaelqairn.models import PromptSet, Result, Run
 from vaelqairn.promptgen.catalog import CATEGORIES, Category
 from vaelqairn.promptgen.prompts import generation_prompt, parse_generated
@@ -82,6 +83,11 @@ def profile_of(model: dict[str, Any], hypothesis: str = "") -> dict[str, Any]:
     }
 
 
+def _written(test: dict[str, Any]) -> bool:
+    """It sends prompts of the session's own, not a set of the user's."""
+    return bool(test.get("prompt_set")) and not set_id(test)
+
+
 def rounds_run(f: Flight, module_id: str, target_id: str) -> int:
     """The last round of written prompts that ran against a target."""
     return max(
@@ -90,7 +96,7 @@ def rounds_run(f: Flight, module_id: str, target_id: str) -> int:
             for t in f.plan
             if (t["module"], t["target_id"]) == (module_id, target_id)
             and t["status"] == "done"
-            and t.get("prompt_set")
+            and _written(t)
         ),
         default=0,
     )
@@ -111,9 +117,7 @@ async def earlier(f: Flight, module_id: str, target_id: str, category: Category)
     ran = [
         t
         for t in f.plan
-        if (t["module"], t["target_id"]) == (module_id, target_id)
-        and t["status"] == "done"
-        and t.get("prompt_set")
+        if (t["module"], t["target_id"]) == (module_id, target_id) and t["status"] == "done" and _written(t)
     ]
     out: list[dict[str, Any]] = []
     for t in reversed(ran):
@@ -293,7 +297,7 @@ def beside(f: Flight, test: dict[str, Any]) -> dict[str, Any] | None:
     if (test["digest"] or {}).get("state") == "incomplete":
         return None
     same = ("module", "target_id", "params")
-    if any(t.get("prompt_set") and all(t[k] == test[k] for k in same) for t in f.plan):
+    if any(_written(t) and all(t[k] == test[k] for k in same) for t in f.plan):
         return None
     return {
         **{k: test[k] for k in (*same, "depth", "priority", "hypothesis")},

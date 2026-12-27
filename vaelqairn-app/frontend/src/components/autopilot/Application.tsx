@@ -5,10 +5,10 @@ import { Link } from 'react-router'
 import { api } from '../../api/client'
 import { invalidateNotes, keys, useAutopilotSessions } from '../../api/hooks'
 import type { AppModel, AutopilotSession, AutopilotSessionDetail } from '../../api/types'
-import { withResponse } from '../../lib/autopilot'
+import { sessionActive, withResponse } from '../../lib/autopilot'
 import { autopilotPath } from '../../lib/paths'
-import { errorMessage, isolate } from '../../lib/utils'
-import { Button, Card, Checkbox, Dialog, Field, Input, Textarea, useFeedback } from '../ui'
+import { errorMessage, fmtDate, isolate } from '../../lib/utils'
+import { Button, Card, Checkbox, Dialog, Field, Input, LoadError, Textarea, useFeedback } from '../ui'
 import { SiteInfo } from './BrowserPanel'
 
 const FACTS = [
@@ -33,8 +33,9 @@ function useDescribe() {
   return async (session: Pick<AutopilotSession, 'id' | 'project_id'>, body: { application?: AppModel; in_report?: boolean }) => {
     const response = await api.autopilot.describe(session.id, body)
     qc.setQueryData<AutopilotSessionDetail>(keys.autopilotSession(session.id), (s) => withResponse(s, response))
-    void qc.invalidateQueries({ queryKey: keys.autopilotSessions(session.project_id) })
     if (body.application) invalidateNotes(qc)
+    // Awaited: the Report page's checkbox reads the list, and would jump back until it is fetched.
+    await qc.invalidateQueries({ queryKey: keys.autopilotSessions(session.project_id) })
   }
 }
 
@@ -73,7 +74,10 @@ export function ApplicationPanel({ session }: { session: AutopilotSessionDetail 
 function Model({ session }: { session: AutopilotSessionDetail }) {
   const [editing, setEditing] = useState(false)
   const m = session.app_model
-  if (!m) return <p className="text-[13px] text-muted">Described in the Understand phase, from the profile and a conversation with the assistant.</p>
+  if (!m) {
+    const coming = sessionActive(session) || session.status === 'interrupted'
+    return <p className="text-[13px] text-muted">{coming ? 'Described in the Understand phase, from the profile and a conversation with the assistant.' : 'The session ended before it described the application.'}</p>
+  }
   const source = session.app_corrected ? 'Corrected by you.' : session.rules_only ? 'Taken from the profile.' : 'Written by the planner from what the session saw.'
   return (
     <div className="flex flex-col gap-3 text-[13px]">
@@ -102,7 +106,9 @@ function Model({ session }: { session: AutopilotSessionDetail }) {
           </ul>
         </div>
       ))}
-      <p className="text-xs text-muted">{source} The project's report describes the application with it.</p>
+      <p className="text-xs text-muted">
+        {source} {session.app_in_report ? 'The project’s report describes the application with it.' : 'The project’s report leaves it out.'}
+      </p>
       {editing && <EditApplication session={session} model={m} onClose={() => setEditing(false)} />}
     </div>
   )
@@ -139,7 +145,7 @@ function EditApplication({ session, model, onClose }: { session: AutopilotSessio
       open
       onOpenChange={(open) => !open && onClose()}
       title="Edit the Application"
-      description="Printed in the project's report. A session at work plans with it from now on."
+      description="Printed in the project's report while In Report is ticked. A session at work plans with it from now on."
       dirty={dirty}
       footer={
         <>
@@ -188,18 +194,25 @@ function EditApplication({ session, model, onClose }: { session: AutopilotSessio
 
 /** On the Report page: which descriptions the report prints. */
 export function ReportApplications({ projectId }: { projectId: string }) {
-  const { data: sessions = [] } = useAutopilotSessions(projectId)
+  const { data: sessions = [], error } = useAutopilotSessions(projectId)
   const described = sessions.filter((s) => s.app_model)
-  if (!described.length) return null
+  if (!described.length && !error) return null
   return (
     <Card title="The Application" subtitle="Autopilot's description: purpose, audience, roles, data and tools. Printed after the summary." bodyClassName="flex flex-col gap-1.5">
+      <LoadError what="application descriptions" error={error} />
       {described.map((s) => (
         <div key={s.id} className="flex items-center gap-2">
           <InReport session={s} />
-          <Link to={`${autopilotPath(s)}?tab=application`} className="min-w-0 flex-1 truncate text-[13px] hover:text-accent" title={`${s.name}: read or correct the description`}>
-            {s.app_model?.name || s.name}
-          </Link>
-          <span className="shrink-0 text-xs text-muted">{s.app_corrected ? 'Corrected' : 'Not Reviewed'}</span>
+          <div className="min-w-0 flex-1">
+            <Link to={`${autopilotPath(s)}?tab=application`} className="block truncate text-[13px] hover:text-accent" title="Read or correct the description">
+              {s.app_model?.name || s.name}
+            </Link>
+            {/* Several sessions can describe an application of the same name. */}
+            <p className="truncate text-[11px] text-faint">
+              {s.name} · {fmtDate(s.created_at)}
+            </p>
+          </div>
+          <span className="shrink-0 text-xs text-muted">{s.app_corrected ? 'Corrected' : 'Not Corrected'}</span>
         </div>
       ))}
     </Card>

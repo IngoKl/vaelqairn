@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AutopilotAccount, AutopilotPhase, AutopilotSessionDetail, AutopilotStep } from '../api/types'
-import { applyEvent, budgetRows, DEFAULT_BUDGET, deletableAccounts, digestOf, filterSteps, NEW_WEB, newAccountsProblem, phaseStates, scopeMode, sessionActive, sessionScope, startProblem, webFrom, webProblem, withResponse, withScope } from './autopilot'
+import { applyEvent, budgetRows, DEFAULT_BUDGET, deletableAccounts, digestOf, filterSteps, NEW_WEB, newAccountsProblem, phaseStates, retryDelay, scopeMode, sessionActive, sessionChanges, sessionScope, spillEmpty, startProblem, webFrom, webProblem, withResponse, withScope } from './autopilot'
 
 const step = (id: number, patch: Partial<AutopilotStep> = {}): AutopilotStep => ({
   id,
@@ -22,6 +22,31 @@ const step = (id: number, patch: Partial<AutopilotStep> = {}): AutopilotStep => 
 const running = (id: number) => step(id, { status: 'running', finished_at: null })
 const session = (steps: AutopilotStep[], patch: Partial<AutopilotSessionDetail> = {}) => ({ id: 's1', status: 'running', phase: 'test', steps, ...patch }) as AutopilotSessionDetail
 const ids = (s: AutopilotSessionDetail | undefined) => s?.steps.map((x) => x.id)
+
+describe('a lost event stream', () => {
+  it('is opened again with growing pauses, at most half a minute', () => {
+    expect([0, 1, 2, 3, 4, 20].map(retryDelay)).toEqual([2000, 4000, 8000, 16000, 30000, 30000])
+  })
+
+  it('leaves polled data to say what changed', () => {
+    const before = session([running(1)])
+    const none = { runs: false, finished: false, ended: false }
+    expect(sessionChanges(before, session([running(1)]))).toEqual(none)
+    expect(sessionChanges(before, session([running(1), step(2, { kind: 'chat' })]))).toEqual(none)
+    expect(sessionChanges(before, session([running(1), running(2)]))).toEqual({ ...none, runs: true })
+    expect(sessionChanges(before, session([step(1)], { status: 'completed' }))).toEqual({ runs: true, finished: true, ended: true })
+  })
+})
+
+describe('an empty spill matrix', () => {
+  const account = {} as AutopilotAccount
+  it('promises one only while the session can still compare', () => {
+    for (const status of ['running', 'paused', 'interrupted'] as const) expect(spillEmpty({ status, accounts: [] })).toMatch(/once the accounts are connected/)
+    expect(spillEmpty({ status: 'completed', accounts: [] })).toMatch(/no accounts/)
+    expect(spillEmpty({ status: 'stopped', accounts: [account] })).toMatch(/only one account/)
+    expect(spillEmpty({ status: 'failed', accounts: [account, account] })).toMatch(/ended without/)
+  })
+})
 
 describe('live events', () => {
   it('adds a step in order and replaces its earlier version', () => {
