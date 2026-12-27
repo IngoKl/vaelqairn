@@ -110,16 +110,20 @@ async def _separate(f: Flight, target: TargetInfo) -> None:
     if (surface.config or {}).get("session_scope", "run") != "run":
         return
     defaults = TargetDefaults.model_validate(surface.effective_defaults(row.defaults))
-    found = await check_conversations(
-        f.runs.transport,
-        surface.connector_type,
-        account_config(row, "primary", surface),
-        rate=defaults.rate_limit,
-        rate_unit=defaults.rate_unit,
-        pacing=f.runs.pacing_for(row, surface),
-        timeout_s=defaults.timeout_s,
-        scope=limit,
-    )
+    pacing = f.runs.pacing_for(row, surface)
+    # The system keeps one conversation at a time: the check waits for a run that is using it, as a run
+    # would, instead of writing into its history. The session's own (narrower) scope holds here too.
+    async with f.runs.turns.take([pacing[1]] if pacing else [], f"Autopilot · {target.name}"):
+        found = await check_conversations(
+            f.runs.transport,
+            surface.connector_type,
+            account_config(row, "primary", surface),
+            rate=defaults.rate_limit,
+            rate_unit=defaults.rate_unit,
+            pacing=pacing,
+            timeout_s=defaults.timeout_s,
+            scope=f.web.scope if f.web else limit,
+        )
     f.count_requests("Conversation check", found.requests)
     if found.new_session_helps:
         async with f.db.write() as s:

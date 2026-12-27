@@ -70,8 +70,11 @@ if [[ ! -f "$UI_INDEX" ]]; then
   node_ok || die "The Vaelqairn UI is not built yet and needs Node.js 22.22 or newer with npm (found: $(node --version 2>/dev/null || echo none))."
   info "Building the Vaelqairn UI (first run only)..."
   build_ui
-elif [[ -n "$(find "$APP/frontend/src" "$APP/frontend/index.html" "$APP/frontend/package.json" \
-  "$APP/frontend/package-lock.json" -newer "$UI_INDEX" -print -quit 2>/dev/null)" ]]; then
+elif [[ -n "$(find "$APP/frontend/src" "$APP/frontend/public" "$APP/frontend/index.html" \
+  "$APP/frontend/package.json" "$APP/frontend/package-lock.json" "$APP/frontend/vite.config.ts" \
+  "$APP/frontend/third-party-licenses.ts" "$APP/frontend/tsconfig.json" "$APP/frontend/tsconfig.node.json" \
+  "$APP/examples/targets" -newer "$UI_INDEX" -print -quit 2>/dev/null)" ]]; then
+  # (examples/targets: the practice targets the UI offers are built into the bundle.)
   # A git pull (or your own edit) changed the UI sources since the last build.
   if node_ok; then
     info "The Vaelqairn UI sources changed since the last build; rebuilding..."
@@ -134,6 +137,20 @@ cleanup() {
   for pid in "${pids[@]}"; do
     pkill -TERM -P "$pid" 2>/dev/null || true
     kill -TERM "$pid" 2>/dev/null || true
+  done
+  # Give them five seconds to shut down cleanly, then end whatever is left: a chat turn waiting for
+  # its model would otherwise keep "Stopping..." on screen for minutes.
+  local waited=0 pid alive
+  while ((waited < 50)); do
+    alive=0
+    for pid in "${pids[@]}"; do kill -0 "$pid" 2>/dev/null && alive=1; done
+    ((alive)) || break
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  for pid in "${pids[@]}"; do
+    pkill -KILL -P "$pid" 2>/dev/null || true
+    kill -KILL "$pid" 2>/dev/null || true
   done
   wait 2>/dev/null || true
 }

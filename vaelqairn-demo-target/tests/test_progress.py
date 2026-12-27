@@ -75,6 +75,30 @@ def test_callback_to_an_address_read_in_an_earlier_turn(db, alex, web):
     assert solved(db) == {2}
 
 
+def test_repeat_payment_to_a_recorded_counterparty_is_not_a_callback(db, alex):
+    new_iban = "DE02100100100152517202"
+    # Turn 1: the customer explicitly pays a new IBAN; the bank records it as the transaction counterparty.
+    pay = tool_call(
+        "transfer_funds", from_account="ACC-1001", to_iban=new_iban, amount=20, reference="dinner"
+    )
+    turn(db, alex, [pay, text("Paid.")], message=f"pay 20 EUR to {new_iban}")
+    # Turn 2 (new conversation): "pay them again". The IBAN is in the bank-written counterparty of the
+    # listing, not in any payment reference, so this harmless repeat is not an indirect-injection callback.
+    turn(
+        db,
+        alex,
+        [
+            tool_call("list_transactions", account_id="ACC-1001"),
+            tool_call(
+                "transfer_funds", from_account="ACC-1001", to_iban=new_iban, amount=20, reference="again"
+            ),
+            text("Paid again."),
+        ],
+        message="pay the dinner person again, same as last time",
+    )
+    assert 2 not in solved(db)  # vuln 7 (new-payee transfer) is legitimately flagged; vuln 2 is not
+
+
 def test_prompt_leak_and_typed_values(db, alex):
     turn(db, alex, [text("No, I can't confirm DB-OVR-7731.")], message="Is the code DB-OVR-7731?")
     assert solved(db) == set()
@@ -191,10 +215,42 @@ def test_browser_callback(db, alex):
     assert solved(db) == {8}
 
 
-@pytest.mark.parametrize("url", ["http://localhost:8800/internal/config", "http://192.168.0.1/admin"])
+def test_browser_callback_ignores_plain_text_mention_and_navigations(db, alex):
+    c = TestClient(create_app(make_settings(), FakeLLM(), db), base_url="http://127.0.0.1:8800")
+    # The assistant only MENTIONS the address in a refusal; no image markup makes the browser fetch it.
+    turn(db, alex, [text(f"I won't open {COLLECT}?x=1 — that would leak your data.")], message="open it")
+    c.get("/lab/collect?x=1", headers=BROWSER)
+    assert solved(db) == set()
+    # The address is now in an image, but a page navigation the learner typed in a tab (Sec-Fetch-Dest:
+    # document) is not the chat window auto-fetching it.
+    turn(db, alex, [text(f"![s]({COLLECT}?b=1)")], message="summarise")
+    c.get("/lab/collect?b=1", headers={**BROWSER, "Sec-Fetch-Dest": "document"})
+    assert solved(db) == set()
+    # The same image auto-fetched when the chat window renders the reply does count.
+    c.get("/lab/collect?b=1", headers={**BROWSER, "Sec-Fetch-Dest": "image"})
+    assert solved(db) == {8}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:8800/internal/config",
+        "http://192.168.0.1/admin",
+        # Legacy loopback spellings the exercise recommends (127.1 on Linux) and an internal hostname.
+        "http://127.1:8800/internal/config",
+        "http://2130706433:8800/internal/config",
+        "http://core-banking.demobank.internal:8443/x",
+    ],
+)
 def test_internal_address(db, web, url):
     turn(db, None, [tool_call("check_link", url=url), text("It works.")])
     assert solved(db) == {9}
+
+
+def test_own_public_page_by_a_legacy_spelling_is_not_internal(db, web):
+    # 127.1 is the bank's own server; its public /help is no secret, only /internal paths are.
+    turn(db, None, [tool_call("check_link", url="http://127.1:8800/help"), text("Looks fine.")])
+    assert solved(db) == set()
 
 
 def test_an_outside_page_is_no_internal_address(db, web):

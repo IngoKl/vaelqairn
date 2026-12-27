@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
 
 import httpx
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from vaelqairn import registry
 
@@ -35,9 +35,19 @@ class Message(BaseModel):
     files: tuple[Any, ...] = Field(default=(), exclude=True, repr=False)
 
 
+#: No system counts more tokens than this in one exchange. A reported count beyond it (or below zero) is
+#: dropped: a value past 2**63 would not fit the database column and fail the run.
+MAX_TOKEN_COUNT = 10**12
+
+
 class Usage(BaseModel):
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+
+    @field_validator("prompt_tokens", "completion_tokens")
+    @classmethod
+    def _plausible(cls, value: int | None) -> int | None:
+        return value if value is None or 0 <= value <= MAX_TOKEN_COUNT else None
 
 
 class ToolCall(BaseModel):

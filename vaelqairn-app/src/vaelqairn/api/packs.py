@@ -12,7 +12,13 @@ from vaelqairn import registry
 from vaelqairn.api.deps import AppState, bad_request, not_found, state
 from vaelqairn.models import PromptSet
 from vaelqairn.packs import load_pack, pack_category, pack_ids
-from vaelqairn.prompts.pack_copies import content_fingerprint, copy_state, pack_content, set_fingerprint
+from vaelqairn.prompts.pack_copies import (
+    content_fingerprint,
+    copy_state,
+    latest_fingerprint,
+    pack_content,
+    set_fingerprint,
+)
 from vaelqairn.prompts.sets import PromptSetError, apply_prompts, create_prompt_set, merge_variables
 from vaelqairn.schemas import PromptIn, PromptSetOut, Strict
 from vaelqairn.serialize import prompt_set_dict
@@ -41,7 +47,7 @@ async def list_packs(st: AppState = Depends(state)) -> list[dict[str, Any]]:
     out = []
     for pid in pack_ids():
         data = load_pack(pid)
-        latest = content_fingerprint(pack_content(pid))
+        latest = latest_fingerprint(pid)
         installed = []
         for set_id, (name, tags, recorded, now) in current.items():
             if _pack_tag(pid) not in tags:

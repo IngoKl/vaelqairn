@@ -145,6 +145,8 @@ _REDIRECTIONS = (">", ">>", "<", "2>&1")
 
 #: curl's per-part options after a ``-F`` value (``;type=``, ``;filename=``, ``;headers=``, ``;encoder=``).
 _FORM_OPTIONS = re.compile(r";\s*(?=(?:type|filename|headers|encoder)=)", re.IGNORECASE)
+#: A quoted form value (``\"`` inside it is a quote), optionally followed by such options.
+_FORM_QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"\s*(?:;.*)?', re.DOTALL)
 
 
 #: A header value that is only a shell variable, optionally after an auth scheme: ``$KEY``,
@@ -193,6 +195,8 @@ class _CurlArgs:
         self.unknown: list[str] = []
         self.ignored_args: list[str] = []
         self.proxy_user: list[str] = []
+        #: Set by ``--next``: what follows belongs to another request, which is not imported.
+        self.done = False
 
     def warn(self, msg: str) -> None:
         if msg not in self.req.warnings:
@@ -203,7 +207,7 @@ class _CurlArgs:
         """Read a command's words (``words[0]`` is ``curl``)."""
         i = 1
         end_of_options = False
-        while i < len(words):
+        while i < len(words) and not self.done:
             word = words[i]
             i += 1
             if end_of_options or not word.startswith("-") or word == "-":
@@ -348,9 +352,10 @@ class _CurlArgs:
             self.req.form_files.append((name, filename))
             return
         if not literal:
-            value = _FORM_OPTIONS.split(value, maxsplit=1)[0]
-            if len(value) >= 2 and value[0] == value[-1] == '"':
-                value = value[1:-1].replace('\\"', '"')
+            if quoted := _FORM_QUOTED.fullmatch(value):  # ";type=" inside the quotes is part of the value
+                value = quoted[1].replace('\\"', '"')
+            else:
+                value = _FORM_OPTIONS.split(value, maxsplit=1)[0]
         self.req.form_fields.append((name, value))
 
     def _header(self, value: str) -> None:
@@ -380,6 +385,7 @@ class _CurlArgs:
                     f"--{name} authentication isn't supported; only basic and bearer auth are imported."
                 )
             case "next":
+                self.done = True  # its options must not be merged into the first request
                 self.warn(
                     "--next (several requests in one command) isn't supported; only the first request is used."
                 )

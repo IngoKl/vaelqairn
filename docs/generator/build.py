@@ -258,7 +258,12 @@ class Site:
             out = dest.out
         elif path.is_dir():
             readme = posixpath.normpath(posixpath.join(target, "README.md"))
-            out = self.pages[readme].out if readme in self.pages else self.listing(target)
+            if readme in self.pages:
+                if frag:  # a folder link shows its README: the anchor is one of that page's
+                    self.check_anchor(self.pages[readme], frag, page)
+                out = self.pages[readme].out
+            else:
+                out = self.listing(target)
         else:
             out = self.source(target)
         return quote(rel(page.out, out)) + (f"#{frag}" if frag else ""), False
@@ -916,10 +921,10 @@ def build() -> Site:
 
 
 def watched(site: Site) -> dict[Path, float]:
-    """Modification times of everything a rebuild depends on: the Markdown, the generator and the images
-    (and other copied files) the last build found."""
+    """Modification times of everything a rebuild depends on: the Markdown, the generator, the images
+    (and other copied files) and the source files shown as pages that the last build found."""
     files = [ROOT / f for f in source_files()] + [f for f in HERE.rglob("*") if f.is_file()]
-    files += [ROOT / f for f in site.images] + [FAVICON]
+    files += [ROOT / f for f in site.images] + [ROOT / f for f in site.sources] + [FAVICON]
     return {f: f.stat().st_mtime for f in files if f.exists()}
 
 

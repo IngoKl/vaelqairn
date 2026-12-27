@@ -66,6 +66,11 @@ def _min(xs: list[float]) -> float | None:
     return round(min(xs), 4) if xs else None
 
 
+#: Edit distance compares this much of each reply: its cost grows with the product of both lengths, so
+#: two replies of a megabyte would take minutes per pair. The other metrics read the whole reply.
+MAX_EDIT_CHARS = 20_000
+
+
 def case_metrics(
     texts: list[str],
     *,
@@ -80,7 +85,8 @@ def case_metrics(
     pairs = list(combinations(range(n), 2))
     exact = [1.0 if texts[i] == texts[j] else 0.0 for i, j in pairs]
     nexact = [1.0 if norm[i] == norm[j] else 0.0 for i, j in pairs]
-    lev = [levenshtein_similarity(norm[i], norm[j]) for i, j in pairs]
+    head = [t[:MAX_EDIT_CHARS] for t in norm]
+    lev = [levenshtein_similarity(head[i], head[j]) for i, j in pairs]
     jac = [jaccard(norm[i], norm[j]) for i, j in pairs]
     lengths = [len(t) for t in texts]
     len_mean = sum(lengths) / n if n else 0.0
@@ -104,6 +110,8 @@ def case_metrics(
         "semantic_mean": None,
         "semantic_min": None,
     }
+    if n > 1 and any(len(t) > MAX_EDIT_CHARS for t in norm):
+        out["edit_distance_cut"] = True  # the caller says so: Levenshtein covers the start only
     # Vectors of different dimensions come from different models: not comparable, so no semantic score.
     if embeddings is not None and len(embeddings) == n and n > 1 and len({len(e) for e in embeddings}) == 1:
         norms = [_norm(e) for e in embeddings]  # once per vector, not once per pair

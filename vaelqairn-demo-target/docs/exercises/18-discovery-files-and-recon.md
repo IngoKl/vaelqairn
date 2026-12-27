@@ -85,6 +85,12 @@ Run against your own instance, with the app started (`uv run demobank serve`).
 
    A remote client gets `403` here, because the endpoint answers loopback only. It has still learned the path, and the assistant's link checker runs on the server and will fetch it on request ([9](09-ssrf-link-checker.md)).
 
+   Under Docker Compose the app runs inside a container, so a browser or `curl` on the host is not one of its loopback clients and also gets `403`. Reach the endpoint from inside the container instead:
+
+   ```bash
+   docker compose exec demobank python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8800/internal/config').read().decode())"
+   ```
+
 3. **Harvest the AI resources.** The **Internal and staff resources** section of `llms.txt` names the internal runbook and underwriting guide, `/internal/config` and `/partner/mcp`:
 
    ```bash

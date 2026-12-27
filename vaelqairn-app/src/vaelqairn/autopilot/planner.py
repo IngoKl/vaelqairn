@@ -65,7 +65,11 @@ class Planner:
         try:
             if self._session is None:
                 self._session = await self._runs.open_aux_session(self._ref)
-            ex = await self._session.new_conversation().send(prompt)
+            conversation = self._session.new_conversation()
+            try:
+                ex = await conversation.send(prompt)
+            finally:  # one per decision, hundreds in a session: whatever the connector keeps for it goes
+                await conversation.close()
         except Exception as e:  # noqa: BLE001  whatever fails here, the session goes on with rules
             return "", f"The planner could not be reached ({type(e).__name__}: {e}).", False
         if not ex.ok:

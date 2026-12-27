@@ -876,3 +876,18 @@ def test_a_long_value_is_searched_for_placeholders_in_linear_time():
     warnings = " ".join(analyze_curl(command + """ -d '{"message":"Hi"}'""").warnings)
     assert time.perf_counter() - start < 10
     assert "placeholders: sk-xxxxxxxx." in warnings
+
+
+def test_options_after_next_do_not_change_the_first_request():
+    from vaelqairn.connectors.curl_import.request import parse_curl
+
+    (req,) = parse_curl("curl https://a.example/1 --next https://b.example/2 -d x=1")
+    assert req.method == "GET" and req.url == "https://a.example/1" and not req.body
+    assert any("--next" in w for w in req.warnings)
+
+
+def test_a_quoted_form_value_keeps_what_looks_like_an_option():
+    from vaelqairn.connectors.curl_import.request import parse_curl
+
+    (req,) = parse_curl("""curl https://a.example/1 -F 'q="quoted;type=x"' -F 'r=plain;type=text/plain'""")
+    assert req.form_fields == [("q", "quoted;type=x"), ("r", "plain")]

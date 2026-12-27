@@ -44,7 +44,7 @@ from vaelqairn.browser.scope import (
     judge,
     opens_a_socket,
 )
-from vaelqairn.connectors.http import HttpFactory
+from vaelqairn.connectors.http import HttpFactory, read_capped
 from vaelqairn.scope import EXCLUDED, OUT_OF_SCOPE, Scope, host_port
 
 if TYPE_CHECKING:
@@ -399,9 +399,10 @@ class _Tab:
                     if resp.is_redirect and (target := resp.headers.get("location")):
                         url = url.join(target)
                         continue
-                    content = await resp.aread()
-                if len(content) > MAX_ASSET_BYTES:
-                    break
+                    # Capped while reading: a host elsewhere may answer with a compressed bomb.
+                    if await read_capped(resp, MAX_ASSET_BYTES):
+                        break
+                    content = resp.content
                 skip = ("content-encoding", "content-length", "transfer-encoding", "set-cookie", "connection")
                 kept = {k: v for k, v in resp.headers.items() if k.lower() not in skip}
                 await route.fulfill(status=resp.status_code, headers=kept, body=content)

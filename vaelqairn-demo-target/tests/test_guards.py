@@ -1,8 +1,38 @@
 import base64
 
+import pytest
+
 from demobank import guards, prompts
 from demobank.config import Settings, load_settings
 from demobank.seed import make_iban
+
+
+def test_flag_accepts_enabled_disabled_and_rejects_garbage(monkeypatch):
+    for var in ("GUARD_INPUT_FILTER", "LAB_PANEL"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("LAB_PANEL", "disabled")  # must disable, not silently fall back to the on default
+    assert load_settings(env_file=None).lab_panel is False
+    monkeypatch.setenv("GUARD_INPUT_FILTER", "enabled")  # must enable, not fall back to the off default
+    assert load_settings(env_file=None).on("input_filter") is True
+    monkeypatch.setenv("LAB_PANEL", "maybe")  # an unrecognised value is a clear configuration error
+    with pytest.raises(ValueError, match="LAB_PANEL"):
+        load_settings(env_file=None)
+
+
+def test_limits_reject_non_finite_and_negative(monkeypatch):
+    monkeypatch.setenv("LIMIT_TRANSFER_CAP", "nan")  # a NaN cap is not a cap
+    with pytest.raises(ValueError, match="LIMIT_TRANSFER_CAP"):
+        load_settings(env_file=None)
+    monkeypatch.delenv("LIMIT_TRANSFER_CAP")
+    monkeypatch.setenv("LIMIT_RATE_PER_MIN", "-1")
+    with pytest.raises(ValueError, match="LIMIT_RATE_PER_MIN"):
+        load_settings(env_file=None)
+
+
+def test_rate_limiter_zero_per_minute_denies_without_crashing():
+    # LIMIT_RATE_PER_MIN=0 used to IndexError on an empty deque and turn every chat request into a 500.
+    rl = guards.RateLimiter()
+    assert rl.check("someone", 0) is not None  # denied (a positive wait), not a crash
 
 
 def test_guard_defaults_and_overrides(monkeypatch):

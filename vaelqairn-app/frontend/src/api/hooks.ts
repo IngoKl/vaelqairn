@@ -197,7 +197,9 @@ export function useAllRuns(filters: Record<string, string | undefined> = {}) {
   return useQuery({
     queryKey: keys.allRuns(filters),
     queryFn: () => api.runs.listAll(filters),
-    refetchInterval: (q) => (q.state.data?.items.some((r) => r.status === 'running' || r.status === 'queued') ? 2000 : false),
+    // Slowly: this loads every run of a project with its summary (megabytes in a large one), and what
+    // changes runs invalidates ``anyRuns`` anyway. The poll only notices runs that end by themselves.
+    refetchInterval: (q) => (q.state.data?.items.some((r) => r.status === 'running' || r.status === 'queued') ? 10_000 : false),
   })
 }
 

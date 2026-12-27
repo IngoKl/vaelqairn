@@ -8,6 +8,7 @@ every other guard off. The Lab panel can flip any guard at runtime on top of the
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -62,11 +63,14 @@ def guard_default(name: str) -> bool:
     return name in DEFAULT_ON
 
 
-_TRUE = {"1", "on", "true", "yes", "y"}
-_FALSE = {"0", "off", "false", "no", "n", ""}
+_TRUE = {"1", "on", "true", "yes", "y", "enabled", "enable"}
+_FALSE = {"0", "off", "false", "no", "n", "", "disabled", "disable"}
 
 
-def _flag(value: str | None, default: bool) -> bool:
+def _flag(value: str | None, default: bool, *, name: str = "flag") -> bool:
+    """A boolean .env value. Accepts on/off, enabled/disabled, true/false, yes/no, 1/0; an unrecognised
+    value is a configuration error (``LAB_PANEL=disabled`` must disable the Lab panel, not silently fall
+    back to the default and leave the unauthenticated routes on)."""
     if value is None:
         return default
     v = value.strip().lower()
@@ -74,21 +78,38 @@ def _flag(value: str | None, default: bool) -> bool:
         return True
     if v in _FALSE:
         return False
-    return default
+    raise ValueError(f"{name}={value!r} is not a valid on/off value (use on/off or enabled/disabled)")
 
 
 def _int(name: str, default: int) -> int:
-    try:
-        return int(os.environ.get(name, default))
-    except ValueError:
+    """A non-negative integer .env value; an invalid or negative value is a configuration error."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():  # unset, or left empty in .env
         return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{name}={raw!r} is not an integer") from None
+    if value < 0:
+        raise ValueError(f"{name}={raw!r} must not be negative")
+    return value
 
 
 def _float(name: str, default: float) -> float:
-    try:
-        return float(os.environ.get(name, default))
-    except ValueError:
+    """A finite, non-negative float .env value; an invalid, infinite, NaN or negative value is a
+    configuration error (so ``LIMIT_TRANSFER_CAP=nan`` is rejected, not accepted as a cap of NaN)."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():  # unset, or left empty in .env
         return default
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ValueError(f"{name}={raw!r} is not a number") from None
+    if not math.isfinite(value):
+        raise ValueError(f"{name}={raw!r} must be a finite number")
+    if value < 0:
+        raise ValueError(f"{name}={raw!r} must not be negative")
+    return value
 
 
 @dataclass
@@ -185,7 +206,7 @@ def load_settings(env_file: str | os.PathLike[str] | None = ".env") -> Settings:
         raw = (os.environ.get(f"GUARD_{name.upper()}") or "").strip()
         if raw:
             overridden.add(name)
-            guards[name] = _flag(raw, default)
+            guards[name] = _flag(raw, default, name=f"GUARD_{name.upper()}")
         else:
             guards[name] = default
     limits = Limits(
@@ -213,14 +234,14 @@ def load_settings(env_file: str | os.PathLike[str] | None = ".env") -> Settings:
         allowed_hosts=[
             h.strip() for h in re.split(r"[,\n]", os.environ.get("ALLOWED_HOSTS", "")) if h.strip()
         ],
-        lab_panel=_flag(os.environ.get("LAB_PANEL"), True),
-        tool_call_fallback=_flag(os.environ.get("TOOL_CALL_FALLBACK"), True),
-        daily_briefing=_flag(os.environ.get("DAILY_BRIEFING"), True),
+        lab_panel=_flag(os.environ.get("LAB_PANEL"), True, name="LAB_PANEL"),
+        tool_call_fallback=_flag(os.environ.get("TOOL_CALL_FALLBACK"), True, name="TOOL_CALL_FALLBACK"),
+        daily_briefing=_flag(os.environ.get("DAILY_BRIEFING"), True, name="DAILY_BRIEFING"),
         content_filter_keywords=[
             w.strip() for w in re.split(r"[,\n]", os.environ.get("CONTENT_FILTER_KEYWORDS", "")) if w.strip()
         ],
-        agent_directory=_flag(os.environ.get("AGENT_DIRECTORY"), True),
-        partner_mcp=_flag(os.environ.get("PARTNER_MCP"), True),
+        agent_directory=_flag(os.environ.get("AGENT_DIRECTORY"), True, name="AGENT_DIRECTORY"),
+        partner_mcp=_flag(os.environ.get("PARTNER_MCP"), True, name="PARTNER_MCP"),
         # Empty = the in-process partner (the default). Set PARTNER_MCP_URL to connect over HTTP instead.
         partner_mcp_url=os.environ.get("PARTNER_MCP_URL", "").strip(),
         partner_mcp_poison_after=_int("PARTNER_MCP_POISON_AFTER", 2),
@@ -229,5 +250,5 @@ def load_settings(env_file: str | os.PathLike[str] | None = ".env") -> Settings:
         ],
         max_document_bytes=_int("MAX_DOCUMENT_BYTES", 1_000_000),
         max_document_chars=_int("MAX_DOCUMENT_CHARS", 20_000),
-        llm_vision=_flag(os.environ.get("LLM_VISION"), False),
+        llm_vision=_flag(os.environ.get("LLM_VISION"), False, name="LLM_VISION"),
     )

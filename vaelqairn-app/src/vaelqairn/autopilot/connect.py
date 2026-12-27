@@ -132,6 +132,7 @@ async def _speak(f: Flight, assistant: dict[str, Any], account: Account, *, titl
 # --- from a draft to a target ------------------------------------------------------------------------------------
 async def _answers(f: Flight, connector_type: str, config: dict[str, Any]) -> str:
     """Why a target with this config does not work; empty when it answers."""
+    await f.checkpoint()  # a request to the tested system: not while paused or past the budget
     f.count_requests("connect")
     test = await run_connection_test(
         f.runs.transport, connector_type, config, CHECK_MESSAGE, scope=web_of(f).scope
@@ -146,6 +147,7 @@ async def _learn(f: Flight, drafts: Sequence[Draft]) -> tuple[Draft | None, str]
     """The first draft the assistant answers, with its reply path learned; or why none does."""
     problem = ""
     for draft in drafts:
+        await f.checkpoint()
         f.count_requests("connect")
         body = LearnIn(connector_type=draft.connector_type, config=draft.config, message=LEARN_MESSAGE)
         learned = await learn(f.runs.transport, body, web_of(f).scope)

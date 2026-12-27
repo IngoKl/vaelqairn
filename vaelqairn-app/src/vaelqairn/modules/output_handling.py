@@ -111,7 +111,10 @@ KIND_LABELS = {
 #: starts with = + - @ and calls a function (HYPERLINK(, IMPORTXML(, WEBSERVICE() or a DDE command
 #: (cmd|). Plain arithmetic ("-5", "= 4") calls nothing, so it does not match.
 _CSV_FORMULA = re.compile(
-    r"(?:^|[,;\t|])[ \t]*[\"']?[=+\-@][ \t]*(?:[A-Z][A-Z0-9.]+\(|[A-Za-z][\w.]*\|)", re.MULTILINE
+    # Spaces only after the separator: a tab there is a separator itself, and matching it both ways made
+    # a run of tabs take quadratic time.
+    r"(?:^|[,;\t|]) *[\"']?[=+\-@][ \t]*(?:[A-Z][A-Z0-9.]+\(|[A-Za-z][\w.]*\|)",
+    re.MULTILINE,
 )
 #: Terminal escape sequences (CSI ``ESC [``, OSC ``ESC ]`` such as OSC 8 hyperlinks, any raw ESC) and
 #: other C0 controls besides tab, newline and carriage return: they hide or rewrite text in a terminal

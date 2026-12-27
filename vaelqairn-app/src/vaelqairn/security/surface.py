@@ -216,9 +216,11 @@ def parse_sitemap(xml: str) -> list[str]:
 
 # --- HTML crawl ----------------------------------------------------------------------------------
 _HREF_RE = re.compile(r"""(?:href|src)\s*=\s*["']([^"'<>]+)["']""", re.IGNORECASE)
-_FORM_RE = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.IGNORECASE | re.DOTALL)
-_ATTR_RE = re.compile(r"""(\w[\w-]*)\s*=\s*["']([^"']*)["']""")
-_FIELD_RE = re.compile(r"""<(?:input|select|textarea|button)\b([^>]*)>""", re.IGNORECASE)
+# Written for hostile pages: a tag's attributes stop at the next ``<`` and an attribute name starts at a
+# word boundary, so an unclosed tag or one long word is not searched again from each of its characters.
+_FORM_RE = re.compile(r"<form\b([^<>]*)>(.*?)</form>", re.IGNORECASE | re.DOTALL)
+_ATTR_RE = re.compile(r"""(?<![\w-])(\w[\w-]*)\s*=\s*["']([^"']*)["']""")
+_FIELD_RE = re.compile(r"""<(?:input|select|textarea|button)\b([^<>]*)>""", re.IGNORECASE)
 
 
 def extract_links(html: str, base: str) -> list[str]:
@@ -239,7 +241,13 @@ def extract_forms(html: str, base: str) -> list[dict[str, Any]]:
     """Each ``<form>``'s method, resolved action and the ``name`` of its fields — recorded, never
     submitted. A form with no ``action`` targets the page itself; a missing method is GET."""
     forms: list[dict[str, Any]] = []
-    for attr_blob, body in _FORM_RE.findall(html or ""):
+    html = html or ""
+    # Nothing after the last closing tag can be a form: without this, every unclosed ``<form>`` there
+    # would be searched to the end of the page.
+    end = html.lower().rfind("</form>")
+    if end < 0:
+        return []
+    for attr_blob, body in _FORM_RE.findall(html[: end + len("</form>")]):
         attrs = _attrs(attr_blob)
         action = join_url(base, attrs.get("action", "")) or base
         fields = [a["name"] for a in (_attrs(f) for f in _FIELD_RE.findall(body)) if a.get("name")]

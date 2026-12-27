@@ -411,7 +411,8 @@ class Flight:
             },
             options=RunOptions(
                 depth=depth,  # type: ignore[arg-type]  checked by pydantic
-                max_total_requests=max(1, min(RunOptions().max_total_requests, self.requests_left)),
+                # What is left of the budget, not the default cap of a run: a large set is sent whole.
+                max_total_requests=max(1, self.requests_left),
                 max_total_tokens=max(1, self.tokens_left) if self.tokens_left is not None else None,
             ),
             tags=[TAG, session_tag(self.session.id)],
@@ -479,6 +480,8 @@ class Flight:
                 if project is None:
                     raise SessionFailedError("The project was deleted.")
                 run = await add_run(s, plan, create, project)
+                # Before the commit: a stop that arrives during it still finds (and ends) the run.
+                self.active_run = run.id
         except LaunchError as e:
             why = str(e)
             await self.journal.step(

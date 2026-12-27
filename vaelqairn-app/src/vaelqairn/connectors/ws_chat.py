@@ -385,7 +385,9 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
         record = self._record(ctx, "WEBSOCKET", http_url(url), headers, None, run_level=run_level)
         record.update(url=url, subprotocols=list(c.subprotocols))
         subprotocols = [stringify(render_template(p, tctx)) for p in c.subprotocols]
-        link = WsLink(url, self._on_raw)
+        # Generous: the rest of a reply cut at Max Response Bytes may still arrive before the next message.
+        unread = max(4 * self.config.max_response_bytes, 32 * 1024 * 1024)
+        link = WsLink(url, self._on_raw, max_unread_bytes=unread)
         self._links.add(link)
         t0 = perf_counter()
         await self._open_link(ctx, link, headers, subprotocols, record)

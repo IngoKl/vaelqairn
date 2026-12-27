@@ -2,7 +2,7 @@
 
 ## Configuration
 
-Copy [`.env.example`](../.env.example) to `.env` and edit the settings there. Environment variables take precedence. Restart the server after changing either source.
+Copy [`.env.example`](../.env.example) to `.env` and edit the settings there. Environment variables take precedence. Restart the server after changing either source. On/off settings accept `on`/`off`, `enabled`/`disabled`, `true`/`false`, `yes`/`no` or `1`/`0`; a numeric limit must be a finite, non-negative number. Any other value is a configuration error and the server refuses to start, rather than silently falling back to the default.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

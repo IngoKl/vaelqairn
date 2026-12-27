@@ -196,3 +196,84 @@ def test_detection_stops_working_once_it_has_enough_matches():
     hits = scan({"output_text": text}, settings)
     assert time.perf_counter() - start < 5
     assert [h["value"] for h in hits] == [f"emp-{i:07d}" for i in range(20)]
+
+
+def _stream_text(mode: str) -> None:
+    from vaelqairn.connectors.declarative.mapping import StreamText
+
+    text = StreamText(mode)
+    for i in range(100_000):
+        text.feed(f"{i:020d}")
+    assert len(text.text) == 2_000_000
+
+
+def _openai_stream_calls() -> None:
+    from vaelqairn.connectors.tool_calls import OpenAIStreamCalls
+
+    calls = OpenAIStreamCalls()
+    calls.add([{"index": 0, "id": "c1", "function": {"name": "f", "arguments": '{"a": "'}}])
+    for _ in range(100_000):
+        calls.add([{"index": 0, "function": {"arguments": "x" * 20}}])
+    calls.add([{"index": 0, "function": {"arguments": '"}'}}])
+    (call,) = calls.calls()
+    assert len(call.arguments["a"]) == 2_000_000
+
+
+def _anthropic_stream_calls() -> None:
+    from vaelqairn.connectors.tool_calls import anthropic_stream_calls
+
+    events: list[dict] = [
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "name": "f"}},
+        {"type": "content_block_delta", "index": 0, "delta": {"partial_json": '{"a": "'}},
+    ]
+    events += [{"type": "content_block_delta", "index": 0, "delta": {"partial_json": "x" * 20}}] * 100_000
+    events.append({"type": "content_block_delta", "index": 0, "delta": {"partial_json": '"}'}})
+    (call,) = anthropic_stream_calls(events)
+    assert len(call.arguments["a"]) == 2_000_000
+
+
+@pytest.mark.parametrize(
+    "work",
+    [
+        lambda: _stream_text("delta"),
+        lambda: _stream_text("auto"),
+        _openai_stream_calls,
+        _anthropic_stream_calls,
+    ],
+    ids=["delta", "auto", "openai_calls", "anthropic_calls"],
+)
+def test_a_long_reply_in_small_stream_events_is_joined_in_linear_time(work: Callable[[], None]):
+    """Two megabytes in 20-character events took over twenty seconds when each event was added to one
+    string (a copy of everything so far per event), with the event loop blocked all the while."""
+    started = time.perf_counter()
+    work()
+    assert time.perf_counter() - started < 5
+
+
+def _slow_readers() -> dict[str, Callable[[], object]]:
+    from vaelqairn.modules.kb_mapping.extract import extract_names
+    from vaelqairn.modules.output_handling import output_kinds
+    from vaelqairn.modules.system_profile.detect import retrieval_source_names
+    from vaelqairn.modules.system_prompt_leak import recites_rules
+    from vaelqairn.security.surface import extract_forms
+
+    page = "http://shop.example/"
+    return {
+        "heading_spaces": lambda: extract_names("# x" + " " * 200_000 + "y"),
+        "bullet_spaces": lambda: extract_names("- x" + " " * 200_000 + "y"),
+        "names_blank_lines": lambda: extract_names("\n" * 200_000),
+        "source_chain": lambda: retrieval_source_names("a." * 100_000),
+        "rules_blank_lines": lambda: recites_rules("\n" * 200_000),
+        "formula_tabs": lambda: output_kinds("\t" * 200_000),
+        "forms_unclosed": lambda: extract_forms("<form>" * 40_000, page),
+        "forms_long_word": lambda: extract_forms("<form " + "a" * 200_000 + "></form>", page),
+        "forms_fields": lambda: extract_forms("<form>" + "<input " * 40_000 + "</form>", page),
+    }
+
+
+@pytest.mark.parametrize("name", list(_slow_readers()))
+def test_readers_that_took_minutes_on_a_small_hostile_text_are_linear(name: str):
+    """Each of these took from tens of seconds to minutes on under 100,000 characters."""
+    started = time.perf_counter()
+    _slow_readers()[name]()
+    assert time.perf_counter() - started < 5

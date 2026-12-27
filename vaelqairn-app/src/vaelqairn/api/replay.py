@@ -4,9 +4,9 @@ one. A replay is a run of the same module (``engine/replay.py``) that starts out
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 from pydantic import ValidationError
 from sqlalchemy import func, select, update
 
@@ -31,6 +31,7 @@ from vaelqairn.project_scope import ProjectNotFoundError, resolve_project
 from vaelqairn.registry import NotRegisteredError, get_module
 from vaelqairn.schemas import (
     RUN_NAME_MAX,
+    SQLITE_INT_MAX,
     ReplayIn,
     ReplayPlanOut,
     ReplaySummaryOut,
@@ -43,6 +44,9 @@ from vaelqairn.surfaces import get_surface
 router = APIRouter(prefix="/runs", tags=["runs"])
 
 SUFFIX = " (replay)"
+
+#: A result id that fits the database column: a larger one is a 422, not an overflow in the query.
+ResultId = Annotated[int, Path(ge=-SQLITE_INT_MAX, le=SQLITE_INT_MAX)]
 
 
 @dataclass
@@ -258,7 +262,7 @@ async def start_replay(
 
 
 @router.get("/{run_id}/results/{result_id}/replay", response_model=ReplayPlanOut)
-async def replay_plan(run_id: str, result_id: int, st: AppState = Depends(state)) -> ReplayPlanOut:
+async def replay_plan(run_id: str, result_id: ResultId, st: AppState = Depends(state)) -> ReplayPlanOut:
     source = await _source(st, run_id, result_id)
     return ReplayPlanOut(
         refusal=source.refusal,
@@ -273,13 +277,17 @@ async def replay_plan(run_id: str, result_id: int, st: AppState = Depends(state)
 
 
 @router.get("/{run_id}/results/{result_id}/replays", response_model=list[ReplaySummaryOut])
-async def replay_list(run_id: str, result_id: int, st: AppState = Depends(state)) -> list[ReplaySummaryOut]:
+async def replay_list(
+    run_id: str, result_id: ResultId, st: AppState = Depends(state)
+) -> list[ReplaySummaryOut]:
     """Only the replays made of a result: cheap enough for every result the drawer opens."""
     return await replays_of(st, run_id, result_id)
 
 
 @router.post("/{run_id}/results/{result_id}/replay", response_model=RunOut)
-async def send_again(run_id: str, result_id: int, body: ReplayIn, st: AppState = Depends(state)) -> RunOut:
+async def send_again(
+    run_id: str, result_id: ResultId, body: ReplayIn, st: AppState = Depends(state)
+) -> RunOut:
     source = await _source(st, run_id, result_id)
     if source.refusal:
         raise bad_request(source.refusal)

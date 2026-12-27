@@ -297,6 +297,7 @@ function FindingDrawer({ finding, projectId, runIds, onClose }: { finding?: Find
     try {
       await api.findings.removeEvidence(finding.id, resultId, runId)
       qc.invalidateQueries({ queryKey: keys.findings })
+      qc.invalidateQueries({ queryKey: keys.search })
     } catch (e) {
       toast(`Could not remove the evidence: ${errorMessage(e)}`, 'err')
     }

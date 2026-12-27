@@ -435,7 +435,8 @@ def connector_secrets(connector: Any) -> tuple[str, ...]:
 
 
 def scrub(value: Any, secrets: tuple[str, ...]) -> Any:
-    """Replace every occurrence of ``secrets`` in the strings of ``value`` (recursively)."""
+    """Replace every occurrence of ``secrets`` in the strings of ``value`` (recursively), keys of
+    objects included: a system may echo a header map keyed by value."""
     if not secrets:
         return value
     if isinstance(value, str):
@@ -444,7 +445,7 @@ def scrub(value: Any, secrets: tuple[str, ...]) -> Any:
                 value = value.replace(s, REDACTED)
         return value
     if isinstance(value, dict):
-        return {k: scrub(v, secrets) for k, v in value.items()}
+        return {(scrub(k, secrets) if isinstance(k, str) else k): scrub(v, secrets) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [scrub(v, secrets) for v in value]
     return value

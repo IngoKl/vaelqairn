@@ -303,14 +303,16 @@ def _check(f: Flight, walk: _Walk, a: OpenPage | Click | Report | Done) -> _Move
         raise ActionError(f"There is no element {a.element} on this page.")
     if e.role not in ("link", "button", "check"):
         raise ActionError(f"{e.ref} is a {e.role}: only links and buttons can be clicked, and nothing typed.")
+    # These reach the planner outside the fenced data ("Your previous answer could not be used: …"), so
+    # they name an element by its reference, never by the text the page gave it.
     if site.risky(e) or e.disabled:
-        raise ActionError(f"“{e.name}” is not to be used.")
+        raise ActionError(f"{e.ref} is not to be used.")
     if e.role == "button" and walk.button_key(e) in walk.held:
-        raise ActionError(f"“{e.name}” wants to change something, which is held back. Leave it.")
+        raise ActionError(f"{e.ref} wants to change something, which is held back. Leave it.")
     if e.role == "button" and e.descriptor() in [b.descriptor() for b in walk.clicked]:
-        raise ActionError(f"“{e.name}” was clicked already. Look at something else, or finish.")
+        raise ActionError(f"{e.ref} was clicked already. Look at something else, or finish.")
     if e.href and not web.scope.allows(e.href):
-        raise ActionError(f"“{e.name}” leads to {site.shown_url(e.href)}, which is not in scope.")
+        raise ActionError(f"{e.ref} leads out of scope.")
     return a, e, ""
 
 

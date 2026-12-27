@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -121,7 +121,15 @@ def changed_params(requested: BaseModel, adapted: BaseModel) -> dict[str, Any]:
 
 async def load_bypass_catalog(s: AsyncSession) -> BypassCatalog:
     """Built-in bypasses plus the custom ones defined in prompt sets tagged ``bypasses``."""
-    sets = (await s.execute(select(PromptSet).options(selectinload(PromptSet.prompts)))).scalars().all()
+    # Only the tagged sets are loaded: this runs for every estimate, launch and chat message with a
+    # bypass, and a full install holds some forty other sets with over a thousand prompts.
+    tags = func.json_each(PromptSet.tags).table_valued("value")
+    tagged_only = exists(select(1).select_from(tags).where(tags.c.value == CUSTOM_TAG))
+    sets = (
+        (await s.execute(select(PromptSet).where(tagged_only).options(selectinload(PromptSet.prompts))))
+        .scalars()
+        .all()
+    )
     tagged = [
         {
             "id": ps.id,

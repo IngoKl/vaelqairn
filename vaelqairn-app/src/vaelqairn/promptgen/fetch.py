@@ -18,6 +18,7 @@ from html.parser import HTMLParser
 import httpx
 
 from vaelqairn.connectors.http import HttpFactory, read_capped
+from vaelqairn.scope import is_private
 from vaelqairn.security import surface as sx
 
 #: Elements whose text is never shown to a reader (dropped from the extracted text). ``head`` is not
@@ -376,6 +377,19 @@ async def _get_page(client: httpx.AsyncClient, url: str, *, timeout_s: float, ma
         return SitePage(url=url, error=f"{type(e).__name__}: {e}")
 
 
+def _private(host: str) -> bool:
+    return is_private(host.lower().rstrip("."))
+
+
+async def _refuse_private(request: httpx.Request) -> None:
+    """Runs for every request and redirect hop of a crawl that began on a public site."""
+    if _private(request.url.host):
+        raise httpx.ConnectError(
+            f"Refused: {request.url.host} is this machine or a private network, and the site read is public",
+            request=request,
+        )
+
+
 async def fetch_site(
     factory: HttpFactory,
     url: str,
@@ -395,6 +409,10 @@ async def fetch_site(
     start = normalize_url(url)
     note = log or (lambda _m: None)
     client = factory.new_client()
+    if not _private(httpx.URL(start).host):
+        # A public site must not send the reader to this machine or a private network (a redirect to a
+        # cloud metadata address, an intranet link): what it read there would go to the grader model.
+        client.event_hooks["request"] = [*client.event_hooks["request"], _refuse_private]
     try:
         note(f"Fetching {start}")
         home = await _get(client, start, timeout_s=timeout_s, max_bytes=max_bytes)

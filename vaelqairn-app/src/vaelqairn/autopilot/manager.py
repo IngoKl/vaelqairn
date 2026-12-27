@@ -195,9 +195,9 @@ class AutopilotManager:
                 raise AutopilotError(missing_env_message(missing))
         new = web.new_accounts
         email = new.email.strip()
-        if "{user}" not in email or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        if not re.fullmatch(r"[^@\s]*\{user\}[^@\s]*@[^@\s]+\.[^@\s]+", email):  # as the form checks it
             raise AutopilotError(
-                "The e-mail address of new accounts needs {user} in it, e.g. {user}@example.com: every account "
+                "The e-mail address of new accounts needs {user} before the @, e.g. {user}@example.com: every account "
                 "gets one of its own."
             )
         if new.role.strip().casefold() in ("", GUEST.casefold()):
@@ -354,7 +354,28 @@ class AutopilotManager:
             log.exception("Autopilot session %s failed", f.session.id)
             await self._end(f, "failed", f"{type(e).__name__}: {e}")
         finally:
+            await self._settle(f)
             await f.close()
+
+    async def _settle(self, f: Flight) -> None:
+        """The safety net under every ending: a session whose ending itself failed (stopping it, writing
+        its log) must not stay "running" with nothing at work, where it can be neither stopped nor
+        deleted and blocks a new session in its project."""
+        if f.session.status not in AUTOPILOT_ACTIVE:
+            return
+        status = "stopped" if f.stopping else "failed"
+        error = None if f.stopping else "The session could not be ended properly (see the app's log)."
+        log.error("Autopilot session %s was still %s when its work ended", f.session.id, f.session.status)
+        try:
+            async with self.db.write() as s:
+                await s.execute(
+                    update(AutopilotSession)
+                    .where(AutopilotSession.id == f.session.id)
+                    .values(status=status, error=error, finished_at=now_iso())
+                )
+            f.session.status, f.session.error = status, error
+        except Exception:  # nothing more can be done here; the next app start marks it interrupted
+            log.exception("Could not end Autopilot session %s", f.session.id)
 
     async def _work(self, f: Flight) -> None:
         done: list[str] = f.state.setdefault("done", [])
@@ -375,13 +396,16 @@ class AutopilotManager:
         await self._end(f, "completed", None)
 
     async def _stop_work(self, f: Flight) -> None:
-        if f.active_run:
-            await self.runs.cancel(f.active_run)
-        await f.journal.close_open_steps(STOPPED)
-        await f.count_cut_off()
-        for t in f.plan:
-            if t["status"] == "running":
-                await self._cut_off(f, t)
+        try:
+            if f.active_run:
+                await self.runs.cancel(f.active_run)
+            await f.journal.close_open_steps(STOPPED)
+            await f.count_cut_off()
+            for t in f.plan:
+                if t["status"] == "running":
+                    await self._cut_off(f, t)
+        except Exception:  # the log is still written, and the session still ends
+            log.exception("Could not close the work in progress of session %s", f.session.id)
         try:
             await phases.document(f, ended=STOPPED, with_planner=False)
         except Exception:  # a session the user stopped ends, log or not
@@ -501,8 +525,11 @@ class AutopilotManager:
         await asyncio.gather(task, return_exceptions=True)
         # Cancelled before its first step, the task ran nothing that would have ended the session.
         if f.session.status in AUTOPILOT_ACTIVE:
-            await self._stop_work(f)
-            await f.close()
+            try:
+                await self._stop_work(f)
+            finally:
+                await self._settle(f)
+                await f.close()
 
     async def clean_up(self, session_id: str, account_id: str | None = None) -> None:
         """Delete the accounts the session created in the application (``account_id``: only this one)."""

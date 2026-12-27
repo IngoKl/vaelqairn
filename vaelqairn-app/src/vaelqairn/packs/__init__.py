@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cache, lru_cache
 from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
@@ -137,7 +137,7 @@ def pack_category(pack_id: str) -> str:
     return _entry(pack_id)[0]
 
 
-@lru_cache(maxsize=32)
+@cache  # every pack: a smaller cache than there are packs re-reads files per listing
 def _raw(pack_id: str) -> str:
     return _entry(pack_id)[1].read_text("utf-8")
 

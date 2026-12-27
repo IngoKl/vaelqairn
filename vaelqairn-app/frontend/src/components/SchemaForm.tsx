@@ -106,7 +106,11 @@ export function ControlField({ id, name, label, help, required, className, child
     <div className={cn('flex min-w-0 flex-col gap-1', className)}>
       <label htmlFor={id} className="text-xs font-medium text-fg">
         {label}
-        {required && <span className="ml-0.5 text-err">*</span>}
+        {required && (
+          <span className="ml-0.5 text-err" aria-hidden="true">
+            *
+          </span>
+        )}
       </label>
       <ControlCtx.Provider value={{ id, name }}>
         <Field help={help}>{children}</Field>

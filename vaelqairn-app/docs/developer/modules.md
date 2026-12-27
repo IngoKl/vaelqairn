@@ -424,7 +424,8 @@ summary["security"] = {
     "rubric": rubric_stats(rows),  # optional, rubric mode
 }
 summary["findings"] = [suggestion(...), ...]
-summary["calibration"] = calibrate(...)  # when something was tagged
+if cal := calibrate(...):  # None when nothing was tagged
+    summary["calibration"] = cal
 ```
 
 Titles and labels are Headline Case. `example()` marks results the researcher tagged; list them first with `manual_first`. Add `failure_warning(results)` to `warnings` when it is not `None` (infrastructure failures left out of the rates), and `blocked_warning(results, counted_as, only_all=False)` (`security/common.py`: requests the application rejected and how they count, default "as defended (not a hit)", stronger when every request was rejected). Pass `only_all=True` when the module explains partial rejections itself. Operator view: [Infrastructure Failures](../operations/concepts.md#infrastructure-failures).

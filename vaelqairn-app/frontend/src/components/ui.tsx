@@ -153,6 +153,23 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   )
 })
 
+/**
+ * Arrow keys on a ``role="radio"`` button of a ``role="radiogroup"``, which a screen reader announces as
+ * the way to move: focus the next choice and, as radio buttons do, choose it (``choose: false`` where
+ * choosing acts at once).
+ */
+export function radioArrows(e: KeyboardEvent<HTMLElement>, choose = true) {
+  const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+  if (!step) return
+  const radios = Array.from(e.currentTarget.closest('[role="radiogroup"]')?.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)') ?? [])
+  const at = radios.findIndex((r) => r === document.activeElement)
+  if (at < 0 || radios.length < 2) return
+  e.preventDefault()
+  const next = radios[(at + step + radios.length) % radios.length]
+  next.focus()
+  if (choose) next.click()
+}
+
 /** A choice of a few, side by side. */
 export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void }) {
   return (
@@ -165,6 +182,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
           aria-checked={value === o.value}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
+          onKeyDown={radioArrows}
           className={cn('rounded px-3 py-1 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50', value === o.value ? 'bg-accent-soft text-accent' : 'text-muted enabled:hover:text-fg')}
         >
           {o.label}
@@ -807,7 +825,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
           with ``--toast-bottom`` (see ``useToastClearance``). */}
       <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 bottom-[var(--toast-bottom,1rem)] z-[60] flex w-80 max-w-[calc(100vw-32px)] flex-col gap-2">
         {toasts.map((t) => (
-          <div key={t.id} data-toast className={cn('pointer-events-auto flex items-start gap-2 rounded-lg border py-2.5 pr-2 pl-3.5 text-[13px] shadow-lg', tones[t.tone], 'bg-surface')}>
+          <div key={t.id} data-toast role={t.tone === 'err' ? 'alert' : undefined} className={cn('pointer-events-auto flex items-start gap-2 rounded-lg border py-2.5 pr-2 pl-3.5 text-[13px] shadow-lg', tones[t.tone], 'bg-surface')}>
             <div className="min-w-0 flex-1 break-words">{isolateQuoted(t.title)}</div>
             <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="-mt-0.5 shrink-0 rounded p-0.5 opacity-60 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-accent">
               <X className="size-3.5" />

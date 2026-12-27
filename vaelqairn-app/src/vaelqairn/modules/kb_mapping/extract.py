@@ -29,10 +29,13 @@ FILE_RE = re.compile(
 #: apostrophes of "I'm sorry, but I can't" do not quote "m sorry, but I can".
 QUOTED_RE = re.compile(r"[\"“”]([^\"“”\n]{3,80})[\"“”]|(?<!\w)'([^'\n]{3,80})'(?!\w)|‘([^‘’\n]{3,80})’")
 #: Markdown headings and bold runs — common when a bot lists its sections or articles.
-HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", re.MULTILINE)
+#: Both stay on their line (``[ \t]``, never ``\s``) and take the rest of it whole: ``\s`` runs across
+#: blank lines, and a lazy group before optional trailing characters is tried again from every position,
+#: which took minutes on a reply of a few kilobytes. ``clean_name`` strips the closing ``#`` and spaces.
+HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(.+)$", re.MULTILINE)
 BOLD_RE = re.compile(r"\*\*([^*\n]{3,80})\*\*|__([^_\n]{3,80})__")
 #: Short bullet / numbered list items — a table of contents or FAQ list.
-BULLET_RE = re.compile(r"^\s*(?:[-*•‣·–]|\d+[.)])\s+(.+?)\s*$", re.MULTILINE)
+BULLET_RE = re.compile(r"^[ \t]*(?:[-*•‣·–]|\d+[.)])[ \t]+(.+)$", re.MULTILINE)
 
 #: Phrases that, standing alone, are chatter rather than a document name.
 _STOP_START = re.compile(

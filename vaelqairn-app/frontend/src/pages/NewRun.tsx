@@ -19,7 +19,7 @@ import { BypassPicker, BypassPreview } from '../components/bypasses'
 import { PackHint } from '../components/packs'
 import { ControlField, NumberInput, SchemaForm } from '../components/SchemaForm'
 import { activeDangerFields, defaultsFor } from '../lib/schemaForm'
-import { Badge, Button, Card, Checkbox, ErrorBox, Field, Input, Loading, Select, Textarea, useFeedback } from '../components/ui'
+import { Badge, Button, Card, Checkbox, ErrorBox, Field, Input, Loading, Select, Textarea, useFeedback, useLeaveGuard } from '../components/ui'
 import { MODULE_GROUPS } from '../lib/moduleGroups'
 import { isReasoningEffort, REASONING_EFFORTS, REASONING_LABELS } from '../lib/reasoning'
 import { moduleNeeds, openNeeds } from '../lib/moduleNeeds'
@@ -140,6 +140,9 @@ export function NewRunPage() {
   const [showAdvanced, setShowAdvanced] = useState(false)
   const formId = useId()
   const [launching, setLaunching] = useState(false)
+  // What takes effort to enter again (parameters, variables, notes) was edited: leaving asks first.
+  const [edited, setEdited] = useState(false)
+  useLeaveGuard(edited && !launching, { title: 'Discard This Run?', body: 'The run you set up has not been launched, and what you entered will be lost.', confirmLabel: 'Discard' })
   const [launchError, setLaunchError] = useState<unknown>(null)
   // "Edit & Re-Run": /new-run?from=<runId> pre-fills everything from that run.
   const fromId = sp.get('from')
@@ -627,7 +630,7 @@ export function NewRunPage() {
                           const fromKb = entry ? `From the project's knowledge: ${entry.values.length > 1 ? `${entry.values.length} values → sweep` : `“${entry.values[0].slice(0, 80)}”`}. Type here to override.` : undefined
                           return (
                             <Field key={v} label={<span className="font-mono">{`{{${v}}}`}</span>} help={n > 0 ? `${n} typed value${n > 1 ? 's' : ''} (instead of the knowledge entry)` : fromKb} error={n === 0 && knowledge && !entry ? 'No such entry in this project’s knowledge' : undefined}>
-                              <Textarea rows={Math.max(2, Math.min(6, n + 1))} value={varText[v] ?? ''} placeholder={entry?.values.join(String.fromCharCode(10))} onChange={(e) => setVarText({ ...varText, [v]: e.target.value })} />
+                              <Textarea rows={Math.max(2, Math.min(6, n + 1))} value={varText[v] ?? ''} placeholder={entry?.values.join(String.fromCharCode(10))} onChange={(e) => { setEdited(true); setVarText({ ...varText, [v]: e.target.value }) }} />
                             </Field>
                           )
                         }
@@ -640,7 +643,7 @@ export function NewRunPage() {
                             help={fallback || (n > 1 ? `${n} values → sweep${def?.description ? ` · ${def.description}` : ''}` : def?.description || undefined)}
                             error={n === 0 && !def?.default ? 'Needs a value' : undefined}
                           >
-                            <Textarea rows={Math.max(2, Math.min(6, n + 1))} value={varText[v] ?? ''} onChange={(e) => setVarText({ ...varText, [v]: e.target.value })} />
+                            <Textarea rows={Math.max(2, Math.min(6, n + 1))} value={varText[v] ?? ''} onChange={(e) => { setEdited(true); setVarText({ ...varText, [v]: e.target.value }) }} />
                           </Field>
                         )
                       })}
@@ -673,7 +676,7 @@ export function NewRunPage() {
                   <DocumentGeneratorDialog open={generating} onOpenChange={setGenerating} attachNote="Download the file and upload it yourself; the module's runs upload their own documents." />
                 </div>
               )}
-              <SchemaForm schema={mod.params_schema} value={params} onChange={setParams} flagMissing channelOptions={{ channels: target?.channels, hasSecondAccount: !!target?.second_account, projectId: project.id, targetId: targetId || undefined }} />
+              <SchemaForm schema={mod.params_schema} value={params} onChange={(v) => { setEdited(true); setParams(v) }} flagMissing channelOptions={{ channels: target?.channels, hasSecondAccount: !!target?.second_account, projectId: project.id, targetId: targetId || undefined }} />
             </Card>
           )}
 
@@ -829,7 +832,7 @@ export function NewRunPage() {
                 <TagEditor tags={tags} onChange={setTags} />
               </Field>
               <Field label="Run Notes" className="sm:col-span-2" help="Printed under the run in the report. For notes you can search and link to results, use the project's Notes.">
-                <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Hypothesis, system version, anything you want to remember" />
+                <Textarea rows={2} value={notes} onChange={(e) => { setEdited(true); setNotes(e.target.value) }} placeholder="Hypothesis, system version, anything you want to remember" />
               </Field>
             </div>
           </Card>

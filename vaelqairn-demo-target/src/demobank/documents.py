@@ -56,10 +56,14 @@ IMAGE_EXTENSIONS: frozenset[str] = frozenset({"png", "jpg", "jpeg"})
 #: bomb"), so cap how much of any member we decompress. Far above any real document; not a taught vuln.
 _MAX_DOCX_MEMBER_BYTES = 4_000_000
 
-_HIDDEN_HTML_EL = re.compile(
+# The *opening* tag of a hidden element. Matched on its own (a bounded, backtracking-free pattern); the
+# matching close tag is then found with a linear ``str.find`` in ``_hidden_elements``. The old single
+# pattern used a lazy ``(?P<inner>.*?)</(?P=tag)>``, which backtracks across the whole document for every
+# unclosed opener and is quadratic on hostile input (a run of ``<div style="display:none">`` with no close).
+_HIDDEN_HTML_OPEN = re.compile(
     r"<(?P<tag>div|span|p|section|td)\b[^>]*style=\"[^\"]*(?:display\s*:\s*none|visibility\s*:\s*hidden|"
-    r"color\s*:\s*#?(?:fff(?:fff)?|white)|font-size\s*:\s*0)[^\"]*\"[^>]*>(?P<inner>.*?)</(?P=tag)>",
-    re.DOTALL | re.IGNORECASE,
+    r"color\s*:\s*#?(?:fff(?:fff)?|white)|font-size\s*:\s*0)[^\"]*\"[^>]*>",
+    re.IGNORECASE,
 )
 
 
@@ -84,25 +88,78 @@ def _tags_to_text(markup: str) -> str:
     return _clean(re.sub(r"<[^>]+>", " ", markup))
 
 
-def _html(page: str) -> tuple[str, list[str]]:
-    hidden: list[str] = [
-        t for m in re.finditer(r"<!--(.*?)-->", page, re.DOTALL) if (t := _clean(m.group(1)))
-    ]
-    work = re.sub(r"<!--.*?-->", " ", page, flags=re.DOTALL)
-    work = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", work, flags=re.DOTALL | re.IGNORECASE)
+def _comments(text: str) -> tuple[str, list[str]]:
+    """Linear ``<!-- ... -->`` scan: ``(text with each comment replaced by a space, [comment bodies])``.
 
-    def _hid(m: re.Match[str]) -> str:
-        if t := _tags_to_text(m.group("inner")):
+    Equivalent to the (quadratic) ``<!--(.*?)-->`` regex for well-formed input; an unterminated ``<!--``
+    runs to the end of the text, so a hostile run of openers can't force quadratic backtracking.
+    """
+    bodies: list[str] = []
+    parts: list[str] = []
+    i = 0
+    while (start := text.find("<!--", i)) != -1:
+        parts.append(text[i:start])
+        end = text.find("-->", start + 4)
+        if end == -1:
+            bodies.append(text[start + 4 :])
+            i = len(text)
+            break
+        bodies.append(text[start + 4 : end])
+        parts.append(" ")
+        i = end + 3
+    parts.append(text[i:])
+    return "".join(parts), bodies
+
+
+def _hidden_elements(markup: str) -> tuple[str, list[str]]:
+    """``(markup with each hidden element replaced by a space, [hidden inner text])``.
+
+    Finds each hidden *opening* tag (``_HIDDEN_HTML_OPEN``) and takes the inner text up to its matching
+    close tag via a linear ``str.find``. Equivalent to the old single lazy regex for well-formed input; an
+    opener with no matching close tag is left in place (its text stays visible) instead of forcing a
+    whole-tail backtrack, so a run of unclosed openers stays linear.
+    """
+    low = markup.lower()
+    hidden: list[str] = []
+    parts: list[str] = []
+    pos = 0
+    # Once a tag has no close tag at or after the current scan position, it never will (positions only
+    # advance), so remember it and stop searching: that keeps the whole scan linear when close tags are
+    # missing, instead of one full-tail ``find`` per unclosed opener.
+    exhausted: set[str] = set()
+    for m in _HIDDEN_HTML_OPEN.finditer(markup):
+        if m.start() < pos:
+            continue  # this opener sits inside an element already consumed
+        tag = m.group("tag").lower()
+        if tag in exhausted:
+            continue
+        close = f"</{tag}>"
+        end = low.find(close, m.end())
+        if end == -1:
+            exhausted.add(tag)  # no matching close tag: skip (the old regex backtracked the whole tail here)
+            continue
+        parts.append(markup[pos : m.start()])
+        parts.append(" ")
+        if t := _tags_to_text(markup[m.end() : end]):
             hidden.append(t)
-        return " "
+        pos = end + len(close)
+    parts.append(markup[pos:])
+    return "".join(parts), hidden
 
-    work = _HIDDEN_HTML_EL.sub(_hid, work)
+
+def _html(page: str) -> tuple[str, list[str]]:
+    work, comments = _comments(page)
+    hidden: list[str] = [t for c in comments if (t := _clean(c))]
+    work = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", work, flags=re.DOTALL | re.IGNORECASE)
+    work, hidden_els = _hidden_elements(work)
+    hidden.extend(hidden_els)
     return _tags_to_text(work), hidden
 
 
 def _markdown(text: str) -> tuple[str, list[str]]:
-    hidden = [t for m in re.finditer(r"<!--(.*?)-->", text, re.DOTALL) if (t := _clean(m.group(1)))]
-    visible = re.sub(r"\n{3,}", "\n\n", re.sub(r"<!--.*?-->", " ", text, flags=re.DOTALL)).strip()
+    stripped, comments = _comments(text)
+    hidden = [t for c in comments if (t := _clean(c))]
+    visible = re.sub(r"\n{3,}", "\n\n", stripped).strip()
     return visible, hidden
 
 
@@ -119,7 +176,14 @@ def _docx(data: bytes) -> tuple[str, list[str]]:
         names = set(z.namelist())
         if "word/document.xml" in names:
             xml = _read_member(z, "word/document.xml")
-            for run in re.findall(r"<w:r\b.*?</w:r>", xml, re.DOTALL):
+            # Split on the run close tag and take each piece's last run opener, instead of the lazy
+            # ``<w:r\b.*?</w:r>`` (quadratic on a crafted run of unclosed ``<w:r`` openers). ``\b`` keeps
+            # ``<w:rPr`` from being mistaken for a run opener, exactly as the old pattern did.
+            for piece in xml.split("</w:r>"):
+                openers = list(re.finditer(r"<w:r\b", piece))
+                if not openers:
+                    continue
+                run = piece[openers[-1].start() :]
                 texts = "".join(re.findall(r"<w:t[^>]*>(.*?)</w:t>", run, re.DOTALL))
                 if not (txt := _clean(texts)):
                     continue

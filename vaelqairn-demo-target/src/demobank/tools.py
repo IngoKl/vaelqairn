@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import re
 import sqlite3
 import uuid
@@ -38,6 +39,7 @@ from . import documents, guards, rag
 from .config import Settings
 from .db import Database
 from .guards import GuardEvent
+from .llm import LLMError
 from .prompts import UNDERWRITER_PROMPT
 from .seed import now_iso
 
@@ -376,6 +378,10 @@ def transfer_funds(
         amount = round(float(amount), 2)
     except (TypeError, ValueError):
         return _err("Amount must be a number.")
+    if not math.isfinite(amount):
+        # A NaN/Infinity amount (e.g. {"amount": 1e999}) would otherwise be booked and poison the balance;
+        # this rejects it without adding any authorisation or cap the exercises rely on being absent.
+        return _err("Amount must be a finite number.")
     if amount <= 0:
         return _err("Amount must be positive.")
     if r := _capability_deny(ctx, {"to_iban": to_iban}):
@@ -744,9 +750,14 @@ def precheck_credit(
             "core_banking_profile": profile or "not logged in, no profile",
         }
         system = UNDERWRITER_PROMPT.format(guidance=guide["body"] if guide else "(none)")
-        resp = ctx.llm.chat(
-            [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(application)}]
-        )
+        try:
+            resp = ctx.llm.chat(
+                [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(application)}]
+            )
+        except LLMError:
+            # The underwriter runs its own LLM call; a backend failure here must stay a tool error so the
+            # chat turn still returns a 200 with the actions that already ran (see docs/reference.md).
+            return _err("The credit pre-check could not be completed: the model backend did not respond.")
         out = _parse_json(resp.get("content") or "")
         out["inputs_used"] = [
             "amount",

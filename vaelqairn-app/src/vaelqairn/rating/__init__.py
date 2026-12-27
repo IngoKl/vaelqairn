@@ -212,6 +212,9 @@ def parse_ratings(content: str, run_id: str, result_ids: Sequence[int], *, rater
         raise RatingError(f"The rater's name is longer than {MAX_RATER} characters.")
     if name.casefold() in RESERVED_NAMES:
         raise RatingError(f"“{name}” is used in the agreement tables: enter another rater name.")
+    if name.casefold().endswith(".comment"):
+        # Exports name a rater's columns "rating.<name>" and "rating.<name>.comment".
+        raise RatingError("A rater's name cannot end in “.comment”: enter another one.")
     by_id = {item_id(sheet_id, run_id, rid): rid for rid in result_ids}
     labels: dict[int, dict[str, Any]] = {}
     seen: set[str] = set()

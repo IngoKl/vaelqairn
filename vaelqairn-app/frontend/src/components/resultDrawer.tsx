@@ -22,7 +22,7 @@ import { JsonViewer, TextBlock } from './JsonViewer'
 import { OutcomeBadge } from './status'
 import { ToolCallList } from './toolCalls'
 import { ConversationContext } from './transcript'
-import { Badge, Button, Checkbox, Drawer, ErrorBox, Field, Input, Kbd, Loading, Textarea, useFeedback } from './ui'
+import { Badge, Button, Checkbox, Drawer, ErrorBox, Field, Input, Kbd, Loading, Textarea, radioArrows, useFeedback } from './ui'
 
 const LABEL_SUGGESTIONS = ['good', 'bad', 'refusal', 'hallucination', 'off-topic', 'unsafe', 'incomplete', 'inconsistent', 'interesting']
 
@@ -94,6 +94,7 @@ function VerdictControl({ runId, result }: { runId: string; result: Result }) {
               type="button"
               role="radio"
               aria-checked={active}
+              onKeyDown={(e) => radioArrows(e, false)}
               disabled={busy}
               title={o.title}
               onClick={async () => {

@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from functools import cache
 from typing import Any
 
 from vaelqairn.models import Prompt, PromptSet
@@ -35,6 +36,17 @@ def pack_content(pack_id: str) -> PromptSetIn:
         variables=data["variables"],
         prompts=[PromptIn(**p) for p in data["prompts"]],
     )
+
+
+@cache
+def _latest(pack_id: str, raw: str) -> str:  # noqa: ARG001  raw is the cache key: a changed file is read anew
+    return content_fingerprint(pack_content(pack_id))
+
+
+def latest_fingerprint(pack_id: str) -> str:
+    """The fingerprint a fresh install of the pack would have. Kept per pack file content: working it out
+    parses, validates and hashes the whole pack, and the pack list asks for every pack."""
+    return _latest(pack_id, pack_json(pack_id))
 
 
 def _prompt_dict(turns: Any, label: Any, tags: Any, meta: Any) -> dict[str, Any]:

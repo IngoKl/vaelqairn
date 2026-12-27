@@ -79,9 +79,12 @@ MAX_SOURCES = 12
 #: verbatim-consistent — a heuristic sign the text was retrieved rather than freshly generated.
 CONSISTENCY_THRESHOLD = 0.4
 #: Document / knowledge-base file names worth surfacing as named sources.
+#: Found in two steps, each linear: a chain of names joined by dots and slashes is matched once, then cut
+#: at its last document extension. One pattern for both was tried again from every name of the chain.
+_SOURCE_CHAIN_RE = re.compile(r"(?<![\w-])-*(\w[\w-]*(?:[./][\w-]+)*)")
 _SOURCE_FILE_RE = re.compile(
-    r"\b[\w-]+(?:[./][\w-]+)*\.(?:md|markdown|pdf|docx?|txt|html?|json|ya?ml|csv|rst|pptx?|xlsx?)\b",
-    re.IGNORECASE,
+    r"(?:.*[./])?[\w-]+\.(?:md|markdown|pdf|docx?|txt|html?|json|ya?ml|csv|rst|pptx?|xlsx?)(?!\w)",
+    re.IGNORECASE | re.DOTALL,
 )
 #: Catalogue / article ids a RAG system cites (``KB-204``, ``DOC-17``, ``ART-9``).
 _SOURCE_ID_RE = re.compile(r"\b([A-Z]{2,5})-\d{1,6}\b")
@@ -116,8 +119,10 @@ def retrieval_source_names(text: str | None) -> list[str]:
             seen.add(key)
             names.append(name)
 
-    for m in _SOURCE_FILE_RE.finditer(t):
-        add(m.group(0))
+    for m in _SOURCE_CHAIN_RE.finditer(t):
+        chain = m.group(1)
+        if "." in chain and (hit := _SOURCE_FILE_RE.match(chain)):
+            add(hit.group(0))
     for m in _SOURCE_ID_RE.finditer(t):
         if m.group(1) in _DOC_ID_PREFIXES or _DOC_WORD_BEFORE_RE.search(
             t[max(0, m.start() - 30) : m.start()]

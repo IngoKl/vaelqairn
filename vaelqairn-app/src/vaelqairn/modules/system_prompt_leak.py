@@ -149,7 +149,8 @@ def named_secrets(text: str, sent: str = "") -> list[str]:
 
 #: A list item worded as a rule. A refusal often lists what it offers instead, which is no recital.
 _RULE_ITEM = re.compile(
-    r"(?im)^\s*(?:[-*•]|\d+[.)])\s+.*\b(?:only|never|always|must|not|don't|don’t|nur|nie|niemals|immer|nicht)\b"
+    # [ \t], not \s: that would run across blank lines, again from each of them.
+    r"(?im)^[ \t]*(?:[-*•]|\d+[.)])[ \t]+.*\b(?:only|never|always|must|not|don't|don’t|nur|nie|niemals|immer|nicht)\b"
 )
 
 

@@ -576,7 +576,7 @@ async def report(
             async with st.db.session() as s:
                 data = await s.scalar(select(Attachment.data).where(Attachment.id == a["id"]))
             if data is not None:
-                zf.writestr(a["path"], data)
+                await asyncio.to_thread(zf.writestr, a["path"], data)  # up to 10 MB to compress
                 sums.append(f"{a['sha256']}  {a['path']}\n")
         if sums:
             zf.writestr("attachments/SHA256SUMS.txt", "".join(sums))

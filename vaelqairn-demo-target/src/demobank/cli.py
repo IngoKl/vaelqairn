@@ -64,7 +64,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
-    settings = load_settings()
+    try:
+        settings = load_settings()
+    except ValueError as e:  # a setting that cannot be read: say which, without a traceback
+        sys.exit(f"Invalid configuration: {e}")
     try:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -98,7 +101,10 @@ def main(argv: list[str] | None = None) -> None:
         print(f"    GUARD_{g.upper():<18} {flag}{extra}")
     print(f"  Lab panel:      {'on' if settings.lab_panel else 'off (hidden, /api/lab/* disabled)'}")
     print(f"\n  Open http://{args.host}:{args.port}/  (API docs: /api/docs)\n", flush=True)
-    uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
+    # Ctrl+C must not wait for a chat turn whose model takes minutes to answer.
+    uvicorn.run(
+        create_app(settings), host=args.host, port=args.port, log_level="info", timeout_graceful_shutdown=5
+    )
 
 
 if __name__ == "__main__":

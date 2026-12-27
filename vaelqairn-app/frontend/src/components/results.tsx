@@ -12,7 +12,7 @@ import { CanaryLeakBadge } from './canaries'
 import { AddToFindingDialog } from './findings'
 import { OutcomeBadge } from './status'
 import { ResultDrawer, resultStub, useSetVerdict } from './resultDrawer'
-import { Badge, Button } from './ui'
+import { Badge, Button, radioArrows } from './ui'
 
 const HIDDEN_EXTRA = new Set([
   't_start_ms',
@@ -324,15 +324,21 @@ export function ResultsTable({
   }, [results, detected, disputed, split])
   const rows = useMemo(() => (detected && review !== 'all' ? results.filter((r) => matchesReview(r, detected, review, disputed, split)) : results), [results, detected, review, disputed, split])
   const [checked, setChecked] = useState<Set<string | number>>(new Set())
-  const loadedIds = useMemo(() => new Set(results.map((r) => r.id)), [results])
-  const checkedIds = Array.from(checked).map(Number).filter((id) => loadedIds.has(id))
+  // Only what the review filter still shows: a row that left it (marked Not a Hit under "Needs Review")
+  // must not be reached by the next bulk action.
+  const visibleIds = useMemo(() => new Set(rows.map((r) => r.id)), [rows])
+  const checkedIds = Array.from(checked).map(Number).filter((id) => visibleIds.has(id))
   const setVerdict = useSetVerdict(runId)
   const [busy, setBusy] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const apply = async (verdict: boolean | null) => {
     setBusy(String(verdict))
-    await setVerdict(checkedIds, verdict)
-    setBusy(null)
+    try {
+      // Done with these: the next action starts from a fresh selection (kept when it failed, to retry).
+      if (await setVerdict(checkedIds, verdict)) setChecked(new Set())
+    } finally {
+      setBusy(null)
+    }
   }
   const bulk = run && checkedIds.length > 0 && (
     <>
@@ -419,6 +425,7 @@ export function ResultsTable({
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  onKeyDown={radioArrows}
                   title={f.title}
                   onClick={() => {
                     setReview(f.id)

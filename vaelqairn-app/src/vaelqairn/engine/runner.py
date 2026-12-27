@@ -490,6 +490,8 @@ class RunManager:
     async def cancel(self, run_id: str) -> bool:
         task = self.tasks.get(run_id)
         if task is None:
+            # Stored but never launched (its creator was stopped in between): it must not stay queued.
+            await self._end_if_active(run_id, *self._cancelled("Cancelled before it started"))
             return False
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

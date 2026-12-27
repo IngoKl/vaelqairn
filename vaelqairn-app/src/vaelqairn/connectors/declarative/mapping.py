@@ -37,29 +37,57 @@ class StreamText:
 
     def __init__(self, mode: StreamMode | str = "delta") -> None:
         self.mode = mode
-        self.text = ""
+        # The reply is kept as its joined start plus the pieces appended since: adding each event to one
+        # string would copy the whole reply per event, which takes minutes for a megabyte in small events.
+        self._joined = ""
+        self._pieces: list[str] = []
+        self._len = 0
         self._repeating = False
 
+    @property
+    def text(self) -> str:
+        if self._pieces:
+            self._joined = "".join((self._joined, *self._pieces))
+            self._pieces.clear()
+        return self._joined
+
+    @text.setter
+    def text(self, value: str) -> None:
+        self._joined = value
+        self._pieces.clear()
+        self._len = len(value)
+
+    def _append(self, chunk: str) -> None:
+        self._pieces.append(chunk)
+        self._len += len(chunk)
+
+    def _start(self, n: int) -> str:
+        """The first ``n`` characters of the text, without joining it when its start is known already."""
+        return self._joined[:n] if len(self._joined) >= n else self.text[:n]
+
     def feed(self, chunk: str) -> str:
-        prev = self.text
         if self.mode == "delta":
-            self.text = prev + chunk
+            self._append(chunk)
             return chunk
-        if prev and chunk.startswith(prev) and len(chunk) > len(prev):
+        size = self._len
+        if size and len(chunk) > size and chunk.startswith(self.text):
             self._repeating = True
             self.text = chunk
-            return chunk[len(prev) :]
+            return chunk[size:]
         if self.mode == "cumulative" or self._repeating:
-            if not prev:
+            if not size:
                 self.text = chunk
                 return chunk
-            if prev.startswith(chunk):
+            start = self._start(len(chunk))
+            if start == chunk:
                 return ""  # nothing new: a repeat, or an older snapshot
-            common = next((i for i, (a, b) in enumerate(zip(prev, chunk, strict=False)) if a != b), len(prev))
-            if self.mode == "cumulative" or common * 2 >= len(prev):
+            common = next(
+                (i for i, (a, b) in enumerate(zip(start, chunk, strict=False)) if a != b), len(start)
+            )
+            if self.mode == "cumulative" or common * 2 >= size:
                 self.text = chunk  # a revised snapshot: shown in full once the reply is stored
                 return ""
-        self.text = prev + chunk
+        self._append(chunk)
         return chunk
 
 

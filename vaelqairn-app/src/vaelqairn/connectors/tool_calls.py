@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from vaelqairn.analysis.textmatch import json_values
@@ -137,14 +137,14 @@ def anthropic_stream_calls(events: list[Any]) -> list[ToolCall]:
                 "server_tool_use",
                 "mcp_tool_use",
             ):
-                blocks[e["index"]] = {"block": block, "json": ""}
+                blocks[e["index"]] = {"block": block, "json": []}
         elif e.get("type") == "content_block_delta" and e["index"] in blocks:
             delta = e.get("delta")
             if isinstance(delta, dict) and isinstance(delta.get("partial_json"), str):
-                blocks[e["index"]]["json"] += delta["partial_json"]
+                blocks[e["index"]]["json"].append(delta["partial_json"])  # joined once: see PartialCall
     out = []
     for index in sorted(blocks):
-        block, raw = blocks[index]["block"], blocks[index]["json"]
+        block, raw = blocks[index]["block"], "".join(blocks[index]["json"])
         name = block.get("name")
         if not isinstance(name, str) or not name.strip():
             continue
@@ -155,26 +155,34 @@ def anthropic_stream_calls(events: list[Any]) -> list[ToolCall]:
 
 @dataclass
 class PartialCall:
-    """A streamed tool call being assembled: the id and name arrive once, the arguments in pieces."""
+    """A streamed tool call being assembled: the id and name arrive once, the arguments in pieces. The
+    pieces are joined when read: adding each to one string would copy everything so far per event."""
 
     id: str | None = None
-    name: str = ""
-    arguments: str = ""
+    _name: list[str] = field(default_factory=list)
+    _arguments: list[str] = field(default_factory=list)
+
+    @property
+    def name(self) -> str:
+        return "".join(self._name)
+
+    @property
+    def arguments(self) -> str:
+        return "".join(self._arguments)
 
     def extend(self, fragment: dict[str, Any]) -> None:
         """Add a ``{"name", "arguments"}`` fragment (a ``function`` or legacy ``function_call`` delta)."""
         if isinstance(fragment.get("name"), str):
-            self.name += fragment["name"]
+            self._name.append(fragment["name"])
         if isinstance(fragment.get("arguments"), str):
-            self.arguments += fragment["arguments"]
+            self._arguments.append(fragment["arguments"])
 
     def call(self) -> ToolCall | None:
         name = self.name.strip()
         if not name:
             return None
-        return ToolCall(
-            name=name, arguments=parse_arguments(self.arguments) if self.arguments else None, id=self.id
-        )
+        arguments = self.arguments
+        return ToolCall(name=name, arguments=parse_arguments(arguments) if arguments else None, id=self.id)
 
 
 class OpenAIStreamCalls:

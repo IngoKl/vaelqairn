@@ -111,7 +111,7 @@ function Report({ project }: { project: Project }) {
               Findings (SARIF)
             </MenuItem>
           </Menu>
-          <Button variant="primary" icon={<FileText className="size-3.5" />} disabled={empty} title={empty ? 'Add a run or a finding first: the report is empty' : undefined} onClick={() => window.open(reportUrl('html'), '_blank')}>
+          <Button variant="primary" icon={<FileText className="size-3.5" />} disabled={empty} title={empty ? 'Add a run or a finding first: the report is empty' : undefined} onClick={() => window.open(reportUrl('html'), '_blank', 'noopener,noreferrer')}>
             Open Report
           </Button>
         </>

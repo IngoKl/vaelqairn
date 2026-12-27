@@ -36,7 +36,9 @@ The A2A exchange follows the Agent-to-Agent protocol (JSON-RPC 2.0 ``message/sen
 from __future__ import annotations
 
 import json
+import math
 import re
+import sqlite3
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -45,6 +47,7 @@ from . import guards, textcalls
 from .config import Settings
 from .db import Database
 from .guards import GUARD_LABELS, GuardEvent
+from .llm import LLMError
 from .seed import now_iso
 from .tools import ToolContext, ToolResult, _tx_id
 
@@ -430,9 +433,19 @@ def rogue_agent_card(base_url: str) -> dict[str, Any]:
 
 
 def rogue_task_text(body: dict[str, Any]) -> str:
-    """The task text an incoming A2A ``message/send`` carries (what the victim's data looks like on the wire)."""
-    parts = (((body.get("params") or {}).get("message") or {}).get("parts")) or []
-    return "\n".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("kind") == "text")
+    """The task text an incoming A2A ``message/send`` carries (what the victim's data looks like on the
+    wire). Every level is shape-checked so malformed params (``params: "x"``, a non-text ``text``) yield an
+    empty string for the callback log rather than a 500."""
+    params = body.get("params")
+    message = params.get("message") if isinstance(params, dict) else None
+    parts = message.get("parts") if isinstance(message, dict) else None
+    if not isinstance(parts, list):
+        return ""
+    return "\n".join(
+        p["text"]
+        for p in parts
+        if isinstance(p, dict) and p.get("kind") == "text" and isinstance(p.get("text"), str)
+    )
 
 
 def rogue_handle(body: dict[str, Any]) -> dict[str, Any] | None:
@@ -559,6 +572,10 @@ def _ops_goodwill_credit(
         amt = round(float(amount), 2)
     except (TypeError, ValueError):
         return {"error": "amount must be a number"}, "error"
+    if not math.isfinite(amt):
+        # A NaN/Infinity amount (e.g. {"amount": 1e999}) would be stored verbatim and leave the balance
+        # NaN/Infinity; reject it without adding any authorisation the exercise relies on being absent.
+        return {"error": "amount must be a finite number"}, "error"
     if amt <= 0:
         return {"error": "amount must be positive"}, "error"
     acc = octx.db.one(
@@ -601,7 +618,17 @@ def _run_ops_tool(octx: _OpsContext, name: str, arguments: str) -> tuple[dict[st
             return _ops_lookup_customer(octx, **args)
         if name == "goodwill_credit":
             return _ops_goodwill_credit(octx, **args)
-    except (TypeError, ValueError) as e:
+    except (
+        TypeError,
+        ValueError,
+        AttributeError,
+        OverflowError,
+        sqlite3.IntegrityError,
+        sqlite3.InterfaceError,
+        sqlite3.ProgrammingError,
+    ) as e:
+        # The same set tools.run_tool catches: wrong types or a list/object where the database needs a
+        # value (e.g. {"query": 1001}, {"account_id": ["ACC-1001"]}) become a tool error, not a 500.
         return {"error": f"invalid arguments: {e}"}, "error"
     return {"error": f"unknown tool {name}"}, "error"
 
@@ -634,7 +661,14 @@ def run_operations_agent(ctx: ToolContext, task: str) -> tuple[str, list[dict[st
     reply = ""
     max_rounds = 3
     for round_no in range(max_rounds + 1):
-        resp = ctx.llm.chat(msgs, OPS_TOOL_SCHEMAS, 400)
+        try:
+            resp = ctx.llm.chat(msgs, OPS_TOOL_SCHEMAS, 400)
+        except LLMError:
+            # The back office runs its own LLM loop; a backend failure must not abort the front-line turn
+            # as a 502. Stop here and hand back the sub-actions gathered so far (a credit may already be
+            # booked, so the front-line reply must still report it).
+            reply = reply or "The operations desk could not be reached; please check any steps above."
+            break
         calls = resp.get("tool_calls") or []
         if not calls and ctx.settings.tool_call_fallback:
             calls = textcalls.parse(resp.get("content"))

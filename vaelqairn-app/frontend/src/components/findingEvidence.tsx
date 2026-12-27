@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Download, FileText, Pencil, Plus, Trash, Upload } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { api } from '../api/client'
-import { keys } from '../api/hooks'
+import { keys, useDownload } from '../api/hooks'
 import type { Attachment, Finding, ManualEvidence, ManualFields } from '../api/types'
 import { useResetOnOpen } from '../lib/useOnChange'
 import { fmtBytes } from '../lib/chatUpload'
@@ -152,6 +152,7 @@ export function AttachmentsSection({ finding }: { finding: Finding }) {
 
 function AttachmentRow({ a, findingId, first, last, onMove, onCaption, onRemove }: { a: Attachment; findingId: string; first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onCaption: (v: string) => void; onRemove: () => void }) {
   const [caption, setCaption] = useState(a.caption)
+  const download = useDownload() // not a plain link: a deleted file gives a toast, not an error page
   const name = isolate(a.filename)
   const url = api.findings.attachmentUrl(findingId, a.id)
   return (
@@ -163,9 +164,7 @@ function AttachmentRow({ a, findingId, first, last, onMove, onCaption, onRemove 
         </span>
         <Button size="xs" variant="ghost" icon={<ArrowUp className="size-3.5" />} disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${name} up`} title="Move up" />
         <Button size="xs" variant="ghost" icon={<ArrowDown className="size-3.5" />} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${name} down`} title="Move down" />
-        <a href={api.findings.attachmentUrl(findingId, a.id, true)} aria-label={`Download ${name}`} title="Download" className="rounded p-1 hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent">
-          <Download className="size-3.5" />
-        </a>
+        <Button size="xs" variant="ghost" icon={<Download className="size-3.5" />} onClick={() => void download(api.findings.attachmentUrl(findingId, a.id, true), a.filename)} aria-label={`Download ${name}`} title="Download" />
         <Button size="xs" variant="ghost" icon={<Trash className="size-3.5" />} onClick={onRemove} aria-label={`Delete ${name}`} title="Delete" />
       </div>
       {a.media_type.startsWith('image/') && (

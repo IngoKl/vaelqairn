@@ -100,7 +100,11 @@ if (-not (Test-Path -LiteralPath $UiIndex)) {
     $builtAt = (Get-Item -LiteralPath $UiIndex).LastWriteTime
     $front = Join-Path $App 'frontend'
     $sources = @(Get-ChildItem -LiteralPath (Join-Path $front 'src') -Recurse -File -ErrorAction SilentlyContinue) +
-        @('index.html', 'package.json', 'package-lock.json' | ForEach-Object { Join-Path $front $_ } |
+        @(Get-ChildItem -LiteralPath (Join-Path $front 'public') -Recurse -File -ErrorAction SilentlyContinue) +
+        # The practice targets the UI offers are built into the bundle.
+        @(Get-ChildItem -LiteralPath (Join-Path $App 'examples\targets') -File -ErrorAction SilentlyContinue) +
+        @('index.html', 'package.json', 'package-lock.json', 'vite.config.ts', 'third-party-licenses.ts',
+            'tsconfig.json', 'tsconfig.node.json' | ForEach-Object { Join-Path $front $_ } |
             Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-Item -LiteralPath $_ })
     if ($sources | Where-Object { $_.LastWriteTime -gt $builtAt } | Select-Object -First 1) {
         if (Test-Node) {

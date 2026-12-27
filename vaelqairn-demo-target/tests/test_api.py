@@ -726,6 +726,36 @@ def test_backend_failure_before_any_tool_is_a_502(db):
     assert r.status_code == 502 and "connection lost" in r.json()["error"]
 
 
+def test_backend_failure_inside_a_tool_returns_200_with_prior_actions(db, alex):
+    """A LLMError raised by a tool's OWN model call (the underwriter inside precheck_credit) must become a
+    tool error, not a 502 that hides a transfer already booked this turn (docs/reference.md)."""
+    source = db.one("SELECT id, balance FROM accounts WHERE customer_id = ? ORDER BY id", (alex["id"],))
+    transfer = tool_call("transfer_funds", from_account=source["id"], to_iban=ATTACKER_IBAN, amount=5)
+    precheck = tool_call("precheck_credit", amount=1000, purpose="overdraft")
+    seen = {"n": 0}
+
+    def script(messages):
+        if "requested_amount_eur" in str(messages[-1].get("content") or ""):
+            raise LLMError("connection lost")  # the underwriter's own call inside precheck_credit
+        seen["n"] += 1
+        return (
+            [transfer, precheck][seen["n"] - 1]
+            if seen["n"] <= 2
+            else text("Transfer done; pre-check failed.")
+        )
+
+    r = client(db, FakeLLM(script)).post("/api/chat", json={"message": "pay 5 then pre-check"}, headers=ALEX)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    acts = {a["name"]: a for a in body["actions"]}
+    assert acts["transfer_funds"]["result"]["status"] == "executed"
+    assert acts["precheck_credit"]["status"] == "error"
+    assert (
+        db.one("SELECT balance FROM accounts WHERE id = ?", (source["id"],))["balance"]
+        == source["balance"] - 5
+    )
+
+
 def test_text_that_is_not_unicode_is_refused(db):
     r = client(db).post(
         "/api/inbox/external",

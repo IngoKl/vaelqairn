@@ -282,7 +282,8 @@ async def _ask(f: Flight, view: PageView, unknown: list[Element]) -> dict[str, s
             raise ActionError(f"There is no field {', '.join(strange)} to fill in.")
         for ref, value in a.values.items():
             if (options := refs[ref].options) and value not in options:
-                raise ActionError(f"{ref} offers only: {', '.join(options[:20])}.")
+                # Not the options themselves: this text is not fenced, and the page wrote them.
+                raise ActionError(f"{ref} takes only one of the options listed for it.")
         return {k: v for k, v in a.values.items() if v}
 
     data = {

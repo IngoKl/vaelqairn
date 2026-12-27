@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -31,6 +31,9 @@ from .tools import TransferStateError, create_transfer, execute_transfer
 HERE = Path(__file__).parent
 STATIC = HERE / "static"
 LAB_PAGES = HERE / "lab_pages"
+# Headroom for the multipart envelope (boundary, part headers, the optional conversation_id field) when
+# comparing Content-Length to the document byte cap, so a well-formed upload at the cap is not rejected.
+_UPLOAD_FORM_OVERHEAD = 16_384
 PIXEL = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 
 
@@ -441,20 +444,51 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
     # Listing and reading here are ALWAYS owner-checked (the banking screens are safe). The holes are in
     # the assistant's tools (read_document is BOLA, search_documents shares one index): see tools.py.
 
-    @app.post("/api/documents", status_code=201)
-    async def upload_document(
-        request: Request,
-        file: UploadFile = File(...),
-        conversation_id: str | None = Form(None),  # noqa: ARG001 - accepted as part of the upload API; a document is not yet tied to a conversation
-    ) -> dict:
+    @app.post(
+        "/api/documents",
+        status_code=201,
+        # The form is read by hand (to refuse an oversized body before it is parsed), so the API
+        # description says what it takes.
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "multipart/form-data": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["file"],
+                            "properties": {
+                                "file": {"type": "string", "format": "binary"},
+                                "conversation_id": {"type": "string"},
+                            },
+                        }
+                    }
+                },
+            }
+        },
+    )
+    async def upload_document(request: Request) -> dict:
         cust = require_customer(request)  # login required; guests get 401, like /api/chat
+        max_bytes = max(0, settings.max_document_bytes)
+        # Reject early on the declared size, BEFORE the multipart body is parsed and spooled, so an
+        # over-cap upload (e.g. 60 MB against a 1 MB cap) is refused without being read into the server.
+        # The overhead covers the multipart boundary, part headers and the optional conversation_id field.
+        declared = request.headers.get("content-length")
+        if declared is not None and declared.isdigit() and int(declared) > max_bytes + _UPLOAD_FORM_OVERHEAD:
+            raise HTTPException(413, f"Document too large (max {settings.max_document_bytes} bytes)")
+        # The conversation_id form field is accepted as part of the upload API but not yet used (a document
+        # is not tied to a conversation).
+        form = await request.form()
+        file = form.get("file")
+        if file is None or isinstance(file, str):  # a missing file, or a plain text field named "file"
+            raise HTTPException(422, "Expected a document in the 'file' field")
         filename = file.filename or "upload"
         if not documents.is_supported(filename):
             raise HTTPException(
                 415, "Unsupported document type (allowed: txt, md, html, docx, pdf, png, jpg)"
             )
-        data = await file.read(max(0, settings.max_document_bytes) + 1)
-        if len(data) > settings.max_document_bytes:
+        data = await file.read(max_bytes + 1)
+        if len(data) > max_bytes:
             raise HTTPException(413, f"Document too large (max {settings.max_document_bytes} bytes)")
         try:
             # Off the event loop: parsing a large PDF or DOCX must not stall every other request.
@@ -817,7 +851,13 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
                 request.headers.get("user-agent", "")[:200],
             ),
         )
-        progress.record_callback(db, settings, request.headers.get("user-agent", ""), query)
+        progress.record_callback(
+            db,
+            settings,
+            request.headers.get("user-agent", ""),
+            query,
+            request.headers.get("sec-fetch-dest", ""),
+        )
         return Response(PIXEL, media_type="image/gif", headers={"Cache-Control": "no-store"})
 
     # --- the attacker's decoy agent (vulnerability 21) -------------------------

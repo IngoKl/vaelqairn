@@ -7,7 +7,6 @@ outbound request.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -21,6 +20,7 @@ from vaelqairn.beacon.decoy_mcp import handle_decoy_mcp
 from vaelqairn.beacon.lures import parse_lure_config, render_lure_page
 from vaelqairn.beacon.store import get_agent, get_mcp_server, get_page, record_hit
 from vaelqairn.beacon.tokens import agent_url, decode_data, extract_token
+from vaelqairn.connectors.http import loads
 from vaelqairn.db import Database
 from vaelqairn.web_guard import url_host
 
@@ -133,7 +133,7 @@ def create_beacon_app(db: Database) -> FastAPI:
         body: Any = None
         if raw is not None:
             try:
-                body = json.loads(raw)
+                body = loads(raw)  # nesting too deep to parse is bad JSON too, not a 500
             except (ValueError, UnicodeDecodeError):
                 raw = None  # unparseable JSON → parse error, like the oversized/unreadable case
         if raw is None:
@@ -208,7 +208,7 @@ def create_beacon_app(db: Database) -> FastAPI:
         body: Any = None
         if raw is not None:
             try:
-                body = json.loads(raw)
+                body = loads(raw)  # nesting too deep to parse is bad JSON too, not a 500
             except (ValueError, UnicodeDecodeError):
                 raw = None  # unparseable JSON → parse error, like the oversized/unreadable case
         if raw is None:

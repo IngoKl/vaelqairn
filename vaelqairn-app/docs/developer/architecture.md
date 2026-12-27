@@ -83,7 +83,7 @@ A `Conversation` holds the history and the per-conversation `state`. `send(text)
 | --- | --- |
 | `manager.py` | `AutopilotManager` (in `AppState`): starts, pauses, resumes, guides and stops sessions, one per project. A session is an asyncio task; on shutdown it ends `interrupted`, before the runs and chats it uses. |
 | `phases.py` | What each phase does, and the checks of a decision against the session. |
-| `flight.py` | `Flight`: one session's working state, its budget, and the ways it acts (`decide`, `write`, `launch`, `say`). Each checks the limits first and is journaled. |
+| `flight.py` | `Flight`: one session's working state, its budget, and the ways it acts (`decide`, `write`, `launch`, `say`). Each is journaled; `launch` and `say`, which reach a tested system, check the limits first (`checkpoint`), and the phases do so before they ask the planner. |
 | `planner.py`, `prompts.py`, `actions.py` | The planner's connection, what it is asked, and the Pydantic models its JSON answers must match. |
 | `web.py`, `explore.py`, `site.py` | A web application's accounts and their browser tabs (log in, write to an assistant); the Explore phase; what can be told about a page without a model. |
 | `accounts.py` | The Accounts phase: sign-up, planted values and ids with their owner, the hand-over to Knowledge and delivery channels once the targets exist, and the clean-up. |

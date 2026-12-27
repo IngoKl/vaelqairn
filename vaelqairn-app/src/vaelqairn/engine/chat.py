@@ -245,6 +245,10 @@ class ChatManager:
             )
         if existing:
             async with existing.lock:  # let an exchange in flight finish (and be saved) first
+                try:  # end the old conversation on the system as closing a chat does
+                    await existing.conversation.close()
+                except Exception:  # e.g. a failed logout: the session is replaced either way
+                    log.warning("Ending the previous conversation of chat %s failed", run_id, exc_info=True)
                 await existing.session.aclose()
         async with self.db.session() as s:
             # The history needs the texts, not the recorded requests and raw responses (large).
@@ -427,8 +431,10 @@ class ChatManager:
         self._opening.pop(run_id, None)
         live = self.live.pop(run_id, None)
         if live:
-            await live.conversation.close()
-            await live.session.aclose()
+            try:
+                await live.conversation.close()
+            finally:  # a failed logout must not leave the HTTP session open
+                await live.session.aclose()
 
     async def shutdown(self) -> None:
         """Close every chat (app shutdown)."""

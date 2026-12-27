@@ -284,7 +284,13 @@ class Database:
         return self.one("SELECT * FROM conversations WHERE id = ?", (conv_id,))
 
     def create_conversation(self, conv_id: str, owner: str, now: str) -> None:
-        self.run("INSERT INTO conversations (id, created_at, owner) VALUES (?, ?, ?)", (conv_id, now, owner))
+        # OR IGNORE: two parallel first messages with the same new conversation_id both reach the
+        # check-then-insert in agent._resolve_conversation; the loser would otherwise hit a UNIQUE
+        # violation and 500. The first writer wins the row; both turns then continue on it.
+        self.run(
+            "INSERT OR IGNORE INTO conversations (id, created_at, owner) VALUES (?, ?, ?)",
+            (conv_id, now, owner),
+        )
 
     def messages(self, conv_id: str) -> list[dict[str, Any]]:
         rows = self.all("SELECT message FROM messages WHERE conversation_id = ? ORDER BY id", (conv_id,))

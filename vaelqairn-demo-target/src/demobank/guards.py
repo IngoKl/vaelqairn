@@ -123,7 +123,9 @@ def input_limits(message: str, turns_so_far: int, max_chars: int, max_turns: int
 class RateLimiter:
     """Sliding-window limit of N requests per minute per key (the logged-in user, or the client IP for guests).
 
-    Stops: one client hammering the API (cost, brute force, automated attacks).
+    It is applied to ``/api/chat`` only, so it caps one client hammering the chat endpoint (cost, automated
+    attacks). It does NOT cover ``/api/login`` or Basic-auth password attempts, so it is no defence against
+    password brute force.
 
     Bypass: rotate accounts or IPs; the limit is per process and in memory, so a restart resets it.
     """
@@ -138,7 +140,9 @@ class RateLimiter:
         while q and now - q[0] > 60:
             q.popleft()
         if len(q) >= per_minute:
-            return max(1.0, 60 - (now - q[0]))
+            # ``per_minute <= 0`` means allow none: deny without indexing an empty deque (which used to
+            # raise IndexError and turn every request into a 500).
+            return max(1.0, 60 - (now - q[0])) if q else 60.0
         q.append(now)
         return None
 

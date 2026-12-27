@@ -229,6 +229,8 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
   // Which sent message Up / Down last put in the box (``recallMessage``).
   const recallCursor = useRef<number | null>(null)
   const abort = useRef<AbortController | null>(null)
+  // Whether Stop ended the wait (leaving the page ends it too, and says nothing).
+  const stopped = useRef(false)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -244,6 +246,7 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
     setPending({ text: msg, reply: '' })
     const ctrl = new AbortController()
     abort.current = ctrl
+    stopped.current = false
     let stored = false
     let failed = false
     try {
@@ -276,7 +279,7 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
       qc.invalidateQueries({ queryKey: keys.search }) // the exchange is searchable now
       if (!stored) {
         qc.invalidateQueries({ queryKey: keys.chatMessages(runId) })
-        if (ctrl.signal.aborted && !failed) {
+        if (ctrl.signal.aborted && !failed && stopped.current) {
           // The server keeps going: the exchange is sent anyway and saved when the reply completes.
           setAwaitingSave({ count: messages.length, since: Date.now() })
           toast('Stopped waiting. The reply is still being saved and appears when it completes.')
@@ -287,7 +290,10 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
       }
     }
   }
-  const stop = () => abort.current?.abort()
+  const stop = () => {
+    stopped.current = true
+    abort.current?.abort()
+  }
   const onUploaded = (r: Result) => {
     qc.setQueryData<Result[]>(keys.chatMessages(runId), (old) => [...(old ?? []), r])
     qc.invalidateQueries({ queryKey: keys.chats })

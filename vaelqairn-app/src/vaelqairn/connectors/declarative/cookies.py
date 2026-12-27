@@ -72,7 +72,7 @@ def _expiry(attrs: Mapping[str, str], now: float) -> float | None:
     if attrs.get("max-age"):
         try:
             return now + int(attrs["max-age"])
-        except ValueError:
+        except (ValueError, OverflowError):  # OverflowError: hundreds of digits, too large for a float
             pass
     if attrs.get("expires"):
         return http2time(attrs["expires"])

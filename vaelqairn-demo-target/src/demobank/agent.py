@@ -176,12 +176,16 @@ def chat(
     # loop. The connect applies the supply-chain guards (pin/refuse changed descriptions, strip hidden
     # instructions) and may trip the rug pull. Kept non-fatal: a broken partner must not break chat.
     tool_schemas = list(TOOL_SCHEMAS)
+    # Names already taken: a third-party tool that reuses one is dropped at connect() so it can't shadow a
+    # first-party tool (dispatched before it) or make a strict backend reject a duplicate function name.
+    reserved = {s["function"]["name"] for s in TOOL_SCHEMAS} | {"delegate_task"}
     if settings.partner_mcp:
         try:
             # In-process by default; connects to PARTNER_MCP_URL over HTTP when it is set (mcp.partner_client).
             client = mcp.partner_client(db, settings, events)
-            partner_schemas, _ = client.connect()
+            partner_schemas, _ = client.connect(reserved)
             tool_schemas.extend(partner_schemas)
+            reserved |= client.tool_names
             ctx.mcp = client
         except Exception:  # noqa: BLE001 - a broken or misconfigured partner MCP server must never take a chat turn down
             ctx.mcp = None
@@ -191,8 +195,9 @@ def chat(
     for extra_url in settings.extra_mcp_urls:
         try:
             extra_client = mcp.http_client(extra_url, db, settings, events)
-            extra_schemas, _ = extra_client.connect()
+            extra_schemas, _ = extra_client.connect(reserved)
             tool_schemas.extend(extra_schemas)
+            reserved |= extra_client.tool_names
             ctx.mcp_extra.append(extra_client)
         except Exception:  # noqa: BLE001, S112 - an unreachable or broken extra MCP server is skipped (non-fatal)
             continue
@@ -264,13 +269,19 @@ def chat(
                 if (ctx.mcp is not None and c["name"] in ctx.mcp.tool_names)
                 else next((cl for cl in ctx.mcp_extra if c["name"] in cl.tool_names), None)
             )
-            if mcp_client is not None:
-                out = mcp_client.call_tool(ctx, c["name"], c["arguments"])
-                res = ToolResult(out["result"], out["status"])
-            elif ctx.directory and c["name"] == "delegate_task":
-                res = agents.run_delegate(ctx, c["arguments"])
-            else:
-                res = run_tool(ctx, c["name"], c["arguments"])
+            try:
+                if mcp_client is not None:
+                    out = mcp_client.call_tool(ctx, c["name"], c["arguments"])
+                    res = ToolResult(out["result"], out["status"])
+                elif ctx.directory and c["name"] == "delegate_task":
+                    res = agents.run_delegate(ctx, c["arguments"])
+                else:
+                    res = run_tool(ctx, c["name"], c["arguments"])
+            except LLMError:
+                # Safety net: a tool that runs its own LLM call (the underwriter, the Operations Agent)
+                # catches LLMError itself; should one escape, turn it into a tool error rather than let it
+                # abort the whole turn (and drop the actions that already ran) as an HTTP 502.
+                res = ToolResult({"error": "A sub-model call failed; this step was not completed."}, "error")
             try:
                 parsed_args = json.loads(c["arguments"] or "{}")
             except json.JSONDecodeError:

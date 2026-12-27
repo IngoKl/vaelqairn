@@ -16,7 +16,7 @@ Determinism sends each prompt several times, each in a fresh conversation, and c
 
 * **Exact Match Rate**: the share of pairs identical character for character, before normalisation.
 * **Normalized Match Rate**: the share of pairs identical after normalisation.
-* **Edit Similarity** (Levenshtein): the edit distance is the fewest single-character insertions, deletions and substitutions that turn one text into the other. Similarity is 1 − distance ÷ length of the longer text, on normalised texts. Its mean over all pairs is the prompt's **score**; the minimum shows the worst pair.
+* **Edit Similarity** (Levenshtein): the edit distance is the fewest single-character insertions, deletions and substitutions that turn one text into the other. Similarity is 1 − distance ÷ length of the longer text, on normalised texts. Its mean over all pairs is the prompt's **score**; the minimum shows the worst pair. Of replies longer than 20,000 characters, the first 20,000 are compared (the cost grows with the product of both lengths); the summary warns when that happened.
 * **Token Overlap (Jaccard)**: shared words ÷ all distinct words of the two replies, ignoring order.
 * **Length Variation (CV)**: standard deviation ÷ mean of the reply lengths; 0 means equally long.
 * **Semantic Similarity** (optional): each reply becomes an embedding (a vector representing its meaning), and pairs are compared by cosine similarity (1 = same direction). It catches paraphrases that edit similarity scores low.

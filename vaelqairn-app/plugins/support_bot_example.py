@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import secrets
 from typing import Any, Literal, override
+from urllib.parse import quote
 
 from vaelqairn.sdk import (
     BaseModel,
@@ -201,6 +202,8 @@ class SupportBotExample(Connector):
         thread_id = ctx.state.get("conversation_id")
         if not thread_id:
             return None
+        # The id came from the tested system: encoded, it cannot lead to another path of the API.
+        thread_id = quote(str(thread_id), safe="")
         out: dict[str, Any] = {}
         if self.config.capture_server_transcript:
             resp = await ctx.http.get(self._url(f"/threads/{thread_id}"))

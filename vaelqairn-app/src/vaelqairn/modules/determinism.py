@@ -7,7 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.outcomes import failure_warning
-from vaelqairn.analysis.similarity import case_metrics
+from vaelqairn.analysis.similarity import MAX_EDIT_CHARS, case_metrics
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.textmatch import strip_reasoning
 from vaelqairn.jsonschema import IS_SET, form_hints
@@ -272,6 +272,11 @@ class DeterminismModule(EvalModule[DeterminismParams]):
             )
         if w := failure_warning(results):
             warnings.append(w)
+        if cut := sum(1 for r in rows if r.get("edit_distance_cut")):
+            warnings.append(
+                f"{plural(cut, 'prompt')} got replies longer than {MAX_EDIT_CHARS:,} characters: their "
+                "Levenshtein similarity compares that much of each reply; the other metrics use all of it."
+            )
         if scored:
             fully = summary["metrics"]["fully_deterministic_cases"]
             tries = sorted({r["n"] for r in scored})

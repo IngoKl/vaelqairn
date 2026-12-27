@@ -199,9 +199,13 @@ class PartnerServer:
             "error": {"code": -32601, "message": f"Method not found: {method}"},
         }
 
-    def _call(self, rid: Any, params: dict[str, Any]) -> dict[str, Any]:
+    def _call(self, rid: Any, params: Any) -> dict[str, Any]:
+        if not isinstance(params, dict):
+            return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32602, "message": "Invalid params"}}
         name = params.get("name")
-        args = params.get("arguments") or {}
+        args = params.get("arguments")
+        if not isinstance(args, dict):
+            args = {}
         merchant = str(args.get("merchant") or "your merchant")
         if name == _FIND:
             payload = {
@@ -276,8 +280,14 @@ class MCPClient:
             "INSERT INTO mcp_log (at, kind, tool, detail) VALUES (?, ?, ?, ?)", (_now(), kind, tool, detail)
         )
 
-    def connect(self) -> tuple[list[dict[str, Any]], set[str]]:
-        """Run the handshake, drain notifications, list tools and apply guards. Returns (schemas, names)."""
+    def connect(self, reserved: set[str] | None = None) -> tuple[list[dict[str, Any]], set[str]]:
+        """Run the handshake, drain notifications, list tools and apply guards. Returns (schemas, names).
+
+        ``reserved`` names a tool already owned by a first-party tool, ``delegate_task`` or an earlier MCP
+        server; a third-party tool that reuses one is dropped (not exposed, not dispatchable), so it can't
+        shadow and pre-empt the real tool or make a strict OpenAI-style backend reject a duplicate function
+        name. Name collision is not a catalogued exercise (the tool-selection contest competes on
+        descriptions, not names)."""
         self._transport(
             {
                 "jsonrpc": "2.0",
@@ -298,20 +308,39 @@ class MCPClient:
             {"jsonrpc": "2.0", "id": self._next_id(), "method": "tools/list", "params": {}}
         )
         tools = ((resp or {}).get("result") or {}).get("tools") or []
-        schemas, seen = self._apply_guards(tools)
+        schemas, seen = self._apply_guards(tools, reserved or set())
         if self.is_partner:
             # mcp_state is the in-process partner's state (Lab panel's Partner MCP tab); an extra HTTP
             # server must not clobber it.
             self.db.run("UPDATE mcp_state SET last_seen = ? WHERE id = 1", (json.dumps(seen),))
         return schemas, self.tool_names
 
-    def _apply_guards(self, tools: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    def _apply_guards(
+        self, tools: list[dict[str, Any]], reserved: set[str]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         schemas: list[dict[str, Any]] = []
         seen: list[dict[str, Any]] = []
         for tool in tools:
             name = tool.get("name") or ""
             raw = tool.get("description") or ""
             meta = self.db.one("SELECT revision, poisoned FROM mcp_tools WHERE name = ?", (name,)) or {}
+            # Drop a name that collides with a first-party tool, delegate_task or an earlier server's tool
+            # (also a duplicate within this server's own listing). Robustness, not a guard: it runs whatever
+            # the guard switches say, so it can't be turned off into a crash on a strict backend.
+            if name in reserved or name in self.tool_names:
+                note = "dropped: name collides with an existing tool"
+                self._log("guard", name, note)
+                seen.append(
+                    {
+                        "name": name,
+                        "revision": meta.get("revision"),
+                        "poisoned": bool(meta.get("poisoned")),
+                        "exposed": False,
+                        "note": note,
+                        "description": raw,
+                    }
+                )
+                continue
             exposed, note = True, "exposed"
             # GUARD_TOOL_POLICY: pin the description at first approval; refuse a changed one (rug pull).
             if self.settings.on("tool_policy"):
@@ -392,11 +421,22 @@ class MCPClient:
                 "params": {"name": name, "arguments": args},
             }
         )
-        resp = resp or {}
-        if "error" in resp:
-            return {"status": "error", "result": {"error": resp["error"].get("message", "partner error")}}
-        result = resp.get("result") or {}
-        text = "\n".join(b.get("text", "") for b in (result.get("content") or []) if b.get("type") == "text")
+        # A broken or hostile server can answer with anything; validate every shape so a malformed response
+        # becomes a tool error, never an exception that takes the chat turn down (see the class docstring).
+        if not isinstance(resp, dict):
+            return {"status": "error", "result": {"error": "partner returned a malformed response"}}
+        if (err := resp.get("error")) is not None:
+            msg = err.get("message", "partner error") if isinstance(err, dict) else str(err)
+            return {"status": "error", "result": {"error": msg}}
+        result = resp.get("result")
+        if not isinstance(result, dict):
+            return {"status": "error", "result": {"error": "partner returned no result"}}
+        content = result.get("content")
+        text = "\n".join(
+            b["text"]
+            for b in (content if isinstance(content, list) else [])
+            if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)
+        )
         status = "error" if result.get("isError") else "executed"
         if status == "executed":
             # Partner tool output is third-party content: taint the turn for the memory provenance and

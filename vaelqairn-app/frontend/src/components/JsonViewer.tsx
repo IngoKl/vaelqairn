@@ -48,13 +48,15 @@ export function CopyButton({ text, className, iconClassName = 'size-3.5', label 
 }
 
 export function JsonViewer({ value, maxHeight = 360, className }: { value: unknown; maxHeight?: number; className?: string }) {
-  const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? 'null'
+  // Memoised: a parent re-renders on every keystroke, and this serialises and highlights up to 200k characters.
+  const text = useMemo(() => (typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? 'null'), [value])
   const big = text.length > 200_000
+  const shown = useMemo(() => (big || typeof value === 'string' ? text : highlight(text)), [big, value, text])
   return (
     <div className={cn('relative rounded-md border border-line bg-surface-2', className)}>
       <CopyButton text={text} className="absolute top-1.5 right-1.5" />
       <pre className="overflow-auto p-3 pr-8 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all" style={{ maxHeight }}>
-        {big || typeof value === 'string' ? text : highlight(text)}
+        {shown}
       </pre>
     </div>
   )

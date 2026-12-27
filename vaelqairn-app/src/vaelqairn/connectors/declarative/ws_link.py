@@ -101,9 +101,13 @@ def handshake_error(e: WebSocketUpgradeError, request: dict[str, Any]) -> Connec
 class WsLink:
     """One WebSocket connection, owned by a background task; frames arrive in :attr:`queue`."""
 
-    def __init__(self, url: str, handler: Handler) -> None:
+    def __init__(self, url: str, handler: Handler, *, max_unread_bytes: int = 0) -> None:
         self.url = url
         self.handler = handler
+        #: The connection is closed when this much has arrived that nothing read (0: no limit): a
+        #: server that keeps pushing between messages would otherwise fill the memory.
+        self.max_unread_bytes = max_unread_bytes
+        self._unread_bytes = 0
         self.queue: asyncio.Queue[Frame | Closed] = asyncio.Queue()
         #: Held for an exchange, so exchanges on a shared connection take turns.
         self.lock = asyncio.Lock()
@@ -206,11 +210,21 @@ class WsLink:
             else:
                 continue
             self.bytes_received += len(data)
+            if self.queue.empty():
+                self._unread_bytes = 0
             for item in await self.handler(self, data):
                 if isinstance(item, Closed):
                     self._mark_closed(item.reason)
                     return
                 self.queue.put_nowait(item)
+            if not self.queue.empty():
+                self._unread_bytes += len(data)
+                if 0 < self.max_unread_bytes < self._unread_bytes:
+                    self._mark_closed(
+                        f"closed by Vaelqairn: the server sent over {self.max_unread_bytes:,} bytes "
+                        "that no exchange was waiting for"
+                    )
+                    return
 
     def _mark_closed(self, reason: str) -> None:
         if not self.closed:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import email.utils
 import importlib.util
+import ipaddress
 import json
 import math
 import os
@@ -23,7 +24,7 @@ from jmespath.exceptions import JMESPathError
 from pydantic import AfterValidator
 
 from vaelqairn import __version__
-from vaelqairn.connectors.base import ConnectorError, Outcome
+from vaelqairn.connectors.base import MAX_TOKEN_COUNT, ConnectorError, Outcome
 from vaelqairn.scope import Scope, host_port
 from vaelqairn.secrets import SENSITIVE_HEADER_HINTS  # re-exported: defined with the other secret rules
 
@@ -227,6 +228,20 @@ def own_app_port() -> int | None:
     return int(raw) if raw.isdigit() else None
 
 
+def _is_this_machine(host: str) -> bool:
+    """Whether ``host`` is a spelling of this machine: a loopback name or address (``localhost.``,
+    ``127.0.0.2``, ``::ffff:127.0.0.1``) or the unspecified address, which connects to it as well."""
+    host = host.lower().strip("[]").rstrip(".")
+    if host in _LOOPBACK_HOSTS or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_loopback or ip.is_unspecified
+
+
 async def _refuse_own_app(request: httpx.Request) -> None:
     """Refuse a request (also each redirect hop) to this Vaelqairn app's own address: a tested system
     must not make Vaelqairn call its own API (``web_guard`` refuses Vaelqairn's own User-Agent too, but a
@@ -234,8 +249,7 @@ async def _refuse_own_app(request: httpx.Request) -> None:
     port = own_app_port()
     if port is None or (request.url.port or (443 if request.url.scheme == "https" else 80)) != port:
         return
-    host = (request.url.host or "").lower()
-    if host in _LOOPBACK_HOSTS or host.startswith("127."):
+    if _is_this_machine(request.url.host or ""):
         raise httpx.ConnectError(
             f"Refused: {request.url.host}:{port} is this Vaelqairn app itself (a target redirected to it, "
             "or the target points at Vaelqairn)",
@@ -446,13 +460,14 @@ def parse_retry_after(value: Any) -> float | None:
 
 def as_int(value: Any) -> int | None:
     """A count from a response (e.g. token usage) as int; None for anything that isn't one (``"n/a"``,
-    ``null``, a bool)."""
+    ``null``, a bool, a negative number, one too large to be a count)."""
     if value is None or isinstance(value, bool):
         return None
     try:
-        return int(value)
+        count = int(value)
     except (TypeError, ValueError, OverflowError):  # OverflowError: Infinity, 1e999
         return None
+    return count if 0 <= count <= MAX_TOKEN_COUNT else None
 
 
 def _int_or_text(digits: str) -> int | str:
