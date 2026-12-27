@@ -32,6 +32,7 @@ dependencies = [
     "pillow>=13.0.0",
     "pyarrow>=26.0.1",
     "pydantic>=2.14.3",
+    "python-dotenv>=1.0",
     "qrcode>=8.2",
     "rapidfuzz>=3.14.6",
     "sqlalchemy[asyncio]>=2.1.8",

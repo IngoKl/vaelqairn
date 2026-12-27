@@ -1,5 +1,5 @@
-"""Command line: ``vaelqairn serve`` (default), ``run`` and ``modules`` (tests without the UI),
-``backup``, ``mock-server`` and ``beacon-server``."""
+"""Command line: ``vaelqairn serve`` (default), ``setup`` (API keys), ``run`` and ``modules`` (tests
+without the UI), ``backup``, ``mock-server`` and ``beacon-server``."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ import httpx
 import typer
 import uvicorn
 
+from vaelqairn import first_run
 from vaelqairn.depth import Depth
 
 app = typer.Typer(
@@ -28,6 +29,7 @@ app = typer.Typer(
 
 @app.callback(invoke_without_command=True)
 def _default(ctx: typer.Context) -> None:
+    first_run.load_env()
     if ctx.invoked_subcommand is None:
         # Calling serve() directly would pass Typer's OptionInfo placeholders; pass real defaults.
         serve(
@@ -38,6 +40,7 @@ def _default(ctx: typer.Context) -> None:
             no_browser=False,
             reload=False,
             allowed_host=None,
+            no_setup=False,
         )
 
 
@@ -87,6 +90,7 @@ def serve(
         help="Extra host name the app answers to (repeatable; also $VAELQAIRN_ALLOWED_HOSTS, "
         "comma-separated; '*' allows any). localhost, 127.0.0.1 and [::1] are always allowed.",
     ),
+    no_setup: bool = typer.Option(False, "--no-setup", help="Do not ask for API keys when there is no .env"),
 ) -> None:
     """Start the web app (opens your browser)."""
     import os
@@ -94,6 +98,8 @@ def serve(
     from vaelqairn.settings import load_settings
     from vaelqairn.web_guard import is_loopback_bind, url_host
 
+    if not no_setup and not first_run.ENV_FILE.exists() and first_run.interactive():
+        first_run.run_setup()
     os.environ["VAELQAIRN_BIND_HOST"] = host
     os.environ["VAELQAIRN_PORT"] = str(port)  # outbound requests refuse this app's own address
     if allowed_host:
@@ -134,6 +140,17 @@ def serve(
         # grace the app still shuts down cleanly and marks active runs interrupted.
         timeout_graceful_shutdown=5,
     )
+
+
+@app.command()
+def setup() -> None:
+    """Ask for API keys and save them in .env (`serve` does so by itself when there is none)."""
+    if first_run.ENV_FILE.exists():
+        typer.echo(f"{first_run.ENV_FILE.resolve()} exists: edit it, or delete it to run the setup again.")
+    elif not first_run.interactive():
+        typer.echo("Setup skipped: it needs a terminal to ask in.")
+    else:
+        first_run.run_setup()
 
 
 @app.command("run")

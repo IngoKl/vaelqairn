@@ -28,4 +28,4 @@ ENV PATH="/app/.venv/bin:$PATH" VAELQAIRN_DATA_DIR=/data VAELQAIRN_PLUGINS_DIR=/
 VOLUME /data
 EXPOSE 8321
 # 0.0.0.0 inside the container only: compose publishes the port on the host's 127.0.0.1.
-CMD ["vaelqairn", "serve", "--host", "0.0.0.0", "--port", "8321", "--no-browser"]
+CMD ["vaelqairn", "serve", "--host", "0.0.0.0", "--port", "8321", "--no-browser", "--no-setup"]

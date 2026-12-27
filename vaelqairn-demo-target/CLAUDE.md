@@ -8,8 +8,8 @@ Repository-wide rules (UI text case, the security-engineer subagent, shared gotc
 
 ```bash
 uv sync
-cp .env.example .env              # set OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL
-uv run demobank serve             # :8800 (--host, --port)
+uv run demobank setup             # ask for the LLM, write .env from .env.example (serve does when missing)
+uv run demobank serve             # :8800 (--host, --port, --no-setup)
 uv run demobank reset             # restore the seed data
 uv run pytest -q                  # scripted fake LLM (tests/conftest.py), no backend needed
 uv run ruff check src tests docs
@@ -44,6 +44,7 @@ src/demobank/
   config.py      the guard table (`GUARDS`: key, label, description, default; switch `GUARD_<KEY>`) and the
                  settings from .env: GUARD_*, LIMIT_*, LAB_PANEL, PARTNER_MCP, AGENT_DIRECTORY, MAX_DOCUMENT_*
   prompts.py     system prompt with planted secrets; hardened rules
+  first_run.py   the first-run setup; it fills the `NAME=` lines of .env.example
   canary.py, llm.py, rag.py, db.py (SQLite, `now_iso`), seed.py, auth.py, site.py (public website), cli.py
   kb/            help-centre articles, two of them internal (should never have been indexed)
   lab_pages/     attacker web pages for indirect injection

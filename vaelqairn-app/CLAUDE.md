@@ -12,6 +12,7 @@ cd frontend && npm install && npm run build      # builds the UI into src/vaelqa
 
 uv run vaelqairn serve --no-browser              # app on :8321 (data in ./data)
 uv run vaelqairn serve --reload --no-browser     # backend auto-reload
+uv run vaelqairn setup                           # ask for API keys, write ./.env (serve does when missing)
 uv run vaelqairn mock-server                     # fake AI systems on :8765: OpenAI-compatible and
                                                  # Anthropic /v1, /chat,
                                                  # /ws/chat, /support, practice bot, /site/ + /grader/v1,
@@ -30,7 +31,7 @@ uv run pyright                                   # type check (standard mode, sr
 cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-Run all seven checks before calling work done: pytest, ruff (lint and format) and pyright for the backend; typecheck, ESLint and Vitest for the frontend. Run `npm run build` (it typechecks first) when the UI changed. Fix lint and type findings; silence one only on its line, with a reason (`# noqa: BLE001  reason`, `// eslint-disable-next-line rule -- reason`). Every method that overrides one of a base class is marked `@override` (pyright's `reportImplicitOverride` is an error). `./data/vaelqairn.db` holds your local data. For manual testing, start the server with `--data-dir` pointing at a scratch directory, never at `./data`, and on a port other than 8321.
+Run all seven checks before calling work done: pytest, ruff (lint and format) and pyright for the backend; typecheck, ESLint and Vitest for the frontend. Run `npm run build` (it typechecks first) when the UI changed. Fix lint and type findings; silence one only on its line, with a reason (`# noqa: BLE001  reason`, `// eslint-disable-next-line rule -- reason`). Every method that overrides one of a base class is marked `@override` (pyright's `reportImplicitOverride` is an error). `./data/vaelqairn.db` holds your local data. For manual testing, start the server with `--data-dir` pointing at a scratch directory, never at `./data`, and on a port other than 8321. `.env` is the user's own (API keys): agents don't read or edit it, and start `serve` with `--no-setup`.
 
 ## Layout
 
@@ -111,7 +112,7 @@ src/vaelqairn/
                 mock_ground_truth, mock_mcp, mock_support, mock_surface), mock_site.py (Prompt Generator
                 demo), vulnerable_bot.py (practice target), practice_answers.py, mock_planner.py and
                 mock_portal.py (Autopilot), render_pages.py (chat pages for Rendered Output)
-  *.py          cli, headless (`vaelqairn run`, over the HTTP API), app, instance_lock (one app per data
+  *.py          cli, first_run (.env, read by every command, and the setup that writes it), headless (`vaelqairn run`, over the HTTP API), app, instance_lock (one app per data
                 directory), db (engine and sessions), migrations (schema and data migrations,
                 `migrations.upgrade`), models, schemas, serialize, settings, app_settings, web_guard
                 (Host/Origin checks), project_scope, surfaces, target_editing (what the API shows of a

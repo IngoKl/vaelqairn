@@ -22,7 +22,8 @@ info() { printf '%s\n' "$*"; }
 warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
-# KEY as Demo Bank will see it: the environment wins over .env, as in the app. From .env, the last
+# KEY as Demo Bank will see it: the environment wins over .env, as in the app (which
+# prefers a real OPENAI_API_KEY in .env; for the checks below that makes no difference). From .env, the last
 # assignment of KEY, without quotes or a trailing comment. A UTF-8 BOM (Windows editors) would hide a
 # key on the first line, so it is dropped, as python-dotenv does.
 env_value() {
@@ -65,6 +66,14 @@ open_url() {
 command -v uv >/dev/null || die "uv is not installed: https://docs.astral.sh/uv/"
 command -v curl >/dev/null || die "curl is required."
 
+# --- First-run setup -------------------------------------------------------------------------------
+# Asks for API keys and the LLM, and writes .env. Without a terminal it does nothing: the defaults apply.
+first_run_setup() { # DIR COMMAND
+  [[ -f "$1/.env" ]] || (cd "$1" && uv run "$2" setup) || die "The setup did not finish (see above)."
+}
+first_run_setup "$APP" vaelqairn
+first_run_setup "$BANK" demobank
+
 UI_INDEX="$APP/src/vaelqairn/static/index.html"
 if [[ ! -f "$UI_INDEX" ]]; then
   node_ok || die "The Vaelqairn UI is not built yet and needs Node.js 22.22 or newer with npm (found: $(node --version 2>/dev/null || echo none))."
@@ -82,11 +91,6 @@ elif [[ -n "$(find "$APP/frontend/src" "$APP/frontend/public" "$APP/frontend/ind
   else
     warn "The Vaelqairn UI sources changed since the last build, but Node.js 22.22+ is missing: starting with the old UI."
   fi
-fi
-
-if [[ ! -f "$BANK/.env" ]]; then
-  cp "$BANK/.env.example" "$BANK/.env"
-  warn "Created vaelqairn-demo-target/.env from .env.example. Set OPENAI_BASE_URL, OPENAI_API_KEY and OPENAI_MODEL there."
 fi
 
 # --- Ollama ----------------------------------------------------------------------------------------
@@ -168,8 +172,8 @@ start_app() { # NAME URL DIR COMMAND...
   pids+=("$!")
 }
 
-start_app "Vaelqairn" "$APP_URL" "$APP" uv run vaelqairn serve --no-browser
-start_app "Demo Bank" "$BANK_URL" "$BANK" uv run demobank serve
+start_app "Vaelqairn" "$APP_URL" "$APP" uv run vaelqairn serve --no-browser --no-setup
+start_app "Demo Bank" "$BANK_URL" "$BANK" uv run demobank serve --no-setup
 
 if ((${#pids[@]} == 0)); then
   info "Nothing to start: both ports are taken."

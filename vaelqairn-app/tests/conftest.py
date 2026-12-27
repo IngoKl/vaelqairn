@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
+from vaelqairn import first_run
 from vaelqairn.app import create_app
 from vaelqairn.db import Database
 from vaelqairn.devtools.mock_common import MockConfig
@@ -24,6 +25,12 @@ FINAL = {"completed", "failed", "cancelled", "stopped", "interrupted"}
 
 load_builtins()
 load_plugin_file(PLUGINS / "support_bot_example.py")
+
+
+@pytest.fixture(autouse=True)
+def _no_env_file(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Commands under test must not load the developer's own .env (keys, data directory)."""
+    monkeypatch.setattr(first_run, "ENV_FILE", tmp_path_factory.getbasetemp() / "no.env")
 
 
 def fast_mock_config(**overrides: Any) -> MockConfig:

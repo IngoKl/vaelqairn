@@ -9,7 +9,7 @@ Common symptoms, their usual cause and the fix. Problems specific to a copied br
 | "Note: the web UI is not built yet" | Build it once in `vaelqairn-app`: `npm --prefix frontend install`, then `npm --prefix frontend run build` (Node.js 22.22 or newer). |
 | The port is already in use | Another app (or a second Vaelqairn) holds 8321: stop it, or start with `uv run vaelqairn serve --port 8331`. The start scripts don't start an app whose port is taken ("something is already listening on 8321"); they use what is running there. |
 | "Vaelqairn is already running … on the data directory …" | One app at a time can use a data directory, because each manages the runs in it. Open the running one at the address in the message, stop it, or start with another `--data-dir`. |
-| The start script warns about Demo Bank's `OPENAI_API_KEY` or Ollama model | Demo Bank's `.env` still has the placeholder key from `.env.example`, or names a model Ollama hasn't pulled. Vaelqairn works regardless; Demo Bank's assistant fails until you set a key or a local model (or run `ollama pull <model>`) and restart. |
+| The start script warns about Demo Bank's `OPENAI_API_KEY` or Ollama model | Demo Bank's `.env` has no real key for a hosted API, or names a model Ollama hasn't pulled. Vaelqairn works regardless; Demo Bank's assistant fails until you set a key or a local model (or run `ollama pull <model>`) and restart. |
 | "uv trampoline failed to canonicalize script path" | The folder was moved after `uv sync`. Run `uv sync --reinstall`. |
 | "Host '…' is not allowed" (HTTP 400) | You opened the app under a name other than `localhost`, `127.0.0.1` or `[::1]`. Use one of those, or start with `--allowed-host NAME` (or `VAELQAIRN_ALLOWED_HOSTS`). |
 | "Cross-site request refused" (HTTP 403) | A change or a WebSocket connection came from a page that is not Vaelqairn's own (another site, host name or port). Use the app under one address. |
@@ -20,7 +20,7 @@ Common symptoms, their usual cause and the fix. Problems specific to a copied br
 
 | Symptom | Cause and Fix |
 | --- | --- |
-| "Environment variable NAME is not set" | A field says `${ENV:NAME}` but the variable is unset or empty. Set it and restart Vaelqairn. |
+| "Environment variable NAME is not set" | A field says `${ENV:NAME}` but the variable is unset or empty. Add it to `.env` in the folder you start Vaelqairn from, or set it in your shell, and restart. |
 | "The address differs from the saved one, so the stored secrets are not sent to it" | Test Connection doesn't send stored secrets to a new address: re-enter the masked fields, or save first. |
 | `EMPTY_REPLY` or `REPLY_NOT_FOUND` | An answer arrived without reply text: a wrong **Reply Path** / **Chunk Path**, a login page (expired session), or a reasoning model that spent its token budget on thinking. Compare the path with the raw response in Test Connection. |
 | Outcome `error` with `unsupported_parameter`, `model_not_found` or HTTP 404 | The request can never work: a wrong base URL or model, or a parameter the model rejects. Counted as failed, not as a defence. OpenAI's reasoning models (o-series, gpt-5) take `max_completion_tokens` and only the default **Temperature**: the connector adapts both (`meta.adapted_params`), so clear **Temperature** to make that explicit. |

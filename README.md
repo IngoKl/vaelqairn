@@ -31,7 +31,7 @@ bash start.sh     # Linux / macOS
 .\start.cmd       # Windows (Command Prompt or PowerShell)
 ```
 
-The native launcher creates `vaelqairn-demo-target/.env` on first use, set to the local Ollama model. For another LLM, set `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODEL` there and restart. For Docker model settings, see [Running in Docker](vaelqairn-app/docs/operations/docker.md).
+On first use, a short setup asks for API keys (optional) and for Demo Bank's LLM: Ollama, OpenAI or another compatible API. It saves the answers in `vaelqairn-app/.env` and `vaelqairn-demo-target/.env`; edit these files and restart to change them. For Docker model settings, see [Running in Docker](vaelqairn-app/docs/operations/docker.md).
 
 ## Documentation
 

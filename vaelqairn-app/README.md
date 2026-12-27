@@ -23,7 +23,7 @@ npm --prefix frontend run build
 uv run vaelqairn                 # http://127.0.0.1:8321, opens your browser
 ```
 
-Nothing to test yet? `uv run vaelqairn mock-server` starts fake AI systems, including a deliberately vulnerable practice bot. To repeat tests in a pipeline, see [Automation and CI](docs/operations/automation.md).
+The first start offers to save API keys in `.env`; Enter skips each. Nothing to test yet? `uv run vaelqairn mock-server` starts fake AI systems, including a deliberately vulnerable practice bot. To repeat tests in a pipeline, see [Automation and CI](docs/operations/automation.md).
 
 ## Documentation
 

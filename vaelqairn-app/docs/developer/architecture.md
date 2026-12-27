@@ -151,7 +151,7 @@ What pacing, retries, the request cap and the failure breaker do is in [Concepts
   * *Redirects back to the app:* a tested system could redirect to the app's own API, and Vaelqairn's HTTP client would follow. Requests with the User-Agent of Vaelqairn's own clients (`vaelqairn/…`, `vaelqairn-…`) get HTTP 403 on every route. As a target may send another User-Agent, the shared HTTP client (`connectors/http.py`) also refuses any request or redirect hop to the app's own loopback address and port (`$VAELQAIRN_PORT`, set by `serve`).
 * `POST /api/targets/test` and `/api/targets/models` (the editor's unsaved values) fill masked secrets from the stored surface only while every URL field (`url`, `base_url`, `*_url`, `urls`, at any depth) still points at an origin the stored surface uses. Otherwise they answer 400 and the user re-enters the secrets, so a stored key is never sent to a new address before the target is saved.
 * Plugins are Python code run with the user's rights: `serve` imports every `*.py` file in the plugin directory, by default `./plugins` in the current directory. Don't start Vaelqairn inside a folder you don't trust, or point `--plugins-dir` / `VAELQAIRN_PLUGINS_DIR` elsewhere.
-* Secret fields are stored in plain text in the local SQLite database. Prefer `${ENV:NAME}` references: the value then never touches disk.
+* Secret fields are stored in plain text in the local SQLite database. Prefer `${ENV:NAME}` references: the value then never enters the database. It touches the disk only if you keep it in `.env` (plain text; `first_run.py`).
 
 ## Plugins
 

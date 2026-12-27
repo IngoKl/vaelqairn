@@ -225,7 +225,7 @@ Talks to any `…/chat/completions` endpoint: OpenAI, OpenRouter, vLLM (`http://
 * **Function tools with GPT-6 and later** work on Chat Completions only with `reasoning_effort` None. Test Connection warns, and the HTTP 400 is recorded as an `error` with that hint. To test tool use *with* reasoning, use [`openai_responses`](#openai-responses-api-openai_responses).
 * An error inside a 2xx answer (a stream's error event, a proxy's error envelope) keeps the text so far (`partial_text`). A code that stands for a rate limit or server failure (`rate_limit_exceeded`, `server_error`, or an HTTP status such as OpenRouter's `502`) counts as that status, so it is retried.
 * A broken request is an `error` (failed, not blocked): a rejected or unknown parameter, an unknown model or deployment, an exhausted quota, HTTP 404 / 405 (a wrong base URL). Content-policy rejections (`content_filter`, `content_policy_violation`, `invalid_prompt`) stay `app_error`, and so does `context_length_exceeded`: input that is too long is the boundary Limits and the Baseline length check measure.
-* `finish_reason: content_filter` sets `meta.blocked`. Examples: `examples/targets/openai.json`, `ollama.json`, `azure_openai.json`.
+* `finish_reason: content_filter` sets `meta.blocked`. Examples: `examples/targets/openai.json`, `ollama.json`, `azure_openai.json`, `openai_compatible.json` (any other provider, from `.env`).
 
 ## OpenAI Responses API (`openai_responses`)
 

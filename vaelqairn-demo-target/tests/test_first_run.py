@@ -1,0 +1,109 @@
+"""The first-run setup: the settings each choice writes, and when `serve` asks."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from dotenv import dotenv_values
+
+from demobank import cli, first_run
+from demobank.config import load_settings
+
+EXAMPLE = Path(__file__).resolve().parents[1] / ".env.example"
+LLM = ("OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL", "LLM_REASONING_EFFORT")
+
+
+@pytest.fixture
+def answers(monkeypatch, tmp_path):
+    """Answer the questions, hidden ones included, in order; an exhausted list is an end of input."""
+    monkeypatch.chdir(tmp_path)
+    Path(".env.example").write_bytes(EXAMPLE.read_bytes())
+    monkeypatch.setattr(first_run, "interactive", lambda: True)
+    for name in LLM:
+        monkeypatch.delenv(name, raising=False)
+
+    def give(*values: str) -> None:
+        queue = list(values)
+
+        def answer(prompt: str = "") -> str:
+            if not queue:
+                raise EOFError
+            return queue.pop(0)
+
+        monkeypatch.setattr("builtins.input", answer)
+        monkeypatch.setattr(first_run.getpass, "getpass", answer)
+
+    return give
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        (["", ""], ["http://127.0.0.1:11434/v1", "ollama", "qwen2.5:7b-instruct", None]),
+        (["2", "sk-#1", ""], ["https://api.openai.com/v1", "sk-#1", "gpt-6-luna", "none"]),
+        (["2", "sk-1", "gpt-4o"], ["https://api.openai.com/v1", "sk-1", "gpt-4o", None]),
+        (
+            ["9", "3", "nope", "http://localhost:1234/v1/", "", "", "a #b", '"Qwen3.8 27B KI:Inferenz.nrw"'],
+            ["http://localhost:1234/v1", "not-needed", "Qwen3.8 27B KI:Inferenz.nrw", None],
+        ),
+    ],
+)
+def test_choices(answers, given, expected):
+    answers(*given)
+    cli.main(["setup"])
+    written = dotenv_values(".env")
+    assert [written.get(name) for name in LLM] == expected
+    # Everything else is as in the example.
+    example = dotenv_values(EXAMPLE)
+    assert {k: v for k, v in written.items() if k not in LLM} == {
+        k: v for k, v in example.items() if k not in LLM
+    }
+
+
+def test_an_existing_file_is_kept(answers, capsys):
+    Path(".env").write_text("OPENAI_MODEL=mine\n")
+    answers()
+    cli.main(["setup"])
+    assert "exists: edit it" in capsys.readouterr().out
+    assert Path(".env").read_text() == "OPENAI_MODEL=mine\n"
+
+
+def test_cancelling_writes_nothing(answers):
+    answers("2")
+    with pytest.raises(SystemExit, match="nothing was saved"):
+        cli.main(["serve"])
+    assert not Path(".env").exists()
+
+
+@pytest.mark.parametrize(
+    ("given", "used"),
+    [
+        (["2", "", ""], "from-shell"),
+        (["2", "sk-mine", ""], "sk-mine"),
+        # Another provider never gets the key meant for OpenAI.
+        (["3", "https://api.example.com/v1", "sk-other", "m"], "sk-other"),
+        (["3", "https://api.example.com/v1", "", "m"], "not-needed"),
+    ],
+)
+def test_which_key_is_used_when_the_environment_has_one(answers, monkeypatch, given, used):
+    monkeypatch.setenv("OPENAI_API_KEY", "from-shell")
+    for name in ("OPENAI_BASE_URL", "OPENAI_MODEL"):
+        monkeypatch.setenv(name, "")
+    answers(*given)
+    cli.main(["setup"])
+    env = {k: v for k, v in dotenv_values(".env").items() if k == "OPENAI_API_KEY"}
+    Path("key.env").write_text(f"OPENAI_API_KEY={env['OPENAI_API_KEY']}\n")
+    assert load_settings("key.env").api_key == used
+
+
+@pytest.mark.parametrize(("args", "tty"), [(["--no-setup"], True), ([], False)])
+def test_no_questions_without_a_terminal_or_with_no_setup(answers, monkeypatch, tmp_path, args, tty):
+    import uvicorn
+
+    monkeypatch.setattr(first_run, "interactive", lambda: tty)
+    monkeypatch.setattr(first_run, "run_setup", lambda: pytest.fail("asked"))
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: None)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    cli.main(["serve", *args])
+    assert not Path(".env").exists()

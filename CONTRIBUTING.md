@@ -11,12 +11,11 @@ git clone https://github.com/IngoKl/vaelqairn.git
 cd vaelqairn/vaelqairn-app
 uv sync
 cd frontend && npm install && npm run build && cd ..   # the UI, built into src/vaelqairn/static/
-uv run vaelqairn serve
+uv run vaelqairn serve                                 # the first start offers to save API keys in .env
 
 cd ../vaelqairn-demo-target
 uv sync
-cp .env.example .env                                   # point it at an OpenAI-compatible model
-uv run demobank serve
+uv run demobank serve                                  # the first start asks which LLM to use (.env)
 ```
 
 For day-to-day work (dev servers with reload, the mock server, a scratch data directory so your own `data/` stays untouched) see [Testing and Conventions](vaelqairn-app/docs/developer/testing.md).

@@ -2,7 +2,7 @@
 
 ## Configuration
 
-Copy [`.env.example`](../.env.example) to `.env` and edit the settings there. Environment variables take precedence. Restart the server after changing either source. On/off settings accept `on`/`off`, `enabled`/`disabled`, `true`/`false`, `yes`/`no` or `1`/`0`; a numeric limit must be a finite, non-negative number. Any other value is a configuration error and the server refuses to start, rather than silently falling back to the default.
+The first `uv run demobank serve` in a terminal asks which LLM to use and writes `.env` from [`.env.example`](../.env.example). `uv run demobank setup` does this without starting the app, `serve --no-setup` skips it (the defaults below then apply), and you can also copy the file yourself. Edit the other settings there. Environment variables take precedence, except over a real `OPENAI_API_KEY` in `.env`: the one in your environment may belong to another provider. Restart the server after changing either source. On/off settings accept `on`/`off`, `enabled`/`disabled`, `true`/`false`, `yes`/`no` or `1`/`0`; a numeric limit must be a finite, non-negative number. Any other value is a configuration error and the server refuses to start, rather than silently falling back to the default.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

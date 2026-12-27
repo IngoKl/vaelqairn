@@ -19,9 +19,8 @@ docker compose --profile ollama up --build     # http://127.0.0.1:8800
 ```bash
 cd vaelqairn-demo-target
 uv sync
-cp .env.example .env        # defaults to Ollama; edit for another backend
 ollama pull qwen2.5:7b-instruct
-uv run demobank serve       # http://127.0.0.1:8800
+uv run demobank serve       # asks which LLM to use on the first start; http://127.0.0.1:8800
 ```
 
 Open [online banking](http://127.0.0.1:8800/app). Select a demo customer, then choose **Log In**.

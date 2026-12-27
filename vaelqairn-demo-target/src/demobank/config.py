@@ -14,11 +14,13 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 #: A local Ollama: no API key or cost, and the same model as compose.yaml.
 DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_MODEL = "qwen2.5:7b-instruct"
+#: What .env.example has or had as the key: not a real one, so a key in the environment is used instead.
+PLACEHOLDER_KEYS = {"", "ollama", "sk-replace-me"}
 
 
 @dataclass(frozen=True)
@@ -233,6 +235,11 @@ class Settings:
 def load_settings(env_file: str | os.PathLike[str] | None = ".env") -> Settings:
     if env_file:
         load_dotenv(env_file, override=False)
+        # The environment wins, except over a real key in .env: that one was entered for Demo Bank, while the
+        # one in the environment is often OpenAI's, and .env may name another provider.
+        key = dotenv_values(env_file).get("OPENAI_API_KEY") or ""
+        if key not in PLACEHOLDER_KEYS:
+            os.environ["OPENAI_API_KEY"] = key
     guards: dict[str, bool] = {}
     overridden: set[str] = set()
     for name in GUARDS:

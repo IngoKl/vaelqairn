@@ -16,4 +16,4 @@ ENV PATH="/app/.venv/bin:$PATH" DATA_DIR=/data PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 8800
 # 0.0.0.0 inside the container only: compose publishes the port on the host's 127.0.0.1.
-CMD ["demobank", "serve", "--host", "0.0.0.0", "--port", "8800"]
+CMD ["demobank", "serve", "--host", "0.0.0.0", "--port", "8800", "--no-setup"]

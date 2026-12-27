@@ -14,6 +14,7 @@ def _llm_returning(resp: object) -> OpenAILLM:
 
 
 def test_a_bad_port_or_data_folder_is_a_one_line_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)  # not the real .env, whose settings would leak into later tests
     for port in ("99999", "0", "-1", "abc"):
         with pytest.raises(SystemExit) as e:
             main(["serve", f"--port={port}"])

@@ -1,4 +1,4 @@
-"""Command line: `demobank serve` and `demobank reset`."""
+"""Command line: `demobank serve`, `demobank setup` and `demobank reset`."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import ipaddress
 import sys
 from urllib.parse import urlparse
 
+from . import first_run
 from .config import GUARDS, guard_env, load_settings
 
 BANNER = r"""
@@ -58,11 +59,33 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("serve", help="Start the web app and API")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=_port, default=8800)
+    s.add_argument(
+        "--no-setup", action="store_true", help="Do not ask for the LLM settings when there is no .env"
+    )
+    sub.add_parser(
+        "setup", help="Ask for the LLM settings and save them in .env (serve does so when there is none)"
+    )
     sub.add_parser(
         "reset",
         help="Restore the seed data and drop every change (transfers, chats, memory, KB edits), except the solved vulnerabilities",
     )
     args = parser.parse_args(argv)
+
+    if args.cmd == "setup":
+        if first_run.ENV_FILE.exists():
+            print(f"{first_run.ENV_FILE.resolve()} exists: edit it, or delete it to run the setup again.")
+        elif not first_run.interactive():
+            print("Setup skipped: it needs a terminal to ask in.")
+        else:
+            first_run.run_setup()
+        return
+    if (
+        args.cmd == "serve"
+        and not args.no_setup
+        and not first_run.ENV_FILE.exists()
+        and first_run.interactive()
+    ):
+        first_run.run_setup()
 
     try:
         settings = load_settings()

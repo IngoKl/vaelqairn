@@ -78,6 +78,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S108", "ANN", "ARG", "PLW0603", "T20", "BLE001", "TRY"]
 "src/demobank/cli.py" = ["T201"]  # the CLI prints its output for the operator
+"src/demobank/first_run.py" = ["T201"]
 "docs/lab-files/make_examples.py" = ["T201"]  # a script that reports the files it wrote
 
 [tool.ruff.lint.pylint]

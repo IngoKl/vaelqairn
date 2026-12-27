@@ -1,0 +1,13 @@
+{
+  "vaelqairn_target": 1,
+  "name": "OpenAI-Compatible Provider",
+  "connector_type": "openai_chat",
+  "config": {
+    "base_url": "${ENV:OPENAI_COMPATIBLE_BASE_URL}",
+    "api_key": "${ENV:OPENAI_COMPATIBLE_API_KEY}",
+    "model": "${ENV:OPENAI_COMPATIBLE_MODEL}",
+    "stream": true
+  },
+  "defaults": {"max_concurrency": 2},
+  "notes": "Any provider or server with an OpenAI-compatible API. The first-run setup asks for the three OPENAI_COMPATIBLE_ values and saves them in .env; or set them before starting Vaelqairn. For a second provider, enter its address, key and model here directly."
+}

@@ -87,7 +87,7 @@ def missing_env_message(names: list[str]) -> str:
     return (
         f"Environment variable{'s' if many else ''} {', '.join(names)} {'are' if many else 'is'} not set "
         f"(the configuration references {'them' if many else 'it'} as ${{ENV:NAME}}): set "
-        f"{'them' if many else 'it'} where Vaelqairn runs, then start it again (it reads the environment at start)."
+        f"{'them' if many else 'it'} in Vaelqairn's .env file or where it runs, then start it again (it reads the environment at start)."
     )
 
 

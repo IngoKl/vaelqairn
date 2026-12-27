@@ -27,7 +27,7 @@ On Linux with Docker Engine, `host.docker.internal` is the host's address on the
 
 Shell variables win over `.env` for `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `OPENAI_MODEL`: one exported for other tools reaches Demo Bank too, so unset it if you don't want that.
 
-The same `.env` takes every other setting from Demo Bank's [configuration reference](../../../vaelqairn-demo-target/docs/reference.md#configuration), such as the `GUARD_*` switches; its `.env.example` is a starting point. `compose.yaml` fixes `APP_BASE_URL` (`http://127.0.0.1:8800`) and `DATA_DIR` (`/data`). After changing `.env`, run `docker compose up -d`: it recreates Demo Bank and restarts Vaelqairn with it (they share one network).
+The same `.env` takes every other setting from Demo Bank's [configuration reference](../../../vaelqairn-demo-target/docs/reference.md#configuration), such as the `GUARD_*` switches; its `.env.example` is a starting point. The first-run setup of a native start does not run in containers, and the `.env` files it writes in the project folders are not used here. `compose.yaml` fixes `APP_BASE_URL` (`http://127.0.0.1:8800`) and `DATA_DIR` (`/data`). After changing `.env`, run `docker compose up -d`: it recreates Demo Bank and restarts Vaelqairn with it (they share one network).
 
 On the CPU, a 7B model in the Ollama container is slow. With an NVIDIA GPU and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (on Windows: Docker Desktop with the WSL 2 backend), uncomment the `deploy` block of the `ollama` service. Docker on macOS cannot use the Mac's GPU: run Ollama natively and use the second row.
 

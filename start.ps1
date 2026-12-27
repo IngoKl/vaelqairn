@@ -3,8 +3,8 @@
     Start Vaelqairn (http://127.0.0.1:8321) and Demo Bank (http://127.0.0.1:8800) together.
 .DESCRIPTION
     Checks for uv, builds the Vaelqairn UI when it is missing or older than its sources (needs Node.js 22.22+),
-    creates Demo Bank's .env from .env.example, checks that Ollama is running and has the configured model,
-    then runs both apps in this window.
+    asks for API keys and Demo Bank's LLM when an app has no .env yet, checks that Ollama is running and has
+    the configured model, then runs both apps in this window.
     Press Ctrl+C to stop both. Works with Windows PowerShell 5.1 and PowerShell 7.
 .PARAMETER NoBrowser
     Don't open the apps in the browser.
@@ -23,7 +23,8 @@ $BankUrl = 'http://127.0.0.1:8800'
 function Write-Warn([string]$Message) { Write-Host "WARNING: $Message" -ForegroundColor Yellow }
 function Stop-WithError([string]$Message) { Write-Host "ERROR: $Message" -ForegroundColor Red; exit 1 }
 
-# $Key as Demo Bank will see it: the environment wins over .env, as in the app. From .env, the last
+# $Key as Demo Bank will see it: the environment wins over .env, as in the app (which
+# prefers a real OPENAI_API_KEY in .env; for the checks below that makes no difference). From .env, the last
 # assignment of $Key, without quotes or a trailing comment.
 function Get-EnvValue([string]$Key) {
     $fromEnvironment = [Environment]::GetEnvironmentVariable($Key)
@@ -74,6 +75,21 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Stop-WithError 'uv is not installed: https://docs.astral.sh/uv/'
 }
 
+# --- First-run setup -------------------------------------------------------------------------------
+# Asks for API keys and the LLM, and writes .env. Without a terminal it does nothing: the defaults apply.
+function Invoke-Setup([string]$Dir, [string]$Command) {
+    if (Test-Path -LiteralPath (Join-Path $Dir '.env')) { return }
+    Push-Location -LiteralPath $Dir
+    try {
+        uv run $Command setup
+        if ($LASTEXITCODE -ne 0) { Stop-WithError 'The setup did not finish (see above).' }
+    } finally {
+        Pop-Location
+    }
+}
+Invoke-Setup $App 'vaelqairn'
+Invoke-Setup $Bank 'demobank'
+
 function Build-Ui {
     Push-Location -LiteralPath (Join-Path $App 'frontend')
     try {
@@ -115,11 +131,6 @@ if (-not (Test-Path -LiteralPath $UiIndex)) {
             Write-Warn 'The Vaelqairn UI sources changed since the last build, but Node.js 22.22+ is missing: starting with the old UI.'
         }
     }
-}
-
-if (-not (Test-Path -LiteralPath (Join-Path $Bank '.env'))) {
-    Copy-Item -LiteralPath (Join-Path $Bank '.env.example') -Destination (Join-Path $Bank '.env')
-    Write-Warn 'Created vaelqairn-demo-target\.env from .env.example. Set OPENAI_BASE_URL, OPENAI_API_KEY and OPENAI_MODEL there.'
 }
 
 # --- Ollama ----------------------------------------------------------------------------------------
@@ -164,8 +175,8 @@ if (-not $usesOllama -and -not $usesLocal -and (Get-EnvValue 'OPENAI_API_KEY') -
 # --- Start both apps -------------------------------------------------------------------------------
 $procs = @(
     @(
-        Start-App 'Vaelqairn' $AppUrl $App @('run', 'vaelqairn', 'serve', '--no-browser')
-        Start-App 'Demo Bank' $BankUrl $Bank @('run', 'demobank', 'serve')
+        Start-App 'Vaelqairn' $AppUrl $App @('run', 'vaelqairn', 'serve', '--no-browser', '--no-setup')
+        Start-App 'Demo Bank' $BankUrl $Bank @('run', 'demobank', 'serve', '--no-setup')
     ) | Where-Object { $_ }
 )
 if ($procs.Count -eq 0) {
