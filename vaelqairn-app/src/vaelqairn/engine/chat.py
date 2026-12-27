@@ -316,8 +316,8 @@ class ChatManager:
         return self._holder(await self._live(run_id))
 
     def _holder(self, live: _Live) -> str | None:
-        holder = self.m.turns.holder(live.turn)
-        return holder if holder != CHAT_TURN else None
+        """The run that has the system, or that waits for another chat's message to end and is next."""
+        return next((name for name in self.m.turns.ahead(live.turn) if name != CHAT_TURN), None)
 
     def _check_turn(self, live: _Live) -> None:
         """A message in between would join the history a run is using, and the run's the chat's."""

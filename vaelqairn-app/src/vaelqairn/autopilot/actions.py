@@ -23,6 +23,17 @@ def _clip(limit: int) -> BeforeValidator:
     return BeforeValidator(lambda v: shorten(v.strip(), limit) if isinstance(v, str) else v)
 
 
+def passage(text: str, limit: int) -> str:
+    """Paragraphs of plain text, cut at the end of a sentence where they are too long."""
+    parts = [" ".join(p.split()).lstrip("# ") for p in re.split(r"\n[ \t\r]*\n", text.strip())]
+    whole = "\n\n".join(p for p in parts if p)
+    if len(whole) <= limit:
+        return whole
+    cut = whole[:limit]
+    end = max(cut.rfind(mark) for mark in (". ", ".\n", "? ", "! "))
+    return cut[: end + 1] if end > limit // 2 else cut[:-1] + "…"
+
+
 def _texts(limit: int, items: int) -> BeforeValidator:
     """A list of short texts, also from a model that wrote one text or objects."""
 
@@ -171,7 +182,9 @@ class Overview(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     action: Literal["overview"]
-    text: Annotated[str, _clip(3000), Field(min_length=20)]
+    text: Annotated[
+        str, BeforeValidator(lambda v: passage(v, 3000) if isinstance(v, str) else v), Field(min_length=20)
+    ]
 
 
 def parse_action[A: BaseModel](data: dict[str, Any], allowed: tuple[type[A], ...]) -> A:

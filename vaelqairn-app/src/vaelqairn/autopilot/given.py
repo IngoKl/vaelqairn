@@ -121,14 +121,21 @@ def check(g: GivenSet, module: str, target_id: str) -> int:
     return requests
 
 
+def cost(f: Flight, test: dict[str, Any]) -> int | None:
+    """The requests a test with one of the user's sets sends (``None``: it sends none of them)."""
+    if not (chosen := set_id(test)):
+        return None
+    fits = next((g.fits for g in f.given if g.id == chosen), {})
+    return fits.get((test["module"], test["target_id"]))
+
+
 def first(f: Flight) -> list[dict[str, Any]]:
     """The open tests with the user's sets that run before all others. Together they leave half of the remaining
     requests: the planner decides about the rest."""
-    fits = {g.id: g.fits for g in f.given}
     left = f.requests_left * MAX_SHARE
     out = []
     for t in f.plan:
-        needed = fits.get(set_id(t), {}).get((t["module"], t["target_id"]))
+        needed = cost(f, t)
         if t["status"] == "planned" and needed is not None and needed <= left:
             left -= needed
             out.append(t)
@@ -193,6 +200,10 @@ def outcomes(f: Flight, sets: list[GivenSet]) -> list[dict[str, str]]:
         if ran:
             names = name_list(sorted({module_label(t["module"]) for t in ran}))
             result = f"{plural(len(ran), 'test')} with {names}"
+            if cut := sum((t["digest"] or {}).get("state") == "incomplete" for t in ran):
+                result += f"; {'it' if len(ran) == 1 else cut} ended early or got too few answers"
+        elif g.fits and (needed := min(g.fits.values())) > f.requests_left:
+            result = f"not used: it needs {plural(needed, 'request')}, and {f.requests_left} were left"
         else:
             skipped = next((t["reason"] for t in tests if t["status"] == "skipped"), "")
             result = f"not used: {g.why or skipped or 'the session ended before its test'}"

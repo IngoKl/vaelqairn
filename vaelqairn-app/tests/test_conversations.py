@@ -236,4 +236,22 @@ async def test_turns_never_deadlock_and_name_the_holder():
     await asyncio.wait_for(
         asyncio.gather(*(work(f"r{i}", ["x", "y"] if i % 2 else ["y", "x"]) for i in range(10))), 5
     )
-    assert len(order) == 10 and turns.holder("x") is None
+    assert len(order) == 10 and turns.holder("x") is None and turns.ahead("x") == []
+
+
+async def test_who_waits_for_a_turn_is_ahead_of_who_asks_next():
+    turns = Turns()
+    async with turns.take(["x"], "chat"):
+        waits = [asyncio.create_task(_turn(turns, name)) for name in ("run", "late")]
+        await asyncio.sleep(0)
+        assert turns.ahead("x") == ["chat", "run", "late"]
+        waits[1].cancel()  # one that is stopped while it waits leaves the queue
+        await asyncio.gather(waits[1], return_exceptions=True)
+        assert turns.ahead("x") == ["chat", "run"]
+    await waits[0]
+    assert turns.ahead("x") == []
+
+
+async def _turn(turns: Turns, name: str) -> None:
+    async with turns.take(["x"], name):
+        pass

@@ -76,8 +76,7 @@ export function spillEmpty({ status, accounts }: Pick<AutopilotSessionDetail, 's
 export function phaseStates(s: Pick<AutopilotSession, 'status' | 'phase' | 'phases'>): ((typeof PHASES)[number] & { state: 'done' | 'current' | 'open' })[] {
   const phases = PHASES.filter((p) => s.phases.includes(p.id))
   const at = phases.findIndex((p) => p.id === s.phase)
-  const finished = s.status === 'completed' || s.status === 'stopped'
-  return phases.map((p, i) => ({ ...p, state: i < at || (i === at && finished) ? 'done' : i === at ? 'current' : 'open' }))
+  return phases.map((p, i) => ({ ...p, state: i < at || (i === at && s.status === 'completed') ? 'done' : i === at ? 'current' : 'open' }))
 }
 
 /** The session after a live event. A step replaces its earlier version or joins in order. */

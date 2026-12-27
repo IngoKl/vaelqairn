@@ -30,7 +30,7 @@ from vaelqairn.serialize import (
     project_findings,
     result_evidence,
 )
-from vaelqairn.util import now_iso
+from vaelqairn.util import name_list, now_iso
 
 router = APIRouter(prefix="/findings", tags=["findings"])
 
@@ -417,7 +417,7 @@ async def create_finding(body: FindingIn, st: AppState = Depends(state)) -> dict
         if run is None and involved:
             found = {r.id: r for r in (await s.execute(select(Run).where(Run.id.in_(involved)))).scalars()}
             sources = [found[r.run_id] for r in rows if r.run_id in found]
-        names = {(r.target_snapshot or {}).get("name") for r in sources}
+        names = [str((r.target_snapshot or {}).get("name") or "") for r in sources]
         surfaces = {_surface_name(r) for r in sources}
         modules = list(dict.fromkeys(r.module for r in sources))
         techniques = [t for m in modules or [None] for t in atlas_for(m, body.category)]
@@ -430,7 +430,7 @@ async def create_finding(body: FindingIn, st: AppState = Depends(state)) -> dict
             description=body.description,
             recommendation=body.recommendation,
             run_id=run.id if run else None,
-            target_name=next(iter(names)) if len(names) == 1 else None,
+            target_name=name_list(names, 3) or None,
             surface_name=next(iter(surfaces)) if len(surfaces) == 1 else None,
             module=modules[0] if modules else None,
             atlas=atlas if atlas is not None else list(dict.fromkeys(techniques)),

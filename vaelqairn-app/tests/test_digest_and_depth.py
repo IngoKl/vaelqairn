@@ -9,8 +9,10 @@ from typing import Any
 import pytest
 
 from vaelqairn import depth, registry
+from vaelqairn.browser.available import Availability
 from vaelqairn.digest import FollowUp, digest_summary
 from vaelqairn.engine.launch import cases_for, pack_snapshot
+from vaelqairn.modules import rendered_output
 from vaelqairn.modules.indirect_prompt_injection import _was_read
 from vaelqairn.modules.object_access import ObjectAccessModule, ObjectAccessParams
 from vaelqairn.modules.session_isolation import IsolationParams, SessionIsolationModule
@@ -68,7 +70,9 @@ def test_quick_keeps_every_comparison_and_is_reproducible(mid: str):
 
 
 @pytest.mark.parametrize("mid", QUICK)
-def test_quick_sends_less_and_is_a_valid_run(mid: str):
+def test_quick_sends_less_and_is_a_valid_run(mid: str, monkeypatch: pytest.MonkeyPatch):
+    # Whether this computer has a browser is not the question here.
+    monkeypatch.setattr(rendered_output, "availability", lambda: Availability(""))
     cls = MODULES[mid]
     base = _params(cls)
     params, before = depth.apply_params(cls, base, "quick")

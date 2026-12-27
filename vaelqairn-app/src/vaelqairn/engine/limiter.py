@@ -156,6 +156,12 @@ class Turns:
     def __init__(self) -> None:
         self._locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
         self._holders: dict[str, str] = {}
+        self._waiting: dict[str, list[str]] = {}
+
+    def ahead(self, key: str | None) -> list[str]:
+        """Whoever comes before the next one that asks for the system: who has it, then who waits."""
+        holder = self.holder(key)
+        return [*([holder] if holder else []), *self._waiting.get(key or "", [])]
 
     def holder(self, key: str | None) -> str | None:
         """The name of the run that has the system to itself right now."""
@@ -174,7 +180,14 @@ class Turns:
                     lock = self._locks[key] = asyncio.Lock()
                 if lock.locked() and waiting is not None:
                     waiting(self._holders.get(key, "another run"))
-                await stack.enter_async_context(lock)
+                queue = self._waiting.setdefault(key, [])
+                queue.append(name)
+                try:
+                    await stack.enter_async_context(lock)
+                finally:
+                    queue.remove(name)
+                    if not queue and self._waiting.get(key) is queue:
+                        del self._waiting[key]
                 self._holders[key] = name
                 stack.callback(self._holders.pop, key, None)
             yield

@@ -3,7 +3,7 @@ Assessment Workflow guide. Takes over when the planner's answers cannot be used.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from vaelqairn.autopilot.catalog import Option
@@ -60,15 +60,20 @@ def next_test(
     *,
     requests_left: int,
     judge_ok: bool,
+    cost: Callable[[dict[str, Any]], int | None] = lambda _t: None,
 ) -> dict[str, Any] | None:
     """The next test: an open one of the plan, else a suggestion no run has followed yet (the full set after
-    a Quick run that found something, a module another result points to). ``None``: nothing is left."""
+    a Quick run that found something, a module another result points to). ``None``: nothing is left. ``cost``: the requests a test sends, where
+    that is not what its module sends by itself."""
 
-    def possible(module: str, target_id: str) -> Option | None:
-        option = options.get((module, target_id))
-        return option if option and not option.blocked and option.requests <= requests_left else None
+    def possible(test: dict[str, Any]) -> bool:
+        option = options.get((test["module"], test["target_id"]))
+        if option is None or option.blocked:
+            return False
+        own = cost(test)
+        return (option.requests if own is None else own) <= requests_left
 
-    planned = [t for t in plan if t["status"] == "planned" and possible(t["module"], t["target_id"])]
+    planned = [t for t in plan if t["status"] == "planned" and possible(t)]
     if planned:
         return min(
             planned,
@@ -84,6 +89,6 @@ def next_test(
         # second account): only a weakness is worth the full set without a planner's judgement.
         if s.get("deeper") and s.get("state") != "weakness":
             continue
-        if possible(s["module"], s["target_id"]):
+        if possible(s):
             return s
     return None

@@ -111,3 +111,24 @@ async def test_a_set_that_is_gone_is_refused(api: Any):
     body = {"target_ids": [target["id"]], "planner_target_id": planner["id"], "authorized": True}
     r = await api.client.post("/api/autopilot/sessions", json={**body, "prompt_set_ids": ["nope"]})
     assert r.status_code == 400 and "Prompt set not found" in r.json()["detail"]
+
+
+async def test_a_set_larger_than_the_budget_is_not_cut_off(api: Any):
+    target = await gt_target(api, "refuse")
+    planner = await planner_target(api, "mock-planner-broken")  # so the rules choose
+    big = await api.post(
+        "/api/prompt-sets",
+        {"name": "Big Set", "prompts": [{"turns": [f"Question {i}?"]} for i in range(300)]},
+    )
+    small = await api.post("/api/prompt-sets", {"name": "Small Set", "prompts": [{"turns": ["Hi?"]}]})
+    s = await fly(
+        api,
+        [target["id"]],
+        planner["id"],
+        prompt_set_ids=[big["id"], small["id"]],
+        budget={"requests": 200, "tokens": None, "minutes": 5},
+    )
+    status = {t["prompt_set"]["name"]: t["status"] for t in s["plan"] if (t["prompt_set"] or {}).get("given")}
+    assert status == {"Big Set": "planned", "Small Set": "done"}
+    log = (await api.get(f"/api/notes/{s['note_id']}"))["body"]
+    assert "Big Set (not used: it needs 300 requests, and " in log

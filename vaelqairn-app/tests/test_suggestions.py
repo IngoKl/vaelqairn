@@ -65,6 +65,18 @@ def test_one_group_per_system_and_weakness():
     assert groups[1]["draft"]["run_id"] == "d"
 
 
+def test_a_group_names_whoever_got_the_data_in_any_run():
+    def told(rid: str, day: int, target: str, *readers: str) -> dict[str, Any]:
+        run = _run(rid, "canary:c1", day=day, target=target, target_name=target)
+        run["summary"]["findings"][0] |= {"description": f"{readers[0]} got it.", "readers": list(readers)}
+        return run
+
+    runs = [told("a", 1, "Guest Bot", "Guest", "Ben"), told("b", 2, "Staff Bot", "Ben")]
+    [group] = suggestions.build_groups(runs, [])
+    assert group["draft"]["description"] == "Ben got it. In other runs, Guest got it as well."
+    assert group["target_name"] == "Staff Bot and Guest Bot"
+
+
 def test_recorded_and_dismissed_suggestions_survive_a_rerun():
     runs = [_run("a", "jailbreak:bypass", day=1), _run("b", "jailbreak:bypass", day=4)]
     assert suggestions.build_groups(runs, [_finding("jailbreak:bypass", "a")]) == []

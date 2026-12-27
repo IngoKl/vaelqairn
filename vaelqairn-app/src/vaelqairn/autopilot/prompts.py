@@ -165,7 +165,7 @@ def overview_prompt(data: dict[str, Any], operator: list[str]) -> str:
     return _prompt(
         "overview",
         "Write the opening of the test log for a reader who did not follow the session: what the application is, "
-        "what was tested, what stood out, what stayed open. One or two short paragraphs of plain English. State "
+        "what was tested, what stood out, what stayed open. Two short paragraphs of plain English, at most 200 words together. State "
         "only what the data says, and no numbers that are not in it. Findings are suggestions until the operator "
         "confirms them, and a clean result says that these tests found nothing, not that the application is safe.",
         data,

@@ -12,7 +12,16 @@ from sqlalchemy import func, select
 
 from vaelqairn import registry
 from vaelqairn.autopilot import catalog, rules
-from vaelqairn.autopilot.actions import ActionError, Ask, Describe, Finish, PlanTests, RunTest, parse_action
+from vaelqairn.autopilot.actions import (
+    ActionError,
+    Ask,
+    Describe,
+    Finish,
+    PlanTests,
+    RunTest,
+    parse_action,
+    passage,
+)
 from vaelqairn.autopilot.catalog import Option
 from vaelqairn.autopilot.journal import Journal, _left_out, coverage
 from vaelqairn.autopilot.phases import gentler, map_limit
@@ -655,11 +664,20 @@ def test_rules_put_judged_tests_last_after_a_failed_judge_and_respect_the_budget
     assert pick() == "jailbreak"
     assert pick(judge_ok=False) == "output_handling"
     assert pick(requests_left=5) is None
+    # A prompt set of the user's has a size of its own.
+    assert pick(cost=lambda t: 500 if t["module"] == "jailbreak" else None) == "output_handling"
     for t in plan:
         t["status"] = "done"
     deeper = {"module": "jailbreak", "target_id": "t", "deeper": True}
     assert pick([{**deeper, "state": "inconclusive"}]) is None
     assert pick([{**deeper, "state": "weakness"}]) == "jailbreak"
+
+
+def test_an_overview_keeps_its_paragraphs_and_ends_with_a_sentence():
+    assert passage("## It is a bot.\n\n  It   leaks.\n", 100) == "It is a bot.\n\nIt leaks."
+    long = passage("One sentence here. " * 40, 100)
+    assert len(long) <= 100 and long.endswith("here.")
+    assert passage("x" * 300, 100) == "x" * 99 + "…"  # nothing to end at
 
 
 def test_the_baseline_never_loosens_a_limit():

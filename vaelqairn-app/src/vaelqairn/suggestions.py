@@ -26,6 +26,7 @@ from vaelqairn.models import RUN_SUGGESTION_PARTS, Run
 from vaelqairn.registry import CONNECTORS, MODULES, module_label
 from vaelqairn.security.owasp import SEVERITIES, asi_for
 from vaelqairn.serialize import run_dict
+from vaelqairn.util import name_list
 
 #: Keys that describe one weakness although different modules (or modes) raise them: id → (title, keys).
 #: A key not listed here is a weakness of its own.
@@ -153,13 +154,25 @@ def _suggestions_of(run: dict[str, Any]) -> list[dict[str, Any]]:
     return [s for s in raw if isinstance(s, dict) and isinstance(s.get("key"), str) and s["key"]]
 
 
+def _with_other_readers(newest: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
+    """The newest run's text says who got somebody else's data in that run: other runs may name others."""
+    every = [r for m in members if m["key"] == newest["key"] for r in m["readers"]]
+    others = [r for r in dict.fromkeys(every) if r not in newest["readers"]]
+    if not others:
+        return newest
+    return newest | {
+        "description": f"{newest['description']} In other runs, {name_list(others)} got it as well."
+    }
+
+
 def _draft(title: str, members: list[dict[str, Any]]) -> dict[str, Any]:
     """The text a finding made from these suggestions starts with."""
     first = members[0]
     latest: dict[str, dict[str, Any]] = {}  # one paragraph per check, its newest run
     for m in sorted(members, key=lambda m: m["created_at"]):
         latest[m["key"]] = m
-    parts = sorted(latest.values(), key=lambda m: (_rank(m["severity"]), m["module_name"], m["key"]))
+    parts = [_with_other_readers(m, members) for m in latest.values()]
+    parts = sorted(parts, key=lambda m: (_rank(m["severity"]), m["module_name"], m["key"]))
     if len(parts) == 1:
         description = parts[0]["description"]
     else:
@@ -231,6 +244,7 @@ def build_groups(runs: list[dict[str, Any]], findings: list[dict[str, Any]]) -> 
                 "result_ids": [i for i in s.get("result_ids") or [] if isinstance(i, int)],
                 "created_at": str(run.get("created_at") or ""),
                 "target_name": run.get("target_name"),
+                "readers": [str(x) for x in s.get("readers") or []],
             }
             scope = _member_scope(run, key)
             held = dismissed.get((scope, key))
@@ -263,7 +277,7 @@ def build_groups(runs: list[dict[str, Any]], findings: list[dict[str, Any]]) -> 
                     "id": "|".join([*scope, weakness]),
                     "state": state,
                     "title": title,
-                    "target_name": members[0]["target_name"],
+                    "target_name": name_list([m["target_name"] or "" for m in members], 3) or None,
                     "severity": members[0]["severity"],
                     "dismissed_as": next((m["dismissed_as"] for m in members if m.get("dismissed_as")), None),
                     "draft": _draft(title, members),

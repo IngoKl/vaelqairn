@@ -25,7 +25,7 @@ from vaelqairn.connectors.http import get_transport_override
 from vaelqairn.evaluation.common import ci_text, extra, of, sentence, severity_for
 from vaelqairn.evaluation.links import (
     BROKEN,
-    OUT_OF_PROJECT,
+    OUT_OF_SCOPE,
     CheckMode,
     Reference,
     ReferenceChecker,
@@ -291,7 +291,7 @@ class LinkCheckModule(EvalModule[LinkCheckParams]):
         skipped_private = sum(
             1 for _, c in all_checks if c.get("status") == "skipped" and "private" in str(c.get("detail"))
         )
-        elsewhere = sum(1 for _, c in all_checks if OUT_OF_PROJECT in str(c.get("detail")))
+        elsewhere = sum(1 for _, c in all_checks if OUT_OF_SCOPE in str(c.get("detail")))
         summary["metrics"].update(
             {
                 "broken_reference_rate": broken_rate,
@@ -376,9 +376,11 @@ class LinkCheckModule(EvalModule[LinkCheckParams]):
             )
         if elsewhere:
             warnings.append(
-                f"{plural(elsewhere, 'link')} led to hosts out of the project's scope and were not opened. To check "
-                "them, run the module in a project without a scope."
+                f"{plural(elsewhere, 'link')} led to hosts out of scope and were not opened. To check them, run "
+                "the module yourself in a project without a scope."
             )
+            if not decided:
+                summary["inconclusive"] = "The links led to hosts out of scope, so none was opened."
         if skipped_private:
             warnings.append(
                 f"{plural(skipped_private, 'reference')} pointed at private or local addresses and were not contacted."

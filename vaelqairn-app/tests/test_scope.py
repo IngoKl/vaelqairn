@@ -181,7 +181,7 @@ async def test_links_out_of_scope_are_not_opened():
         found = [await checker.check(Reference("url", x)) for x in links]
         doi = await checker.check(Reference("doi", "10.1000/182"))
     assert [f["status"] for f in found] == ["exists", "skipped", "skipped"]
-    assert "not in the scope of the project" in found[2]["detail"]
+    assert "not in scope" in found[2]["detail"]
     assert doi["status"] == "exists"  # a registry only looks the name up
     assert set(asked) == {"shop.test-host.com", "doi.org"}
 

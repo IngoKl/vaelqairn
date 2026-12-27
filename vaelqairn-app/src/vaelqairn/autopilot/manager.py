@@ -60,6 +60,7 @@ from vaelqairn.scope import (
     tidy,
 )
 from vaelqairn.secrets import is_env_ref, missing_env, missing_env_message, resolve_env
+from vaelqairn.suggestions import build_groups, project_runs
 from vaelqairn.surfaces import parse_ref, ref_surface, ref_target_id
 from vaelqairn.util import name_list, now_iso, plural
 
@@ -406,9 +407,15 @@ class AutopilotManager:
             await f.tell("Failed", error or "", "err")
         elif status == "completed":
             tests = sum(t["status"] == "done" for t in f.plan)
-            found = len(f.state.get("suggestions") or [])
+            found = await self._suggested(f)
             parts = [plural(tests, "test"), plural(found, "suggested finding") if found else ""]
             await f.tell("Finished", " · ".join(p for p in parts if p), "ok")
+
+    async def _suggested(self, f: Flight) -> int:
+        """The findings the session's runs suggest, counted as the Findings page lists them."""
+        async with self.db.session() as s:
+            runs = await project_runs(s, f.session.project_id)
+        return len(build_groups([r for i, r in runs.items() if i in (f.state.get("spent") or {})], []))
 
     # --- controls ----------------------------------------------------------------------------------------
     def _flight(self, session_id: str) -> Flight:

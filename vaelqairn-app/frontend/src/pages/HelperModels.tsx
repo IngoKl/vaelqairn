@@ -36,11 +36,11 @@ export function HelperModelsPage() {
   })
   const running = status?.running ?? null
   const busy = !!running || !!status?.queued.length
-  // A model's result is there once the next one starts, or none is left.
+  // A model's result is there once the next one starts, or none is left. A quick one may never be seen running.
   const measuring = running?.target_id ?? null
   useEffect(() => {
     void qc.invalidateQueries({ queryKey: keys.targets })
-  }, [measuring, qc])
+  }, [measuring, busy, qc])
 
   const [sp, setSp] = useSearchParams()
   const editParam = sp.get('edit')

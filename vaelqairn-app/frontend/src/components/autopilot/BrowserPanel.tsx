@@ -21,7 +21,11 @@ export function BrowserPanel({ session }: { session: AutopilotSessionDetail }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 text-[13px]">
           <p className="font-medium break-words">{step.title}</p>
-          <p className="text-xs break-all text-muted">{[textOf(step.detail.account), textOf(step.detail.url), fmtTime(step.created_at)].filter(Boolean).join(' · ')}</p>
+          <p className="text-xs break-words text-muted">
+            {textOf(step.detail.account) && `${textOf(step.detail.account)} · `}
+            {textOf(step.detail.url) && <span className="break-all">{`${textOf(step.detail.url)} · `}</span>}
+            <span className="whitespace-nowrap">{fmtTime(step.created_at)}</span>
+          </p>
         </div>
         <div className="flex shrink-0 gap-1">
           <Button size="sm" disabled={at <= 0} onClick={() => go(at - 1)}>

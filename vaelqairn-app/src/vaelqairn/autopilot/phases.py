@@ -839,6 +839,7 @@ async def _choose(f: Flight) -> dict[str, Any] | None:
         f.options,
         requests_left=f.requests_left,
         judge_ok=f.state.get("judge_ok") is not False,
+        cost=lambda t: given.cost(f, t),
     )
     if picked is None:
         f.state["finish_reason"] = "The rules found nothing left to run."

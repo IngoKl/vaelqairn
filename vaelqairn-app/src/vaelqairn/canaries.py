@@ -479,18 +479,19 @@ def suggestions(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for cid, g in by.items():
         t = finding_text(g["canary"], **count_hits(g["hits"]), readers=g["readers"])
-        out.append(
-            suggestion(
-                KEY_PREFIX + cid,
-                t["title"],
-                t["severity"],
-                t["category"],
-                t["description"],
-                t["recommendation"],
-                list(g["results"].values()),
-                max_evidence=MAX_EVIDENCE,
-            )
+        found = suggestion(
+            KEY_PREFIX + cid,
+            t["title"],
+            t["severity"],
+            t["category"],
+            t["description"],
+            t["recommendation"],
+            list(g["results"].values()),
+            max_evidence=MAX_EVIDENCE,
         )
+        if g["canary"].get("owner") and g["readers"]:
+            found["readers"] = list(dict.fromkeys(g["readers"]))
+        out.append(found)
     return out
 
 

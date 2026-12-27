@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { useAllTargets, usePromptSets, useSuggestions } from '../../api/hooks'
+import { useAllTargets, usePromptSets, useSettings, useSuggestions } from '../../api/hooks'
 import type { AutopilotSessionDetail, AutopilotTest, Severity } from '../../api/types'
 import { digestOf, sessionActive } from '../../lib/autopilot'
 import { DEPTH_LABEL } from '../../lib/depth'
@@ -116,8 +116,10 @@ export function FindingsPanel({ session }: { session: AutopilotSessionDetail }) 
 export function SetupPanel({ session }: { session: AutopilotSessionDetail }) {
   const { data: targets = [] } = useAllTargets()
   const { data: sets = [] } = usePromptSets()
+  const { data: settings } = useSettings()
   const s = session.settings
   const helper = (ref: string | null) => (ref ? (targets.find((t) => t.id === ref.split('/')[0])?.name ?? 'Deleted Target') : null)
+  const appDefault = (ref: string | null | undefined) => (ref ? `App Default: ${helper(ref)}` : 'None')
   const guidance = session.steps.filter((x) => x.kind === 'guidance')
   const rows: [string, ReactNode][] = [
     ...(s.web
@@ -130,8 +132,8 @@ export function SetupPanel({ session }: { session: AutopilotSessionDetail }) {
       : []),
     ['Targets', session.targets.map((t) => t.name).join(', ') || 'None yet'],
     ['Planner', session.rules_only ? `${helper(s.planner_target_id)} (rules took over)` : helper(s.planner_target_id)],
-    ['LLM Judge', helper(s.judge_target_id) ?? 'App default, if set'],
-    ['Attacker LLM', helper(s.attacker_target_id) ?? 'App default, if set'],
+    ['LLM Judge', helper(s.judge_target_id) ?? appDefault(settings?.judge_target_id)],
+    ['Attacker LLM', helper(s.attacker_target_id) ?? appDefault(settings?.attacker_target_id)],
     ['Budget', [`${fmtInt(s.budget.requests)} requests`, plural(s.budget.minutes, 'minute'), s.budget.tokens ? `${fmtInt(s.budget.tokens)} tokens` : ''].filter(Boolean).join(', ')],
     ...(s.web ? ([['Test Accounts', s.permissions.create_accounts ? `Up to ${s.web.new_accounts.per_role} with the role ${s.web.new_accounts.role}` : 'None created']] satisfies [string, ReactNode][]) : []),
     ['Your Prompt Sets', s.prompt_set_ids?.length ? s.prompt_set_ids.map((id) => sets.find((x) => x.id === id)?.name ?? 'Deleted Set').join(', ') : 'None'],

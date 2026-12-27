@@ -260,8 +260,8 @@ def _private(ip: str) -> bool:
     return not addr.is_global or addr.is_multicast
 
 
-#: How a link that was not opened for the project's scope is told from the others.
-OUT_OF_PROJECT = "not in the scope of the project"
+#: How a link that was not opened for the scope (the project's, or an Autopilot session's) is told from the others.
+OUT_OF_SCOPE = "not in scope"
 
 
 class ReferenceChecker:
@@ -369,7 +369,7 @@ class ReferenceChecker:
             if parts.scheme not in ("http", "https") or not parts.hostname:
                 return {"status": "unknown", "detail": f"Unsupported URL {current[:200]}"}
             if scope and not scope.allows(current):
-                return {"status": "skipped", "detail": f"{parts.hostname} is {OUT_OF_PROJECT}; not contacted"}
+                return {"status": "skipped", "detail": f"{parts.hostname} is {OUT_OF_SCOPE}; not contacted"}
             if problem := await self._host_problem(parts.hostname):
                 return problem
             resp = await self._client.head(current)

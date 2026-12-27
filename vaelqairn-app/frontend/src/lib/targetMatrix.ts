@@ -66,7 +66,9 @@ export function cellText(cell: TargetMatrixCell): string {
 const md = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
 
 export const marksExplained = (m: TargetMatrix) =>
-  `Higher / Lower: differs from the reference by more than chance, corrected for ${plural(m.comparisons, 'comparison')}. No mark is not proof that two targets behave the same.`
+  m.comparisons
+    ? `Higher / Lower: differs from the reference by more than chance, corrected for ${plural(m.comparisons, 'comparison')}. No mark is not proof that two targets behave the same.`
+    : 'No rate here could be compared with the reference, so nothing is marked as higher or lower.'
 
 export function matrixMarkdown(m: TargetMatrix): string {
   const head = ['Module', 'Measure', ...m.targets.map((t) => (t.id === m.reference ? `${t.name} (reference)` : t.name))]

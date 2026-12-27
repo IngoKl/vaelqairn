@@ -96,7 +96,8 @@ describe('session state', () => {
     // A web application is explored and connected first.
     expect(states({ status: 'running', phase: 'connect', phases: ['explore', 'connect', ...phases] }).slice(0, 3)).toEqual(['explore done', 'connect current', 'profile open'])
     expect(states({ status: 'completed', phase: 'document', phases }).at(-1)).toBe('document done')
-    // One that failed did not finish the phase it was in.
+    // One that failed or was stopped did not finish the phase it was in.
+    expect(states({ status: 'stopped', phase: 'test', phases }).slice(-2)).toEqual(['test current', 'document open'])
     expect(states({ status: 'failed', phase: 'profile', phases }).slice(0, 2)).toEqual(['profile current', 'understand open'])
     expect(['running', 'paused', 'interrupted', 'completed'].map((status) => sessionActive({ status } as never))).toEqual([true, true, false, false])
   })
