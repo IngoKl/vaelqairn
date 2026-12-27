@@ -29,6 +29,11 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       # --strict fails the build on broken links, anchors and images, and on pages a project's
       # docs/README.md doesn't list, as it does locally.
+      # The build script is linted with Vaelqairn's rules (docs/generator/ruff.toml).
+      - name: Lint the build script
+        run: |
+          uvx ruff check docs/generator
+          uvx ruff format --check docs/generator
       - name: Build the site
         run: uv run docs/generator/build.py --strict --clean
       - name: Upload the site

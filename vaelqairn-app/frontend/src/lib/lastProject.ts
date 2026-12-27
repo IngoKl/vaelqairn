@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { LAST_PROJECT_KEY, sectionPath, type ProjectSection } from './paths'
+import { sectionPath, type ProjectSection } from './paths'
+import { STORAGE_KEYS } from './storageKeys'
 
 /** The last project the user worked in, kept in localStorage (memory only when storage is unavailable). */
 let memory: string | null = null
@@ -8,7 +9,7 @@ const listeners = new Set<() => void>()
 
 export function readLastProject(): string | null {
   try {
-    if (!memoryOnly) memory = localStorage.getItem(LAST_PROJECT_KEY)
+    if (!memoryOnly) memory = localStorage.getItem(STORAGE_KEYS.lastProject)
     return memory
   } catch {
     return memory
@@ -18,8 +19,8 @@ export function readLastProject(): string | null {
 function write(id: string | null) {
   memory = id
   try {
-    if (id) localStorage.setItem(LAST_PROJECT_KEY, id)
-    else localStorage.removeItem(LAST_PROJECT_KEY)
+    if (id) localStorage.setItem(STORAGE_KEYS.lastProject, id)
+    else localStorage.removeItem(STORAGE_KEYS.lastProject)
     memoryOnly = false
   } catch {
     memoryOnly = true
@@ -39,7 +40,7 @@ export function forgetProject(id: string) {
 function subscribe(listener: () => void) {
   listeners.add(listener)
   const onStorage = (e: StorageEvent) => {
-    if (e.storageArea === localStorage && (e.key === LAST_PROJECT_KEY || e.key === null)) {
+    if (e.storageArea === localStorage && (e.key === STORAGE_KEYS.lastProject || e.key === null)) {
       memoryOnly = false
       listener()
     }

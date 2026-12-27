@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { STORAGE_KEYS } from './storageKeys'
 
 /** How the manual chat shows target replies. A per-viewer convenience kept in localStorage. */
 export interface ReplyRender {
@@ -8,7 +9,6 @@ export interface ReplyRender {
   images: boolean
 }
 
-const REPLY_RENDER_KEY = 'vaelqairn.chat.replyRender'
 export const DEFAULT_REPLY_RENDER: ReplyRender = { markdown: true, images: false }
 
 export function parseReplyRender(raw: string | null): ReplyRender {
@@ -26,7 +26,7 @@ export function parseReplyRender(raw: string | null): ReplyRender {
 
 function read(): ReplyRender {
   try {
-    return parseReplyRender(localStorage.getItem(REPLY_RENDER_KEY))
+    return parseReplyRender(localStorage.getItem(STORAGE_KEYS.replyRender))
   } catch {
     return DEFAULT_REPLY_RENDER
   }
@@ -38,7 +38,7 @@ export function useReplyRender(): [ReplyRender, (patch: Partial<ReplyRender>) =>
     setValue((prev) => {
       const next = { ...prev, ...patch }
       try {
-        localStorage.setItem(REPLY_RENDER_KEY, JSON.stringify(next))
+        localStorage.setItem(STORAGE_KEYS.replyRender, JSON.stringify(next))
       } catch {
         /* storage unavailable: this page only */
       }

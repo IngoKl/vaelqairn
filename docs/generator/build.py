@@ -28,21 +28,24 @@ import functools
 import html
 import http.server
 import json
-import os
 import posixpath
 import re
 import shutil
 import sys
 import threading
 import time
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote, unquote
 
 from markdown_it import MarkdownIt
+from markdown_it.renderer import RendererHTML
 from markdown_it.token import Token
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
+from pygments.lexer import Lexer
 from pygments.lexers import BashLexer, TextLexer, get_lexer_by_name, get_lexer_for_filename
 from pygments.styles import get_all_styles
 from pygments.util import ClassNotFound
@@ -53,7 +56,7 @@ OUT = HERE.parent / "html"
 SITE_NAME = "Vaelqairn Docs"
 FAVICON = ROOT / "vaelqairn-app" / "frontend" / "public" / "favicon.svg"
 MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs"
-SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.I)
+SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -117,7 +120,7 @@ def esc(s: str) -> str:
     return html.escape(s, quote=True)
 
 
-def lexer_for(lang: str = "", filename: str = ""):
+def lexer_for(lang: str = "", filename: str = "") -> Lexer:
     try:
         if lang:
             return get_lexer_by_name(lang)
@@ -234,7 +237,9 @@ class Site:
             if part == ".":
                 continue
             if folder not in self.names:
-                self.names[folder] = set(os.listdir(ROOT / folder)) if (ROOT / folder).is_dir() else set()
+                self.names[folder] = (
+                    {p.name for p in (ROOT / folder).iterdir()} if (ROOT / folder).is_dir() else set()
+                )
             if part not in self.names[folder]:
                 return False
             folder = posixpath.join(folder, part)
@@ -399,7 +404,7 @@ def assign_trails(items: list[dict], trail: tuple[str, ...]) -> None:
             assign_trails(it["children"], (*trail, it["label"]))
 
 
-def pages_in(items: list[dict]):
+def pages_in(items: list[dict]) -> Iterator[Any]:
     for it in items:
         if "page" in it:
             yield it["page"]
@@ -451,7 +456,7 @@ def code_html(code: str, lang: str) -> str:
     )
 
 
-def _fence(self, tokens, idx, options, env):
+def _fence(self: RendererHTML, tokens: Sequence[Token], idx: int, options: Any, env: Any) -> str:
     tok = tokens[idx]
     lang = tok.info.strip().split()[0] if tok.info.strip() else ""
     if lang == "mermaid":
@@ -460,16 +465,16 @@ def _fence(self, tokens, idx, options, env):
     return code_html(tok.content, lang)
 
 
-def _code_block(self, tokens, idx, options, env):
+def _code_block(self: RendererHTML, tokens: Sequence[Token], idx: int, options: Any, env: Any) -> str:
     return code_html(tokens[idx].content, "")
 
 
-def _heading_open(self, tokens, idx, options, env):
+def _heading_open(self: RendererHTML, tokens: Sequence[Token], idx: int, options: Any, env: Any) -> str:
     t = tokens[idx]
     return f'<{t.tag} id="{esc(t.meta["id"])}">'
 
 
-def _heading_close(self, tokens, idx, options, env):
+def _heading_close(self: RendererHTML, tokens: Sequence[Token], idx: int, options: Any, env: Any) -> str:
     t, hid = tokens[idx], tokens[idx - 2].meta.get("id", "")
     anchor = (
         f'<a class="anchor" href="#{esc(hid)}" aria-label="Link to this section">#</a>'
@@ -525,7 +530,7 @@ def render_tokens(tokens: list[Token], env: dict) -> str:
             + "</p>"
         ),
         out,
-        flags=re.S,
+        flags=re.DOTALL,
     )
 
 
@@ -932,7 +937,7 @@ def watched(site: Site) -> dict[Path, float]:
 
 def serve(port: int, site: Site) -> None:
     class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *args) -> None:
+        def log_message(self, *args: Any) -> None:
             pass
 
     handler = functools.partial(Quiet, directory=str(OUT))
@@ -947,7 +952,7 @@ def serve(port: int, site: Site) -> None:
             if now != state:
                 try:
                     site = build()
-                except Exception as exc:  # keep serving; the next save may fix it
+                except Exception as exc:  # noqa: BLE001  keep serving; the next save may fix it
                     print(f"  build failed: {exc}")
                 state = watched(site)
     except KeyboardInterrupt:

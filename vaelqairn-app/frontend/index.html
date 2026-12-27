@@ -7,7 +7,7 @@
     <title>Vaelqairn</title>
     <script>
       try {
-        const t = localStorage.getItem('vq-theme')
+        const t = localStorage.getItem('vaelqairn.theme') // STORAGE_KEYS.theme
         const dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
         if (dark) document.documentElement.classList.add('dark')
       } catch {}

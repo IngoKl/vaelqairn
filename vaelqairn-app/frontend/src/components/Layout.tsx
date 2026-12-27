@@ -7,6 +7,7 @@ import { useBeaconStatus, useMeta, useProjects } from '../api/hooks'
 import type { Project } from '../api/types'
 import { useLastProject } from '../lib/lastProject'
 import { parseProjectPath, PROJECT_PAGES, projectPath, switchProjectPath, type ProjectSection } from '../lib/paths'
+import { STORAGE_KEYS } from '../lib/storageKeys'
 import { cn, errorMessage, isolate } from '../lib/utils'
 import { NotificationBell } from './notifications'
 import { Button, EmptyState, Kbd, Loading, Menu, MenuItem, MenuLabel, MenuSeparator } from './ui'
@@ -68,7 +69,7 @@ function useTheme(): [boolean, () => void] {
     () =>
       setDark((d) => {
         try {
-          localStorage.setItem('vq-theme', d ? 'light' : 'dark')
+          localStorage.setItem(STORAGE_KEYS.theme, d ? 'light' : 'dark')
         } catch {
           /* storage unavailable */
         }

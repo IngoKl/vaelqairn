@@ -1,6 +1,7 @@
 /** Notifications about finished work (``vaelqairn/notifications.py``). */
 import type { AppNotification } from '../api/types'
 import { projectPath, runDetailPath } from './paths'
+import { STORAGE_KEYS } from './storageKeys'
 
 /** Where a notification leads; null when what it is about is gone. */
 export function notificationPath(n: Pick<AppNotification, 'kind' | 'project_id' | 'ref'>): string | null {
@@ -16,14 +17,12 @@ export function arrived(items: AppNotification[], seen: number | null): AppNotif
   return seen === null ? [] : items.filter((n) => n.id > seen && !n.read).reverse()
 }
 
-const DESKTOP_KEY = 'vq-desktop-notifications'
-
 export const desktopSupported = () => typeof Notification !== 'undefined'
 
 /** Switched on here and allowed by the browser. */
 export function desktopOn(): boolean {
   try {
-    return desktopSupported() && Notification.permission === 'granted' && localStorage.getItem(DESKTOP_KEY) === '1'
+    return desktopSupported() && Notification.permission === 'granted' && localStorage.getItem(STORAGE_KEYS.desktopNotifications) === '1'
   } catch {
     return false
   }
@@ -33,7 +32,7 @@ export function desktopOn(): boolean {
 export async function setDesktop(on: boolean): Promise<boolean> {
   if (on && desktopSupported() && Notification.permission !== 'granted') await Notification.requestPermission()
   try {
-    localStorage.setItem(DESKTOP_KEY, on ? '1' : '0')
+    localStorage.setItem(STORAGE_KEYS.desktopNotifications, on ? '1' : '0')
   } catch {
     /* storage unavailable */
   }

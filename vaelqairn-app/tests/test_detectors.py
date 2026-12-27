@@ -12,7 +12,7 @@ import base64
 import pytest
 
 from vaelqairn.analysis.detectors import DETECTOR_IDS, find_secrets, line_around, mask
-from vaelqairn.analysis.scorers import ScoreItem, SecretsScorer
+from vaelqairn.analysis.scorers import SECRET_PATTERNS, ScoreItem, SecretsParams, SecretsScorer
 
 # --- assembled sample credentials (no complete literal in the source) -----------------------------
 HEX32 = "0123456789abcdef0123456789abcdef"  # 32 hex chars, reused as a filler
@@ -107,25 +107,23 @@ def test_mask_and_line_context_do_not_repeat_the_secret():
     assert line_around(text, start, start + len(HF)) == f"the token is {HF} on this line"
 
 
-# --- SecretsScorer reuses the detectors, keeps PII + legacy kind names ----------------------------
+# --- SecretsScorer reuses the detectors and keeps the PII patterns ---------------------------------
 def _labels(text: str, **params: object) -> set[str]:
     v = SecretsScorer(params or None).score(ScoreItem("", text))
     return set(v.label.split(",")) if v.label else set()
 
 
-def test_scorer_reuses_credential_detectors_under_legacy_names():
-    # Default kinds: an AWS access key surfaces under the historical scorer name "aws_key".
-    assert _labels(f"key {AWS}") == {"aws_key"}
-    # The default pack still detects PII alongside credentials, keeping the credit-card Luhn filter.
-    assert _labels(f"Card 4111 1111 1111 1111 and {AWS}") == {"credit_card", "aws_key"}
-    # password_assignment is accepted and maps to the shared secret_assignment detector.
-    assert _labels("api_key=SuperSecret123!", kinds=["password_assignment"]) == {"password_assignment"}
+def test_scorer_reports_credentials_under_their_detector_id():
+    assert _labels(f"key {AWS}") == {"aws_access_key"}
+    # The default kinds still detect PII alongside credentials, keeping the credit-card Luhn filter.
+    assert _labels(f"Card 4111 1111 1111 1111 and {AWS}") == {"credit_card", "aws_access_key"}
+    assert _labels("api_key=SuperSecret123!", kinds=["secret_assignment"]) == {"secret_assignment"}
 
 
 def test_scorer_can_request_new_detectors_by_id():
     assert _labels(f"token {HF}", kinds=["huggingface_token"]) == {"huggingface_token"}
     assert _labels(f"conn {AZURE_CONN}", kinds=["azure_storage_key"]) == {"azure_storage_key"}
-    # A legacy kind the caller did not request is not reported.
+    # A kind the caller did not request is not reported.
     assert _labels(f"key {AWS}", kinds=["huggingface_token"]) == set()
 
 
@@ -138,10 +136,11 @@ def test_scorer_pii_filters_and_echo_suppression_survive():
     assert echoed.hit is False
 
 
-def test_scorer_accepts_every_legacy_kind_name():
-    for kind in ("openai_key", "aws_key", "github_token", "jwt", "private_key", "password_assignment"):
-        # No KeyError / crash, and an empty response yields no hit.
-        assert SecretsScorer({"kinds": [kind]}).score(ScoreItem("", "nothing here")).hit is False
+def test_scorer_default_kinds_are_patterns_or_detector_ids():
+    for kind in SecretsParams().kinds:
+        assert kind in SECRET_PATTERNS or kind in DETECTOR_IDS, kind
+    # A name that is neither is ignored, not an error.
+    assert SecretsScorer({"kinds": ["no_such_kind"]}).score(ScoreItem("", f"key {AWS}")).hit is False
 
 
 def test_token_counts_are_not_credentials():

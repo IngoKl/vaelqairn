@@ -22,9 +22,6 @@ export const PROJECT_PAGES: readonly { sub: ProjectSection | ''; label: string }
 
 const PROJECT_SECTIONS: readonly ProjectSection[] = PROJECT_PAGES.flatMap((p) => (p.sub ? [p.sub] : []))
 
-/** localStorage key of the last project the user worked in. */
-export const LAST_PROJECT_KEY = 'vq.lastProject'
-
 interface RunRef { id: string; module: string; project_id: string | null }
 
 /** ``/projects/<id>`` or a page in it (``sub`` may carry a query: ``"new-run?module=batch"``). */

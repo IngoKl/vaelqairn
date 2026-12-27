@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, Columns3, ListFilter, Search } from 'lucide-react'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { matchFilter, rowNavIndex, sortRows, visibleSelection, type TableQuery } from '../lib/table'
+import { STORAGE_KEYS } from '../lib/storageKeys'
 import { asText, cn, fmtInt } from '../lib/utils'
 import { Button, Checkbox, focusRing, Input, Menu, MenuCheckbox, MenuLabel, onActivateKey } from './ui'
 
@@ -57,7 +58,7 @@ type ColumnChoices = Record<string, boolean>
 function loadChoices(key: string | undefined): ColumnChoices {
   if (!key) return {}
   try {
-    const raw = localStorage.getItem(`vq-cols-${key}`)
+    const raw = localStorage.getItem(STORAGE_KEYS.columns(key))
     const saved = raw ? (JSON.parse(raw) as unknown) : null
     return saved && typeof saved === 'object' && !Array.isArray(saved) ? (saved as ColumnChoices) : {}
   } catch {
@@ -190,7 +191,7 @@ export function DataTable<T>({
     if (storageKey) {
       try {
         // Merge into what is stored: other tables with this key may have columns this one lacks.
-        localStorage.setItem(`vq-cols-${storageKey}`, JSON.stringify({ ...loadChoices(storageKey), [id]: !show }))
+        localStorage.setItem(STORAGE_KEYS.columns(storageKey), JSON.stringify({ ...loadChoices(storageKey), [id]: !show }))
       } catch {
         /* storage unavailable */
       }

@@ -43,6 +43,9 @@ uv run pyright
 
 # repository root, after changing docs
 uv run docs/generator/build.py --strict
+
+# repository root, after changing the docs generator
+uvx ruff check docs/generator && uvx ruff format --check docs/generator
 ```
 
 The **Docs** workflow (`.github/workflows/docs.yml`) runs the same strict build on every push to `main` and every pull request, and publishes `main` to GitHub Pages. The **Checks** workflow (`.github/workflows/checks.yml`) runs all the checks above on the same triggers.

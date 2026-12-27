@@ -1,0 +1,9 @@
+# The docs build script follows Vaelqairn's lint rules, with what a command-line script needs.
+extend = "../../vaelqairn-app/pyproject.toml"
+
+[lint]
+extend-ignore = [
+    "T20",     # a command-line script reports with print
+    "ARG001",  # markdown-it render rules have a fixed signature
+    "ARG005",
+]

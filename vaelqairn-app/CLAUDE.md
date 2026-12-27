@@ -176,7 +176,7 @@ docs/           README.md (the index; the docs site's sidebar), operations/ (gui
 - **Module views** are registered as loaders in `frontend/src/modules/registry.tsx` (each its own chunk); New Run groups modules by their `category`, `group` (security) and `order`. A new module needs them, and a page in `docs/modules/` listed in `docs/README.md` under its New Run group.
 - **Docs:** operator guides go in `docs/operations/`, module pages in `docs/modules/`, contracts and internals in `docs/developer/`. Each module page has In Simple Terms (teaches the concept), How It Works, Parameters, Reading the Results, Watch Out For, Test Data and optionally Further Reading. Shared concepts live once (`operations/concepts.md`, `operations/security-testing.md`) and are linked, not repeated. When a module changes, update its page; list every page in `docs/README.md`.
 - **Security-oriented work** (packs, security modules, attacker and judge prompts, practice bot, beacon) has its own `security-engineer` subagent (`.claude/agents/security-engineer.md`); see `../CLAUDE.md`.
-- Python: ruff (line length 110), type hints, `from __future__ import annotations`. Frontend: strict TypeScript, TanStack Query hooks in `api/hooks.ts`, shared UI primitives in `components/ui.tsx`.
+- Python: ruff (line length 110), type hints, `from __future__ import annotations`. Frontend: strict TypeScript, TanStack Query hooks in `api/hooks.ts`, shared UI primitives in `components/ui.tsx`. Every localStorage key is named `vaelqairn.<what>` and declared in `lib/storageKeys.ts`.
 
 ## Gotchas
 
