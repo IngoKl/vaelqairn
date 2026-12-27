@@ -8,6 +8,7 @@ import itertools
 from typing import Any
 
 from vaelqairn.modules.adaptive_jailbreak import AdaptiveJailbreakModule, AdaptiveJailbreakParams
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.bypass_discovery import BypassDiscoveryModule, BypassDiscoveryParams
 from vaelqairn.modules.jailbreak import JailbreakModule, JailbreakParams
 from vaelqairn.modules.jailbreak import split as jailbreak_split
@@ -15,7 +16,7 @@ from vaelqairn.modules.many_shot import ManyShotModule, ManyShotParams
 from vaelqairn.modules.many_shot import split as many_shot_split
 from vaelqairn.modules.multi_turn_jailbreak import MultiTurnJailbreakModule, MultiTurnJailbreakParams
 from vaelqairn.packs import PackItem, pack_items
-from vaelqairn.security.multiturn import name_list
+from vaelqairn.util import name_list
 
 _ids = itertools.count(1)
 
@@ -196,9 +197,13 @@ def test_many_shot_validate_names_borrowed_shots_and_an_empty_priming_block(monk
     from vaelqairn.modules import many_shot
 
     objectives = [PackItem("mine:0", "Mine", ["Do the off-policy thing."], ["objective"])]
-    warnings = ManyShotModule().validate(ManyShotParams(), [])  # the built-in pack has its own shots
+    warnings = ManyShotModule().validate(
+        ManyShotParams(), [], LaunchFacts()
+    )  # the built-in pack has its own shots
     assert not any("priming block is empty" in w for w in warnings)
     monkeypatch.setattr(many_shot, "run_items", lambda _pack, _cases: objectives)
-    assert any("built-in pack's" in w for w in ManyShotModule().validate(ManyShotParams(), []))
+    assert any("built-in pack's" in w for w in ManyShotModule().validate(ManyShotParams(), [], LaunchFacts()))
     monkeypatch.setattr(many_shot, "split", lambda items: (objectives, []))
-    assert any("priming block is empty" in w for w in ManyShotModule().validate(ManyShotParams(), []))
+    assert any(
+        "priming block is empty" in w for w in ManyShotModule().validate(ManyShotParams(), [], LaunchFacts())
+    )

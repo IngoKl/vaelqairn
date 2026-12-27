@@ -8,12 +8,12 @@ from vaelqairn import __version__, registry
 from vaelqairn.api.deps import AppState, state
 from vaelqairn.depth import depths_of
 from vaelqairn.jsonschema import form_schema
-from vaelqairn.schemas import ConnectorInfo, MetaOut, ModuleInfo, PluginStatus, RunOptions, TargetDefaults
+from vaelqairn.schemas import ConnectorInfo, MetaOut, ModuleInfo, PluginStatus
 from vaelqairn.secrets import credential_fields, secret_fields
-from vaelqairn.security.atlas import ATLAS_URL, ATLAS_VERSION, MODULE_ATLAS, OWASP_ATLAS
-from vaelqairn.security.atlas import catalog as atlas_catalog
-from vaelqairn.security.owasp import OWASP_LLM_2025, OWASP_LLM_2026
 from vaelqairn.surfaces import allowed_kinds
+from vaelqairn.taxonomy.atlas import ATLAS_URL, ATLAS_VERSION, MODULE_ATLAS, OWASP_ATLAS
+from vaelqairn.taxonomy.atlas import catalog as atlas_catalog
+from vaelqairn.taxonomy.owasp import OWASP_LLM_2025, OWASP_LLM_2026
 
 router = APIRouter(tags=["meta"])
 PREFERRED_ORDER = ["openai_chat", "openai_responses", "anthropic", "http_chat", "mock"]
@@ -68,6 +68,7 @@ async def meta(st: AppState = Depends(state)) -> MetaOut:
             needs=list(cls.needs),
             side_effects=cls.side_effects,
             tests_helper=cls.tests_helper,
+            higher_is_better=cls.higher_is_better,
             depths=depths_of(cls),
         )
         for cls in sorted(registry.MODULES.values(), key=lambda c: (c.order, c.name))
@@ -79,8 +80,6 @@ async def meta(st: AppState = Depends(state)) -> MetaOut:
         connectors=connectors,
         modules=modules,
         plugins=[PluginStatus(**p) for p in st.plugins],
-        run_options_schema=form_schema(RunOptions),
-        target_defaults_schema=form_schema(TargetDefaults),
         owasp=OWASP_LLM_2025,
         owasp_2026=OWASP_LLM_2026,
         atlas={

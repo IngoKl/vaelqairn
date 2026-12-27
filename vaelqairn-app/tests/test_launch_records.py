@@ -7,12 +7,12 @@ from typing import Any
 
 from sqlalchemy import text
 
-from vaelqairn.db import merged_notes
 from vaelqairn.export.report import render_html, render_markdown
+from vaelqairn.migrations import merged_notes
 from vaelqairn.modules.mcp_analysis import JUDGED_ITEMS, McpAnalysisModule, McpAnalysisParams, judge_prompt
 from vaelqairn.modules.surface_discovery import (
-    _CRAWL_FETCH_CAP,
-    _MAX_AI_DOC_BODY,
+    CRAWL_FETCH_CAP,
+    MAX_AI_DOC_BODY,
     SurfaceDiscoveryModule,
     SurfaceDiscoveryParams,
 )
@@ -151,7 +151,7 @@ def test_surface_discovery_flags_an_incomplete_map():
     results = [_probe(i, phase="probe") for i in range(5)]
     sd = module.summarize(results, params)["surface_discovery"]
     assert sd["truncated"] is True and sd["limits_hit"] == ["request_budget"]
-    crawl = [_probe(i, phase="crawl") for i in range(_CRAWL_FETCH_CAP)]
+    crawl = [_probe(i, phase="crawl") for i in range(CRAWL_FETCH_CAP)]
     sd = module.summarize(crawl, SurfaceDiscoveryParams())["surface_discovery"]
     assert sd["limits_hit"] == ["crawl_cap"]
     summary = module.summarize(results[:2], params)
@@ -165,7 +165,7 @@ def test_surface_discovery_flags_an_incomplete_map():
 def test_surface_discovery_marks_ai_docs_stored_shorter_than_the_file():
     doc = {"kind": "llms_txt", "content": "x" * 10}
     short = _probe(1, phase="ai_surface", status=200, exists=True, length=10, ai_doc=doc)
-    long = _probe(2, phase="ai_surface", status=200, exists=True, length=_MAX_AI_DOC_BODY + 1, ai_doc=doc)
+    long = _probe(2, phase="ai_surface", status=200, exists=True, length=MAX_AI_DOC_BODY + 1, ai_doc=doc)
     # a run from before the body was recorded: only the 1500-character preview is stored
     preview_only = _probe(
         3, phase="ai_surface", status=200, exists=True, length=2000, ai_doc={"kind": "llms_txt"}

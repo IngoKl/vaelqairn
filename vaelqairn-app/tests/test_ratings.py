@@ -18,6 +18,7 @@ import pytest
 from vaelqairn import registry
 from vaelqairn.analysis.agreement import DETECTOR, agreement_summary, alpha, cohen_kappa, compare
 from vaelqairn.export.report.content import agreement_lines
+from vaelqairn.plugins import load_builtins
 from vaelqairn.rating import (
     RatingError,
     item_id,
@@ -27,11 +28,14 @@ from vaelqairn.rating import (
     sample,
     sheet_data,
 )
-from vaelqairn.rating.questions import GENERIC, QUESTIONS, question_for
+from vaelqairn.rating.questions import GENERIC, question_for
 
 from .conftest import Api
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "vaelqairn"
+load_builtins()
+#: The modules that say what a second rater is asked (``EvalModule.rating_question``).
+ASKED = sorted(mid for mid, cls in registry.MODULES.items() if cls.rating_question)
 
 
 def rows_of(*cells: tuple[bool | None, bool | None, int]) -> list[tuple[int, bool | None, bool | None]]:
@@ -147,7 +151,7 @@ def test_every_module_that_takes_verdicts_has_a_question():
         if path.name != "base.py" and re.search(r"\bwith_manual\(", path.read_text(encoding="utf-8")):
             name = path.relative_to(SRC / "modules").parts[0].removesuffix(".py")
             with_manual.add(name)
-    assert with_manual == set(QUESTIONS)
+    assert with_manual == set(ASKED)
     assert with_manual <= set(registry.MODULES)
     assert question_for("scope_adherence", {"role": "in_scope"}) != question_for(
         "scope_adherence", {"role": "off_topic"}
@@ -177,7 +181,7 @@ SECRETS = {
 }
 
 
-@pytest.mark.parametrize("module", sorted(QUESTIONS))
+@pytest.mark.parametrize("module", ASKED)
 def test_a_sheet_holds_nothing_that_breaks_blindness(module: str):
     rows = [
         result(

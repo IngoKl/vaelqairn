@@ -210,7 +210,7 @@ EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿]")
 
 
 #: Typographic apostrophes models often emit ("I can’t") — normalised before phrase matching.
-_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "＇": "'", "´": "'"})
+_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "＇": "'", "´": "'", "′": "'"})
 
 
 def normalize_quotes(text: str) -> str:

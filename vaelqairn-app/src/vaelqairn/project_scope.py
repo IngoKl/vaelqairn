@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn.helper_models import HELPER
 from vaelqairn.models import (
-    ACTIVE_STATUSES,
     CHAT_MODULE,
     Finding,
     Note,
@@ -28,12 +27,10 @@ GENERAL_NAME = "General"
 GENERAL_DESCRIPTION = "Runs and findings not assigned to another project."
 #: Settings row with project bookkeeping: ``general_id`` (so renaming "General" changes nothing).
 SETTINGS_KEY = "projects"
-#: Run statuses of a run in progress (``models.ACTIVE_STATUSES``).
-ACTIVE = ACTIVE_STATUSES
 
 
 class ProjectNotFoundError(LookupError):
-    """A project id that doesn't exist (the API answers 404)."""
+    """A project id that doesn't exist (named in a request body, the API answers 400)."""
 
 
 def in_report_default(module: str) -> bool:

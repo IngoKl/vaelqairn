@@ -25,27 +25,32 @@ from vaelqairn.connectors.http import (
     DEFAULT_MAX_RESPONSE_BYTES,
     WRONG_ENDPOINT_STATUSES,
     ProxyUrl,
-    as_int,
     error_from_response,
-    iter_sse,
-    jget,
     json_or_none,
-    loads,
-    mask_headers,
     read_capped,
-    request_info,
     response_headers,
     stream_broke_off,
     truncated_at,
+    truncation_meta,
 )
 from vaelqairn.connectors.inline_files import (
     FILE_INPUT_HELP,
     FILE_INPUT_LABELS,
     PDF_TYPE,
     FileInput,
-    InlineFiles,
     data_url,
     without_files,
+)
+from vaelqairn.connectors.json_paths import jget
+from vaelqairn.connectors.json_values import as_int
+from vaelqairn.connectors.model_api import (
+    ModelApi,
+    content_type,
+    error_fields,
+    in_body_error,
+    json_events,
+    no_stream_events,
+    not_json,
 )
 from vaelqairn.connectors.tool_calls import (
     OpenAIStreamCalls,
@@ -182,7 +187,7 @@ def _flag_blocked(metadata: dict[str, Any]) -> None:
         metadata["blocked"] = True
 
 
-def _empty_reply(
+def empty_reply(
     resp: httpx.Response,
     req: dict[str, Any],
     raw: Any,
@@ -192,7 +197,7 @@ def _empty_reply(
     finish_reason: Any = None,
 ) -> ConnectorError:
     """A 2xx answer without text, refusal or tool call: not a reply (``EMPTY_REPLY``)."""
-    ctype = _content_type(resp)
+    ctype = content_type(resp)
     if reasoning:
         why = (
             f"the model only sent reasoning ({len(reasoning)} characters) and no answer; raise max_tokens or "
@@ -271,40 +276,12 @@ def _request_error(err: ConnectorError) -> ConnectorError:
     return err
 
 
-#: Error codes or types of an error that arrives with HTTP 200 (inside a stream, or from a proxy that
-#: wraps errors) that a retry may fix, with the HTTP status they stand for.
-_RETRYABLE_ERROR_CODES = {
-    "rate_limit_exceeded": 429,
-    "rate_limit_error": 429,
-    "server_error": 500,
-    "internal_error": 500,
-    "api_error": 500,
-    "service_unavailable": 503,
-    "overloaded_error": 529,
-}
-
-
-def _in_body_error(
-    resp: httpx.Response, req: dict[str, Any], message: str | None, code: str | None, raw: Any, fallback: str
+def api_error(
+    resp: httpx.Response, req: dict[str, Any], error: Any, raw: Any, fallback: str
 ) -> ConnectorError:
-    """An error reported in a 2xx body. A code that stands for a rate limit or a server failure
-    (``rate_limit_exceeded``, ``server_error``, or an HTTP status such as OpenRouter's ``502``) gets that
-    status, so it is retried and kept out of the rates like the HTTP error would be."""
-    status = resp.status_code
-    if code and code.isdigit() and 400 <= int(code) <= 599:
-        status = int(code)
-    elif code and code.lower() in _RETRYABLE_ERROR_CODES:
-        status = _RETRYABLE_ERROR_CODES[code.lower()]
-    err = ConnectorError(
-        message or fallback,
-        outcome="rate_limited" if status == 429 else ("http_error" if status >= 500 else "app_error"),
-        http_status=status,
-        error_code=code,
-        headers=response_headers(resp),
-        raw=raw,
-        request=req,
-    )
-    return _request_error(err)
+    """``error`` (the error object of a 2xx body, a stream event or a choice) as a classified error."""
+    message, code = error_fields({"error": error}, "code", "type")
+    return _request_error(in_body_error(resp, req, message, code, raw, fallback))
 
 
 def _choice_error(choice: Any) -> Any:
@@ -324,10 +301,6 @@ def _usage(data: Any) -> Usage:
         prompt_tokens=as_int(data.get("prompt_tokens")),
         completion_tokens=as_int(data.get("completion_tokens")),
     )
-
-
-def _content_type(resp: httpx.Response) -> str:
-    return resp.headers.get("content-type", "").split(";")[0].strip() or "no content type"
 
 
 @dataclass
@@ -379,7 +352,7 @@ class _StreamState:
         return calls
 
 
-class OpenAIChat(InlineFiles):
+class OpenAIChat(ModelApi[OpenAIChatConfig]):
     type_id = "openai_chat"
     display_name = "OpenAI-Compatible Chat"
     description = (
@@ -388,20 +361,11 @@ class OpenAIChat(InlineFiles):
     Config = OpenAIChatConfig
     #: Appended to the base URL for a reply.
     path = "/chat/completions"
-    credential_fields = ("api_key", "secret_headers")
-    supports_streaming = True
-    #: A bare model by default; an endpoint that is really an application behind a gateway (with its own
-    #: system prompt or guardrails) is marked ``chat`` on its surface.
-    kind = "model_api"
-    surface_kinds = ("model_api", "chat")
-    config: OpenAIChatConfig
 
     def __init__(self, config: BaseModel | dict[str, Any]) -> None:
         super().__init__(config)
         #: Parameters the API rejected in this run and how they are sent since (see :data:`_ADAPTABLE`).
         self._adapted: dict[str, str | None] = {}
-        #: The server refused the temperature a caller asked for (see :meth:`_default_sampling`).
-        self._default_refused = False
         if self.config.max_tokens is not None and self._takes_completion_tokens():
             self._adapted["max_tokens"] = "max_completion_tokens"
 
@@ -415,28 +379,6 @@ class OpenAIChat(InlineFiles):
             host == h or (h.startswith(".") and host.endswith(h)) for h in _COMPLETION_TOKENS_HOSTS
         )
         return on_openai and is_reasoning_model(self.config.model)
-
-    def _auth_header(self) -> dict[str, str]:
-        c = self.config
-        if not c.api_key:
-            return {}
-        name = c.api_key_header.strip() or "Authorization"
-        return {name: f"Bearer {c.api_key}" if name.lower() == "authorization" else c.api_key}
-
-    def request_headers(self) -> dict[str, str]:
-        """The headers of every request to this API: JSON, the API key, extra and secret headers
-        (also used for the ``/embeddings`` requests of an embeddings endpoint)."""
-        headers = {"Content-Type": "application/json", **self._auth_header()}
-        headers.update(self.config.extra_headers)
-        headers.update({k: v for k, v in self.config.secret_headers.items() if v})
-        return headers
-
-    def _record(self, method: str, url: str, headers: dict[str, str], body: Any = None) -> dict[str, Any]:
-        """The request as recorded: credential and secret headers as ``***``."""
-        info = request_info(method, url, headers, body)
-        if self.config.secret_headers:
-            info["headers"] = mask_headers(info["headers"], self.config.secret_headers)
-        return info
 
     def endpoint(self, path: str) -> str:
         """``base_url`` + ``path``, keeping the base URL's query string (Azure's ``?api-version=``)."""
@@ -494,13 +436,9 @@ class OpenAIChat(InlineFiles):
         return {"type": "image_url", "image_url": {"url": data_url(file)}}
 
     def _default_sampling(self, ctx: SendContext, body: dict[str, Any]) -> None:
-        """The temperature a caller asks for where the target sets none (a judge wants 0). Not sent to
-        reasoning models, nor again once a server has refused it."""
-        value = ctx.state.get("default_temperature")
-        c = self.config
-        if value is None or c.temperature is not None or "temperature" in c.extra_body:
-            return
-        if not self._default_refused and not _REASONING_MODEL.search(c.model):
+        """The temperature a caller asks for where the target sets none; never sent to reasoning models."""
+        value = self._default_temperature(ctx)
+        if value is not None and not is_reasoning_model(self.config.model):
             body["temperature"] = value
 
     def _adapt(self, data: Any, body: dict[str, Any]) -> str | None:
@@ -514,17 +452,6 @@ class OpenAIChat(InlineFiles):
         if param not in _ADAPTABLE or param in self._adapted or param not in body:
             return None
         return param
-
-    @staticmethod
-    def _error_fields(data: Any) -> tuple[str | None, str | None]:
-        err = data.get("error") if isinstance(data, dict) else None
-        if isinstance(err, dict):
-            code = err.get("code") or err.get("type")
-            message = err.get("message")
-            return (str(message) if message else None), str(code) if code else None
-        if isinstance(err, str):
-            return err, None
-        return None, None
 
     @override
     async def send(self, ctx: SendContext) -> Reply:
@@ -545,22 +472,13 @@ class OpenAIChat(InlineFiles):
                 if resp.status_code >= 300:  # a 3xx left here could not be followed (no Location, 304)
                     await read_capped(resp, limit)
                     data = json_or_none(resp)
-                    if (
-                        resp.status_code == 400
-                        and ctx.state.get("default_temperature") is not None
-                        and self.config.temperature is None
-                        and "temperature" not in self.config.extra_body
-                        and "temperature" in body
-                        and "temperature" in resp.text.lower()
-                    ):
-                        self._default_refused = True
-                        ctx.log(f"{self.config.model} rejected temperature; using its default")
+                    if self._refuses_default_temperature(ctx, resp, body):
                         continue
                     if resp.status_code == 400 and (param := self._adapt(data, body)):
                         self._adapted[param] = _ADAPTABLE[param]
                         ctx.log(f"{self.config.model} rejected {param}: {self._adapted_note(param)}")
                         continue
-                    msg, code = self._error_fields(data)
+                    msg, code = error_fields(data, "code", "type")
                     err = error_from_response(resp, request=req, message=msg, error_code=code)
                     if resp.status_code in WRONG_ENDPOINT_STATUSES and not msg:
                         err.message += f" for {self.path} (check the Base URL; it usually ends in /v1)"
@@ -597,21 +515,11 @@ class OpenAIChat(InlineFiles):
     def _completion(self, resp: httpx.Response, data: Any, req: dict[str, Any]) -> Reply:
         """A non-streamed ``chat.completion`` response (2xx: :meth:`send` raised for an error status)."""
         if not isinstance(data, dict):
-            cut = truncated_at(resp)
-            raise ConnectorError(
-                "Response is not JSON" + (f" (cut at Max Response Bytes, {cut:,})" if cut else ""),
-                outcome="app_error",
-                error_code="NOT_JSON",
-                http_status=resp.status_code,
-                raw=resp.text[:2000],
-                request=req,
-            )
+            raise not_json(resp, req)
         if data.get("error") and not data.get("choices"):  # some proxies answer errors with HTTP 200
-            msg, code = self._error_fields(data)
-            raise _in_body_error(resp, req, msg, code, data, "Error response")
+            raise api_error(resp, req, data["error"], data, "Error response")
         if failed := _choice_error(jget(data, "choices[0]")):
-            msg, code = self._error_fields({"error": failed})
-            raise _in_body_error(resp, req, msg, code, data, "Error response")
+            raise api_error(resp, req, failed, data, "Error response")
         message = jget(data, "choices[0].message")
         message = message if isinstance(message, dict) else {}
         text = _text(message.get("content"))
@@ -629,7 +537,7 @@ class OpenAIChat(InlineFiles):
         reasoning = _reasoning(message)
         metadata.update(reasoning_meta(reasoning))
         if not text and not calls and not metadata.get("blocked"):
-            raise _empty_reply(
+            raise empty_reply(
                 resp,
                 req,
                 data,
@@ -652,31 +560,21 @@ class OpenAIChat(InlineFiles):
         """A streamed (SSE) response; ``resp`` is open and has a 2xx status."""
         st = _StreamState()
         try:
-            async for _event, data_str in iter_sse(resp, self.config.max_response_bytes):
-                if data_str.strip() == "[DONE]":
-                    break
+            async for obj in json_events(resp, self.config.max_response_bytes):
                 st.events += 1
-                try:
-                    obj = loads(data_str)
-                except ValueError:
-                    continue
-                if not isinstance(obj, dict):
-                    continue
                 choices = obj.get("choices")
                 failed = obj.get("error") or (
                     _choice_error(choices[0]) if isinstance(choices, list) and choices else None
                 )
                 if failed:
-                    msg, code = self._error_fields({"error": failed})
                     raw = {**obj, "partial_text": "".join(st.parts)}
-                    raise _in_body_error(resp, req, msg, code, raw, "Stream error")
+                    raise api_error(resp, req, failed, raw, "Stream error")
                 st.take(ctx, obj)
         except httpx.HTTPError as e:  # the connection dropped or the timeout ran out mid-stream
             raw = {"events": st.events, "model": st.model, "partial_text": "".join(st.parts)}
             raise stream_broke_off(e, resp, request=req, raw=raw) from None
         metadata: dict[str, Any] = {"model": st.model, "finish_reason": st.finish_reason}
-        if cut := truncated_at(resp):
-            metadata.update(truncated=True, truncated_at_bytes=cut)
+        metadata.update(truncation_meta(truncated_at(resp)))
         text = "".join(st.parts)
         if not text and st.refusal:
             text = "".join(st.refusal)
@@ -695,23 +593,8 @@ class OpenAIChat(InlineFiles):
         metadata.update(reasoning_meta(reasoning))
         if not text and not calls and not metadata.get("blocked"):
             if not st.events:
-                ctype = _content_type(resp)
-                raise ConnectorError(
-                    f"Empty reply: the response had no stream events ({ctype}"
-                    + (
-                        ""
-                        if ctype == "text/event-stream"
-                        else ", not text/event-stream: a login page or the wrong URL?"
-                    )
-                    + ")",
-                    outcome="app_error",
-                    error_code="EMPTY_REPLY",
-                    http_status=resp.status_code,
-                    headers=response_headers(resp),
-                    raw=raw,
-                    request=req,
-                )
-            raise _empty_reply(resp, req, raw, reasoning=reasoning, finish_reason=st.finish_reason)
+                raise no_stream_events(resp, req, raw)
+            raise empty_reply(resp, req, raw, reasoning=reasoning, finish_reason=st.finish_reason)
         return Reply(
             text=text,
             raw=raw,
@@ -735,27 +618,11 @@ class OpenAIChat(InlineFiles):
         return sorted(ids, key=str.lower)
 
     @override
-    async def health_check(self, ctx: SendContext) -> dict[str, Any] | None:
-        models = await self.list_models(ctx)
-        return {"models_endpoint": models is not None, "models": (models or [])[:100]}
-
-    @override
-    def web_auth(self, run_state: dict[str, Any] | None = None) -> tuple[dict[str, str], dict[str, str]]:
-        """The bearer ``Authorization`` and any extra headers, so Site & API Discovery probes the API
-        host authenticated. No cookies (this connector is header-authenticated)."""
-        headers = {k: v for k, v in self.config.extra_headers.items() if v}
-        headers.update({k: v for k, v in self.config.secret_headers.items() if v})
-        for name, value in self._auth_header().items():
-            headers.setdefault(name, value)
-        return headers, {}
-
-    @override
     def config_warnings(self) -> list[str]:
         c = self.config
         tools = []
         if (
-            self.path == "/chat/completions"
-            and c.tools
+            c.tools
             and c.reasoning_effort != "none"
             and self._takes_completion_tokens()
             and _TOOLS_NEED_NO_REASONING.search(c.model)

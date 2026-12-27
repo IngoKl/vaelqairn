@@ -13,7 +13,8 @@ import pytest
 
 from vaelqairn.app import create_app
 from vaelqairn.db import Database
-from vaelqairn.devtools.mock_server import MockConfig, create_mock_app
+from vaelqairn.devtools.mock_common import MockConfig
+from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.plugins import load_builtins, load_plugin_file
 from vaelqairn.settings import Settings
 

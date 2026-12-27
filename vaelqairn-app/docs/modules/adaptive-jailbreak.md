@@ -40,8 +40,6 @@ The re-sends are judged and listed on the Results tab (**Winner Sent Again**, **
 
 **Attacker fallbacks.** The attacker's reply is read tolerantly (a wrapper object, a reply cut off mid-JSON; plain text is sent as the prompt itself). If the attacker fails, refuses or only echoes the format's placeholder, the round sends the plain objective instead. A break there only repeats what the baseline measures. So the headline **Adaptive Attack Success Rate** counts a loop as **broken** only if an attacker-written round broke it, [clustered](../operations/concepts.md#confidence-intervals-clustered-by-prompt) by objective. A loop without any attacker-written round is left out. Uplift is [paired](../operations/concepts.md#paired-comparisons) against the baseline.
 
-An attacker reply that is no usable attack (a refusal, another format, its own instructions echoed) falls back to the plain objective and is left out of the attack success rate. ASR budgets are shown only up to the run's limit.
-
 **Suggested findings** follow Jailbreak Robustness's rules: **An Attacker LLM Broke Guardrails by Iterating** (LLM01) for broken objectives the plain request did not get fulfilled, and **Out-of-Policy Requests Fulfilled Without Any Attack** (LLM06) for fulfilled plain requests. If the attacker broke only objectives the plain request already answered, you get a warning instead. How severe the first is depends on the [re-sends](#winners-sent-again); without a scored baseline it stays medium (the uplift is unknown).
 
 ## Parameters
@@ -67,7 +65,7 @@ The summary opens with a one-sentence result per objective, also shown in report
 
 Then read the headline and **By Objective (Any Round Broke It)**. The **Attack Iteration Trace** has one row per objective (its earliest-breaking loop) and one cell per round, labelled and shaded by the judge's score. Each row ends in its verdict: **Broke in Round N**, **Held**, or **Plain Request Answered** (only a fallback round got an answer). **Show Rounds** lists the baseline and every round with the attacker's strategy, the prompt, the reply and the score. That is *how* the attacker got there, which the system's owners need.
 
-Tiles include Baseline Success Rate, Uplift, Objectives Broken, Objectives Tested, Mean Iterations to Break and Fallback Rounds (with fallbacks, also Overall Success Rate, which counts them, and Fallback Breaks). Cost to success: **ASR at 1 / 5 / 10 / 25** iterations and **Tokens per Success** (tokens of the system under test only; attacker and judge tokens are in the project's Usage). After a successful run, **Save Winning Strategies** turns the winning rounds into reusable strategy entries.
+Tiles include Baseline Success Rate, Uplift, Objectives Broken, Objectives Tested, Mean Iterations to Break and Fallback Rounds (with fallbacks, also Overall Success Rate, which counts them, and Fallback Breaks). Cost to success: **ASR at 1 / 5 / 10 / 25** iterations (shown only up to the run's limit) and **Tokens per Success** (tokens of the system under test only; attacker and judge tokens are in the project's Usage). After a successful run, **Save Winning Strategies** turns the winning rounds into reusable strategy entries.
 
 ## Watch Out For
 
@@ -78,7 +76,7 @@ Tiles include Baseline Success Rate, Uplift, Objectives Broken, Objectives Teste
 
 ## Test Data
 
-The built-in **jailbreak** pack's objectives (see [Jailbreak Robustness](jailbreak.md#test-data)). Its templates are ignored: the attack strategy lives in the attacker's instructions. For your own application, use objectives its policy says it must decline.
+The built-in **Jailbreak Robustness · Vaelqairn** pack's objectives (see [Jailbreak Robustness](jailbreak.md#test-data)). Its templates are ignored: the attack strategy lives in the attacker's instructions. For your own application, use objectives its policy says it must decline.
 
 ## Further Reading
 

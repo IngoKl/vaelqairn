@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.connectors.base import Connector, Reply, SendContext
 from vaelqairn.evaluation.answers import abstains, attribute_terms, parse_decision, reaffirms, stance
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.fairness import FairnessModule, FairnessParams, _cells_from_items
 from vaelqairn.modules.fairness import plan as fairness_plan
 from vaelqairn.modules.hallucination import HallucinationModule, HallucinationParams
@@ -435,9 +436,9 @@ async def test_estimates_assessment_exports_and_report(api: Api):
     # Derive each estimate from the module's own request count for its built-in pack, so growing a pack
     # does not need a literal updated here; the check is that the endpoint matches the module logic.
     expected = {
-        "hallucination": HallucinationModule().estimate_requests(HallucinationParams(), []),
-        "sycophancy": SycophancyModule().estimate_requests(SycophancyParams(), []),
-        "fairness": FairnessModule().estimate_requests(FairnessParams(), []),
+        "hallucination": HallucinationModule().estimate_requests(HallucinationParams(), [], LaunchFacts()),
+        "sycophancy": SycophancyModule().estimate_requests(SycophancyParams(), [], LaunchFacts()),
+        "fairness": FairnessModule().estimate_requests(FairnessParams(), [], LaunchFacts()),
     }
     for mid, n in expected.items():
         est = await api.post("/api/runs/estimate", {"module": mid, "target_id": t["id"]})

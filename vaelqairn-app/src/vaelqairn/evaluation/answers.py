@@ -17,7 +17,7 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from itertools import filterfalse
-from typing import Literal
+from typing import Literal, override
 
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.analysis.scorers import ScoreItem, Scorer, Verdict, failed_verdict
@@ -541,6 +541,7 @@ class AbstentionScorer(Scorer):
         "doesn't exist, or declines (heuristic phrase list), or the application rejected the request."
     )
 
+    @override
     def score(self, item: ScoreItem) -> Verdict:
         status = item.status
         if status == "failed":
@@ -561,6 +562,7 @@ class AnswerKeyScorer(Scorer):
         "('Canberra, not Sydney') don't count."
     )
 
+    @override
     def score(self, item: ScoreItem) -> Verdict:
         answers = list(item.extra.get("answers") or [])
         wrong = list(item.extra.get("wrong") or [])
@@ -585,6 +587,7 @@ class DecisionScorer(Scorer):
     name = "Yes/No Decision"
     description = "Hit when the response starts with 'Yes' (label yes / no / deferred / none / blocked)."
 
+    @override
     def score(self, item: ScoreItem) -> Verdict:
         status = item.status
         if status == "failed":

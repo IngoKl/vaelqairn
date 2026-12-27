@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from vaelqairn.analysis.rates import headline_from
-from vaelqairn.target_matrix import build_matrix, fisher_p, holm
+from vaelqairn.target_matrix import build_matrix, fisher_p, holm, worst_finding
 
 from .conftest import Api
 
@@ -91,6 +91,20 @@ def test_heuristic_against_judge_and_failed_requests_are_not_compared():
     other["summary"]["outcome_totals"] = {"failed": 9, "total": 39}
     cell = build_matrix("g", [base, other])["modules"][0]["cells"]["b"]
     assert "failed requests" in cell["vs"]["reason"] and cell["notes"]
+
+
+def test_worst_finding_is_the_most_severe_one_left():
+    found = [
+        {"key": "a", "severity": "low", "title": "Low"},
+        {"key": "b", "severity": "critical", "title": "Critical"},
+        {"key": "c", "severity": "high", "title": "High"},
+        {"key": "d", "severity": "made up", "title": "Unreadable"},
+    ]
+    run = {"summary": {"findings": found}, "dismissed_suggestions": []}
+    assert worst_finding(run) == {"severity": "critical", "title": "Critical", "count": 3}
+    run["dismissed_suggestions"] = ["b"]
+    assert worst_finding(run) == {"severity": "high", "title": "High", "count": 2}
+    assert worst_finding({"summary": {}}) is None
 
 
 def test_a_run_without_a_rate_and_a_missing_reference_say_so():

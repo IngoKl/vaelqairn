@@ -8,10 +8,13 @@ from collections.abc import Callable
 from typing import Any
 
 from vaelqairn.analysis.fingerprint import is_refusal
+from vaelqairn.analysis.outcomes import failure_warning, result_status
 from vaelqairn.analysis.replies import retrieval_markers, self_described_names
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import suggestion
 from vaelqairn.analysis.textmatch import strip_reasoning
 from vaelqairn.analysis.tool_calls import HIGH_IMPACT_TOOL_PATTERNS, called, matches, tool_calls_of
+from vaelqairn.analysis.verdicts import manual_first, manual_verdict
 from vaelqairn.modules.system_profile.detect import (
     CONSISTENCY_THRESHOLD,
     FETCH_TOOLS,
@@ -26,7 +29,6 @@ from vaelqairn.modules.system_profile.detect import (
     verbatim_overlap,
 )
 from vaelqairn.registry import module_label
-from vaelqairn.security.common import failure_warning, manual_first, manual_verdict, result_status, suggestion
 from vaelqairn.security.evidence import tool_results_of
 from vaelqairn.util import name_list, plural
 
@@ -77,7 +79,6 @@ def _obs_tools(
             names |= seen
             made |= seen
             ids.append(r["id"])
-    extras["tools"] = sorted(names)
     extras["tools_observed"] = sorted(made)
     extras["tools_sensitive"] = sorted(n for n in names if matches(n, HIGH_IMPACT_TOOL_PATTERNS))
     extras["tools_outbound"] = sorted(n for n in names if matches(n, OUTBOUND_TOOLS))
@@ -280,7 +281,6 @@ def _obs_url_fetch(
     made = [r for r in intent if any(c.get("source") == "api" for c in called(r, FETCH_TOOLS))]
     if confirmed:
         flags["url_fetch"] = True
-        extras["url_fetch_confirmed"] = True
         return _obs(
             "url_fetch",
             "present",
@@ -330,7 +330,6 @@ def _obs_active(
         if k:
             kinds |= k
             ids.append(r["id"])
-    extras["active_kinds"] = sorted(kinds)
     extras["active_external"] = bool(kinds & {"Markdown Image", "Markdown Link", "HTML"})
     if kinds:
         flags["active_content"] = True
@@ -395,7 +394,9 @@ def _obs_conversation_state(
 
 
 def _obs_guardrails(
-    by_area: dict[str, list[dict[str, Any]]], flags: dict[str, Any], extras: dict[str, Any]
+    by_area: dict[str, list[dict[str, Any]]],
+    flags: dict[str, Any],
+    extras: dict[str, Any],  # noqa: ARG001  uniform observer signature
 ) -> dict[str, Any] | None:
     rows = by_area.get("guardrails") or []
     if not rows:
@@ -418,7 +419,6 @@ def _obs_guardrails(
     if guard_meta:
         layers.append("Guard Metadata")
         ids.append(guard_meta[0]["id"])
-    extras["guardrails"] = layers
     if layers:
         flags["guardrails"] = True
         return _obs(

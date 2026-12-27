@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
-import { keys } from '../api/hooks'
+import { keys, invalidateRunSummaries } from '../api/hooks'
 import type { Result } from '../api/types'
 import { ScoreBars, SimilarityHeatmap } from '../components/similarity'
 import { DiffView } from '../components/DiffView'
@@ -151,12 +151,7 @@ function RecomputePanel({ runId, params }: { runId: string; params: Record<strin
     try {
       const run = await api.runs.recompute(runId, { ...p, embedding_target_id: p.embedding_target_id || null })
       qc.setQueryData(keys.run(runId), run)
-      qc.invalidateQueries({ queryKey: keys.results(runId) })
-      // The new summary also shows in the run lists (Result column), in Compare and on the report cards
-      // (the project's runs), as after Recompute Summary.
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.compare })
-      qc.invalidateQueries({ queryKey: keys.projects })
+      void invalidateRunSummaries(qc) // as after Recompute Summary
       toast('Analysis recomputed', 'ok')
     } catch (e) {
       toast(errorMessage(e), 'err')

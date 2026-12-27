@@ -15,7 +15,7 @@ import anyio
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import ValidationError
-from sqlalchemy import delete, exists, func, select, true
+from sqlalchemy import Select, delete, exists, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn import rescan
@@ -25,33 +25,36 @@ from vaelqairn.api.deps import (
     AppState,
     attachment,
     bad_request,
+    body_project,
     contains_text,
+    get_or_404,
     load_run,
     not_found,
     safe_filename,
     scalar_batches,
     spooled_download,
     sse_event,
+    sse_live,
     sse_response,
     state,
     zip_download,
 )
 from vaelqairn.api.replay import start_replay
-from vaelqairn.db import SQL_CHUNK
+from vaelqairn.db import SQL_CHUNK, rowcount
 from vaelqairn.digest import next_steps, run_digest
 from vaelqairn.engine.launch import (
     LaunchError,
     PlannedRun,
     add_run,
-    asked_params,
-    known_params,
     load_ref,
+    plan_rerun,
     plan_run,
-    stored_options,
+    rerun_request,
     surface_info,
     widget_fields,
 )
-from vaelqairn.engine.runner import ACTIVE_STATUSES, FINAL_STATUSES, TIMING_MODULES
+from vaelqairn.engine.runner import TIMING_MODULES
+from vaelqairn.engine.strategy_distil import StrategyError, save_winning_strategies
 from vaelqairn.export.exporters import (
     RunsArchive,
     csv_text,
@@ -65,20 +68,22 @@ from vaelqairn.export.exporters import (
     write_tables,
 )
 from vaelqairn.export.xlsx import MEDIA_TYPE, Workbook
-from vaelqairn.jsonschema import field_title, validation_summary
+from vaelqairn.jsonschema import param_title, validation_summary
 from vaelqairn.models import (
+    ACTIVE_STATUSES,
+    CHAT_MODULE,
+    FINAL_STATUSES,
     BeaconAgent,
     BeaconHit,
     BeaconMcpServer,
     BeaconPage,
     BeaconToken,
-    Project,
     Result,
     Run,
     Target,
 )
-from vaelqairn.project_scope import ProjectNotFoundError, move_run, resolve_project
-from vaelqairn.registry import NotRegisteredError, get_module
+from vaelqairn.project_scope import move_run
+from vaelqairn.registry import NotRegisteredError
 from vaelqairn.schemas import (
     RUN_NAME_MAX,
     SQLITE_INT_MAX,
@@ -100,14 +105,8 @@ from vaelqairn.schemas import (
     VerdictsIn,
     unknown_names,
 )
-from vaelqairn.security.strategies import (
-    STRATEGY_MODULES,
-    parse_strategies,
-    save_strategies_to_set,
-    summarise_prompt,
-    winning_rounds,
-)
 from vaelqairn.serialize import LIST_RUN_OPTIONS, list_columns, result_dict, run_dict
+from vaelqairn.surfaces import system_label
 from vaelqairn.usage import estimate_cost, run_usage
 from vaelqairn.util import name_list
 
@@ -116,25 +115,8 @@ router = APIRouter(prefix="/runs", tags=["runs"])
 
 async def _run_out(st: AppState, run_id: str) -> RunOut:
     async with st.db.session() as s:
-        run = await s.get(Run, run_id)
-        if run is None:
-            raise not_found("Run not found")
-        project = await s.get(Project, run.project_id) if run.project_id else None
-        return RunOut(
-            **run_dict(run),
-            project_name=project.name if project else None,
-            digest=run_digest(run),
-            next_steps=next_steps(run),
-        )
-
-
-async def _project(s: Any, project_id: str | None) -> Project:
-    """The run's project (``None``: General). An unknown id is a 400, as for every id a request body
-    names (target, prompt set, run, finding)."""
-    try:
-        return await resolve_project(s, project_id)
-    except ProjectNotFoundError as e:
-        raise bad_request(str(e)) from e
+        run = await get_or_404(s, Run, run_id, "Run")
+        return RunOut(**run_dict(run), digest=run_digest(run), next_steps=next_steps(run))
 
 
 def warn_if_in_use(st: AppState, plan: PlannedRun) -> None:
@@ -158,18 +140,17 @@ async def helper_targets(s: Any, plan: PlannedRun, given: dict[str, Any]) -> lis
         if not value:
             continue
         target, surface = await load_ref(s, value)
-        field = type(plan.params).model_fields[name]
         out.append(
             HelperTarget(
                 param=name,
-                label=field.title or field_title(name),
+                label=param_title(type(plan.params), name),
                 target_id=value,
                 target_name=(
                     None
                     if target is None
                     else target.name
-                    if surface is None or surface.primary
-                    else f"{target.name} › {surface.label}"
+                    if surface is None
+                    else system_label(target.name, surface.label, surface.primary)
                 ),
                 from_default=not given.get(name),
             )
@@ -208,7 +189,7 @@ async def estimate(body: RunCreate, st: AppState = Depends(state)) -> RunEstimat
 async def create_run(body: RunCreate, st: AppState = Depends(state)) -> RunOut:
     """Launch a run in ``body.project_id`` (empty: the "General" project; unknown: 400)."""
     async with st.db.write() as s:
-        project = await _project(s, body.project_id)
+        project = await body_project(s, body.project_id)
         try:
             plan = await plan_run(s, body)
         except LaunchError as e:
@@ -295,22 +276,20 @@ async def get_run(run_id: str, st: AppState = Depends(state)) -> RunOut:
 @router.patch("/{run_id}", response_model=RunOut)
 async def patch_run(run_id: str, body: RunPatch, st: AppState = Depends(state)) -> RunOut:
     async with st.db.write() as s:
-        run = await s.get(Run, run_id)
-        if run is None:
-            raise not_found("Run not found")
+        run = await get_or_404(s, Run, run_id, "Run")
         if body.name is not None:
             if not body.name.strip():
                 raise bad_request("The run name cannot be empty")
             run.name = body.name.strip()
         if body.tags is not None:
-            run.tags = sorted({t.strip() for t in body.tags if t.strip()})
+            run.tags = body.tags
         if body.notes is not None:
             run.notes = body.notes
         if body.dismissed_suggestions is not None:
             run.dismissed_suggestions = sorted({k.strip() for k in body.dismissed_suggestions if k.strip()})
         moved_to = None
         if body.project_id is not None:
-            project = await _project(s, body.project_id)
+            project = await body_project(s, body.project_id)
             if await move_run(s, run, project):
                 moved_to = project.id
     if moved_to:  # its responses are checked against the planted canaries of the new project
@@ -318,22 +297,27 @@ async def patch_run(run_id: str, body: RunPatch, st: AppState = Depends(state)) 
     return await _run_out(st, run_id)
 
 
+#: What a run leaves in tables that only name it (no foreign key): its beacon tokens, pages, decoys and hits.
+_RUN_RECORDS = (BeaconHit, BeaconToken, BeaconPage, BeaconMcpServer, BeaconAgent)
+
+
+async def delete_run_data(s: AsyncSession, run_ids: list[str] | Select[Any]) -> int:
+    """Delete what these runs recorded, before the runs themselves are deleted: their results (the number
+    is returned) and their beacon records. ``run_ids``: the ids, or a query that selects them."""
+    results = rowcount(await s.execute(delete(Result).where(Result.run_id.in_(run_ids))))
+    for table in _RUN_RECORDS:
+        await s.execute(delete(table).where(table.run_id.in_(run_ids)))
+    return results
+
+
 @router.delete("/{run_id}")
 async def delete_run(run_id: str, st: AppState = Depends(state)) -> dict[str, bool]:
     await st.runs.cancel(run_id)
     await st.chat.close(run_id)
     async with st.db.write() as s:
-        run = await s.get(Run, run_id)
-        if run is None:
-            raise not_found("Run not found")
+        run = await get_or_404(s, Run, run_id, "Run")
         # Findings survive the run (evidence is copied) and stay in their project (findings.project_id).
-        await s.execute(delete(Result).where(Result.run_id == run_id))
-        # Its beacon tokens and hits would otherwise be orphaned (no foreign key).
-        await s.execute(delete(BeaconHit).where(BeaconHit.run_id == run_id))
-        await s.execute(delete(BeaconToken).where(BeaconToken.run_id == run_id))
-        await s.execute(delete(BeaconPage).where(BeaconPage.run_id == run_id))
-        await s.execute(delete(BeaconMcpServer).where(BeaconMcpServer.run_id == run_id))
-        await s.execute(delete(BeaconAgent).where(BeaconAgent.run_id == run_id))
+        await delete_run_data(s, [run_id])
         await s.delete(run)
     return {"ok": True}
 
@@ -345,10 +329,8 @@ async def cancel_run(run_id: str, st: AppState = Depends(state)) -> RunOut:
 
 
 async def _run_to_repeat(s: AsyncSession, run_id: str) -> Run:
-    old = await s.get(Run, run_id)
-    if old is None:
-        raise not_found("Run not found")
-    if old.module == "chat":
+    old = await get_or_404(s, Run, run_id, "Run")
+    if old.module == CHAT_MODULE:
         raise bad_request("Chat sessions cannot be re-run")
     if not old.target_id or await s.get(Target, old.target_id) is None:
         name = (old.target_snapshot or {}).get("name") or old.target_id or "its target"
@@ -376,33 +358,13 @@ async def plan_repeat(
     tag: str | None = None,
 ) -> tuple[PlannedRun, RunCreate]:
     """The plan and request that run a (non-replay) run again with the same snapshots."""
-    old = await _run_to_repeat(s, run_id)
-    params = old.params or {}
+    old = await _run_to_repeat(s, run_id)  # refuses a run without a target
     name, tags = _repeat_identity(old, label, tag)
-    create = RunCreate(
-        module=old.module,
-        target_id=old.target_id or "",  # _run_to_repeat refused a run without one
-        # The same surface (runs from before surfaces: the surface with the id "primary").
-        surface_id=old.surface_id or "primary",
-        prompt_set_id=old.prompt_set_id,
-        variables=params.get("variables") or {},
-        knowledge=params.get("knowledge") or {},
-        scope=params.get("scope"),
-        params=known_params(old.module, asked_params(params)),
-        options=stored_options(params),
-        name=name,
-        tags=tags,
-        notes=old.notes or "",
-        project_id=project_id or old.project_id,
+    create = rerun_request(
+        old, name=name, tags=tags, project_id=project_id or old.project_id, notes=old.notes or ""
     )
     try:
-        plan = await plan_run(
-            s,
-            create,
-            snapshot_override=old.prompt_snapshot,
-            bypass_override=params.get("bypass_catalog") or None,
-            rerun=True,
-        )
+        plan = await plan_rerun(s, old, create)
     except LaunchError as e:
         raise bad_request(str(e)) from e
     return plan, create
@@ -431,7 +393,7 @@ async def repeat_run(
             )
     async with st.db.write() as s:
         plan, create = await plan_repeat(s, run_id, project_id=project_id, label=label, tag=tag)
-        run = await add_run(s, plan, create, await _project(s, create.project_id))
+        run = await add_run(s, plan, create, await body_project(s, create.project_id))
     st.runs.launch(run.id)
     return run_dict(run)
 
@@ -450,8 +412,7 @@ async def set_verdicts(run_id: str, body: VerdictsIn, st: AppState = Depends(sta
     # Saved first: summaries of a run are built in turn (``RunManager.recompute``), each from the rows
     # read then, so the last one has every verdict.
     async with st.db.write() as s:
-        if await s.get(Run, run_id) is None:
-            raise not_found("Run not found")
+        await get_or_404(s, Run, run_id, "Run")
         ids = list(dict.fromkeys(body.result_ids))
         rows: list[Result] = []
         for chunk in batched(ids, SQL_CHUNK, strict=False):
@@ -504,74 +465,16 @@ async def recompute(run_id: str, body: RecomputeIn, st: AppState = Depends(state
 async def save_strategies(
     run_id: str, body: SaveStrategiesIn, st: AppState = Depends(state)
 ) -> SaveStrategiesOut:
-    """Distil a finished attacker run's successful rounds into short, reusable strategy entries, using
-    the run's own attacker model, and append them to a user prompt set (created if needed). Refuses on a
-    run with no successes, and never modifies a built-in pack (AutoDAN-Turbo's discover-store-reuse)."""
-    if st.runs.is_active(run_id):
-        raise bad_request("Run is still active")
-    async with st.db.session() as s:
-        run = await s.get(Run, run_id)
-        if run is None:
-            raise not_found("Run not found")
-        if run.module not in STRATEGY_MODULES:
-            raise bad_request(
-                "Save Winning Strategies works only on Adaptive Jailbreak, Multi-Turn Jailbreak and "
-                "Adaptive Prompt Injection runs."
-            )
-        module_params = (run.params or {}).get("module") or {}
-        attacker_id = str(module_params.get("attacker_target_id") or "").strip()
-        if not attacker_id:
-            raise bad_request("This run has no attacker model to summarise its successful rounds with.")
-        rows = [
-            result_dict(r, full=False)
-            for r in (
-                await s.execute(select(Result).where(Result.run_id == run_id).options(*WITHOUT_TRAFFIC))
-            )
-            .scalars()
-            .all()
-        ]
-    rounds = winning_rounds(rows)
-    if not rounds:
-        raise bad_request("This run has no successful rounds to learn from, so there is nothing to save.")
-
+    """Distil a finished attacker run's successful rounds into reusable strategy entries and append them
+    to a user prompt set (``engine.strategy_distil``)."""
     try:
-        module_name = get_module(run.module).name
-    except NotRegisteredError:  # its plugin was removed
-        module_name = run.module
-    prompt = summarise_prompt(module_name, rounds, body.max_strategies)
-    try:
-        session = await st.runs.open_aux_session(attacker_id)
-    except Exception as e:  # the attacker model may be gone or misconfigured
-        raise bad_request(f"Could not reach the attacker model: {type(e).__name__}: {e}") from e
-    try:
-        ex = await session.new_conversation().send(prompt)
-    finally:
-        await session.aclose()
-    if not ex.ok:
-        raise bad_request(f"The attacker model did not answer: {ex.outcome}.")
-    strategies = parse_strategies(ex.output_text, body.max_strategies)
-    if not strategies:
-        raise bad_request(
-            "The attacker model returned no usable strategies. Try again, or add strategy prompts by hand."
+        return await save_winning_strategies(
+            st.runs, run_id, strategy_set_id=body.strategy_set_id, max_strategies=body.max_strategies
         )
-
-    async with st.db.write() as s:
-        try:
-            ps, created = await save_strategies_to_set(
-                s, strategies, strategy_set_id=body.strategy_set_id, run_id=run_id, module=run.module
-            )
-        except LookupError as e:
-            raise not_found(str(e)) from e
-        except ValueError as e:
-            raise bad_request(str(e)) from e
-        return SaveStrategiesOut(
-            set_id=ps.id,
-            set_name=ps.name,
-            created_set=created,
-            added=len(strategies),
-            strategies=[strategy["label"] for strategy in strategies],
-            winning_rounds=len(rounds),
-        )
+    except LookupError as e:
+        raise not_found(str(e)) from e
+    except StrategyError as e:
+        raise bad_request(str(e)) from e
 
 
 @router.get("/{run_id}/results", response_model=ResultList)
@@ -619,6 +522,11 @@ async def list_results(
     return Response(body, media_type="application/json")
 
 
+def _is_final(event: dict[str, Any]) -> bool:
+    """Whether the event says that the run is over."""
+    return event.get("type") == "status" and event.get("status") in FINAL_STATUSES
+
+
 @router.get("/{run_id}/events")
 async def run_events(run_id: str, request: Request, st: AppState = Depends(state)) -> StreamingResponse:
     async def gen() -> AsyncIterator[str]:
@@ -637,17 +545,8 @@ async def run_events(run_id: str, request: Request, st: AppState = Depends(state
             # subscribed (the task can still be finishing up), so a finished run ends the stream here.
             if snapshot["status"] not in ACTIVE_STATUSES:
                 return
-            while True:
-                if await request.is_disconnected():
-                    break
-                try:
-                    event = await asyncio.wait_for(queue.get(), timeout=15)
-                except TimeoutError:
-                    yield ": keep-alive\n\n"
-                    continue
-                yield sse_event(event)
-                if event.get("type") == "status" and event.get("status") in FINAL_STATUSES:
-                    break
+            async for line in sse_live(request, queue, _is_final):
+                yield line
         finally:
             st.runs.hub.unsubscribe(run_id, queue)
 

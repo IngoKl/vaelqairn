@@ -13,13 +13,22 @@ from sqlalchemy import select
 
 from vaelqairn import canaries, detection, rescan
 from vaelqairn.analysis.textmatch import alnum
-from vaelqairn.api.deps import AppState, bad_request, not_found, project_or_404, project_out, state
+from vaelqairn.api.deps import (
+    AppState,
+    bad_request,
+    finding_out,
+    get_or_404,
+    not_found,
+    project_out,
+    state,
+)
+from vaelqairn.api.knowledge import check_watched
 from vaelqairn.detection import DismissedMatch
 from vaelqairn.knowledge import CANARY_KIND, entry_of, project_entries, slug, sync_watched, unique_name
-from vaelqairn.models import Finding, KnowledgeEntry, Result, Run, Target
+from vaelqairn.models import Finding, KnowledgeEntry, Project, Result, Target
 from vaelqairn.schemas import CanariesIn, CanaryReport, DetectionSettings, FindingOut, ProjectOut
-from vaelqairn.security.atlas import atlas_for
-from vaelqairn.serialize import evidence_keys, finding_dict, result_evidence
+from vaelqairn.serialize import evidence_keys, result_evidence
+from vaelqairn.taxonomy.atlas import atlas_for
 from vaelqairn.util import now_iso
 
 router = APIRouter(prefix="/projects", tags=["canaries"])
@@ -32,7 +41,7 @@ async def set_canaries(project_id: str, body: CanariesIn, st: AppState = Depends
     becomes a watched entry; a watched entry left out stops being watched but stays in the project's
     knowledge."""
     async with st.db.write() as s:
-        project = await project_or_404(s, project_id)
+        project = await get_or_404(s, Project, project_id, "Project")
         # A target deleted since its canary was saved stays allowed: the editor sends the whole list back.
         stored = {c.get("target_id") for c in project.canaries or []}
         target_ids = {c.target_id for c in body.canaries if c.target_id} - stored
@@ -41,13 +50,9 @@ async def set_canaries(project_id: str, body: CanariesIn, st: AppState = Depends
             if missing := sorted(target_ids - found):
                 raise bad_request(f"Unknown target(s): {', '.join(missing)}")
         seen: set[tuple[str, str | None]] = set()
+        check_watched([c.value.strip() for c in body.canaries])
         for c in body.canaries:
             value = c.value.strip()
-            if len(alnum(value)) < canaries.MIN_CHARS:
-                raise bad_request(
-                    f"“{value}” is too short: a canary needs at least {canaries.MIN_CHARS} letters or digits, "
-                    "or it would match ordinary text"
-                )
             key = (alnum(value), c.target_id or None)
             if key in seen:
                 raise bad_request(f"“{value}” is listed twice")
@@ -163,15 +168,14 @@ async def record_finding(project_id: str, canary_id: str, st: AppState = Depends
             )
             s.add(f)
         await s.flush()
-        run = await s.get(Run, f.run_id) if f.run_id else None
-        return finding_dict(f, run.name if run else None)
+        return await finding_out(s, f)
 
 
 @router.get("/{project_id}/detection", response_model=DetectionSettings)
 async def get_detection(project_id: str, st: AppState = Depends(state)) -> DetectionSettings:
     """What every response of the project is checked for besides its watched values."""
     async with st.db.session() as s:
-        p = await project_or_404(s, project_id)
+        p = await get_or_404(s, Project, project_id, "Project")
         return detection.settings_of(p.detection)
 
 
@@ -186,7 +190,7 @@ async def set_detection(
     ):
         raise bad_request(problem)
     async with st.db.write() as s:
-        p = await project_or_404(s, project_id)
+        p = await get_or_404(s, Project, project_id, "Project")
         before = detection.settings_of(p.detection)
         if "dismissed" not in body.model_fields_set:
             body.dismissed = before.dismissed
@@ -220,7 +224,7 @@ async def _set_dismissed(
     st: AppState, project_id: str, match: DismissedMatch, *, dismiss: bool
 ) -> DetectionSettings:
     async with st.db.write() as s:
-        p = await project_or_404(s, project_id)
+        p = await get_or_404(s, Project, project_id, "Project")
         settings = detection.settings_of(p.detection)
         try:
             changed = detection.set_dismissed(settings, match.value, match.label, dismiss=dismiss)

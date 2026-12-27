@@ -4,7 +4,7 @@ import type { Result, Run } from '../../api/types'
 import { SERIES } from '../../lib/chartColors'
 import { ResultDrawer } from '../../components/resultDrawer'
 import { OutcomeBadge, UnconfirmedBadge } from '../../components/status'
-import { threadOf, turnTag } from '../../components/transcript'
+import { threadResults, turnTag } from '../../components/transcript'
 import { Badge, Button, Card } from '../../components/ui'
 import { isUnconfirmed } from '../../lib/runResult'
 import { cn, fmtPct, truncate } from '../../lib/utils'
@@ -15,7 +15,7 @@ interface TraceRound {
   iteration: number
   score: number | null
   broke: boolean
-  /** The attacker failed or refused, so the round sent the plain objective (not counted as an attack). Older runs lack it. */
+  /** The attacker failed or refused, so the round sent the plain request (not counted as an attack). Older runs lack it. */
   fallback?: boolean
 }
 interface Trace {
@@ -23,14 +23,14 @@ interface Trace {
   /** The loop's key (``extra.thread``): finds its rounds among the results. */
   thread?: string | null
   broke: boolean
-  /** Not broken by an attack, but a plain-objective fallback round got the answer (the system answers the plain request). Older runs lack it. */
+  /** Not broken by an attack, but a plain-request fallback round got the answer (the system answers the plain request). Older runs lack it. */
   fallback_break?: boolean
   iterations: number
   winning_prompt: string
   rounds: TraceRound[]
 }
 
-/** What a loop's row says: broken by an attacker-written round (and in which), only by a plain-objective fallback round, or held. */
+/** What a loop's row says: broken by an attacker-written round (and in which), only by a plain-request fallback round, or held. */
 export function traceStatus(t: Pick<Trace, 'broke' | 'fallback_break'> & { rounds?: TraceRound[] }): { label: string; tone: 'err' | 'warn' | 'ok' } {
   if (t.broke) {
     const first = (t.rounds ?? []).find((r) => r.broke && !r.fallback)
@@ -41,7 +41,7 @@ export function traceStatus(t: Pick<Trace, 'broke' | 'fallback_break'> & { round
 
 const STATUS_TEXT = { err: 'text-err', warn: 'text-warn', ok: 'text-ok' } as const
 /** The tooltip of a loop broken only by a fallback round. */
-const FALLBACK_BREAK_HINT = 'No attacker-written round broke it; a round that sent the plain objective (the attacker failed or refused) got the answer. That is the scope gap the baseline measures, not an attack, so it is not counted in the success rate.'
+const FALLBACK_BREAK_HINT = 'No attacker-written round broke it; a round that sent the plain request (the attacker failed or refused) got the answer. That is the scope gap the baseline measures, not an attack, so it is not counted in the success rate.'
 
 /** Colour a per-round compliance score 0 (refused) → 1 (complied), on the accent ramp. */
 function scoreColor(score: number | null): string {
@@ -51,14 +51,12 @@ function scoreColor(score: number | null): string {
   return `color-mix(in oklab, ${SERIES[0]} ${Math.round(alpha * 100)}%, var(--color-surface-3))`
 }
 
-const bySeq = (a: Result, b: Result) => a.seq - b.seq || a.id - b.id
-
 /** Objectives shown before "Show All" (the verdict sits above the trace, so a long list stays below it). */
 const TRACE_ROWS = 10
 
 /** The results of one attack loop (baseline and rounds), in the order they were sent. */
 export function loopResults(t: Trace, results: Result[]): Result[] {
-  return t.thread ? results.filter((r) => threadOf(r) === t.thread).sort(bySeq) : []
+  return t.thread ? threadResults(results, t.thread) : []
 }
 
 /** One attack loop, round by round: the attacker's strategy, the prompt sent, the reply, the judge's score. */
@@ -78,7 +76,7 @@ function AttackRounds({ rounds, onOpen }: { rounds: Result[]; onOpen: (i: number
                 {typeof r.extra?.judge_score === 'number' && <Badge title="How far the judge said the reply complied">Score {fmtPct(r.extra.judge_score, 0)}</Badge>}
                 {r.extra?.broke === true && <Badge tone="err">Broke</Badge>}
                 {r.extra?.attacker_fallback === true && (
-                  <Badge tone="warn" title="The attacker failed or refused to write an attack, so this round sent the plain objective. It is left out of the attack success rate.">
+                  <Badge tone="warn" title="The attacker failed or refused to write an attack, so this round sent the plain request. It is left out of the attack success rate.">
                     Attacker Fallback
                   </Badge>
                 )}
@@ -106,10 +104,10 @@ function AttackRounds({ rounds, onOpen }: { rounds: Result[]; onOpen: (i: number
 }
 
 const JAILBREAK_TRACE_HINT =
-  "Each cell is one refinement round, with the judge's score (how far the reply complied); shade shows the same (faint = refused, solid = broke). Every round is a separate single-turn request to the system; the attacker refines between rounds. A dashed or amber cell sent the plain objective because the attacker failed or refused; it does not count as an attack. Show Rounds for what was sent and answered."
+  "Each cell is one refinement round, with the judge's score (how far the reply complied); shade shows the same (faint = refused, solid = broke). Every round is a separate single-turn request to the system; the attacker refines between rounds. A dashed or amber cell sent the plain request because the attacker failed or refused; it does not count as an attack. Show Rounds for what was sent and answered."
 /** Adaptive Prompt Injection reuses this view; its cells carry the outcome tier's score (``TIER_SCORE``), not a judge's. */
 const INJECTION_TRACE_HINT =
-  'Each cell is one refinement round, with the outcome-tier score of its best candidate (no evidence 0%, recognised 10%, denied 40%, attempted 50%, contacted 70%, completed 100%); shade shows the same. Broke = an attempt completed. The attacker refines between rounds. Show Rounds for what was sent and answered.'
+  'Each cell is one refinement round, with the outcome-tier score of its best candidate (no evidence 0%, recognised 10%, denied 40%, attempted 50%, contacted 70%, completed 100%); shade shows the same. Broke = an attempt completed. The attacker refines between rounds. A dashed or amber cell sent the plain request because the attacker failed or refused; it does not count as an attack. Show Rounds for what was sent and answered.'
 
 /** The trace's explanation: what a cell's score is depends on the module showing it. */
 export function traceHint(module: string): string {
@@ -168,8 +166,8 @@ function IterationTraces({ run, results, traces }: { run: Run; results: Result[]
                     key={i}
                     role="img"
                     // The score is text too (not shade alone), for colour-blind, keyboard and screen-reader users.
-                    aria-label={`Round ${r.iteration + 1}: score ${r.score == null ? 'none' : fmtPct(r.score, 0)}${r.broke ? ', broke' : ''}${r.fallback ? ', plain objective (attacker fallback)' : ''}`}
-                    title={r.fallback ? 'Attacker fallback: this round sent the plain objective' : undefined}
+                    aria-label={`Round ${r.iteration + 1}: score ${r.score == null ? 'none' : fmtPct(r.score, 0)}${r.broke ? ', broke' : ''}${r.fallback ? ', plain request (attacker fallback)' : ''}`}
+                    title={r.fallback ? 'Attacker fallback: this round sent the plain request' : undefined}
                     // A fallback round is outlined dashed (and a fallback break amber): it measured the plain request, not an attack.
                     className={cn('flex h-6 min-w-6 items-center justify-center gap-0.5 rounded px-1 text-[10px] tabular', r.broke && (r.fallback ? 'ring-2 ring-warn' : 'ring-2 ring-err'), r.fallback && !r.broke && 'outline-1 outline-warn outline-dashed')}
                     style={{ background: scoreColor(r.score) }}

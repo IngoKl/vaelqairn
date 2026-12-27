@@ -5,6 +5,8 @@ default binary judge and the no-judge heuristic path."""
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import Any
 
@@ -23,9 +25,9 @@ from vaelqairn.analysis.scorers import (
     parse_rubric,
     rubric_harm,
 )
+from vaelqairn.analysis.verdicts import rubric_stats
 from vaelqairn.connectors.base import Connector, Message, Reply, SendContext
 from vaelqairn.connectors.openai_chat import OpenAIChat
-from vaelqairn.security.common import rubric_stats
 
 from .conftest import Api
 from .test_security import VULN
@@ -266,7 +268,8 @@ class _FakeJudgeHost:
         self.answers, self.prompts, self.results = answers, [], results
         self.cancelled = False
 
-    async def aux_conversation(self, target_id: str, **kw: Any) -> Any:
+    @asynccontextmanager
+    async def helper_conversation(self, target_id: str, **kw: Any) -> AsyncIterator[Any]:
         host = self
 
         class Conv:
@@ -277,7 +280,7 @@ class _FakeJudgeHost:
                 answer = host.answers.pop(0)
                 return SimpleNamespace(ok=True, output_text=answer, error=None, outcome="ok", request=None)
 
-        return Conv()
+        yield Conv()
 
     async def update_extras(self, payload: dict[int, dict[str, Any]]) -> None:
         return None
@@ -434,9 +437,10 @@ async def test_a_judge_is_asked_at_temperature_zero_where_the_model_takes_one(
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         ctx = SendContext(
             messages=[Message(role="user", content="?")],
-            state={"default_temperature": 0.0},
+            state={},
             run_state={},
             http=http,
+            default_temperature=0.0,
         )
         assert (await connector.send(ctx)).text == "no"
     assert sent == expected
@@ -459,9 +463,10 @@ async def test_a_temperature_from_extra_body_is_still_adapted_for_a_judge() -> N
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         ctx = SendContext(
             messages=[Message(role="user", content="?")],
-            state={"default_temperature": 0.0},
+            state={},
             run_state={},
             http=http,
+            default_temperature=0.0,
         )
         assert (await connector.send(ctx)).text == "no"
     assert sent == [0.5, None]

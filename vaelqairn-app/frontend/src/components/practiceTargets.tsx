@@ -1,5 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
+import { useState } from 'react'
 import demoBank from '../../../examples/targets/demo_bank.json'
 import practiceBot from '../../../examples/targets/vulnerable_bot.json'
 import { api } from '../api/client'
@@ -12,17 +13,22 @@ import { Button, useFeedback } from './ui'
 export function PracticeTargets({ onAdded }: { onAdded?: (t: Target) => void }) {
   const qc = useQueryClient()
   const { toast } = useFeedback()
-  const add = useMutation({
-    mutationFn: (data: unknown) => api.targets.import(data as TargetExport),
-    onSuccess: (t) => {
+  const [busy, setBusy] = useState(false)
+  const add = async (data: unknown) => {
+    setBusy(true)
+    try {
+      const t = await api.targets.import(data as TargetExport)
       qc.invalidateQueries({ queryKey: keys.targets })
       toast(`Added “${t.name}”. To check that it is running, edit it and use Test Connection.`, 'ok')
       onAdded?.(t)
-    },
-    onError: (e) => toast(`Could not add the practice target: ${errorMessage(e)}`, 'err'),
-  })
+    } catch (e) {
+      toast(`Could not add the practice target: ${errorMessage(e)}`, 'err')
+    } finally {
+      setBusy(false)
+    }
+  }
   const button = (label: string, data: unknown) => (
-    <Button size="sm" icon={<Plus className="size-3.5" />} disabled={add.isPending} onClick={() => add.mutate(data)}>
+    <Button size="sm" icon={<Plus className="size-3.5" />} disabled={busy} onClick={() => void add(data)}>
       {label}
     </Button>
   )

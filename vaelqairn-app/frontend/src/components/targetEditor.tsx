@@ -80,6 +80,8 @@ export function TargetEditor({ target, purpose = 'tested', onClose, onSaved, onR
     return [{ key: 'primary', id: 'primary', name: '', kind: '', connector_type: target.connector_type, config: target.config, second_account: target.second_account ?? null, primary: true }]
   })
   const derived = saved.filter((s) => s.derived)
+  // The id of the primary as stored (none for a new target).
+  const storedPrimary = target ? (saved.find((s) => s.primary && !s.derived)?.id ?? 'primary') : null
   // The stored delivery channels are edited; the ones the connector derives are listed read-only.
   const [channels, setChannels] = useState<DeliveryChannel[]>(() => (target?.channels ?? []).filter((c) => !c.derived))
   const derivedChannels = (target?.channels ?? []).filter((c) => c.derived)
@@ -131,13 +133,11 @@ export function TargetEditor({ target, purpose = 'tested', onClose, onSaved, onR
     if (touch) setTouched(true)
     setDrafts((ds) => ds.map((d) => (d.key === key ? { ...d, ...p } : d)))
   }
+  /** Only the role changes here: on save, the server moves how conversations are kept with its surface. */
   const makePrimary = (key: string) => {
     setTouched(true)
     const d = drafts.find((x) => x.key === key)
-    // How conversations are kept moves with its surface, as the server does it (``surfaces.make_primary``).
-    const kept = form.defaults.conversations ?? null
-    setDrafts((ds) => ds.map((x) => ({ ...x, primary: x.key === key, defaults: withHandling(x.defaults, x.primary && x.key !== key ? kept : x.key === key ? null : (x.defaults?.conversations ?? null)) })))
-    if (d && !d.primary) editForm((f) => ({ ...f, defaults: { ...f.defaults, conversations: d.defaults?.conversations ?? null } }))
+    setDrafts((ds) => ds.map((x) => ({ ...x, primary: x.key === key })))
     if (d) suggestPacing(d.connector_type)
   }
   /** Removes a surface; removing the primary (only possible on a new target) promotes the next one. */
@@ -177,10 +177,12 @@ export function TargetEditor({ target, purpose = 'tested', onClose, onSaved, onR
     }
   }
 
-  /** The primary's answer belongs to the target's defaults, where a Target Baseline puts it as well. */
+  /** The target's defaults hold the answer of the surface that is the primary as stored (a Target Baseline
+   *  puts it there as well), whichever is the primary in this editor; any other surface holds its own. */
+  const ownsTargetAnswer = (d: SurfaceDraft) => !!storedPrimary && d.id === storedPrimary
   const setConversations = (d: SurfaceDraft, v: ConversationHandling | null) => {
-    patch(d.key, { defaults: withHandling(d.defaults, d.primary ? null : v) })
-    if (d.primary) editForm((f) => ({ ...f, defaults: { ...f.defaults, conversations: v } }))
+    patch(d.key, { defaults: withHandling(d.defaults, ownsTargetAnswer(d) ? null : v) })
+    if (ownsTargetAnswer(d)) editForm((f) => ({ ...f, defaults: { ...f.defaults, conversations: v } }))
   }
 
   const save = async () => {
@@ -303,7 +305,7 @@ export function TargetEditor({ target, purpose = 'tested', onClose, onSaved, onR
                   onAutoChange={(p) => patch(current.key, p, false)}
                   onConnector={(t) => setConnector(current, t)}
                   onMakePrimary={() => makePrimary(current.key)}
-                  conversations={handlingOf({ defaults: form.defaults }, { primary: current.primary, defaults: current.defaults })}
+                  conversations={handlingOf({ defaults: form.defaults }, { primary: ownsTargetAnswer(current), defaults: current.defaults })}
                   onConversations={(v) => setConversations(current, v)}
                   onRemove={() => remove(current.key)}
                 />

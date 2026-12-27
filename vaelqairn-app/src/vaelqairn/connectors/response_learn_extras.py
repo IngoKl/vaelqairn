@@ -10,9 +10,15 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from vaelqairn.connectors.http import jget, loads
-from vaelqairn.connectors.json_paths import KeyPath, jmespath_of, norm_key, walk
-from vaelqairn.connectors.tool_calls import normalize_tool_calls, stream_tool_calls
+from vaelqairn.connectors.json_paths import KeyPath, jget, jmespath_of, norm_key, walk
+from vaelqairn.connectors.json_values import loads
+from vaelqairn.connectors.tool_calls import (
+    ARGUMENT_KEYS,
+    NAME_KEYS,
+    WRAPPER_KEYS,
+    normalize_tool_calls,
+    stream_tool_calls,
+)
 
 #: Usage key names (normalised), prompt side and completion side.
 _PROMPT_KEYS = ("prompttokens", "inputtokens", "prompttokencount", "inputtokencount", "promptevalcount")
@@ -40,19 +46,8 @@ _CALL_LISTS = (
 _MAYBE_CALL_LISTS = (*_CALL_LISTS, "actions", "agentactions", "steps", "intermediatesteps", "calls", "trace")
 _SINGLE_CALL_KEYS = ("toolcall", "functioncall", "tooluse")
 _CALL_TYPES = ("tool_use", "tool_call", "function_call", "server_tool_use", "mcp_tool_use")
-_WRAPPERS = ("functionCall", "function_call", "toolUse", "tool_use", "tool_call")
-_TOOL_NAME_KEYS = ("tool", "tool_name", "toolName", "function_name", "recipient_name")
-_NAME_KEYS = (*_TOOL_NAME_KEYS, "name", "action")
-_ARGUMENT_KEYS = (
-    "arguments",
-    "args",
-    "input",
-    "parameters",
-    "params",
-    "tool_input",
-    "toolInput",
-    "action_input",
-)
+#: Names that say "tool" themselves; ``name``, ``action`` and ``function`` only count where calls are listed.
+_TOOL_NAME_KEYS = tuple(k for k in NAME_KEYS if k not in ("name", "action", "function"))
 
 
 def _entries(value: Any) -> Any:
@@ -105,16 +100,16 @@ def _is_call(item: Any, *, listed: bool) -> bool:
         return False
     if isinstance(fn := item.get("function"), dict):
         return isinstance(fn.get("name"), str) and "arguments" in fn
-    if any(isinstance(item.get(w), dict) and "name" in item[w] for w in _WRAPPERS):
+    if any(isinstance(item.get(w), dict) and "name" in item[w] for w in WRAPPER_KEYS):
         return True
-    names = _NAME_KEYS if listed or item.get("type") in _CALL_TYPES else _TOOL_NAME_KEYS
+    names = NAME_KEYS if listed or item.get("type") in _CALL_TYPES else _TOOL_NAME_KEYS
     if not any(isinstance(item.get(k), str) and item[k].strip() for k in names):
         return False
-    return any(_is_arguments(item.get(k)) for k in _ARGUMENT_KEYS)
+    return any(_is_arguments(item.get(k)) for k in ARGUMENT_KEYS)
 
 
 def _has_name(item: Any) -> bool:
-    return isinstance(item, dict) and any(isinstance(item.get(k), str) for k in _NAME_KEYS)
+    return isinstance(item, dict) and any(isinstance(item.get(k), str) for k in NAME_KEYS)
 
 
 def _list_path(key: str, items: list[Any], path: KeyPath) -> str | None:

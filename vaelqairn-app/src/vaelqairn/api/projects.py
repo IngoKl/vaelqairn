@@ -20,15 +20,15 @@ from vaelqairn.api.deps import (
     AppState,
     attachment,
     bad_request,
+    get_or_404,
     load_run,
     not_found,
-    project_or_404,
     project_out,
     safe_filename,
     state,
     zip_download,
 )
-from vaelqairn.api.runs import launch_in_order
+from vaelqairn.api.runs import delete_run_data, launch_in_order
 from vaelqairn.attachments import IMAGE_TYPES, assign_paths
 from vaelqairn.autopilot import application
 from vaelqairn.db import rowcount
@@ -50,24 +50,19 @@ from vaelqairn.helper_models import HELPER
 from vaelqairn.jsonschema import form_schema
 from vaelqairn.knowledge import entry_dict, project_entries
 from vaelqairn.models import (
+    ACTIVE_STATUSES,
+    CHAT_MODULE,
     Attachment,
-    BeaconAgent,
-    BeaconHit,
-    BeaconMcpServer,
-    BeaconPage,
-    BeaconToken,
     Finding,
     KnowledgeEntry,
     Note,
     Project,
     ProjectRun,
-    Result,
     Run,
     Target,
 )
-from vaelqairn.modules.tool_enumeration import add_drift_to_report
 from vaelqairn.notes import project_notes
-from vaelqairn.project_scope import ACTIVE, CHAT_MODULE, dedupe, general_project, move_run
+from vaelqairn.project_scope import dedupe, move_run
 from vaelqairn.schemas import (
     AssessmentIn,
     EngagementDetails,
@@ -84,6 +79,7 @@ from vaelqairn.schemas import (
 from vaelqairn.scope import scope_of
 from vaelqairn.serialize import project_dict, project_findings, project_memberships, project_stats
 from vaelqairn.target_matrix import group_tag, new_group_id
+from vaelqairn.tool_drift import add_drift_to_report
 from vaelqairn.usage import project_usage, reprice
 from vaelqairn.util import now_iso
 
@@ -176,7 +172,7 @@ async def patch_project(project_id: str, body: ProjectPatch, st: AppState = Depe
     if body.name is not None and not body.name.strip():
         raise bad_request("The project name cannot be empty")
     async with st.db.write() as s:
-        p = await project_or_404(s, project_id)
+        p = await get_or_404(s, Project, project_id, "Project")
         stored = {f: getattr(p, f) for f in EDITABLE}
         stored["engagement"] = EngagementDetails(**(p.engagement or {})).model_dump()
         stored["scope"] = scope_of(p.scope).model_dump()
@@ -208,11 +204,11 @@ async def delete_project(project_id: str, st: AppState = Depends(state)) -> Proj
     """Delete the project and everything in it: runs with their results, chat sessions, findings, notes
     and report memberships. Refused (409) while one of its runs is running or queued."""
     async with st.db.session() as s:
-        await project_or_404(s, project_id)
+        await get_or_404(s, Project, project_id, "Project")
         rows = (
             await s.execute(select(Run.id, Run.module, Run.status).where(Run.project_id == project_id))
         ).all()
-    if any(status in ACTIVE or st.runs.is_active(rid) for rid, _, status in rows):
+    if any(status in ACTIVE_STATUSES or st.runs.is_active(rid) for rid, _, status in rows):
         raise HTTPException(status_code=409, detail="Stop the running runs first")
     if st.autopilot.busy(project_id):
         raise HTTPException(status_code=409, detail="Stop the Autopilot session first")
@@ -220,10 +216,10 @@ async def delete_project(project_id: str, st: AppState = Depends(state)) -> Proj
         if module == CHAT_MODULE:
             await st.chat.close(rid)
     async with st.db.write() as s:
-        p = await project_or_404(s, project_id)
+        p = await get_or_404(s, Project, project_id, "Project")
         in_project = select(Run.id).where(Run.project_id == project_id)
         # A run launched meanwhile (after the check above) is queued in the database by now.
-        if (await s.execute(in_project.where(Run.status.in_(ACTIVE)).limit(1))).first() is not None:
+        if (await s.execute(in_project.where(Run.status.in_(ACTIVE_STATUSES)).limit(1))).first() is not None:
             raise HTTPException(status_code=409, detail="Stop the running runs first")
         chats = (
             await s.execute(
@@ -232,12 +228,7 @@ async def delete_project(project_id: str, st: AppState = Depends(state)) -> Proj
                 .where(Run.project_id == project_id, Run.module == CHAT_MODULE)
             )
         ).scalar_one()
-        results = rowcount(await s.execute(delete(Result).where(Result.run_id.in_(in_project))))
-        await s.execute(delete(BeaconHit).where(BeaconHit.run_id.in_(in_project)))
-        await s.execute(delete(BeaconToken).where(BeaconToken.run_id.in_(in_project)))
-        await s.execute(delete(BeaconPage).where(BeaconPage.run_id.in_(in_project)))
-        await s.execute(delete(BeaconMcpServer).where(BeaconMcpServer.run_id.in_(in_project)))
-        await s.execute(delete(BeaconAgent).where(BeaconAgent.run_id.in_(in_project)))
+        results = await delete_run_data(s, in_project)
         findings = rowcount(await s.execute(delete(Finding).where(Finding.project_id == project_id)))
         notes = rowcount(await s.execute(delete(Note).where(Note.project_id == project_id)))
         knowledge = rowcount(
@@ -262,7 +253,7 @@ async def add_runs(project_id: str, body: ProjectRunsIn, st: AppState = Depends(
     """Move runs into the project (with their findings; they go to the end of the report order).
     Runs already in the project are put back into its report."""
     async with st.db.write() as s:
-        p = await project_or_404(s, project_id)
+        p = await get_or_404(s, Project, project_id, "Project")
         runs = {r.id: r for r in (await s.execute(select(Run).where(Run.id.in_(body.run_ids)))).scalars()}
         if missing := [r for r in body.run_ids if r not in runs]:
             raise bad_request(f"Unknown run(s): {', '.join(missing)}")
@@ -300,7 +291,7 @@ async def run_assessment(project_id: str, body: AssessmentIn, st: AppState = Dep
     several = len(targets) > 1
     group = new_group_id() if several else None
     async with st.db.write() as s:
-        p = await project_or_404(s, project_id)
+        p = await get_or_404(s, Project, project_id, "Project")
         names = {t: getattr(await s.get(Target, t), "name", None) for t in targets} if several else {}
         seeds = {m: _shared_seeds(m, body.params.get(m, {})) for m in modules} if several else {}
         planned: list[list[tuple[PlannedRun, RunCreate]]] = []
@@ -369,23 +360,11 @@ def _shared_seeds(module_id: str, given: dict[str, Any]) -> dict[str, int]:
     }
 
 
-@router.delete("/{project_id}/runs/{run_id}", response_model=ProjectOut)
-async def remove_run(project_id: str, run_id: str, st: AppState = Depends(state)) -> ProjectOut:
-    """Leave the run out of the project's report (the run stays in the project)."""
-    async with st.db.write() as s:
-        p = await project_or_404(s, project_id)
-        pr = await s.get(ProjectRun, (project_id, run_id))
-        if pr is not None and pr.in_report:
-            pr.in_report = False
-            p.updated_at = now_iso()
-    return await project_out(st, project_id)
-
-
 @router.put("/{project_id}/runs/order", response_model=ProjectOut)
 async def reorder_runs(project_id: str, body: ProjectRunsIn, st: AppState = Depends(state)) -> ProjectOut:
     """Set the report order. Runs not listed keep their relative order after the listed ones."""
     async with st.db.write() as s:
-        await project_or_404(s, project_id)
+        await get_or_404(s, Project, project_id, "Project")
         members = [pr for pr, _ in await project_memberships(s, project_id)]
         rank = {rid: i for i, rid in enumerate(body.run_ids)}
         members.sort(key=lambda pr: (rank.get(pr.run_id, len(rank)), pr.position))
@@ -414,7 +393,7 @@ async def add_findings(
 ) -> list[dict[str, Any]]:
     """Move findings to the project (a finding belongs to exactly one project)."""
     async with st.db.write() as s:
-        p = await project_or_404(s, project_id)
+        p = await get_or_404(s, Project, project_id, "Project")
         found = {
             f.id: f
             for f in (await s.execute(select(Finding).where(Finding.id.in_(body.finding_ids)))).scalars()
@@ -426,29 +405,6 @@ async def add_findings(
         # Notes about the findings go with them.
         await s.execute(update(Note).where(Note.finding_id.in_(list(found))).values(project_id=project_id))
         p.updated_at = now_iso()
-    async with st.db.session() as s:
-        return await project_findings(s, project_id)
-
-
-@router.delete("/{project_id}/findings/{finding_id}")
-async def remove_finding(
-    project_id: str, finding_id: str, st: AppState = Depends(state)
-) -> list[dict[str, Any]]:
-    """Take a finding out of the project: it moves to its run's project if that is another one,
-    else to "General" (a finding always belongs to a project; delete it to get rid of it)."""
-    async with st.db.write() as s:
-        await project_or_404(s, project_id)
-        f = await s.get(Finding, finding_id)
-        if f is not None and f.project_id == project_id:
-            run = await s.get(Run, f.run_id) if f.run_id else None
-            if run is not None and run.project_id and run.project_id != project_id:
-                f.project_id = run.project_id
-            else:
-                general = await general_project(s)
-                if general.id == project_id:
-                    raise bad_request("Move the finding to another project, or delete it")
-                f.project_id = general.id
-            await s.execute(update(Note).where(Note.finding_id == f.id).values(project_id=f.project_id))
     async with st.db.session() as s:
         return await project_findings(s, project_id)
 

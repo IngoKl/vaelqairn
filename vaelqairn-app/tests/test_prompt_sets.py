@@ -8,13 +8,8 @@ import json
 
 import pytest
 
-from vaelqairn.prompts.benchmarks import (
-    BenchmarkImportError,
-    extract_choice,
-    item_of,
-    open_answer_correct,
-    parse_benchmark,
-)
+from vaelqairn.evaluation.benchmark_answers import extract_choice, open_answer_correct
+from vaelqairn.prompts.benchmarks import BenchmarkImportError, item_of, parse_benchmark
 from vaelqairn.prompts.io import PromptImportError, export_prompt_set, parse_prompt_set
 
 from .conftest import Api

@@ -15,7 +15,6 @@ from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 
 from vaelqairn.connectors.base import (
-    ConnectorError,
     Message,
     Reply,
     SendContext,
@@ -24,22 +23,11 @@ from vaelqairn.connectors.base import (
     Usage,
     widget,
 )
-from vaelqairn.connectors.http import (
-    as_int,
-    iter_sse,
-    loads,
-    response_headers,
-    stream_broke_off,
-    truncated_at,
-)
+from vaelqairn.connectors.http import response_headers, stream_broke_off, truncated_at, truncation_meta
 from vaelqairn.connectors.inline_files import data_url
-from vaelqairn.connectors.openai_chat import (
-    OpenAIChat,
-    OpenAIChatConfig,
-    _content_type,
-    _empty_reply,
-    _in_body_error,
-)
+from vaelqairn.connectors.json_values import as_dict, as_int
+from vaelqairn.connectors.model_api import json_events, no_stream_events
+from vaelqairn.connectors.openai_chat import OpenAIChat, OpenAIChatConfig, api_error, empty_reply
 from vaelqairn.connectors.tool_calls import normalize_tool_calls
 from vaelqairn.connectors.tool_results import reasoning_meta
 
@@ -77,10 +65,6 @@ class OpenAIResponsesConfig(OpenAIChatConfig):
     )
 
 
-def _dict(value: Any) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
 def _tool(tool: Any) -> Any:
     """A Responses tool definition; a Chat Completions function tool is flattened (and stays non-strict,
     as it is there), anything else is kept."""
@@ -95,7 +79,7 @@ def _tool_choice(value: Any) -> Any:
 
 
 def _usage(data: Any) -> Usage:
-    data = _dict(data)
+    data = as_dict(data)
     return Usage(
         prompt_tokens=as_int(data.get("input_tokens")),
         completion_tokens=as_int(data.get("output_tokens")),
@@ -143,7 +127,7 @@ def _finish(data: dict[str, Any]) -> tuple[str | None, dict[str, Any]]:
     """``(finish reason, metadata)`` in the chat connector's terms, from ``status`` and
     ``incomplete_details``; a content filter marks the exchange as blocked."""
     status = data.get("status")
-    reason = _dict(data.get("incomplete_details")).get("reason")
+    reason = as_dict(data.get("incomplete_details")).get("reason")
     finish = str(reason) if reason else (str(status) if status else None)
     if reason == "max_output_tokens":
         finish = "length"
@@ -175,7 +159,7 @@ class _Stream:
             self.reasoning.append(delta)
         elif kind == "response.output_item.done" and isinstance(obj.get("item"), dict):
             self.items.append(obj["item"])
-        response = _dict(obj.get("response"))
+        response = as_dict(obj.get("response"))
         self.model = response.get("model") or self.model
         if kind in _TERMINAL:
             self.final = response
@@ -187,8 +171,6 @@ class OpenAIResponses(OpenAIChat):
     description = "A /v1/responses endpoint: OpenAI, Azure and servers that follow it, streamed or not."
     Config = OpenAIResponsesConfig
     path = "/responses"
-    #: ``input`` carries the whole conversation.
-    sends_history = True
     config: OpenAIResponsesConfig  # pyright: ignore[reportIncompatibleVariableOverride]
 
     #: ``input_file`` also takes these, and reads their text.
@@ -247,12 +229,6 @@ class OpenAIResponses(OpenAIChat):
         # null in extra_body removes a key
         return {k: v for k, v in body.items() if not (v is None and k in c.extra_body)}
 
-    def _failed(
-        self, resp: httpx.Response, req: dict[str, Any], error: Any, raw: Any, fallback: str
-    ) -> ConnectorError:
-        message, code = self._error_fields({"error": error})
-        return _in_body_error(resp, req, message, code, raw, fallback)
-
     def _reply(
         self,
         resp: httpx.Response,
@@ -269,13 +245,12 @@ class OpenAIResponses(OpenAIChat):
         if not text and refusal:
             text = refusal
             metadata["refusal"] = True
-        if cut := truncated_at(resp):
-            metadata.update(truncated=True, truncated_at_bytes=cut)
+        metadata.update(truncation_meta(truncated_at(resp)))
         metadata.update(reasoning_meta(reasoning))
         calls = _calls(items)
         if not text and not calls and not metadata.get("blocked"):
             why = {"reasoning": reasoning, "finish_reason": metadata["finish_reason"]}
-            raise _empty_reply(resp, req, raw, choices=bool(data or items), **why)
+            raise empty_reply(resp, req, raw, choices=bool(data or items), **why)
         return Reply(
             text=text,
             raw=raw,
@@ -292,7 +267,7 @@ class OpenAIResponses(OpenAIChat):
         if not isinstance(data, dict):
             return super()._completion(resp, data, req)  # raises NOT_JSON
         if data.get("error") or data.get("status") == "failed":
-            raise self._failed(resp, req, data.get("error"), data, "The response failed")
+            raise api_error(resp, req, data.get("error"), data, "The response failed")
         output = data.get("output")
         items = [i for i in output if isinstance(i, dict)] if isinstance(output, list) else []
         return self._reply(
@@ -310,18 +285,12 @@ class OpenAIResponses(OpenAIChat):
     async def _stream(self, ctx: SendContext, resp: httpx.Response, req: dict[str, Any]) -> Reply:
         st = _Stream()
         try:
-            async for _event, data_str in iter_sse(resp, self.config.max_response_bytes):
-                try:
-                    obj = loads(data_str)
-                except ValueError:  # also "[DONE]", which some servers send
-                    continue
-                if not isinstance(obj, dict):
-                    continue
+            async for obj in json_events(resp, self.config.max_response_bytes):
                 st.events += 1
                 if obj.get("type") in ("error", "response.failed"):
-                    error = obj.get("error") or _dict(obj.get("response")).get("error") or obj
+                    error = obj.get("error") or as_dict(obj.get("response")).get("error") or obj
                     raw = {**obj, "partial_text": "".join(st.text)}
-                    raise self._failed(resp, req, error, raw, "Stream error")
+                    raise api_error(resp, req, error, raw, "Stream error")
                 st.take(ctx, obj)
                 if obj.get("type") in _TERMINAL:
                     break
@@ -329,14 +298,7 @@ class OpenAIResponses(OpenAIChat):
             raw = {"events": st.events, "model": st.model, "partial_text": "".join(st.text)}
             raise stream_broke_off(e, resp, request=req, raw=raw) from None
         if not st.events:
-            raise ConnectorError(
-                f"Empty reply: the response had no stream events ({_content_type(resp)})",
-                outcome="app_error",
-                error_code="EMPTY_REPLY",
-                http_status=resp.status_code,
-                headers=response_headers(resp),
-                request=req,
-            )
+            raise no_stream_events(resp, req)
         data = {**st.final, "model": st.model}
         items = st.items
         if not items and isinstance(data.get("output"), list):  # no output_item.done events

@@ -28,7 +28,6 @@ __all__ = [
     "RatingError",
     "item_id",
     "parse_ratings",
-    "question_for",
     "render_sheet",
     "replies",
     "sample",

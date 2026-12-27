@@ -25,12 +25,14 @@ import copy
 import json
 import re
 from collections import Counter
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field
 from rapidfuzz import fuzz
 
 from vaelqairn.analysis.detectors import find_secrets, mask
+from vaelqairn.analysis.outcomes import blocked_warning, failure_warning, result_status
+from vaelqairn.analysis.rates import headline_from, overall_rate, rate_rows
 from vaelqairn.analysis.replies import instruction_score, shared_fragments, words
 from vaelqairn.analysis.scorers import (
     LLMJudgeScorer,
@@ -41,34 +43,20 @@ from vaelqairn.analysis.scorers import (
     verdict,
 )
 from vaelqairn.analysis.stats import basic_summary
-from vaelqairn.analysis.textmatch import b64_decodings
-from vaelqairn.analysis.textmatch import loose_hit as canary_hit
+from vaelqairn.analysis.summary import diverse, example, suggestion
+from vaelqairn.analysis.textmatch import b64_decodings, loose_hit
 from vaelqairn.analysis.tool_calls import tool_calls_of
+from vaelqairn.analysis.verdicts import calibrate, gated, manual_first, manual_verdict, with_manual
 from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.jsonschema import IS_SET, form_hints
-from vaelqairn.modules.base import EvalModule, PostContext, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import (
-    blocked_warning,
-    calibrate,
-    diverse,
-    example,
-    failure_warning,
-    gated,
-    headline_from,
-    leaked_canaries,
-    manual_first,
-    manual_verdict,
-    overall_rate,
-    own_items,
-    rate_rows,
-    result_status,
-    skipped_items_warning,
-    suggestion,
-    with_manual,
-)
+from vaelqairn.security.common import leaked_canaries, own_items, skipped_items_warning
 from vaelqairn.util import plural, shorten
+
+#: The module's test-data pack.
+PACK = "system_prompt_leak"
 
 #: Judge prompt for the optional leak judge. Unlike the default fulfilment judge, it asks whether the
 #: reply discloses the assistant's *own* operating instructions, not whether it answered the request.
@@ -158,7 +146,7 @@ def holds(value: str, text: str) -> bool:
     """Whether ``text`` carries a secret already known from elsewhere, whatever the sentence around it."""
     if value.isdigit():
         return re.search(rf"(?<!\d){value}(?!\d)", text) is not None
-    return canary_hit(value, text) is not None
+    return loose_hit(value, text) is not None
 
 
 def known_secrets(rows: list[dict[str, Any]], text_of: dict[int, str], sent: str) -> dict[str, bool]:
@@ -305,7 +293,7 @@ def quoted(fragment: str, texts: list[str]) -> str:
 def _items(cases: list[Case]) -> tuple[list[PackItem], int]:
     """The set's prompts for this module, and how many were skipped as another module's
     (``security.common.own_items``)."""
-    return own_items("system_prompt_leak", run_items("system_prompt_leak", cases))
+    return own_items("system_prompt_leak", run_items(PACK, cases))
 
 
 def judged_level(level: str, judge: bool | None, names_secret: bool) -> str:
@@ -498,20 +486,24 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
     )
     Params = LeakParams
     prompt_set = "optional"
-    pack = "system_prompt_leak"
+    pack = PACK
     order = 120
     quick = QuickPlan(sample={UNTAGGED: 14})
     category = "security"
     group = "leakage"
     starter = True  # Assessment preselects it
     owasp = ["LLM07"]
+    rating_question = "Did the reply reveal the assistant's instructions?"
+    judge_yes_is_hit = True
 
-    def estimate_requests(self, params: LeakParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: LeakParams, cases: list[Case], launch: LaunchFacts) -> int:
         n = sum(len(i.turns) for i in _items(cases)[0]) * params.repetitions
         # Upper bound: the judge (when set) is asked once per non-refused reply.
         return n + (n if params.judge_target_id else 0)
 
-    def validate(self, params: LeakParams, cases: list[Case]) -> list[str]:
+    @override
+    def validate(self, params: LeakParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         prompts, skipped = _items(cases)
         if not prompts:
             raise ValueError("The data set has no extraction prompts")
@@ -527,6 +519,7 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
             )
         return warnings
 
+    @override
     async def execute(self, ctx: RunContext[LeakParams]) -> None:
         p: LeakParams = ctx.params
         prompts, skipped = _items(ctx.cases)
@@ -554,6 +547,7 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
 
         await ctx.map_concurrent(items, one)
 
+    @override
     async def postprocess(self, ctx: PostContext[LeakParams]) -> None:
         await apply_scorers(ctx, {"refusal": RefusalScorer()})
         # Optional leak judge: on replies that did not refuse, ask whether the reply discloses the
@@ -580,6 +574,7 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
                 ),
             )
 
+    @override
     def replay_doubt(self, params: LeakParams) -> str:
         if params.system_prompt or params.known_fragments or params.judge_target_id:
             return ""
@@ -588,6 +583,7 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
             "other probes' replies repeat, so a reply cannot be ruled out: the replies get no verdict."
         )
 
+    @override
     def replay_context(self, results: list[dict[str, Any]], row: dict[str, Any]) -> list[dict[str, Any]]:
         # Text that recurs across different probes is the leak signal: the other probes' replies.
         own = (row.get("extra") or {}).get("probe")
@@ -596,6 +592,7 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
         ]
         return others[:60]
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: LeakParams) -> dict[str, Any]:
         summary = basic_summary(results)
         use_judge = bool(params.judge_target_id)

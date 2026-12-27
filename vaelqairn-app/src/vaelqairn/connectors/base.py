@@ -178,6 +178,9 @@ class SendContext:
     * ``http`` – an ``httpx.AsyncClient`` whose cookie jar is scoped per conversation or per run
     * ``change`` – what to change in the request besides the message (only for a connector that
       :meth:`Connector.can_change_requests`)
+    * ``default_temperature`` – the sampling temperature the caller asks for where the target's
+      configuration sets none (``Conversation.default_temperature``: a judge asks for 0, so that it
+      repeats itself). A connector that sends a model request honours it; any other ignores it
     """
 
     def __init__(
@@ -190,12 +193,14 @@ class SendContext:
         on_chunk: Callable[[str], None] | None = None,
         log: Callable[[str], None] | None = None,
         change: RequestChange | None = None,
+        default_temperature: float | None = None,
     ) -> None:
         self.messages = messages
         self.state = state
         self.run_state = run_state
         self.http = http
         self.change = change
+        self.default_temperature = default_temperature
         self._on_chunk = on_chunk
         self._log = log
 
@@ -282,6 +287,17 @@ class Connector(ABC):
     #: Config fields that identify the user (login, API key). A target's *second account* overrides
     #: just these, e.g. for testing isolation between users. Defaults to the secret fields.
     credential_fields: ClassVar[tuple[str, ...]] = ()
+    #: Whether every request carries the conversation Vaelqairn holds (``ctx.messages``) to the system:
+    #: ``True`` for a stateless API that takes the whole history, ``False`` for a system that keeps the
+    #: conversation itself and gets only the new message, ``None`` when unknown. A history a module
+    #: forges or edits only reaches the system when this is ``True``.
+    sends_history: bool | None = None
+    #: Whether the system keeps the conversation on its side (under a server or session id), so that
+    #: what it knows is more than the request carries: ``True`` for such a system, ``False`` for one that
+    #: knows only what each request brings, ``None`` when unknown. Trimming Vaelqairn's local history
+    #: undoes a turn only when this is ``False`` and :attr:`sends_history` is ``True``
+    #: (``security.backtracking.history_mode``).
+    keeps_conversation: bool | None = None
     #: Extra plain-text values removed from recorded requests and error messages, on top of the
     #: secret fields' values (the framework adds secret ``${ENV:NAME}`` values here).
     redact_values: tuple[str, ...] = ()
@@ -343,9 +359,10 @@ class Connector(ABC):
         """Captured into every run's snapshot (e.g. which model the system is running)."""
         return {}
 
-    async def mcp_inspect(self, ctx: SendContext) -> dict[str, Any] | None:  # noqa: ARG002  hook signature
-        """For a non-chat (``kind != "chat"``) connector: a side-effect-free inspection shown in place of
-        the chat test (e.g. an MCP server's handshake and inventory). ``None`` for chat connectors."""
+    async def inspect(self, ctx: SendContext) -> dict[str, Any] | None:  # noqa: ARG002  hook signature
+        """For a connector of a system one cannot chat with: a side-effect-free inspection that Test
+        Connection shows in place of the chat test (an MCP server's handshake and inventory, returned as
+        the test's ``mcp`` section). ``None`` for a connector that has none."""
         return None
 
     def web_auth(

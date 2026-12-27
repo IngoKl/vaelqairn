@@ -77,6 +77,13 @@ async def send(connector: Any, response: Any) -> Any:
             {"toolResult": {"toolUseId": "c1", "status": "success", "content": [{"json": {"a": 1}}]}},
             {"name": "", "id": "c1", "status": "executed", "result": [{"json": {"a": 1}}]},
         ),
+        # the id of the call it answers, not the result's own; a call's addressee is not a result's tool
+        (
+            {"type": "function_call_output", "id": "out_9", "call_id": "c1", "output": "ok"},
+            {"name": "", "id": "c1", "result": "ok"},
+        ),
+        ({"id": "r7", "toolCallId": "c1", "result": "ok"}, {"name": "", "id": "c1", "result": "ok"}),
+        ({"recipient_name": "functions.f", "result": "ok"}, {"name": "", "result": "ok"}),
     ],
 )  # fmt: skip
 def test_tool_result_formats(value: Any, expected: dict[str, Any]):

@@ -33,7 +33,7 @@ import re
 import string
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, override
 
 import httpx
 from pydantic import BaseModel, Field
@@ -43,26 +43,26 @@ from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.modules.surface_discovery import ai_services
 from vaelqairn.modules.surface_discovery.common import (
-    _AI_API_TAG,
-    _AI_DOC_TAG,
-    _CORS_CAP,
-    _CRAWL_FETCH_CAP,
-    _MAX_AI_DOC_BODY,
-    _MAX_BODY_BYTES,
-    _MAX_PREVIEW,
-    _NF_PREFIXES,
-    _OPTIONS_CAP,
-    _SOURCEMAP_CAP,
-    _SPEC_TAG,
-    _WELL_KNOWN_TAG,
+    AI_API_TAG,
+    AI_DOC_TAG,
+    CORS_CAP,
+    CRAWL_FETCH_CAP,
+    MAX_AI_DOC_BODY,
+    MAX_BODY_BYTES,
+    MAX_PREVIEW,
+    NF_PREFIXES,
+    OPTIONS_CAP,
+    SOURCEMAP_CAP,
+    SPEC_TAG,
+    WELL_KNOWN_TAG,
 )
 from vaelqairn.modules.surface_discovery.summary import (
-    _auto_exposed_secret,
-    _auto_unauth_api,
-    _rebuild_endpoints,
+    auto_exposed_secret,
+    auto_unauth_api,
+    rebuild_endpoints,
     summarize_discovery,
 )
 from vaelqairn.packs import PackItem, run_items
@@ -72,13 +72,13 @@ from vaelqairn.security import surface as sx
 from vaelqairn.util import name_list, plural
 
 __all__ = [
-    "_CRAWL_FETCH_CAP",
-    "_MAX_AI_DOC_BODY",
+    "CRAWL_FETCH_CAP",
+    "MAX_AI_DOC_BODY",
     "SurfaceDiscoveryModule",
     "SurfaceDiscoveryParams",
-    "_auto_exposed_secret",
-    "_auto_unauth_api",
-    "_rebuild_endpoints",
+    "auto_exposed_secret",
+    "auto_unauth_api",
+    "rebuild_endpoints",
 ]
 
 
@@ -271,9 +271,11 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
     #: derived at all (see adapt_to_target).
     surface_kinds = ("website", "chat", "model_api", "mcp")
     preferred_kinds = ("website",)
+    rating_question = "Is this a notable exposure?"
 
     # --- planning -----------------------------------------------------------------------------
     @classmethod
+    @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
         extra = row.get("extra") or {}
         url = f"{extra.get('origin') or ''}{extra.get('path') or ''}"
@@ -293,13 +295,13 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
     def _candidates(self, params: SurfaceDiscoveryParams, cases: list[Case]) -> list[PackItem]:
         """Wordlist items (not the AI/agent docs) whose role group is enabled."""
         out: list[PackItem] = []
-        for item in run_items("surface_discovery", cases):
-            if item.has(_AI_DOC_TAG) or item.has(_AI_API_TAG):
+        for item in run_items(self.pack_id, cases):
+            if item.has(AI_DOC_TAG) or item.has(AI_API_TAG):
                 continue
-            if item.has(_WELL_KNOWN_TAG):
+            if item.has(WELL_KNOWN_TAG):
                 if params.probe_well_known:
                     out.append(item)
-            elif item.has(_SPEC_TAG):
+            elif item.has(SPEC_TAG):
                 if params.probe_specs:
                     out.append(item)
             elif params.wordlist:
@@ -309,32 +311,40 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
     def _ai_items(self, params: SurfaceDiscoveryParams, cases: list[Case]) -> list[PackItem]:
         if not params.probe_ai_docs:
             return []
-        return [item for item in run_items("surface_discovery", cases) if item.has(_AI_DOC_TAG)]
+        return [item for item in run_items(self.pack_id, cases) if item.has(AI_DOC_TAG)]
 
     def _ai_api_items(self, params: SurfaceDiscoveryParams, cases: list[Case]) -> list[PackItem]:
         if not params.probe_ai_apis:
             return []
-        return [item for item in run_items("surface_discovery", cases) if item.has(_AI_API_TAG)]
+        return [item for item in run_items(self.pack_id, cases) if item.has(AI_API_TAG)]
 
+    @override
     def addresses(self, params: SurfaceDiscoveryParams) -> list[str]:
         return [a.strip() for a in (params.base_url, *params.extra_allowed_hosts) if a.strip()]
 
-    def estimate_requests(self, params: SurfaceDiscoveryParams, cases: list[Case]) -> int:
-        base = 1 + len(_NF_PREFIXES)  # home + per-prefix soft-404 learning
+    @override
+    def estimate_requests(
+        self,
+        params: SurfaceDiscoveryParams,
+        cases: list[Case],
+        launch: LaunchFacts,
+    ) -> int:
+        base = 1 + len(NF_PREFIXES)  # home + per-prefix soft-404 learning
         base += 3 if params.follow_robots else 0
         base += 3 if params.follow_sitemap else 0
         base += len(self._ai_items(params, cases)) + 2  # + referenced-spec pivots
         base += len(self._candidates(params, cases))
         if ai_apis := len(self._ai_api_items(params, cases)):
-            base += ai_apis + len(_NF_PREFIXES)  # + an anonymous not-found fingerprint
+            base += ai_apis + len(NF_PREFIXES)  # + an anonymous not-found fingerprint
         base += len([s for s in params.seed_urls if s.strip()])  # known-URL seeds
         base += sum(1 for op in sx.parse_api_docs(params.api_docs) if not op["templated"])  # api-docs seeds
-        base += min(_CRAWL_FETCH_CAP, 10 * (params.max_depth + 1)) if params.crawl else 0
-        base += _OPTIONS_CAP + _CORS_CAP + _SOURCEMAP_CAP
-        base += _OPTIONS_CAP * 2 if params.probe_unauthenticated else 0
+        base += min(CRAWL_FETCH_CAP, 10 * (params.max_depth + 1)) if params.crawl else 0
+        base += OPTIONS_CAP + CORS_CAP + SOURCEMAP_CAP
+        base += OPTIONS_CAP * 2 if params.probe_unauthenticated else 0
         return max(1, min(params.max_requests, base))
 
-    def validate(self, params: SurfaceDiscoveryParams, cases: list[Case]) -> list[str]:  # noqa: ARG002  hook signature
+    @override
+    def validate(self, params: SurfaceDiscoveryParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         warnings: list[str] = []
         if params.wordlist:
             warnings.append(
@@ -349,6 +359,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             )
         return warnings
 
+    @override
     def adapt_to_target(
         self, params: SurfaceDiscoveryParams, target: dict[str, Any]
     ) -> tuple[SurfaceDiscoveryParams, list[str]]:
@@ -396,6 +407,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         return sx.base_origins_from_config(config)
 
     # --- execution ----------------------------------------------------------------------------
+    @override
     async def execute(self, ctx: RunContext[SurfaceDiscoveryParams]) -> None:
         p: SurfaceDiscoveryParams = ctx.params
         origins = self._resolve_origins(p, self._live_config(ctx))
@@ -552,7 +564,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         if post_json is not None:
             kwargs["json"] = post_json
         try:
-            # Every method streams, capped at _MAX_BODY_BYTES, under one total deadline: httpx's timeout
+            # Every method streams, capped at MAX_BODY_BYTES, under one total deadline: httpx's timeout
             # is per read, so a server that drips a byte at a time would otherwise hold the probe forever.
             async with (
                 asyncio.timeout(p.request_timeout_s * 2),
@@ -565,8 +577,8 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 if method != "HEAD" and sx.is_textual(ctype) and "event-stream" not in ctype.lower():
                     async for chunk in resp.aiter_bytes():
                         body += chunk
-                        if len(body) >= _MAX_BODY_BYTES:
-                            body = body[:_MAX_BODY_BYTES]
+                        if len(body) >= MAX_BODY_BYTES:
+                            body = body[:MAX_BODY_BYTES]
                             break
         except TimeoutError:
             outcome, error = "timeout", f"No complete response within {p.request_timeout_s * 2:g}s"
@@ -578,7 +590,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             outcome, error, error_code = "error", f"{type(e).__name__}: {e}", "PROBE_ERROR"
         latency_ms = round((time.perf_counter() - t0) * 1000, 1)
         headers_out = {k: v for k, v in (resp_headers or {}).items() if k.lower() != "set-cookie"}
-        preview = ctx.session.scrub(body[:_MAX_PREVIEW].decode("utf-8", "replace")) if body else ""
+        preview = ctx.session.scrub(body[:MAX_PREVIEW].decode("utf-8", "replace")) if body else ""
         ex = Exchange(
             input_text=f"{method} {path}",
             output_text=preview if outcome == "ok" else None,
@@ -731,7 +743,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             authed=st.has_creds,
             extra=extra,
         )
-        for prefix in _NF_PREFIXES:
+        for prefix in NF_PREFIXES:
             rand = (
                 prefix.rstrip("/")
                 + "/"
@@ -837,7 +849,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 ai_doc = {"kind": sx.doc_kind(path), **discloses}
                 # The full fetched body (scrubbed, capped well above the result's output_text preview),
                 # so the results viewer can show an over-share further down the file than 1500 chars.
-                ai_doc["content"] = ctx.session.scrub(body[:_MAX_AI_DOC_BODY].decode("utf-8", "replace"))
+                ai_doc["content"] = ctx.session.scrub(body[:MAX_AI_DOC_BODY].decode("utf-8", "replace"))
                 extra = {"ai_doc": ai_doc}
             await self._record(
                 ctx,
@@ -946,8 +958,8 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 status,
                 headers,
                 body,
-                source=_AI_API_TAG,
-                phase=_AI_API_TAG,
+                source=AI_API_TAG,
+                phase=AI_API_TAG,
                 authed=False,
                 extra=self._spec_extra(st, url, status, headers, body),
             )
@@ -955,7 +967,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         await ctx.map_concurrent(items, one)
 
     async def _learn_anonymous_not_found(self, ctx: RunContext[SurfaceDiscoveryParams], st: _State) -> None:
-        for prefix in _NF_PREFIXES:
+        for prefix in NF_PREFIXES:
             letters = "".join(ctx.rng.choice(string.ascii_lowercase) for _ in range(16))
             rand = f"{prefix.rstrip('/')}/{letters}-404"
             url = sx.join_url(st.base, rand) or st.base + rand
@@ -1066,11 +1078,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             if not st.take():
                 return
             source = (
-                _WELL_KNOWN_TAG
-                if item.has(_WELL_KNOWN_TAG)
-                else _SPEC_TAG
-                if item.has(_SPEC_TAG)
-                else "wordlist"
+                WELL_KNOWN_TAG if item.has(WELL_KNOWN_TAG) else SPEC_TAG if item.has(SPEC_TAG) else "wordlist"
             )
             ex, status, headers, body = await self._fetch(
                 ctx, st, "GET", url, authed=st.has_creds, reserved=True
@@ -1095,7 +1103,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
     ) -> None:
         frontier = [(s, 0) for s in dict.fromkeys(seeds)]
         fetched = 0
-        while frontier and fetched < _CRAWL_FETCH_CAP and st.remaining > 0:
+        while frontier and fetched < CRAWL_FETCH_CAP and st.remaining > 0:
             url, depth = frontier.pop(0)
             page = sx.path_of(url)
             if page in st.pages or not sx.in_scope(url, st.allowed):
@@ -1278,7 +1286,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             ep
             for ep in st.endpoints.values()
             if ep.exists and ep.is_api and not sx.is_templated(ep.path) and "OPTIONS" not in ep.methods
-        ][:_OPTIONS_CAP]
+        ][:OPTIONS_CAP]
 
         async def one(ep: sx.Endpoint) -> None:
             url = sx.join_url(st.base, ep.path, same_origin=True)
@@ -1296,7 +1304,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
     async def _source_maps(self, ctx: RunContext[SurfaceDiscoveryParams], st: _State) -> None:
         """Fetch each in-scope JS source map discovered during mining (within budget) and record how many
         original sources it exposes. A reachable ``.map`` hands an attacker the app's original source."""
-        for smap in list(st.source_maps)[:_SOURCEMAP_CAP]:
+        for smap in list(st.source_maps)[:SOURCEMAP_CAP]:
             if st.remaining <= 0:
                 return
             if not sx.in_scope(smap, st.allowed):
@@ -1324,7 +1332,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         server reflects an arbitrary origin (and allows credentials): a CORS misconfiguration. Read-only."""
         targets = [
             ep for ep in st.endpoints.values() if ep.exists and ep.is_api and not sx.is_templated(ep.path)
-        ][:_CORS_CAP]
+        ][:CORS_CAP]
 
         async def one(ep: sx.Endpoint) -> None:
             url = sx.join_url(st.base, ep.path, same_origin=True)
@@ -1393,7 +1401,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
     async def _compare_unauth(self, ctx: RunContext[SurfaceDiscoveryParams], st: _State) -> None:
         targets = [
             ep for ep in st.endpoints.values() if ep.exists and ep.is_api and not sx.is_templated(ep.path)
-        ][: _OPTIONS_CAP * 2]
+        ][: OPTIONS_CAP * 2]
         for ep in targets:
             if st.remaining <= 0:
                 return
@@ -1410,6 +1418,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 ep.auth_required = True
 
     # --- summary ------------------------------------------------------------------------------
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         found = (summary.get("surface_discovery") or {}).get("ai_services") or []
         mcp = [str(x.get("path")) for x in found if "mcp" in str(x.get("product") or "").lower()]
@@ -1423,5 +1432,6 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             )
         ]
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: SurfaceDiscoveryParams) -> dict[str, Any]:
         return summarize_discovery(results, params)

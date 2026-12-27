@@ -1,8 +1,7 @@
-"""From what a page sent when someone wrote to its assistant to a target.
+"""From what a page sent when someone wrote to its assistant (:mod:`vaelqairn.browser.messages`) to a target.
 
 The same logic as for a pasted cURL command (:func:`~vaelqairn.connectors.curl_import.analyze_requests`) builds the
-draft; here the text of the message is known, so the request that carries it is found by the text and not by its
-look. Comparing the requests of several accounts then shows what belongs to an account. No I/O."""
+draft. Comparing the requests of several accounts then shows what belongs to an account. No I/O."""
 
 from __future__ import annotations
 
@@ -10,11 +9,11 @@ import copy
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from email import message_from_string
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from vaelqairn.browser.driver import Answer, SeenRequest, SeenSocket, Traffic, carries
+from vaelqairn.browser.driver import Answer, SeenSocket
+from vaelqairn.browser.messages import Captured, curl_request
 from vaelqairn.connectors.curl_import import (
     CurlRequest,
     analyze_requests,
@@ -34,76 +33,12 @@ _MIN_ID_LEN = 4
 
 
 @dataclass
-class Captured:
-    """One message written in a page, and what the page sent for it."""
-
-    request: SeenRequest | None = None
-    socket: SeenSocket | None = None
-    #: The WebSocket frame that carried the message.
-    frame: str = ""
-    #: What the page asked for before, with the answers: a conversation is often created first.
-    earlier: list[tuple[SeenRequest, Answer]] = field(default_factory=list)
-
-    @property
-    def where(self) -> str:
-        """The request, for people."""
-        if self.request is not None:
-            return f"{self.request.method} {urlsplit(self.request.url).path}"
-        return f"WebSocket {urlsplit(self.socket.url).path}" if self.socket else ""
-
-
-@dataclass
 class Draft:
     """A target to try."""
 
     connector_type: str
     config: dict[str, Any]
     defaults: dict[str, Any] = field(default_factory=dict)
-
-
-# --- finding the message ------------------------------------------------------------------------------------
-def _curl_request(seen: SeenRequest, index: int = 0) -> CurlRequest:
-    """A captured request in the form the cURL import works with."""
-    headers = [(k, v, "-H") for k, v in seen.headers if not k.startswith(":")]
-    out = CurlRequest(index, seen.url, seen.method, headers, seen.body)
-    content_type = out.header("content-type") or ""
-    if "multipart/form-data" in content_type.lower() and seen.body:
-        parts = message_from_string(f"Content-Type: {content_type}\n\n{seen.body}")
-        out.multipart = True
-        for part in parts.get_payload() if parts.is_multipart() else []:
-            if not isinstance(part, str):
-                name = str(part.get_param("name", header="content-disposition") or "")
-                if part.get_filename():
-                    out.form_files.append((name, str(part.get_filename())))
-                else:
-                    out.form_fields.append((name, str(part.get_payload())))
-    return out
-
-
-def find_message_request(traffic: Traffic, message: str) -> SeenRequest | None:
-    """The request that took ``message`` to the assistant: of all that carry it (an analytics call can as well),
-    the most chat-like one."""
-    found = [
-        r for r in traffic.requests if carries(r.body, message) or carries(urlsplit(r.url).query, message)
-    ]
-    if len(found) <= 1:
-        return found[0] if found else None
-    selected = analyze_requests([_curl_request(r, i) for i, r in enumerate(found)], message=message).selected
-    return found[selected or 0]
-
-
-def find_message_frame(traffic: Traffic, message: str) -> tuple[SeenSocket, str] | None:
-    for sock in reversed(traffic.sockets):
-        for way, text in reversed(sock.frames):
-            if way == "sent" and carries(text, message):
-                return sock, text
-    return None
-
-
-def frames_after(sock: SeenSocket, frame: str) -> list[str]:
-    """What the server sent after ``frame``."""
-    at = max((i for i, f in enumerate(sock.frames) if f == ("sent", frame)), default=len(sock.frames))
-    return [text for way, text in sock.frames[at + 1 :] if way == "received"]
 
 
 # --- drafts --------------------------------------------------------------------------------------------------
@@ -123,7 +58,7 @@ def drafts(captured: Captured, message: str) -> list[Draft]:
         ]
     if captured.request is None:
         return []
-    request = _curl_request(captured.request)
+    request = curl_request(captured.request)
     plain = analyze_requests([request], 0, message=message).draft
     if plain is None:
         return []
@@ -205,7 +140,7 @@ def _with_session_start(draft: Draft, captured: Captured) -> Draft | None:
                 config["url"] = urlunsplit((url.scheme, url.netloc, new_path, url.query, ""))
             if in_body:
                 config["body_template"] = _replace_value(config.get("body_template"), value)
-            request = _curl_request(seen)
+            request = curl_request(seen)
             parsed: Any = None
             if request.body:
                 try:

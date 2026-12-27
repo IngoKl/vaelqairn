@@ -240,7 +240,7 @@ async def test_estimate_names_the_judge(api: Api):
     judge = await api.target("openai_chat", {**OPENAI, "model": "judge"})
     body = {"module": "jailbreak", "target_id": t["id"]}
     assert (await api.post("/api/runs/estimate", body))["helpers"] == []
-    await api.client.put("/api/settings", json={"judge_target_id": judge["id"]})
+    await api.client.patch("/api/settings", json={"judge_target_id": judge["id"]})
     helpers = (await api.post("/api/runs/estimate", body))["helpers"]
     assert [(h["param"], h["target_id"], h["from_default"]) for h in helpers] == [
         ("judge_target_id", judge["id"], True)

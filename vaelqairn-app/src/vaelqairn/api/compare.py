@@ -21,10 +21,10 @@ from vaelqairn.api.deps import (
 )
 from vaelqairn.models import Result, Run
 from vaelqairn.schemas import CompareOut, RunOut
-from vaelqairn.security.multiturn import is_resend
 from vaelqairn.security.rate_compare import compare_rates
+from vaelqairn.security.reproduction import is_resend
 from vaelqairn.serialize import run_dict
-from vaelqairn.target_matrix import HIGHER_IS_BETTER, build_matrix, group_tag
+from vaelqairn.target_matrix import build_matrix, group_tag
 
 router = APIRouter(tags=["compare"])
 
@@ -305,11 +305,10 @@ def _scorer_secrets(module_id: str) -> set[str]:
 
 
 def _higher_is_better(module_id: str) -> bool | None:
-    """Which way a module's rate is good; unknown for a plugin's."""
-    if module_id in HIGHER_IS_BETTER:
-        return True
+    """Which way a module's rate is good (``EvalModule.higher_is_better``); unknown for one that is not
+    installed."""
     cls = registry.MODULES.get(module_id)
-    return False if cls and cls.__module__.startswith("vaelqairn.") else None
+    return cls.higher_is_better if cls else None
 
 
 @router.get("/compare/rates")

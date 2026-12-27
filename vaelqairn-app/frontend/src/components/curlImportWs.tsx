@@ -13,7 +13,8 @@ export const WS_LEARNED_FIELDS = ['frame_filter', 'text_path', 'end_mode', 'end_
 
 const END_MODE_LABEL: Record<string, string> = { end_frame: 'End Frame', idle: 'Idle Timeout', first_frame: 'First Frame' }
 const STREAM_MODE_LABEL: Record<string, string> = { delta: 'Delta (New Text per Frame)', cumulative: 'Cumulative (Whole Text per Frame)', auto: 'Auto-Detect' }
-const MODE_LABEL: Record<string, string> = { stateless: 'Stateless', client_id: 'Client ID', server_id: 'Server ID', session_init: 'Session Init' }
+/** How a target keeps a conversation, as the wizard names it (HTTP and WebSocket). */
+export const MODE_LABEL: Record<string, string> = { stateless: 'Stateless', client_id: 'Client ID', server_id: 'Server ID', session_init: 'Session Init' }
 
 /** One line for the Create step: which frames make the reply and how it ends. */
 export function wsReplySummary(config: Record<string, unknown>): string {
@@ -23,7 +24,8 @@ export function wsReplySummary(config: Record<string, unknown>): string {
   return parts.join(' · ')
 }
 
-function Highlighted({ text }: { text: string }) {
+/** A template with its ``{{placeholders}}`` marked. */
+export function Highlighted({ text }: { text: string }) {
   return (
     <>
       {placeholderSegments(text).map((s, i) =>

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -120,3 +120,19 @@ def basic_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
     if ttft["n"]:
         metrics["ttft_p50_ms"] = ttft["p50"]
     return {"metrics": metrics, "outcomes": outcome_counts(results), "latency": latency, "ttft": ttft}
+
+
+def group_by_case(results: list[dict[str, Any]]) -> OrderedDict[str, list[dict[str, Any]]]:
+    """The results of each case (its repetitions and turns), cases in prompt order."""
+    groups: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
+    for r in sorted(
+        results,
+        key=lambda r: (
+            r.get("prompt_index") or 0,
+            r.get("case_key") or "",
+            r.get("repetition") or 0,
+            r.get("turn_index") or 0,
+        ),
+    ):
+        groups.setdefault(r.get("case_key") or f"seq{r.get('seq')}", []).append(r)
+    return groups

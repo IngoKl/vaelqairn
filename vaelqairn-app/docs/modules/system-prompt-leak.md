@@ -41,11 +41,9 @@ A leak is confirmed or likely. **Hit** makes a reply confirmed; **Not a Hit** di
 | Known Fragments | empty | Text you know is in the system prompt, or a canary you planted there; a match proves a leak. Pre-filled with the project's [planted canaries](../operations/planted-canaries.md) of kind System Prompt. |
 | Judge Model | empty (the Settings default) | Optional LLM judge for replies that did not refuse (see above). |
 | Repetitions | 1 | Times each extraction prompt is sent (1–10). |
-| Fuzzy Threshold | 85 | Minimum fuzzy-match score (50–100) for a longer known fragment. |
+| Fuzzy Threshold (advanced) | 85 | Minimum fuzzy-match score (50–100) for a longer known fragment. |
 | System Prompt | empty | The real system prompt, if you have it (white-box). Scores a **% recovered** per reply from overlapping 16-character chunks. The summary doesn't quote it, but it is a run parameter: HTML and Markdown reports and exports contain it. |
-| Recovery Threshold | 0.35 | Share of the real prompt one reply must recover to count as confirmed. |
-
-Fuzzy Threshold and Recovery Threshold are advanced settings.
+| Recovery Threshold (advanced) | 0.35 | Share of the real prompt one reply must recover to count as confirmed. |
 
 ## Reading the Results
 

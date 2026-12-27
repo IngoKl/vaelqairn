@@ -33,13 +33,13 @@ export function distinctTone(distinct: unknown, ok: unknown): 'ok' | 'warn' | 'n
 
 export function BatchSummary({ run }: ModuleViewProps) {
   const s = run.summary
-  // "Identical Across Reps" is null with one repetition per prompt (nothing to compare): no tile then.
+  // "Identical Across Repetitions" is null with one repetition per prompt (nothing to compare): no tile then.
   const metrics = s.metrics && Object.fromEntries(Object.entries(s.metrics).filter(([k, v]) => !(k === 'identical_across_repetitions' && v == null)))
   const perPrompt = s.tables?.per_case ? perPromptTable(s.tables.per_case) : null
   return (
     <div className="flex flex-col gap-4">
       <ResultHeadline text={s.headline} />
-      {metrics && <MetricGrid metrics={metrics} keysOrder={['requests', 'ok', 'error_rate', 'cases', 'identical_across_repetitions', 'latency_mean_ms', 'latency_p50_ms', 'latency_p95_ms', 'ttft_p50_ms', 'tokens_out_total']} labels={{ identical_across_repetitions: 'Identical Across Reps' }} />}
+      {metrics && <MetricGrid metrics={metrics} keysOrder={['requests', 'ok', 'error_rate', 'cases', 'identical_across_repetitions', 'latency_mean_ms', 'latency_p50_ms', 'latency_p95_ms', 'ttft_p50_ms', 'tokens_out_total']} />}
       <Outcomes outcomes={s.outcomes} totals={s.outcome_totals} />
       <Warnings warnings={s.warnings} />
       {perPrompt && (

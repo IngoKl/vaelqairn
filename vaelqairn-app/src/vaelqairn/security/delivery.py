@@ -307,7 +307,7 @@ def inline_upload_types(target: dict[str, Any]) -> tuple[str, ...] | None:
     from vaelqairn.registry import CONNECTORS
 
     cls = CONNECTORS.get(target.get("connector_type") or "")
-    if cls is None or not getattr(cls, "uploads_inline", False):
+    if cls is None or not cls.uploads_inline:
         return None
     return cls(target.get("config") or {}).upload_accepts()
 

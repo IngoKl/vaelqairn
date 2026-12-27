@@ -3,7 +3,7 @@ import { BookOpen, Check, Eye, Pencil, Plus, Search, ShieldCheck, Shuffle, Trash
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { invalidateKnowledge, useKnowledge, useMeta, useAllTargets } from '../api/hooks'
+import { invalidateAfterRescan, useKnowledge, useMeta, useAllTargets } from '../api/hooks'
 import type { KnowledgeEntry } from '../api/types'
 import { CopyButton } from '../components/JsonViewer'
 import { DetectionCard } from '../components/detection'
@@ -35,7 +35,7 @@ export function KnowledgePage() {
   const update = async (e: KnowledgeEntry, body: Parameters<typeof api.knowledge.patch>[1], done?: string) => {
     try {
       await api.knowledge.patch(e.id, body)
-      invalidateKnowledge(qc, project.id)
+      invalidateAfterRescan(qc, project.id)
       if (done) toast(done, 'ok')
     } catch (err) {
       toast(`Could not update the entry: ${errorMessage(err)}`, 'err')
@@ -45,7 +45,7 @@ export function KnowledgePage() {
     if (!(await confirm({ title: 'Delete This Entry?', body: `${e.label || e.name} is removed from the project's knowledge${e.watch ? ' and no longer watched' : ''}.`, confirmLabel: 'Delete', danger: true }))) return
     try {
       await api.knowledge.remove(e.id)
-      invalidateKnowledge(qc, project.id)
+      invalidateAfterRescan(qc, project.id)
     } catch (err) {
       toast(`Could not delete the entry: ${errorMessage(err)}`, 'err')
     }

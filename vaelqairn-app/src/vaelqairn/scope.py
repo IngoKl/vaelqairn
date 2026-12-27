@@ -11,7 +11,7 @@ import ipaddress
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, override
 from urllib.parse import urlsplit
 
 import httpx
@@ -77,6 +77,7 @@ class HostRule:
             return False
         return self._over(other) if other.subdomains else self.names(other.host)
 
+    @override
     def __str__(self) -> str:
         host = f"[{self.host}]" if ":" in self.host else self.host
         return f"{'*.' if self.subdomains else ''}{host}{f':{self.port}' if self.port is not None else ''}"
@@ -167,6 +168,7 @@ class Scope:
         self.excluded = _rules(excluded)
         self.own_port, self.within = own_port, within
 
+    @override
     def __str__(self) -> str:
         allowed = "every host" if self.rules is None else ", ".join(str(r) for r in self.rules)
         allowed += f", except {', '.join(str(r) for r in self.excluded)}" if self.excluded else ""

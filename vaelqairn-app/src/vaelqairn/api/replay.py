@@ -4,38 +4,33 @@ one. A replay is a run of the same module (``engine/replay.py``) that starts out
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends
 from pydantic import ValidationError
 from sqlalchemy import func, select, update
 
-from vaelqairn.api.deps import AppState, bad_request, not_found, state
+from vaelqairn.api.deps import AppState, ResultId, bad_request, body_project, get_or_404, not_found, state
 from vaelqairn.engine import replay
 from vaelqairn.engine.launch import (
     LaunchError,
     add_run,
-    asked_params,
-    cases_for,
     known_params,
     load_ref,
-    plan_run,
+    plan_rerun,
+    rerun_request,
     stored_options,
     target_snapshot,
     widget_fields,
 )
-from vaelqairn.engine.limiter import interval_for
 from vaelqairn.models import LIGHT_RESULT_OPTIONS, ProjectRun, Result, Run, Target
 from vaelqairn.modules.base import EvalModule
-from vaelqairn.project_scope import ProjectNotFoundError, resolve_project
 from vaelqairn.registry import NotRegisteredError, get_module
 from vaelqairn.schemas import (
     RUN_NAME_MAX,
-    SQLITE_INT_MAX,
     ReplayIn,
     ReplayPlanOut,
     ReplaySummaryOut,
-    RunCreate,
     RunOut,
 )
 from vaelqairn.serialize import result_dict, run_dict
@@ -44,9 +39,6 @@ from vaelqairn.surfaces import get_surface
 router = APIRouter(prefix="/runs", tags=["runs"])
 
 SUFFIX = " (replay)"
-
-#: A result id that fits the database column: a larger one is a 422, not an overflow in the query.
-ResultId = Annotated[int, Path(ge=-SQLITE_INT_MAX, le=SQLITE_INT_MAX)]
 
 
 @dataclass
@@ -115,9 +107,7 @@ async def _full(st: AppState, rows: list[dict[str, Any]]) -> list[dict[str, Any]
 
 async def _source(st: AppState, run_id: str, result_id: int) -> Source:
     async with st.db.session() as s:
-        run = await s.get(Run, run_id)
-        if run is None:
-            raise not_found("Run not found")
+        run = await get_or_404(s, Run, run_id, "Run")
     rows = await _skeleton(st, run_id)
     row = next((r for r in rows if r["id"] == result_id), None)
     if row is None:
@@ -209,50 +199,20 @@ async def start_replay(
 ) -> dict[str, Any]:
     """Launch a replay run: ``old`` supplies the module, its parameters and options, ``info``
     (``params["replay_of"]``) what is sent. ``old`` is the original run, or a replay being re-run."""
-    stored = old.params or {}
-    options = stored_options(stored)
+    options = stored_options(old.params or {})
     # The turns are sent as recorded, so the original's bypass chain is already in them.
     options.bypasses = []
-    create = RunCreate(
-        module=old.module,
-        target_id=old.target_id or "",
-        surface_id=old.surface_id or "primary",
-        prompt_set_id=old.prompt_set_id,
-        variables=stored.get("variables") or {},
-        knowledge=stored.get("knowledge") or {},
-        scope=stored.get("scope"),
-        params=known_params(old.module, asked_params(stored)),
-        options=options,
-        name=name[:RUN_NAME_MAX],
-        tags=tags or [],
-        project_id=project_id,
-    )
+    create = rerun_request(old, name=name, tags=tags or [], project_id=project_id, options=options)
     turns = info["turns"]
     async with st.db.write() as s:
+        project = await body_project(s, create.project_id)
         try:
-            project = await resolve_project(s, create.project_id)
-            plan = await plan_run(
-                s,
-                create,
-                snapshot_override=old.prompt_snapshot,
-                bypass_override=stored.get("bypass_catalog") or None,
-                rerun=True,
-            )
-        except (LaunchError, ProjectNotFoundError) as e:
+            # What a replay sends is its turns, not the module's whole test.
+            plan = await plan_rerun(s, old, create, sends=info["times"] * len(turns))
+        except LaunchError as e:
             raise bad_request(str(e)) from e
-        plan.cases = cases_for(plan.prompt_snapshot, create.variables)
-        plan.results = info["times"] * len(turns)
-        plan.requests = plan.results
-        interval = interval_for(plan.options.rate_limit, plan.options.rate_unit)
-        plan.duration_s = round(plan.requests * interval, 1) if interval else None
-        plan.warnings = []
-        if (target := plan.target) and (warning := _changed_target(old, target)):
-            plan.warnings.append(warning)
-        if plan.results > plan.options.max_total_requests:
-            plan.warnings.append(
-                f"{plan.results} requests exceed the safety cap of {plan.options.max_total_requests}; the "
-                "run will stop at the cap."
-            )
+        if warning := _changed_target(old, plan.target):
+            plan.warnings.insert(0, warning)
         run = await add_run(s, plan, create, project)
         run.params = {**run.params, "replay_of": info}
         # Out of the project's report until ticked: it repeats a result the original run already counts.

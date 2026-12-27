@@ -1,9 +1,9 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { CircleHelp, Crosshair, EllipsisVertical, FolderInput, GitCompare, Info, MessageSquare, Pencil, RefreshCw, RotateCcw, Square, Trash, TriangleExclamationPoint } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiError, subscribeRun } from '../api/client'
-import { invalidateAfterRunDelete, isActive, keys, useMeta, useModule, usePatchRun, usePromptSets, useResults, useResultsTotal, useRun, useAllTargets } from '../api/hooks'
+import { isActive, keys, useMeta, useModule, usePatchRun, usePromptSets, useResults, useResultsTotal, useRun, useAllTargets, invalidateRuns, invalidateRunSummaries } from '../api/hooks'
 import type { Result, Run } from '../api/types'
 import { ConversationsView } from '../components/conversations'
 import { JsonViewer } from '../components/JsonViewer'
@@ -23,7 +23,7 @@ import { detectedIds } from '../lib/triage'
 import { OUTCOME_LABEL, ProgressBar, RunStatusBadge, runStatusLabel, stopCause, TimeLeft } from '../components/status'
 import { groupConversations } from '../components/transcript'
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Menu, MenuItem, MenuSeparator, TabPanel, Tabs, Textarea, useFeedback } from '../components/ui'
-import { chatPath, projectPath, runDetailPath, runPath, targetEditPath } from '../lib/paths'
+import { chatPath, projectPath, promptSetPath, runDetailPath, runPath, targetEditPath } from '../lib/paths'
 import { DEPTH_HELP, DEPTH_LABEL } from '../lib/depth'
 import { groupRepetitions, hasRepetitions } from '../lib/repetitions'
 import { readTableQuery, tableQueryPatch } from '../lib/table'
@@ -83,14 +83,6 @@ function RunDetail({ id }: { id: string | undefined }) {
   // Inputs sent more than once get the Repetitions tab (where the same input produced different results).
   const repetitions = useMemo(() => (hasRepetitions(run?.module) ? groupRepetitions(results, detectedIds(run?.summary)) : []), [results, run?.module, run?.summary])
   const qc = useQueryClient()
-  // A status change moves the run between "running" and done: refresh the run lists, the project
-  // (sidebar "1 running" badge), its usage card and search (which finds the run's results).
-  const invalidateRunLists = useCallback(() => {
-    qc.invalidateQueries({ queryKey: keys.anyRuns })
-    qc.invalidateQueries({ queryKey: keys.projects })
-    qc.invalidateQueries({ queryKey: keys.anyUsage })
-    qc.invalidateQueries({ queryKey: keys.search })
-  }, [qc])
   const navigate = useNavigate()
   const [sp, setSp] = useSearchParams()
   const mod = useModule(run?.module)
@@ -136,10 +128,10 @@ function RunDetail({ id }: { id: string | undefined }) {
     if (!id) return
     if (wasActive.current && !active) {
       qc.invalidateQueries({ queryKey: keys.results(id) })
-      invalidateRunLists()
+      void invalidateRuns(qc) // the run moved between running and done
     }
     wasActive.current = active
-  }, [id, active, qc, invalidateRunLists])
+  }, [id, active, qc])
 
   // Back in this tab: the run may have changed or been deleted in another one.
   useEffect(() => {
@@ -216,7 +208,7 @@ function RunDetail({ id }: { id: string | undefined }) {
         progress = null
         qc.invalidateQueries({ queryKey: keys.run(id) })
         qc.invalidateQueries({ queryKey: keys.results(id) })
-        invalidateRunLists()
+        void invalidateRuns(qc) // the run moved between running and done
       }
     }, () => {
       if (!ended) setStreamLost(true)
@@ -226,7 +218,7 @@ function RunDetail({ id }: { id: string | undefined }) {
       unwatch()
       if (timer) clearTimeout(timer)
     }
-  }, [id, active, qc, invalidateRunLists])
+  }, [id, active, qc])
 
   if (isLoading) return <Loading />
   // Missing: never loaded, or deleted since (a 404 on refetch); any other failed refetch keeps the page.
@@ -240,12 +232,7 @@ function RunDetail({ id }: { id: string | undefined }) {
   const recompute = async () => {
     try {
       qc.setQueryData(keys.run(run.id), await api.runs.recompute(run.id))
-      qc.invalidateQueries({ queryKey: keys.results(run.id) })
-      qc.invalidateQueries({ queryKey: keys.anyResult })
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.findingSources(run.id) })
-      qc.invalidateQueries({ queryKey: keys.compare })
-      qc.invalidateQueries({ queryKey: keys.projects })
+      void invalidateRunSummaries(qc)
       toast('Summary recomputed', 'ok')
     } catch (e) {
       toast(errorMessage(e), 'err')
@@ -323,7 +310,7 @@ function RunDetail({ id }: { id: string | undefined }) {
             <>
               {!defaultName || targetGone ? ' · ' : ''}
               {run.prompt_set_id && !setGone ? (
-                <Link to={`/prompt-sets/${run.prompt_set_id}`} className="hover:text-fg">
+                <Link to={promptSetPath(run.prompt_set_id)} className="hover:text-fg">
                   {run.prompt_set_name}
                 </Link>
               ) : (
@@ -405,9 +392,7 @@ function RunDetail({ id }: { id: string | undefined }) {
                 setRerunning(true)
                 try {
                   const r = await api.runs.rerun(run.id)
-                  qc.invalidateQueries({ queryKey: keys.anyRuns })
-                  qc.invalidateQueries({ queryKey: keys.projects })
-                  qc.invalidateQueries({ queryKey: keys.search })
+                  void invalidateRuns(qc)
                   navigate(runPath(r))
                 } catch (e) {
                   toast(errorMessage(e), 'err')
@@ -460,7 +445,7 @@ function RunDetail({ id }: { id: string | undefined }) {
                 ) {
                   try {
                     await api.runs.remove(run.id)
-                    invalidateAfterRunDelete(qc)
+                    void invalidateRuns(qc)
                     navigate(projectPath(project.id, isChat ? 'chat' : 'runs'))
                   } catch (e) {
                     toast(errorMessage(e), 'err')
@@ -745,7 +730,7 @@ function InlineName({ run }: { run: Run }) {
     if (done.current) return
     done.current = true
     setEditing(false)
-    if (name.trim() && name.trim() !== run.name) patch.mutate({ id: run.id, name: name.trim() })
+    if (name.trim() && name.trim() !== run.name) void patch({ id: run.id, name: name.trim() })
   }
   return (
     <Input
@@ -776,14 +761,14 @@ function Details({ run, logs }: { run: Run; logs: { ts: string; message: string 
       <Card title="Notes & Tags">
         <div className="flex flex-col gap-3">
           <Field label="Tags">
-            <TagEditor tags={run.tags} onChange={(tags) => patch.mutate({ id: run.id, tags })} />
+            <TagEditor tags={run.tags} onChange={(tags) => void patch({ id: run.id, tags })} />
           </Field>
           <Field label="Run Notes" help="Printed under the run in the project report (also editable on the Report page). For notes you can link to results and choose for the report, use Add Note.">
             <Textarea
               rows={4}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              onBlur={() => notes !== run.notes && patch.mutate({ id: run.id, notes })}
+              onBlur={() => notes !== run.notes && void patch({ id: run.id, notes })}
               placeholder="Observations, hypotheses, follow-ups…"
             />
           </Field>

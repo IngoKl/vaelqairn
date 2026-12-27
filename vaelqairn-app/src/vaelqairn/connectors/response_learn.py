@@ -17,9 +17,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from vaelqairn.analysis.rate_headers import pacing_of, reported_limit
 from vaelqairn.connectors.curl_import.body import CONVERSATION_KEYS
-from vaelqairn.connectors.http import SseDecoder, SseEvent, jget, loads
-from vaelqairn.connectors.json_paths import KeyPath, get_path, jmespath_of, norm_key, walk
+from vaelqairn.connectors.http import SseDecoder, SseEvent
+from vaelqairn.connectors.json_paths import KeyPath, get_path, jget, jmespath_of, norm_key, walk
+from vaelqairn.connectors.json_values import loads
 from vaelqairn.connectors.response_learn_extras import find_tool_calls, find_usage
 from vaelqairn.connectors.tool_results import merge_tool_results
 
@@ -428,15 +430,6 @@ def _uses(template: Any, placeholder: str) -> bool:
     return placeholder in json.dumps(template, ensure_ascii=False) if template is not None else False
 
 
-def _rate_limit_hint(headers: dict[str, str]) -> int | None:
-    low = {k.lower(): v for k, v in headers.items()}
-    for name in ("x-ratelimit-limit", "ratelimit-limit", "x-ratelimit-limit-requests", "x-rate-limit-limit"):
-        m = re.match(r"\s*(\d+)", low.get(name, ""))
-        if m:
-            return int(m.group(1))
-    return None
-
-
 def learn_http_chat(
     config: dict[str, Any],
     *,
@@ -496,12 +489,19 @@ def learn_http_chat(
         if value and not cfg.get(key):
             cfg[key] = value
 
-    if limit := _rate_limit_hint(headers or {}):
-        out.suggested_defaults = {"rate_limit": limit, "rate_unit": "minute"}
-        out.notes.append(
-            f"The server announces a rate limit of {limit} requests (X-RateLimit-Limit). The suggested pacing "
-            "assumes per minute; check the API's documentation."
+    if limit := reported_limit({k.lower(): v for k, v in (headers or {}).items()}):
+        pace = pacing_of(limit)
+        rate = pace["rate_limit"]
+        out.suggested_defaults = {
+            "rate_limit": int(rate) if rate == int(rate) else rate,
+            "rate_unit": pace["rate_unit"],
+        }
+        window = (
+            f" per {limit.window_s:g} s ({limit.header}). The suggested pacing follows it."
+            if limit.window_s is not None
+            else f" ({limit.header}). The suggested pacing assumes per minute; check the API's documentation."
         )
+        out.notes.append(f"The server announces a rate limit of {limit.text} requests{window}")
     return out
 
 

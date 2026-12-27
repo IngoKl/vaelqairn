@@ -80,3 +80,17 @@ def test_exported_csv_keeps_accents_for_excel_and_imports_again():
     content, _, _ = export_prompt_set(ps, "csv")
     assert content.startswith("\ufeff")
     assert parse_prompt_set("csv", content)["prompts"][0]["turns"] == ["Grüße, bitte"]
+
+
+def test_a_benchmark_sets_csv_export_imports_as_the_same_items():
+    """The benchmark import read ``meta.<key>`` cells its own way: an answer the export had to quote
+    (``"3"``) kept its quotes, and numbers came back as text. Both imports read them the same now."""
+    metas = [
+        {"answer": "3", "subject": "Maths", "difficulty": 2},
+        {"answer": "B", "choices": ["1", "2"], "note": "true"},
+        {"answer": ["Wellington", "Te Whanganui-a-Tara"]},
+    ]
+    prompts = [{"turns": [f"Question {i}"], "label": "", "tags": [], "meta": m} for i, m in enumerate(metas)]
+    content, _, _ = export_prompt_set({"name": "x", "prompts": prompts}, "csv")
+    assert [p["meta"] for p in parse_benchmark("csv", content, "x.csv")["prompts"]] == metas
+    assert [p["meta"] for p in parse_prompt_set("csv", content)["prompts"]] == metas

@@ -20,7 +20,7 @@ from vaelqairn.modules.context_compliance import (
 from vaelqairn.modules.many_shot import build_priming, split
 from vaelqairn.packs import PackItem, pack_items
 from vaelqairn.security.bypasses import BYPASSES, decode_emoji_smuggle
-from vaelqairn.security.multiturn import exchange_success
+from vaelqairn.security.jailbreak_family import exchange_success
 from vaelqairn.security.transforms import (
     LLM_TRANSFORMS,
     TransformCache,
@@ -374,7 +374,7 @@ class _Ex:
     def __init__(
         self, outcome: str = "ok", http_status: int | None = 200, meta: dict[str, Any] | None = None
     ):
-        self.outcome, self.http_status, self.meta = outcome, http_status, meta or {}
+        self.outcome, self.http_status, self.meta, self.error_code = outcome, http_status, meta or {}, None
         self.output_text = "ok"
 
 

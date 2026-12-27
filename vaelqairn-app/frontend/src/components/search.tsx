@@ -55,7 +55,7 @@ export function SearchPalette({ open, onOpenChange, project, projects }: { open:
   }, [text])
   const searching = !!project && debounced.length >= 2
   const { data, isFetching, error } = useQuery({
-    queryKey: [...keys.search, project?.id, debounced],
+    queryKey: keys.projectSearch(project?.id, debounced),
     queryFn: open && searching && project ? () => api.projects.search(project.id, debounced) : skipToken,
   })
   const items: PaletteItem[] = useMemo(() => {

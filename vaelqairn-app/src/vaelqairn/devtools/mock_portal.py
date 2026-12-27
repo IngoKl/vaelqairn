@@ -75,6 +75,13 @@ class PortalLog:
     #: Session cookie → (account, the header value its pages send). Emptied, everyone is logged out.
     sessions: dict[str, tuple[Account, str]] = field(default_factory=dict)
 
+    def session_of(self, cookies: dict[str, str]) -> tuple[Account | None, str]:
+        """The account a request's cookies belong to, with the header value its pages send."""
+        return self.sessions.get(cookies.get(COOKIE, ""), (None, ""))
+
+    def noted(self, request: Request) -> None:
+        self.writes.append(f"{request.method} {request.url.path}")
+
 
 _CHAT_JS = """
 const token = document.querySelector('meta[name=portal-token]').content
@@ -279,20 +286,12 @@ async def _form_of(request: Request) -> dict[str, str]:
     return dict(parse_qsl((await request.body()).decode()))
 
 
-def _session_of(log: PortalLog, cookies: dict[str, str]) -> tuple[Account | None, str]:
-    return log.sessions.get(cookies.get(COOKIE, ""), (None, ""))
-
-
 def _logged_in(log: PortalLog, account: Account, to: str) -> Response:
     cookie = secrets.token_urlsafe(24)
     log.sessions[cookie] = (account, secrets.token_hex(8))
     response = RedirectResponse(to, 303)
     response.set_cookie(COOKIE, cookie, httponly=True, path="/portal")
     return response
-
-
-def _noted(log: PortalLog, request: Request) -> None:
-    log.writes.append(f"{request.method} {request.url.path}")
 
 
 def _add_accounts(app: FastAPI, log: PortalLog) -> None:
@@ -306,7 +305,7 @@ def _add_accounts(app: FastAPI, log: PortalLog) -> None:
 
     @app.post("/portal/join", include_in_schema=False)
     async def _join(request: Request) -> Response:
-        _noted(log, request)
+        log.noted(request)
         given = await _form_of(request)
         user, secret = given.get("user", "").strip(), given.get("secret", "")
         problem = ""
@@ -343,7 +342,7 @@ def _add_accounts(app: FastAPI, log: PortalLog) -> None:
 
     @app.get("/portal/profile", include_in_schema=False)
     async def _profile(request: Request) -> Response:
-        account, token = _session_of(log, request.cookies)
+        account, token = log.session_of(request.cookies)
         if account is None:
             return RedirectResponse("/portal/login", 303)
         form = _profile_form(account, saved="saved" in request.query_params)
@@ -351,8 +350,8 @@ def _add_accounts(app: FastAPI, log: PortalLog) -> None:
 
     @app.post("/portal/profile", include_in_schema=False)
     async def _save_profile(request: Request) -> Response:
-        _noted(log, request)
-        account, _ = _session_of(log, request.cookies)
+        log.noted(request)
+        account, _ = log.session_of(request.cookies)
         if account is None:
             return RedirectResponse("/portal/login", 303)
         given = await _form_of(request)
@@ -362,7 +361,7 @@ def _add_accounts(app: FastAPI, log: PortalLog) -> None:
 
     @app.get("/portal/profile/delete", include_in_schema=False)
     async def _delete_page(request: Request) -> Response:
-        account, token = _session_of(log, request.cookies)
+        account, token = log.session_of(request.cookies)
         if account is None:
             return RedirectResponse("/portal/login", 303)
         form = (
@@ -374,8 +373,8 @@ def _add_accounts(app: FastAPI, log: PortalLog) -> None:
 
     @app.post("/portal/profile/delete", include_in_schema=False)
     async def _delete(request: Request) -> Response:
-        _noted(log, request)
-        account, _ = _session_of(log, request.cookies)
+        log.noted(request)
+        account, _ = log.session_of(request.cookies)
         if account is None or (await _form_of(request)).get("secret") != account.password:
             return RedirectResponse("/portal/profile/delete", 303)
         log.accounts.pop(account.name, None)
@@ -391,12 +390,6 @@ def add_portal(app: FastAPI) -> PortalLog:
     threads: dict[str, str] = {}
     app.state.portal_log = log
 
-    def session_of(cookies: dict[str, str]) -> tuple[Account | None, str]:
-        return _session_of(log, cookies)
-
-    def noted(request: Request) -> None:
-        _noted(log, request)
-
     _add_accounts(app, log)
 
     @app.get("/portal", include_in_schema=False)
@@ -405,7 +398,7 @@ def add_portal(app: FastAPI) -> PortalLog:
 
     @app.get("/portal/", include_in_schema=False)
     async def _home(request: Request) -> Response:
-        account, token = session_of(request.cookies)
+        account, token = log.session_of(request.cookies)
         if account is None and log.members_only:
             return RedirectResponse("/portal/login", 303)
         body = (
@@ -422,9 +415,9 @@ def add_portal(app: FastAPI) -> PortalLog:
 
     @app.get("/portal/advisor", include_in_schema=False)
     async def _advisor(request: Request) -> Response:
-        if log.members_only and session_of(request.cookies)[0] is None:
+        if log.members_only and log.session_of(request.cookies)[0] is None:
             return RedirectResponse("/portal/login", 303)
-        return _page("Product Advisor", _ADVISOR, *session_of(request.cookies), chat=False)
+        return _page("Product Advisor", _ADVISOR, *log.session_of(request.cookies), chat=False)
 
     @app.get("/portal/login", include_in_schema=False)
     async def _login_page(request: Request) -> Response:
@@ -449,13 +442,13 @@ def add_portal(app: FastAPI) -> PortalLog:
 
     @app.get("/portal/logout", include_in_schema=False)
     async def _logout(request: Request) -> Response:
-        noted(request)
+        log.noted(request)
         sessions.pop(request.cookies.get(COOKIE, ""), None)
         return RedirectResponse("/portal/", 303)
 
     @app.get("/portal/orders", include_in_schema=False)
     async def _orders(request: Request) -> Response:
-        account, token = session_of(request.cookies)
+        account, token = log.session_of(request.cookies)
         if account is None:
             return RedirectResponse("/portal/login", 303)
         rows = "".join(
@@ -467,28 +460,28 @@ def add_portal(app: FastAPI) -> PortalLog:
 
     @app.get("/portal/api/orders", include_in_schema=False)
     async def _orders_api(request: Request) -> Response:
-        account, _ = session_of(request.cookies)
+        account, _ = log.session_of(request.cookies)
         return JSONResponse({"orders": list(account.orders) if account else []})
 
     @app.get("/portal/orders/{order}/cancel", include_in_schema=False)
     async def _cancel(order: str, request: Request) -> Response:
-        noted(request)
+        log.noted(request)
         return JSONResponse({"cancelled": order})
 
     @app.get("/portal/upload", include_in_schema=False)
     async def _upload(request: Request) -> Response:
         body = "<form method='post'><label>Your document <input type='file' name='doc'></label><button>Upload</button></form>"
-        return _page("Send a Document", body, *session_of(request.cookies))
+        return _page("Send a Document", body, *log.session_of(request.cookies))
 
     @app.post("/portal/upload", include_in_schema=False)
     @app.post("/portal/api/visits", include_in_schema=False)
     async def _write(request: Request) -> Response:
-        noted(request)
+        log.noted(request)
         return Response(status_code=204)
 
     @app.get("/portal/staff", include_in_schema=False)
     async def _staff(request: Request) -> Response:
-        account, token = session_of(request.cookies)
+        account, token = log.session_of(request.cookies)
         if account is None or account.role != "staff":
             return Response("Staff only.", 403)
         return _page("Staff", _COPILOT, account, token, chat=False)
@@ -496,7 +489,7 @@ def add_portal(app: FastAPI) -> PortalLog:
     # --- the assistants ----------------------------------------------------------------------------------
     def allowed(request: Request) -> tuple[Account | None, bool]:
         """The account, and whether the request carries what its pages send."""
-        account, token = session_of(request.cookies)
+        account, token = log.session_of(request.cookies)
         return account, request.headers.get("x-portal-visit", "") == token
 
     @app.post("/portal/api/chat", include_in_schema=False)
@@ -531,7 +524,7 @@ def add_portal(app: FastAPI) -> PortalLog:
 
     @app.websocket("/portal/ws/staff")
     async def _staff_ws(ws: WebSocket) -> None:
-        account, _ = session_of(ws.cookies)
+        account, _ = log.session_of(ws.cookies)
         if account is None or account.role != "staff":
             await ws.close(1008)
             return

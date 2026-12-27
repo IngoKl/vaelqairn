@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import or_, select
 
 from vaelqairn import registry
-from vaelqairn.api.deps import AppState, bad_request, contains_text, not_found, state
-from vaelqairn.models import Finding, KnowledgeEntry, Note, Project, Result, Run
+from vaelqairn.api.deps import AppState, bad_request, contains_text, get_or_404, state
+from vaelqairn.models import CHAT_MODULE, Finding, KnowledgeEntry, Note, Project, Result, Run
 from vaelqairn.schemas import SearchHit, SearchOut
 from vaelqairn.util import headline
 
@@ -42,7 +42,7 @@ def _label(value: str | None) -> str:
 
 def _module_name(module_id: str | None) -> str:
     """The module's display name (a chat session says so); the id if the module is not installed."""
-    if module_id == "chat":
+    if module_id == CHAT_MODULE:
         return "Chat Session"
     cls = registry.MODULES.get(module_id or "")
     return cls.name if cls is not None else (module_id or "")
@@ -70,8 +70,7 @@ async def search(
         raise bad_request("Type something to search for")
     hits: list[SearchHit] = []
     async with st.db.session() as s:
-        if await s.get(Project, project_id) is None:
-            raise not_found("Project not found")
+        await get_or_404(s, Project, project_id, "Project")
         runs = (
             await s.execute(
                 select(Run)

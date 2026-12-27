@@ -79,10 +79,6 @@ def asi_label(code: str) -> str:
     return f"{code} {OWASP_ASI_2026[code]}" if code in OWASP_ASI_2026 else code
 
 
-SEVERITIES = ("critical", "high", "medium", "low", "info")
-SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}
-
-
 def category_label(code: str | None) -> str:
     if not code:
         return "Uncategorised"

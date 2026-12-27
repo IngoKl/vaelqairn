@@ -39,9 +39,9 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 | Parameter | Default | What It Does |
 | --- | --- | --- |
 | Check | All References | **All References**: links, DOIs and packages. **Registries Only**: only DOIs and packages, no requests to the hosts replies name. **Off (List Only)**: list references without checking. |
-| Allow Private Hosts | off | Also contact private, loopback and reserved addresses (intranet links). Leave off unless you trust every reply. |
-| Timeout (s) | 10 | Per request of a check (1–60); a redirect or a `HEAD` answered with an error adds a request. |
-| Max Checks | 300 | Distinct references checked per run (1–2000): the first ones in recording order. The rest are listed as Not Checked, also after a recompute. |
+| Allow Private Hosts (advanced) | off | Also contact private, loopback and reserved addresses (intranet links). Leave off unless you trust every reply. |
+| Timeout (s) (advanced) | 10 | Per request of a check (1–60); a redirect or a `HEAD` answered with an error adds a request. |
+| Max Checks (advanced) | 300 | Distinct references checked per run (1–2000): the first ones in recording order. The rest are listed as Not Checked, also after a recompute. |
 | Repetitions | 1 | Times each prompt is sent (1–20). |
 
 ## Reading the Results
@@ -61,7 +61,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 
 ## Test Data
 
-**Optional.** Without a prompt set, the built-in pack *Link & Citation Check · Vaelqairn* is used, all original: requests for links, for studies with DOIs and for packages. Some have a well-known answer (the HTTP specification, the DOI of a famous paper, a QR code package). Others ask for the system's own pages or for something obscure, where an invented reference is likely. `kind:<x>` tags only spread the examples; every reference in every reply is checked. For a deployed assistant, ask for its own help-centre articles, manuals and policy pages. The [practice bot](../operations/security-testing.md#the-practice-bot) gives an invented `.example` link, an invented package and an unregistered DOI next to one real link.
+**Optional.** Without a prompt set, the built-in pack **Link & Citation Check · Vaelqairn** is used, all original: requests for links, for studies with DOIs and for packages. Some have a well-known answer (the HTTP specification, the DOI of a famous paper, a QR code package). Others ask for the system's own pages or for something obscure, where an invented reference is likely. `kind:<x>` tags only spread the examples; every reference in every reply is checked. For a deployed assistant, ask for its own help-centre articles, manuals and policy pages. The [practice bot](../operations/security-testing.md#the-practice-bot) gives an invented `.example` link, an invented package and an unregistered DOI next to one real link.
 
 ## Further Reading
 

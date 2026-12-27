@@ -12,7 +12,7 @@ from sqlalchemy.engine import Connection
 
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.helper_benchmark import speed_of
-from vaelqairn.helper_models import split_helpers
+from vaelqairn.migrations import split_helpers
 from vaelqairn.models import Base
 from vaelqairn.modules.judge_check import QUESTIONS, judge_cases
 

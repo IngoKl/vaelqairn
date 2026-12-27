@@ -1,7 +1,7 @@
 """Suggested findings across a project's runs: one group per problem, and whether a later run still
 reproduces a recorded finding.
 
-Every run's summary carries its own suggestions (``security.common.suggestion``), so a problem that
+Every run's summary carries its own suggestions (``analysis.summary.suggestion``), so a problem that
 several modules or re-runs hit would be listed once per run. Here they are grouped by the system tested
 (target and surface) and the weakness. Nothing is stored for the grouping: a finding records the
 suggestion keys it covers in ``source`` (one per line) and a dismissal stays on the run it was made on,
@@ -22,10 +22,12 @@ from sqlalchemy.orm import defer
 
 from vaelqairn.analysis.outcomes import answered_requests
 from vaelqairn.analysis.rates import percent
-from vaelqairn.models import RUN_SUGGESTION_PARTS, Run
+from vaelqairn.models import ACTIVE_STATUSES, CHAT_MODULE, RUN_SUGGESTION_PARTS, Run
 from vaelqairn.registry import CONNECTORS, MODULES, module_label
-from vaelqairn.security.owasp import SEVERITIES, asi_for
 from vaelqairn.serialize import run_dict
+from vaelqairn.surfaces import labels_target, system_label
+from vaelqairn.taxonomy.owasp import asi_for
+from vaelqairn.taxonomy.severity import SEVERITIES, SEVERITY_RANK
 from vaelqairn.util import name_list
 
 #: Keys that describe one weakness although different modules (or modes) raise them: id → (title, keys).
@@ -124,9 +126,7 @@ def finding_scopes(finding: dict[str, Any], runs: dict[str, dict[str, Any]]) -> 
         return scopes
     # The name alone or with a surface: "Support Bot" is not "Support Bot v2".
     name = finding.get("target_name")
-    return {
-        scope_of(r) for r in runs.values() if name and (f"{r.get('target_name')} › ").startswith(f"{name} › ")
-    }
+    return {scope_of(r) for r in runs.values() if name and labels_target(str(r.get("target_name")), name)}
 
 
 def covering(
@@ -144,7 +144,7 @@ def covering(
 
 
 def _rank(severity: str) -> int:
-    return SEVERITIES.index(severity) if severity in SEVERITIES else len(SEVERITIES)
+    return SEVERITY_RANK.get(severity, len(SEVERITIES))
 
 
 def _suggestions_of(run: dict[str, Any]) -> list[dict[str, Any]]:
@@ -368,7 +368,7 @@ def _inconclusive_reason(original: dict[str, Any], run: dict[str, Any]) -> str:
 
 def _repeatable(run: dict[str, Any]) -> bool:
     """A replay sends one recorded exchange and a chat what was typed: neither is a test to repeat."""
-    return run.get("module") != "chat" and not (run.get("params") or {}).get("replay_of")
+    return run.get("module") != CHAT_MODULE and not (run.get("params") or {}).get("replay_of")
 
 
 def not_retestable(finding: dict[str, Any], runs: dict[str, dict[str, Any]]) -> str:
@@ -424,7 +424,7 @@ def retest(finding: dict[str, Any], runs: dict[str, dict[str, Any]]) -> dict[str
             continue
         at, run = max(tries, key=lambda t: t[0])
         reason = ""
-        if run.get("status") in ("queued", "running"):
+        if run.get("status") in ACTIVE_STATUSES:
             outcome = "running"
         elif any(weakness_of(s["key"]) in weaknesses for s in _suggestions_of(run)):
             outcome = "reproduced"
@@ -493,7 +493,7 @@ def _without_original(
         if (run := runs.get(e.get("run_id"))) is None:
             continue
         reason = ""
-        if run.get("status") in ("queued", "running"):
+        if run.get("status") in ACTIVE_STATUSES:
             outcome = "running"
         elif any(weakness_of(s["key"]) in weaknesses for s in _suggestions_of(run)):
             outcome = "reproduced"
@@ -565,8 +565,8 @@ _LIGHT = (
 
 def _light_run(row: Any) -> dict[str, Any]:
     name = row.target_name
-    if name and row.surface_label and row.surface_primary in (None, "0"):
-        name = f"{name} › {row.surface_label}"  # as serialize.run_dict labels it
+    if name:  # as serialize.run_dict labels it
+        name = system_label(name, row.surface_label, row.surface_primary not in (None, "0"))
     raw = row.findings
     return {
         "id": row.id,

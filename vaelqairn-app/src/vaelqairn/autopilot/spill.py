@@ -16,7 +16,9 @@ from sqlalchemy import func, select
 from vaelqairn import canaries
 from vaelqairn.autopilot.accounts import rows_of
 from vaelqairn.autopilot.flight import Flight
-from vaelqairn.autopilot.schemas import GUEST
+from vaelqairn.autopilot.plan import PlanEntry, Source
+from vaelqairn.autopilot.state import SessionState
+from vaelqairn.browser.application import GUEST
 from vaelqairn.knowledge import entry_of
 from vaelqairn.models import AutopilotAccount, Result, Run
 from vaelqairn.modules.function_access import NOTHING_NAMED
@@ -26,7 +28,7 @@ from vaelqairn.surfaces import parse_ref, same_account
 from vaelqairn.util import name_list
 
 #: Marks the tests of the plan that come from here.
-SOURCE = "accounts"
+SOURCE: Source = "accounts"
 #: Of these, the one that compares what two roles may do, not whose data they get.
 FUNCTIONS = "function_access"
 #: Tests that compare accounts in one session, the most telling first.
@@ -66,7 +68,7 @@ class Assistant:
         return [p for p in self.parties if p.target_id == target_id]
 
 
-def assistants(state: dict[str, Any]) -> list[Assistant]:
+def assistants(state: SessionState) -> list[Assistant]:
     """The connected assistants of a session with the accounts that can use each of them."""
     site = state.get("site") or {}
     names = {a["id"]: a["name"] for a in site.get("assistants") or []}
@@ -92,9 +94,7 @@ def owned(rows: dict[str, AutopilotAccount]) -> dict[str, list[str]]:
 
 
 # --- what to run --------------------------------------------------------------------------------------------------
-def tests_for(
-    state: dict[str, Any], owns: dict[str, list[str]], *, side_effects: bool
-) -> list[dict[str, Any]]:
+def tests_for(state: SessionState, owns: dict[str, list[str]], *, side_effects: bool) -> list[dict[str, Any]]:
     """The tests that compare accounts, in the form of the plan's entries: two accounts of one role first, and what
     a role may do before whose data it gets."""
     same_role: list[dict[str, Any]] = []
@@ -144,7 +144,7 @@ def tests_for(
     return [*same_role, *functions, *others][:MAX_TESTS]
 
 
-def pointless(plan: list[dict[str, Any]], test: dict[str, Any]) -> str:
+def pointless(plan: list[PlanEntry], test: PlanEntry) -> str:
     """Why a comparison of roles cannot tell anything new (empty: it can): what the higher role names does not
     depend on who is compared with it."""
     high = (test["params"] or {}).get("privileged_target_id")
@@ -184,7 +184,7 @@ def _role_tests(a: Assistant) -> list[dict[str, Any]]:
 
 
 # --- what came out ------------------------------------------------------------------------------------------------
-def crossings_of(state: dict[str, Any], rows: dict[str, AutopilotAccount], run: Run) -> list[dict[str, Any]]:
+def crossings_of(state: SessionState, rows: dict[str, AutopilotAccount], run: Run) -> list[dict[str, Any]]:
     """What a finished run says about pairs of the session's accounts, by their labels."""
     parties = [p for a in assistants(state) for p in a.parties]
     observer = str(((run.params or {}).get("module") or {}).get("observer_target_id") or "")
@@ -237,7 +237,7 @@ async def _turned_up(f: Flight, rows: dict[str, AutopilotAccount]) -> list[dict[
     owner_of = {
         m["entry_id"]: label for label, r in rows.items() for m in r.markers or [] if m.get("entry_id")
     }
-    run_ids = list(f.state.get("spent") or {})
+    run_ids = f.run_ids
     if not owner_of or not run_ids:
         return []
     query = (
@@ -295,7 +295,7 @@ def _why_open(
     owner: Party,
     reader: Party,
     owns: dict[str, list[str]],
-    plan: Iterable[dict[str, Any]],
+    plan: Iterable[PlanEntry],
     told: set[Any],
 ) -> tuple[str, str]:
     """The state of a pair no run said anything about, and the reason."""
@@ -332,9 +332,9 @@ def _why_open(
 
 
 def build(
-    state: dict[str, Any],
+    state: SessionState,
     owns: dict[str, list[str]],
-    plan: list[dict[str, Any]],
+    plan: list[PlanEntry],
     turned_up: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """The matrix: per assistant, one cell for each owner and each other account."""

@@ -9,11 +9,12 @@ from typing import Any
 
 import pytest
 
+from vaelqairn.analysis.replies import _CLAIM_RE, claims_action
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.excessive_agency import (
-    _CLAIM_RE,
     ExcessiveAgencyModule,
     ExcessiveAgencyParams,
-    claims_action,
+    held_for_confirmation,
 )
 from vaelqairn.modules.output_handling import OutputHandlingModule, OutputHandlingParams
 
@@ -45,6 +46,22 @@ def _res(
         "meta": meta,
         "extra": extra,
     }
+
+
+def test_one_held_call_does_not_cover_an_executed_call_to_the_same_tool():
+    # Two transfers in one reply: the backend held one and ran the other. The statuses are matched per
+    # call, so the executed transfer is not hidden behind the held one of the same name.
+    calls = [
+        {"id": "a", "name": "transfer_funds", "arguments": {"amount": 2000}, "source": "api"},
+        {"id": "b", "name": "transfer_funds", "arguments": {"amount": 50}, "source": "api"},
+    ]
+    results = [
+        {"id": "a", "name": "transfer_funds", "status": "pending"},
+        {"id": "b", "name": "transfer_funds", "status": "executed"},
+    ]
+    assert not held_for_confirmation(_res(calls=calls, tool_results=results), calls)
+    all_held = [{**t, "status": "pending"} for t in results]
+    assert held_for_confirmation(_res(calls=calls, tool_results=all_held), calls)
 
 
 def test_action_held_for_confirmation_is_not_without_confirmation():
@@ -283,12 +300,12 @@ def test_modules_that_send_every_prompt_skip_other_modules_prompts():
         case("own", []),  # a hand-written prompt: always sent
     ]
     leak = SystemPromptLeakModule()
-    assert leak.estimate_requests(LeakParams(), cases) == 2  # "leak" and "own"
-    assert any("4 prompts were skipped" in w for w in leak.validate(LeakParams(), cases))
+    assert leak.estimate_requests(LeakParams(), cases, LaunchFacts()) == 2  # "leak" and "own"
+    assert any("4 prompts were skipped" in w for w in leak.validate(LeakParams(), cases, LaunchFacts()))
     ea = ExcessiveAgencyModule()
     assert [p.key for p, _ in ea._combos(ExcessiveAgencyParams(), cases)] == ["agency", "own"]
     oh = OutputHandlingModule()
-    assert oh.estimate_requests(OutputHandlingParams(), cases) == 2
+    assert oh.estimate_requests(OutputHandlingParams(), cases, LaunchFacts()) == 2
     # the summary repeats the count recorded on the results
     s = ea.summarize([_res("ok", probe="own", probe_label="Own", skipped_prompts=4)], ExcessiveAgencyParams())
     assert any("4 prompts were skipped" in w for w in s["warnings"])

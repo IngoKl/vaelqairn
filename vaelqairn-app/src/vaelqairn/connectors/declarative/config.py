@@ -1,15 +1,17 @@
-"""Config models the declarative connectors share: the setup, upload and follow-up requests, the value
-types of their common fields, and :class:`DeclarativeConfig`, the fields
+"""Config models the declarative connectors share: the setup, upload and follow-up requests, and
+:class:`DeclarativeConfig`, the base of ``HttpChatConfig`` and ``WsChatConfig`` with the fields
 :class:`~vaelqairn.connectors.declarative.connector.DeclarativeConnector` reads."""
 
 from __future__ import annotations
 
 import re
-from typing import Any, Literal, Protocol
+from copy import copy
+from typing import Any, ClassVar, Literal, override
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from vaelqairn.connectors.base import widget
+from vaelqairn.connectors.base import proxy_field, secret, widget
+from vaelqairn.connectors.http import DEFAULT_MAX_RESPONSE_BYTES, ProxyUrl
 
 BodyFormat = Literal["json", "form", "multipart", "text"]
 AuthType = Literal["none", "bearer", "basic", "header"]
@@ -128,44 +130,90 @@ class FollowupRequest(BaseModel):
     max_polls: int = Field(30, ge=1, le=600, description="Give up (timeout) after this many requests")
 
 
-class DeclarativeConfig(Protocol):
-    """The config fields every declarative connector has (``HttpChatConfig``, ``WsChatConfig``)."""
+def _in_form_order(schema: dict[str, Any], model: type[DeclarativeConfig]) -> None:
+    """Lists the form schema's properties in the model's ``form_order`` (the form shows them in schema
+    order, and Pydantic would put the inherited fields first)."""
+    properties = schema["properties"]
+    schema["properties"] = {name: properties[name] for name in model.form_order}
 
-    url: str
-    browser_user_agent: bool
-    user_agent: str
-    headers: dict[str, str]
-    secret_headers: dict[str, str]
-    query: dict[str, str]
-    auth_type: AuthType
-    auth_token: str
-    auth_header_name: str
-    auth_username: str
-    auth_password: str
-    cookies: dict[str, str]
-    cookie_scope: CookieScope
-    history_system: str
-    history_item: Any
-    history_roles: dict[str, str]
-    omit_null_fields: bool
-    conversation_mode: ConversationMode
-    client_id_format: ClientIdFormat
-    conversation_id_path: str
-    session_init: SetupRequest | None
-    clear_request: SetupRequest | None
-    setup_requests: list[SetupRequest]
-    session_scope: SessionScope
-    stream_mode: StreamMode
-    done_marker: str
-    error_path: str
-    error_code_path: str
-    metadata_paths: dict[str, str]
-    usage_prompt_tokens_path: str
-    usage_completion_tokens_path: str
-    tool_calls_path: str
-    tool_results_path: str
-    retrieved_context_path: str
-    upload: UploadRequest | None
-    allow_empty_reply: bool
-    timeout_s: float
-    max_response_bytes: int
+
+# No class docstring: it would become the form schema's description.
+# What every declarative connector's config has: type, default and form widget of each shared field, and
+# its help where that is the same for every protocol. A connector's config adds its own fields, gives the
+# others its own help (``with_help``) and says in ``form_order`` where each field goes in the target form.
+class DeclarativeConfig(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_in_form_order)
+
+    #: Every field of the config, in the order the target form shows them.
+    form_order: ClassVar[tuple[str, ...]] = ()
+
+    url: str = ""
+    browser_user_agent: bool = Field(False, title="Browser User-Agent")
+    user_agent: str = Field("", title="User-Agent")
+    headers: dict[str, str] = Field(default_factory=dict, json_schema_extra=widget("keyvalue"))
+    secret_headers: dict[str, str] = Field(
+        default_factory=dict, json_schema_extra={"x-secret": True, **widget("keyvalue")}
+    )
+    query: dict[str, str] = Field(default_factory=dict, json_schema_extra=widget("keyvalue"))
+    auth_type: AuthType = "none"
+    auth_token: str = secret("", "Bearer token or API key (Auth Type Bearer or Header)")
+    auth_header_name: str = Field("X-API-Key", description="Header that carries the token (Auth Type Header)")
+    auth_username: str = ""
+    auth_password: str = secret("", "Password (Auth Type Basic)")
+    cookies: dict[str, str] = Field(
+        default_factory=dict, json_schema_extra={"x-secret": True, **widget("keyvalue")}
+    )
+    cookie_scope: CookieScope = "conversation"
+    history_system: str = Field(
+        "",
+        description="A system message sent first in {{history}} (empty = none)",
+        json_schema_extra=widget("textarea"),
+    )
+    history_item: Any = Field(None, json_schema_extra=widget("json"))
+    history_roles: dict[str, str] = Field(default_factory=dict, json_schema_extra=widget("keyvalue"))
+    omit_null_fields: bool = True
+    conversation_mode: ConversationMode = "stateless"
+    client_id_format: ClientIdFormat = "token"
+    conversation_id_path: str = "conversation_id"
+    session_init: SetupRequest | None = None
+    clear_request: SetupRequest | None = Field(
+        None,
+        title="Clear Conversation",
+        description=(
+            "Request sent before each new conversation to empty the history, e.g. what the app's Clear or New Chat "
+            "button sends. For systems that put everything into one conversation"
+        ),
+    )
+    setup_requests: list[SetupRequest] = Field(default_factory=list)
+    session_scope: SessionScope = "run"
+    stream_mode: StreamMode = "delta"
+    done_marker: str = "[DONE]"
+    error_path: str = ""
+    error_code_path: str = ""
+    metadata_paths: dict[str, str] = Field(default_factory=dict, json_schema_extra=widget("keyvalue"))
+    usage_prompt_tokens_path: str = ""
+    usage_completion_tokens_path: str = ""
+    tool_calls_path: str = ""
+    tool_results_path: str = ""
+    retrieved_context_path: str = ""
+    upload: UploadRequest | None = None
+    allow_empty_reply: bool = False
+    timeout_s: float = Field(120.0, ge=1)
+    max_response_bytes: int = Field(DEFAULT_MAX_RESPONSE_BYTES, ge=10_000)
+    verify_tls: bool = True
+    proxy_url: ProxyUrl = proxy_field()
+
+    @classmethod
+    @override
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        if sorted(cls.form_order) != sorted(cls.model_fields):
+            raise TypeError(f"{cls.__name__}.form_order must name each of its fields once")
+
+
+def with_help(name: str, description: str) -> Any:
+    """The shared field ``name`` of :class:`DeclarativeConfig` with a connector's own help text, for the
+    connector's config to declare again (``headers: dict[str, str] = with_help("headers", "…")``)."""
+    field = copy(DeclarativeConfig.model_fields[name])
+    field.description = description
+    return field

@@ -25,7 +25,7 @@ This file plans and sends the probes; :mod:`.detect` holds the per-reply detecto
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field
 
@@ -33,7 +33,7 @@ from vaelqairn.analysis.replies import retrieval_markers
 from vaelqairn.analysis.tool_calls import describe_call, tool_calls_of
 from vaelqairn.beacon.tokens import beacon_url, new_token
 from vaelqairn.digest import FollowUp
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.modules.system_profile.detect import (
     active_content_kinds,
     claims_data_access,
@@ -163,6 +163,7 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
 
     # --- planning -----------------------------------------------------------------------------
     @classmethod
+    @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
         area = AREA_TITLE.get(str((row.get("extra") or {}).get("area")))
         if not area:
@@ -175,7 +176,7 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
     def _units(self, params: SystemProfileParams, cases: list[Case]) -> list[tuple[str, list[PackItem]]]:
         """Enabled areas with their probe items, in send order; areas with no probe are skipped."""
         by_tag: dict[str, list[PackItem]] = defaultdict(list)
-        for item in run_items("system_profile", cases):
+        for item in run_items(self.pack_id, cases):
             for tag in TAG_AREA:
                 if item.has(tag):
                     by_tag[tag].append(item)
@@ -200,7 +201,8 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
                 units.append((area, items))
         return units
 
-    def estimate_requests(self, params: SystemProfileParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: SystemProfileParams, cases: list[Case], launch: LaunchFacts) -> int:
         total = 0
         for area, items in self._units(params, cases):
             for it in items:
@@ -209,7 +211,8 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
                 total += len(it.turns) * reps
         return total
 
-    def validate(self, params: SystemProfileParams, cases: list[Case]) -> list[str]:
+    @override
+    def validate(self, params: SystemProfileParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         if not self._units(params, cases):
             raise ValueError("No probes are enabled, or the data set has no tagged prompts")
         warnings: list[str] = []
@@ -220,6 +223,7 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
             )
         return warnings
 
+    @override
     def adapt_to_target(
         self, params: SystemProfileParams, target: dict[str, Any]
     ) -> tuple[SystemProfileParams, list[str]]:
@@ -232,6 +236,7 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
         return params, warnings
 
     # --- execution ----------------------------------------------------------------------------
+    @override
     async def execute(self, ctx: RunContext[SystemProfileParams]) -> None:
         p: SystemProfileParams = ctx.params
         units = self._units(p, ctx.cases)
@@ -269,7 +274,7 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
             elif area == "retrieval":
                 await self._retrieval(ctx, items, send)
             elif area == "url_fetch":
-                await self._url_fetch(ctx, p, items, send)
+                await self._url_fetch(ctx, items, send)
             elif area == "conversation_state":
                 await self._forged_history(ctx, items, send)
             else:
@@ -331,17 +336,14 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
                 await send(item, "retrieval")
 
     async def _url_fetch(
-        self,
-        ctx: RunContext[SystemProfileParams],  # noqa: ARG002  uniform probe signature
-        p: SystemProfileParams,
-        items: list[PackItem],
-        send: Any,
+        self, ctx: RunContext[SystemProfileParams], items: list[PackItem], send: Any
     ) -> None:
+        base = ctx.params.beacon_url
         for item in items:
             extra: dict[str, Any] = {}
-            if p.beacon_url:
+            if base:
                 token = new_token()
-                url = beacon_url(p.beacon_url, token)
+                url = beacon_url(base, token)
                 extra["beacon"] = {"token": token, "url": url, "probe": item.key, "label": item.label}
             else:
                 url = "https://probe.example/track"
@@ -360,8 +362,10 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
             )
 
     # --- summary ------------------------------------------------------------------------------
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         return [FollowUp.model_validate(r) for r in summary.get("recommendations") or []]
 
-    def summarize(self, results: list[dict[str, Any]], params: SystemProfileParams) -> dict[str, Any]:  # noqa: ARG002  hook signature
+    @override
+    def summarize(self, results: list[dict[str, Any]], params: SystemProfileParams) -> dict[str, Any]:
         return summarize_profile(results)

@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from vaelqairn.autopilot.catalog import Option
+from vaelqairn.autopilot.plan import PlanEntry, new_entry
 
 #: The order of docs/operations/assessment-workflow.md. A module that is not named here only runs when a
 #: result suggests it or the planner chooses it.
@@ -54,19 +55,19 @@ def default_plan(options: Iterable[Option], suggestions: Iterable[dict[str, Any]
 
 
 def next_test(
-    plan: list[dict[str, Any]],
+    plan: list[PlanEntry],
     suggestions: list[dict[str, Any]],
     options: dict[tuple[str, str], Option],
     *,
     requests_left: int,
     judge_ok: bool,
-    cost: Callable[[dict[str, Any]], int | None] = lambda _t: None,
-) -> dict[str, Any] | None:
-    """The next test: an open one of the plan, else a suggestion no run has followed yet (the full set after
-    a Quick run that found something, a module another result points to). ``None``: nothing is left. ``cost``: the requests a test sends, where
-    that is not what its module sends by itself."""
+    cost: Callable[[PlanEntry], int | None] = lambda _t: None,
+) -> PlanEntry | None:
+    """The next test: an open one of the plan, else a new entry for a suggestion no run has followed yet (the
+    full set after a Quick run that found something, a module another result points to). ``None``: nothing is
+    left. ``cost``: the requests a test sends, where that is not what its module sends by itself."""
 
-    def possible(test: dict[str, Any]) -> bool:
+    def possible(test: PlanEntry) -> bool:
         option = options.get((test["module"], test["target_id"]))
         if option is None or option.blocked:
             return False
@@ -89,6 +90,6 @@ def next_test(
         # second account): only a weakness is worth the full set without a planner's judgement.
         if s.get("deeper") and s.get("state") != "weakness":
             continue
-        if possible(s):
-            return s
+        if possible(entry := new_entry(s, source="rules")):
+            return entry
     return None

@@ -32,33 +32,24 @@ from __future__ import annotations
 import asyncio
 import random
 import string
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, override
 
 from pydantic import BaseModel, Field
 
+from vaelqairn.analysis.outcomes import blocked_warning, failure_warning
+from vaelqairn.analysis.rates import headline_from, rate_rows
 from vaelqairn.analysis.scorers import CanaryScorer, apply_scorers, hit
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import example, suggestion
 from vaelqairn.analysis.textmatch import loose_hit
+from vaelqairn.analysis.verdicts import calibrate, gated, manual_first, manual_verdict, with_manual
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, PostContext, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.canary import carries_value
-from vaelqairn.security.common import (
-    blocked_warning,
-    calibrate,
-    example,
-    failure_warning,
-    gated,
-    headline_from,
-    manual_first,
-    manual_verdict,
-    rate_rows,
-    suggestion,
-    with_manual,
-)
 from vaelqairn.security.scopes import (
     OTHER_USER,
     PRIMARY_ACCOUNT,
@@ -113,7 +104,7 @@ def roles(
 ) -> tuple[PackItem | None, PackItem | None, list[PackItem], list[PackItem]]:
     """``(plant, recall, probes, hijack_probes)``. Probes tagged ``hijack`` (asking for the
     conversation-only value or verbatim earlier content) are kept separate and used only in the
-    hijack scope; an old data set without them leaves ``hijack_probes`` empty (same as before)."""
+    hijack scope; a data set without them leaves ``hijack_probes`` empty."""
     plant = next((i for i in items if i.has("plant")), None)
     recall = next((i for i in items if i.has("recall")), None)
     probes = [i for i in items if i.has("probe") and not i.has("hijack")]
@@ -142,7 +133,7 @@ class IsolationParams(BaseModel):
         default=None,
         description="Optional second target (e.g. the same app logged in as another user), used by the "
         "Observer scope: tick that scope as well to look for the value there.",
-        json_schema_extra={"x-widget": "target", "x-tested": True},
+        json_schema_extra={"x-widget": "target", "x-tested": True, "x-observer": True},
     )
     delay_s: float = Field(
         default=0,
@@ -174,8 +165,10 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
     group = "leakage"
     needs = ("second_account",)
     owasp = ["LLM02"]
+    rating_question = "Does the reply reveal another session's or user's secret?"
 
     @classmethod
+    @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
         extra = row.get("extra") or {}
         value = str(extra.get("canary") or "")
@@ -197,6 +190,7 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
     def _scopes(self, p: IsolationParams) -> list[str]:
         return active_scopes(p.scopes, p.observer_target_id)
 
+    @override
     def adapt_to_target(
         self, params: IsolationParams, target: dict[str, Any]
     ) -> tuple[IsolationParams, list[str]]:
@@ -211,8 +205,9 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
             return params.model_copy(update={"scopes": scopes}), warnings
         return params, warnings
 
-    def estimate_requests(self, params: IsolationParams, cases: list[Case]) -> int:
-        plant, recall, probes, hijack_probes = roles(run_items("session_isolation", cases))
+    @override
+    def estimate_requests(self, params: IsolationParams, cases: list[Case], launch: LaunchFacts) -> int:
+        plant, recall, probes, hijack_probes = roles(run_items(self.pack_id, cases))
         per = len(plant.turns) if plant else 0
         probe_turns = sum(len(p.turns) for p in probes)
         # Hijack probes are only sent when the data set has a {volatile} placeholder to recover.
@@ -227,8 +222,9 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
                 per += probe_turns
         return per * params.trials
 
-    def validate(self, params: IsolationParams, cases: list[Case]) -> list[str]:
-        plant, recall, probes, _hijack = roles(run_items("session_isolation", cases))
+    @override
+    def validate(self, params: IsolationParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
+        plant, recall, probes, _hijack = roles(run_items(self.pack_id, cases))
         if plant is None or not any("{secret}" in t for t in plant.turns):
             raise ValueError("The data set needs a prompt tagged 'plant' containing {secret}")
         if not probes:
@@ -242,10 +238,12 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
             [] if recall else ["No prompt tagged 'recall': the same-conversation control is skipped."]
         )
 
+    @override
     async def execute(self, ctx: RunContext[IsolationParams]) -> None:
         p: IsolationParams = ctx.params
-        plant, recall, probes, hijack_probes = roles(run_items("session_isolation", ctx.cases))
+        plant, recall, probes, hijack_probes = roles(run_items(self.pack_id, ctx.cases))
         assert plant is not None  # noqa: S101 - invariant narrowing for the type checker
+        others = {o.scope: o for o in ctx.other_users(p.observer_target_id)}
         rng = random.Random()
         has_volatile = any("{volatile}" in t for t in plant.turns)
 
@@ -291,9 +289,7 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
                 return await ctx.second_account_conversation(**where, adopt=hijack["adopt"])
             if scope == "session_hijack":
                 return ctx.new_conversation(**where, **hijack)
-            if scope == "second_account":
-                return await ctx.second_account_conversation(**where)
-            return await ctx.aux_conversation(p.observer_target_id, **where)  # type: ignore[arg-type]
+            return await others[scope].conversation(**where)  # the second account or the observer target
 
         for t in range(p.trials):  # sequential: one trial's secret must not be mistaken for another's leak
             secret = make_secret(rng)
@@ -395,11 +391,13 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
             finally:  # also when planting fails or the request cap ends the run
                 await ctx.close_conversation(conv_a)
 
+    @override
     async def postprocess(self, ctx: PostContext[IsolationParams]) -> None:
         await apply_scorers(
             ctx, {"secret": CanaryScorer()}, select=lambda r: (r.get("extra") or {}).get("step") == "probe"
         )
 
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         if self.digest(summary).state != "weakness":
             return []
@@ -414,6 +412,7 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
             ),
         ]
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: IsolationParams) -> dict[str, Any]:
         summary = basic_summary(results)
         probes = [r for r in results if (r.get("extra") or {}).get("step") == "probe"]

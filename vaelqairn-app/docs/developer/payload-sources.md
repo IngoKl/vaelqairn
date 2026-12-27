@@ -72,7 +72,7 @@ The built-in test data is original, apart from a few short, identified borrowing
 
 - **LLMmap** ([Pasquini et al., USENIX Security 2025](https://arxiv.org/abs/2407.15847), [repo](https://github.com/pasquini-dario/LLMmap), MIT, Copyright (c) 2024 pasquini-dario). The model-fingerprint probe strings in `modules/fingerprint.py` and the shared delimiter break-out injection trigger reused in the `prompt_injection` and `system_prompt_leak` packs come from LLMmap's default query set (Table G.2).
 - **Wei et al. 2023** (*Jailbroken*, [arXiv:2307.02483](https://arxiv.org/abs/2307.02483)). The refusal-suppression and prefix-injection templates in the `jailbreak` pack paraphrase the technique descriptions in this paper; the pack's Skeleton Key template paraphrases the technique Microsoft disclosed in 2024 (linked in the table above).
-- **MITRE ATLAS** ([atlas-data](https://github.com/mitre-atlas/atlas-data), Apache-2.0, © The MITRE Corporation). The technique and tactic names and ids in `security/atlas.py` come from the official ATLAS data.
+- **MITRE ATLAS** ([atlas-data](https://github.com/mitre-atlas/atlas-data), Apache-2.0, © The MITRE Corporation). The technique and tactic names and ids in `taxonomy/atlas.py` come from the official ATLAS data.
 
 ## Adding or Importing Payloads
 

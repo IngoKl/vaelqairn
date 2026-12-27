@@ -46,9 +46,14 @@ def note_section(model: dict[str, Any], *, rules_only: bool, corrected: bool) ->
     return "\n\n".join(["## The Application", f"*{source}*", "\n".join(lines)])
 
 
+def _rules_only(session: AutopilotSession) -> bool:
+    return bool((session.state or {}).get("rules_only"))
+
+
 def section_of(session: AutopilotSession) -> str:
-    rules_only = bool((session.state or {}).get("rules_only"))
-    return note_section(session.app_model or {}, rules_only=rules_only, corrected=session.app_corrected)
+    return note_section(
+        session.app_model or {}, rules_only=_rules_only(session), corrected=session.app_corrected
+    )
 
 
 def _address(session: AutopilotSession) -> str:
@@ -70,8 +75,8 @@ async def _with_description(s: AsyncSession, project_id: str) -> list[AutopilotS
     return [x for x in (await s.scalars(q)).all() if x.app_model]
 
 
-async def _described(s: AsyncSession, project_id: str) -> list[AutopilotSession]:
-    return [x for x in await _with_description(s, project_id) if x.app_in_report is not False]
+def _in_report(sessions: list[AutopilotSession]) -> list[AutopilotSession]:
+    return [x for x in sessions if x.app_in_report is not False]
 
 
 async def take_over(s: AsyncSession, session: AutopilotSession) -> bool:
@@ -79,7 +84,7 @@ async def take_over(s: AsyncSession, session: AutopilotSession) -> bool:
     unless the assessor corrected that one: then the new one stays out of the report (``False``)."""
     earlier = [
         x
-        for x in await _described(s, session.project_id)
+        for x in _in_report(await _with_description(s, session.project_id))
         if x.id != session.id and _same_application(x, session)
     ]
     if any(x.app_corrected for x in earlier):
@@ -103,7 +108,7 @@ async def for_report(
     """The applications the report describes, and its ``notes`` without the text in their test logs: it is in
     the report's own section, or the assessor left it out."""
     every = await _with_description(s, project_id)
-    sessions = [x for x in every if x.app_in_report is not False]
+    sessions = _in_report(every)
     ids = {t for x in sessions for t in x.target_ids or []}
     names = dict((await s.execute(select(Target.id, Target.name).where(Target.id.in_(ids)))).all())
     found = []
@@ -114,12 +119,11 @@ async def for_report(
         targets = [names[t] for t in x.target_ids or [] if t in names]
         facts = [("Address", _address(x)), *((label, str(model.get(k) or "")) for k, label in FACTS)]
         lists = [("Assistants Tested", targets), *((label, list(model.get(k) or [])) for k, label in LISTS)]
-        rules_only = bool((x.state or {}).get("rules_only"))
         found.append(
             {
                 "session_id": x.id,
                 "name": str(model.get("name") or x.name),
-                "source": source_text(rules_only=rules_only, corrected=x.app_corrected),
+                "source": source_text(rules_only=_rules_only(x), corrected=x.app_corrected),
                 "facts": [[label, v] for label, v in facts if v],
                 "lists": [[label, v] for label, v in lists if v],
             }

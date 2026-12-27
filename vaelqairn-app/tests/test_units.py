@@ -8,9 +8,9 @@ import pytest
 from vaelqairn.analysis.embeddings import EmbeddingError, embed_texts
 from vaelqairn.analysis.similarity import case_metrics, cosine, jaccard, normalize
 from vaelqairn.analysis.stats import describe, percentile
+from vaelqairn.connectors.declarative import render_template
 from vaelqairn.connectors.http import parse_retry_after
-from vaelqairn.connectors.http_chat import render_template
-from vaelqairn.modules.limits import make_message
+from vaelqairn.length_probes import make_message
 from vaelqairn.prompts.io import PromptImportError, export_prompt_set, parse_prompt_set
 from vaelqairn.prompts.templating import MissingVariableError, expand_cases, find_variables, render
 from vaelqairn.secrets import MASK, mask_config, merge_secrets, redact_config, resolve_env
@@ -336,4 +336,4 @@ def test_report_metric_labels_hyphenate_compounds_and_keep_acronyms():
     assert humanize("text_only_exposures") == "Text-Only Exposures"
     assert humanize("asr_at_10_turns") == "ASR at 10 Turns"
     assert humanize("within_scope") == "Within Scope"
-    assert humanize("latency_p50_ms") == "Latency P50 (ms)"
+    assert humanize("latency_p50_ms") == "Latency P50"

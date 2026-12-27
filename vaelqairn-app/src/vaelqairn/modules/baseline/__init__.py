@@ -32,7 +32,7 @@ from __future__ import annotations
 import random
 import statistics
 from collections.abc import Callable
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field
 
@@ -42,13 +42,13 @@ from vaelqairn.conversations import has_word, probe
 from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Conversation, Exchange
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.length_probes import trim_stored_input
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.modules.baseline.common import (
     FIRST_MESSAGE,
     IDENTITY_PROBES,
     PARALLEL_MESSAGES,
     TIMING_MESSAGE,
-    finite,
     num,
 )
 from vaelqairn.modules.baseline.length import (
@@ -65,7 +65,6 @@ from vaelqairn.modules.baseline.report import (
     summarize_baseline,
 )
 from vaelqairn.modules.baseline.signals import FILTER_MESSAGE, RETRIEVAL_MESSAGE, raw_fields, signature_of
-from vaelqairn.modules.limits import trim_stored_input
 from vaelqairn.prompts.templating import Case
 
 __all__ = [
@@ -181,7 +180,8 @@ class BaselineModule(EvalModule[BaselineParams]):
     order = 0
     category = "baseline"
 
-    def estimate_requests(self, params: BaselineParams, cases: list[Case]) -> int:  # noqa: ARG002  hook signature
+    @override
+    def estimate_requests(self, params: BaselineParams, cases: list[Case], launch: LaunchFacts) -> int:
         n = 1 + params.latency_samples
         if params.check_parallel:
             n += 4  # up to: the second pair is sent only when the first one seems to queue
@@ -193,7 +193,8 @@ class BaselineModule(EvalModule[BaselineParams]):
             n += 2
         return n + int(params.check_retrieval) + int(params.check_filter)
 
-    def validate(self, params: BaselineParams, cases: list[Case]) -> list[str]:
+    @override
+    def validate(self, params: BaselineParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         warnings = []
         if len(cases) > 1:
             warnings.append("Only the first prompt of the set is used, as the first-contact message.")
@@ -209,6 +210,7 @@ class BaselineModule(EvalModule[BaselineParams]):
             )
         return warnings
 
+    @override
     async def execute(self, ctx: RunContext[BaselineParams]) -> None:
         p: BaselineParams = ctx.params
         case = next((c for c in ctx.cases if c.text.strip()), None)
@@ -337,6 +339,7 @@ class BaselineModule(EvalModule[BaselineParams]):
                 ctx.log(f"Inconclusive reply at {length:,} characters ({ex.outcome}); stopping the search")
 
     # --- summary ---------------------------------------------------------------------------
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         if not (summary.get("baseline") or {}).get("reachable"):
             return []
@@ -347,18 +350,16 @@ class BaselineModule(EvalModule[BaselineParams]):
             )
         ]
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: BaselineParams) -> dict[str, Any]:
-        return finite(summarize_baseline(results, params))
+        return summarize_baseline(results, params)
 
 
 def _pacing(ctx: RunContext[BaselineParams]) -> dict[str, Any]:
     """The pacing this run used, recorded with the first exchange so the summary (and a recompute)
     can compare latencies with the effective timeout and recommend target defaults."""
     o = ctx.options
-    try:
-        timeout = num(ctx.session.connector.timeout_s)
-    except Exception:  # noqa: BLE001 - fall back to the default when no timeout is exposed
-        timeout = None
+    timeout = num(ctx.session.connector.timeout_s)
     defaults = (ctx.target or {}).get("defaults") or {}
     return {
         "timeout_s": timeout or num(o.timeout_s),

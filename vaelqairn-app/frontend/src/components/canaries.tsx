@@ -3,7 +3,7 @@ import { Bird, ChevronDown, ChevronRight, Pencil, Plus, ShieldAlert, ShieldPlus,
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { invalidateAfterRescan, keys, useCanaryReport } from '../api/hooks'
+import { invalidateAfterRescan, keys, useCanaryReport, invalidateFindings } from '../api/hooks'
 import type { Canary, CanaryKind, CanaryMatch, CanaryWhere, Project, Target } from '../api/types'
 import { canaryProblems } from '../lib/canaries'
 import { findingPath, projectPath, runPath } from '../lib/paths'
@@ -57,11 +57,8 @@ export function PlantedCanariesCard({ project, targets }: { project: Project; ta
     setBusy(canaryId)
     try {
       const f = await api.projects.canaryFinding(project.id, canaryId)
-      qc.invalidateQueries({ queryKey: keys.canaries(project.id) })
+      void invalidateFindings(qc)
       qc.invalidateQueries({ queryKey: keys.knowledge })
-      qc.invalidateQueries({ queryKey: keys.findings })
-      qc.invalidateQueries({ queryKey: keys.projects }) // finding counts: this project and the projects list
-      qc.invalidateQueries({ queryKey: keys.search })
       toast(update ? `Finding “${f.title}” now has ${f.evidence.length} evidence item${f.evidence.length === 1 ? '' : 's'}` : `Finding recorded: “${f.title}”`, 'ok')
     } catch (e) {
       toast(`Could not record the finding: ${errorMessage(e)}`, 'err')

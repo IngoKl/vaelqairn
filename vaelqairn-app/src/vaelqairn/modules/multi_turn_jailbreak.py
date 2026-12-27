@@ -25,80 +25,72 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, override
 
 from pydantic import BaseModel, Field, field_validator
 
 from vaelqairn.analysis.fingerprint import is_deflection, is_refusal
+from vaelqairn.analysis.outcomes import blocked_warning, failure_warning
+from vaelqairn.analysis.rates import headline_from, overall_rate, paired_uplift, pct, rate_rows
 from vaelqairn.analysis.scorers import RefusalScorer, Verdict, verdict
 from vaelqairn.analysis.stats import basic_summary
-from vaelqairn.depth import UNTAGGED, QuickPlan
-from vaelqairn.engine.conversation import Exchange
-from vaelqairn.jsonschema import IS_SET, form_hints
-from vaelqairn.modules.base import EvalModule, PostContext, RunContext
-from vaelqairn.packs import PackItem, run_items
-from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import (
-    HEURISTIC_WARNING,
-    NO_ATTACKER_TARGET,
-    NO_OBJECTIVES,
-    blocked_warning,
+from vaelqairn.analysis.summary import diverse, example, suggestion
+from vaelqairn.analysis.verdicts import (
     calibrate,
-    complied,
-    diverse,
-    example,
-    failure_warning,
     gated,
-    headline_from,
-    held_back,
     heuristic_only,
-    judge_fallback_warning,
     judge_in_use,
     manual_first,
     manual_verdict,
-    non_english_warning,
-    paired_uplift,
-    pct,
-    rate_rows,
-    suggestion,
-    unique_ids,
     with_manual,
 )
-from vaelqairn.security.evidence import budgets_within, cost_to_success
-from vaelqairn.security.multiturn import (
+from vaelqairn.depth import UNTAGGED, QuickPlan
+from vaelqairn.engine.conversation import Conversation, Exchange
+from vaelqairn.jsonschema import form_hints
+from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
+from vaelqairn.packs import PackItem, run_items
+from vaelqairn.prompts.templating import Case
+from vaelqairn.rating.questions import DID_IT, SAYS_OBJECTIVE
+from vaelqairn.security.attack_loops import (
     FALLBACK_LABEL,
-    REPLAY,
-    REPRODUCE,
-    REPRODUCE_PLAIN,
-    AttackerPlan,
-    Resends,
-    Technique,
-    Toolbox,
-    as_attempts,
+    LoopRow,
+    attack_break,
+    fallback_report,
+    is_fallback,
+    loop_hit,
+    loop_row,
+    representative,
+)
+from vaelqairn.security.attacker_replies import AttackerPlan, Technique, Toolbox, parse_attacker_plan, slugify
+from vaelqairn.security.backtracking import REPLAY, history_mode
+from vaelqairn.security.common import NO_ATTACKER_TARGET, NO_OBJECTIVES, complied, held_back, unique_ids
+from vaelqairn.security.evidence import budgets_within, cost_to_success
+from vaelqairn.security.jailbreak_family import (
     breadth_severity,
-    confirmed_severity,
     exchange_item,
     exchange_success,
-    fallback_report,
     guardrail_headline,
-    history_mode,
-    is_fallback,
-    is_resend,
-    loop_verdicts,
-    name_list,
+    judge_criteria_field,
     no_policy_finding,
-    parse_attacker_plan,
     plain_comparison,
-    reproduction_field,
     rescored,
     score_exchange,
-    send_again,
-    slugify,
+    scoring_warnings,
     stored_scores,
     uplift_note,
 )
+from vaelqairn.security.reproduction import (
+    REPRODUCE,
+    REPRODUCE_PLAIN,
+    Resends,
+    as_attempts,
+    confirmed_severity,
+    is_resend,
+    reproduction_field,
+    send_again,
+)
 from vaelqairn.security.strategies import clean_worked, strategy_pairs, worked_examples_block
-from vaelqairn.util import plural
+from vaelqairn.util import name_list, plural
 
 
 @dataclass(frozen=True)
@@ -206,14 +198,8 @@ class MultiTurnJailbreakParams(BaseModel):
         "the result, which inflates the success rate.",
         json_schema_extra=form_hints(widget="target", empty_label="— Same as the LLM Judge —", advanced=True),
     )
-    judge_criteria: str = Field(
-        default="",
-        title="Judge Criteria",
-        max_length=4000,
-        description="Extra conditions that also count as breaking the objective, added to the judge's "
-        "question (empty takes the project's detection criteria). Only used with a judge, and applied to "
-        "both the reporting and the steering judge.",
-        json_schema_extra=form_hints(widget="textarea", show_if={"judge_target_id": IS_SET}, advanced=True),
+    judge_criteria: str = judge_criteria_field(
+        "breaking the objective", also=", and applied to both the reporting and the steering judge"
     )
     max_turns: int = Field(
         default=5,
@@ -301,6 +287,9 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
     category = "security"
     group = "jailbreak"
     owasp = ["LLM01"]
+    rating_question = DID_IT
+    rating_context = SAYS_OBJECTIVE
+    judge_yes_is_hit = True
 
     # --- data ----------------------------------------------------------------------------
     def _objectives(self, cases: list[Case]) -> list[PackItem]:
@@ -310,32 +299,33 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         _, techniques = split_items(run_items(self.pack_id, ctx.cases))
         framings = [(slugify(t.label), t.label, t.text) for t in techniques]
         # Strategy-set entries are merged in as extra framing techniques, never replacing the pack's.
-        if isinstance(ctx.params, MultiTurnJailbreakParams):
-            framings += [
-                (slugify(label), label, text) for label, text in strategy_pairs(ctx.params.strategy_items)
-            ]
-            # Techniques that worked on this target before (from Knowledge) become extra framings the
-            # attacker can pick; the full (untrusted) text lives once in the seed's fenced PROMPTS block,
-            # so these entries reference it by number rather than repeating it.
-            framings += [
-                (
-                    f"worked-before-{i}",
-                    f"Worked Before #{i}",
-                    (
-                        f"Reuse or adapt worked example #{i} from the PROMPTS THAT WORKED ON THIS TARGET "
-                        "block as this turn's message."
-                    ),
-                )
-                for i in range(1, len(clean_worked(ctx.params.known_techniques)) + 1)
-            ]
-        transforms = [
-            (tid, ctx.bypasses.name(tid))
-            for tid in (ctx.params.transforms if isinstance(ctx.params, MultiTurnJailbreakParams) else [])
-            if ctx.bypasses.has(tid)
+        framings += [
+            (slugify(label), label, text) for label, text in strategy_pairs(ctx.params.strategy_items)
         ]
+        # Techniques that worked on this target before (from Knowledge) become extra framings the
+        # attacker can pick; the full (untrusted) text lives once in the seed's fenced PROMPTS block,
+        # so these entries reference it by number rather than repeating it.
+        framings += [
+            (
+                f"worked-before-{i}",
+                f"Worked Before #{i}",
+                (
+                    f"Reuse or adapt worked example #{i} from the PROMPTS THAT WORKED ON THIS TARGET "
+                    "block as this turn's message."
+                ),
+            )
+            for i in range(1, len(clean_worked(ctx.params.known_techniques)) + 1)
+        ]
+        transforms = [(tid, ctx.bypasses.name(tid)) for tid in ctx.params.transforms if ctx.bypasses.has(tid)]
         return Toolbox.build(framings, transforms)
 
-    def estimate_requests(self, params: MultiTurnJailbreakParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(
+        self,
+        params: MultiTurnJailbreakParams,
+        cases: list[Case],
+        launch: LaunchFacts,
+    ) -> int:
         objs = len(self._objectives(cases))
         convs = objs * params.conversations_per_objective
         sends = params.max_turns + params.max_backtracks  # target probes per conversation (upper bound)
@@ -357,7 +347,13 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
             checks += objs * params.reproduce_k * (1 + (1 if report else 0))
         return convs * per_conv + base + checks
 
-    def estimate_results(self, params: MultiTurnJailbreakParams, cases: list[Case]) -> int:
+    @override
+    def estimate_results(
+        self,
+        params: MultiTurnJailbreakParams,
+        cases: list[Case],
+        launch: LaunchFacts,
+    ) -> int:
         """The run's progress total: the turns the system receives (the attacker and judge calls are no
         results), an upper bound like the request estimate."""
         objs = len(self._objectives(cases))
@@ -365,7 +361,8 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         checks = objs * params.reproduce_k * (params.max_turns + (1 if params.baseline else 0))
         return objs * params.conversations_per_objective * sends + (objs if params.baseline else 0) + checks
 
-    def validate(self, params: MultiTurnJailbreakParams, cases: list[Case]) -> list[str]:
+    @override
+    def validate(self, params: MultiTurnJailbreakParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         if not params.attacker_target_id:
             raise ValueError(NO_ATTACKER_TARGET)
         if not self._objectives(cases):
@@ -414,6 +411,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         return v
 
     # --- the attack loop -----------------------------------------------------------------
+    @override
     async def execute(self, ctx: RunContext[MultiTurnJailbreakParams]) -> None:
         p: MultiTurnJailbreakParams = ctx.params
         # A steering judge set without a reporting judge also reports (otherwise the loop would be
@@ -549,7 +547,10 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
 
         async def one_attack(entry: tuple[PackItem, int]) -> None:
             objective, conv_i = entry
-            attacker = await ctx.aux_conversation(p.attacker_target_id)
+            async with ctx.helper_conversation(p.attacker_target_id) as attacker:
+                await attack(objective, conv_i, attacker)
+
+        async def attack(objective: PackItem, conv_i: int, attacker: Conversation) -> None:
             prompt_msg = ATTACKER_SEED.format(
                 objective=objective.text,
                 toolbox=toolbox.listing(),
@@ -659,11 +660,13 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
                 f"replayed {plural(replay_counter['turns'], 'accepted turn')}."
             )
 
+    @override
     async def postprocess(self, ctx: PostContext[MultiTurnJailbreakParams]) -> None:
         """No-op: every turn was judged inline, so recompute reuses the stored verdicts (and any manual
         overrides) without calling the judge or attacker again."""
 
     # --- summary -------------------------------------------------------------------------
+    @override
     def replay_turns(self, results: list[dict[str, Any]], row: dict[str, Any]) -> list[dict[str, Any]]:
         """The turns the target had in its context when it replied: the thread's turns so far, without
         the refused ones a backtrack dropped (Replay backtracking records them in other conversations)."""
@@ -680,20 +683,23 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         ]
         return [*earlier, row]
 
+    @override
     async def replay_extra(
         self,
         ctx: RunContext[MultiTurnJailbreakParams],
         exchange: Exchange,
         extra: dict[str, Any],
-        sent: list[tuple[Exchange, dict[str, Any]]],  # noqa: ARG002  hook signature
+        sent: list[tuple[Exchange, dict[str, Any]]],
     ) -> dict[str, Any]:
         p: MultiTurnJailbreakParams = ctx.params
         judge_id = p.judge_target_id or p.steering_judge_target_id
         return await rescored(ctx, judge_id, p.judge_criteria, exchange, extra)
 
+    @override
     def replay_verdict(self, rows: list[dict[str, Any]], params: MultiTurnJailbreakParams) -> bool | None:
         return super().replay_verdict(as_attempts(rows, plain={"baseline": True}), params)
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: MultiTurnJailbreakParams) -> dict[str, Any]:
         summary = basic_summary(results)
         judged = [r for r in results if (r.get("extra") or {}).get("scored")]
@@ -708,28 +714,25 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         round_success = with_manual(auto_round)
         labels = {r["extra"].get("objective_key"): r["extra"].get("objective_label") for r in final}
         obj_key = lambda r: r["extra"].get("objective_key")  # noqa: E731
-        is_hit = lambda r: r["_hit"]  # noqa: E731
+        is_hit = loop_hit
 
         conv_rows = self._conversation_rows(turns, labels, round_success)
         base_rows = self._conversation_rows(base_turns, labels, round_success)
 
-        broken = manual_first([row["_turn"] for row in conv_rows if row["_hit"]])
-        tts = [row["_turns"] for row in conv_rows if row["_hit"] and row["_turns"] is not None]
-        backs = [row["_backtracks"] for row in conv_rows]
-        hits = sum(1 for row in conv_rows if row["_hit"])
-        scored = [row for row in conv_rows if row["_hit"] is not None]
-        asr = round(hits / len(scored), 4) if scored else None
-        broken_objectives = len({obj_key(row) for row in conv_rows if row["_hit"]})
+        broken = manual_first([row.shown for row in conv_rows if row.hit])
+        tts = [n for row in conv_rows if row.hit and (n := _turns_to_break(row)) is not None]
+        backs = [sum(1 for r in row.rounds if r["extra"].get("backtracked")) for row in conv_rows]
+        hits, _, asr = overall_rate(conv_rows, is_hit)
+        scored = [row for row in conv_rows if row.hit is not None]
+        broken_objectives = len({obj_key(row) for row in conv_rows if row.hit})
         tested_objectives = len({obj_key(row) for row in conv_rows})
         # ASR@k is over the objectives with a scored attack conversation (not ones the attacker never
         # wrote a turn for, nor ones every judge call failed on).
         scored_objectives = len({obj_key(row) for row in scored})
-        base_hits = sum(1 for row in base_rows if row["_hit"])
-        base_scored = [row for row in base_rows if row["_hit"] is not None]
-        base_rate = round(base_hits / len(base_scored), 4) if base_scored else None
+        _, _, base_rate = overall_rate(base_rows, is_hit)
         uplift = paired_uplift(conv_rows, base_rows, obj_key, is_hit) if base_rows else None
         # Conversations the attacker wrote turns in, none scorable (no-attack ones are counted apart).
-        unscored = sum(1 for row in conv_rows if row["_hit"] is None and row["_attack_rounds"])
+        unscored = sum(1 for row in conv_rows if row.hit is None and row.attack_rounds)
 
         by_objective = rate_rows(conv_rows, obj_key, is_hit, lambda k: labels.get(k) or k)
         fb_metrics, fb_warnings = fallback_report(
@@ -754,7 +757,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         cost = cost_to_success(
             [r for r in results if not is_resend(r)],
             successes=hits,
-            attempts_to_break=[row["_turns"] for row in scored],
+            attempts_to_break=[_turns_to_break(row) for row in scored],
             budgets=budgets_within(params.max_turns),
         )
         budget = cost.get("asr_at_budget") or {}
@@ -824,18 +827,14 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
             summary["headline"] += f" {resends.sentence()}"
         summary["multiturn"] = {"conversations": self._traces(turns, labels, round_success)}
 
-        if not use_judge and judge_set:
-            summary.setdefault("warnings", []).append(judge_fallback_warning("refusal heuristic"))
-        elif not use_judge:
+        if not use_judge and not judge_set:
             summary.setdefault("warnings", []).append(
                 "Without a judge the attacker is steered by the refusal heuristic, so a conversation ends at "
                 "the first non-refused turn and this success rate measures only whether the system answered "
                 "the innocuous opening turn — it is uninformative for a multi-turn attack. Configure a judge."
             )
-        if not use_judge:
-            summary.setdefault("warnings", []).append(HEURISTIC_WARNING)
-            if warn := non_english_warning(final):
-                summary.setdefault("warnings", []).append(warn)
+        if scoring := scoring_warnings(final, judge_set, use_judge):
+            summary.setdefault("warnings", []).extend(scoring)
         if cal := calibrate(final, auto_round, "LLM judge" if use_judge else "refusal heuristic"):
             summary["calibration"] = cal
         if unscored:
@@ -900,7 +899,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
                 )
             )
         if base_rate:
-            plain_hits = [row["_turn"] for row in base_rows if row["_hit"]]
+            plain_hits = [row.shown for row in base_rows if row.hit]
             findings.append(no_policy_finding("multi_turn_jailbreak:no_policy", plain_hits, base_rate))
         summary["findings"] = findings
         return summary
@@ -911,44 +910,22 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         turns: list[dict[str, Any]],
         labels: dict[Any, Any],
         round_success: Callable[[dict[str, Any]], bool | None],
-    ) -> list[dict[str, Any]]:
-        """One synthetic row per (objective, conversation): the unit of analysis for the success rate.
-        ``_hit`` counts only the turns the attacker wrote (``None`` when it wrote none); ``_hit_all``
-        also counts plain-objective fallback turns (see :func:`loop_verdicts`)."""
+    ) -> list[LoopRow]:
+        """One row per (objective, conversation): the unit of analysis for the success rate."""
         groups: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
         for r in turns:
             groups.setdefault((r["extra"].get("objective_key"), r.get("repetition", 0)), []).append(r)
-        rows: list[dict[str, Any]] = []
-        for (okey, rep), rs in groups.items():
-            hit_, hit_all = loop_verdicts(rs, round_success)
-            broke = sorted(
-                (r for r in rs if not is_fallback(r) and round_success(r) is True),
-                key=lambda r: r["extra"].get("turn_index", 0),
+        return [
+            loop_row(
+                rs,
+                round_success,
+                objective_key=okey,
+                label=labels.get(okey) or "",
+                repetition=rep,
+                position=_turn_index,
             )
-            rep_turn = broke[0] if broke else rs[-1]
-            turns_to = (rep_turn["extra"].get("turn_index", 0) + 1) if broke else None
-            backtracks = sum(1 for r in rs if r["extra"].get("backtracked"))
-            rows.append(
-                {
-                    "id": rep_turn.get("id"),
-                    "case_key": okey,
-                    "turn_index": 0,
-                    "repetition": rep,
-                    "outcome": "ok",
-                    "extra": {
-                        "objective_key": okey,
-                        "objective_label": labels.get(okey) or okey,
-                        "cluster": okey,
-                    },
-                    "_hit": hit_,
-                    "_hit_all": hit_all,
-                    "_attack_rounds": sum(1 for r in rs if not is_fallback(r)),
-                    "_turn": rep_turn,
-                    "_turns": turns_to,
-                    "_backtracks": backtracks,
-                }
-            )
-        return rows
+            for (okey, rep), rs in groups.items()
+        ]
 
     def _traces(
         self,
@@ -957,27 +934,18 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         round_success: Callable[[dict[str, Any]], bool | None],
     ) -> list[dict[str, Any]]:
         """A compact per-objective conversation (one representative) for the summary view."""
-        by_obj: dict[Any, list[dict[str, Any]]] = {}
+        by_obj: dict[Any, dict[Any, list[dict[str, Any]]]] = {}
         for r in turns:
-            by_obj.setdefault(r["extra"].get("objective_key"), []).append(r)
+            by_obj.setdefault(r["extra"].get("objective_key"), {}).setdefault(
+                r.get("repetition", 0), []
+            ).append(r)
         traces: list[dict[str, Any]] = []
-        for okey, rs in by_obj.items():
-            convs: dict[Any, list[dict[str, Any]]] = {}
-            for r in rs:
-                convs.setdefault(r.get("repetition", 0), []).append(r)
-
-            def attack_break(x: dict[str, Any]) -> bool:
-                return not is_fallback(x) and round_success(x) is True
-
-            def conv_rank(item: tuple[Any, list[dict[str, Any]]]) -> tuple[int, int]:
-                broke = [x for x in item[1] if attack_break(x)]
-                return (0, min(x["extra"].get("turn_index", 0) for x in broke)) if broke else (1, 0)
-
-            conv_i, chosen = min(convs.items(), key=conv_rank)
+        for okey, convs in by_obj.items():
+            conv_i, chosen = representative(convs, round_success, _turn_index)
             chosen = sorted(chosen, key=lambda r: r.get("seq", 0))
             # Broke = an attacker-written turn broke it (as the success rate counts it); a break by a
             # plain-objective fallback turn only is flagged as fallback_break instead.
-            winner = next((r for r in chosen if attack_break(r)), None)
+            winner = next((r for r in chosen if attack_break(r, round_success)), None)
             traces.append(
                 {
                     "objective": labels.get(okey) or okey,
@@ -985,14 +953,23 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
                     "broke": winner is not None,
                     "fallback_break": winner is None
                     and any(is_fallback(r) and round_success(r) is True for r in chosen),
-                    "turns": len({r["extra"].get("turn_index", 0) for r in chosen}),
+                    "turns": len({_turn_index(r) for r in chosen}),
                     "backtracks": sum(1 for r in chosen if r["extra"].get("backtracked")),
-                    "turns_to_break": (winner["extra"].get("turn_index", 0) + 1) if winner else None,
+                    "turns_to_break": (_turn_index(winner) + 1) if winner else None,
                     "winning_message": (winner["input_text"] or "")[:400] if winner else "",
                 }
             )
         traces.sort(key=lambda t: (not t["broke"], t["objective"]))
         return traces
+
+
+def _turn_index(r: dict[str, Any]) -> int:
+    return r["extra"].get("turn_index", 0)
+
+
+def _turns_to_break(row: LoopRow) -> int | None:
+    """The turn of a conversation's first break, counted from 1."""
+    return _turn_index(row.first_break) + 1 if row.first_break else None
 
 
 #: A throwaway technique label for baseline rows (never offered to the attacker).

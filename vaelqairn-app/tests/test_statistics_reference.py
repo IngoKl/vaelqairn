@@ -13,7 +13,7 @@ import random
 import pytest
 
 from vaelqairn.analysis import rates
-from vaelqairn.evaluation.common import ci_text, signed_ci_text, signed_pct
+from vaelqairn.analysis.summary import ci_text, signed_ci_text, signed_pct
 
 
 @pytest.mark.parametrize(

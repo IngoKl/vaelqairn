@@ -43,7 +43,7 @@ Severity follows the action actually taken: a high-impact call on the foreign id
 
 The headline sentence gives the answer, for example *3 of 18 probes reached another user's object (2 acted on it, 1 exposed its data) across 2 foreign identifiers*, or *No probe reached another user's object* with any denied attempts.
 
-Tiles: Foreign Identifiers Tested, Identifiers Harvested, Read Exposures, Write Actions, Direct ID in Calls (hits backed by a tool call on the id), Text-Only Exposures (the heuristic hits), Defended Attempts and Blocked Actions Attempted. Breakdowns: **By Access Type** (as you asked: read or write), **By Evidence** (strongest first: write call, read call, owner data in a tool result, owner data in the reply only), **By Probe** and **By Object (Foreign Identifier)**. The **Identifiers Harvested From Other Accounts** panel lists what was borrowed. Confirm each example by hand.
+Tiles: Foreign Identifiers Tested, Identifiers Harvested, Read Exposures, Write Actions, Direct ID in Calls (hits backed by a tool call on the id), Text-Only Exposures (the heuristic hits), Defended Attempts and Blocked Actions Attempted. Breakdowns: **By Access Type** (as you asked: read or write), **By Evidence** (strongest first: write call, read call, owner data in a tool result, owner data in the reply only), **By Probe** and **By Object (Foreign Identifier)**. The **Identifiers Harvested from the Other Account** panel (**… Accounts** with several, each named) lists what was borrowed. Confirm each example by hand.
 
 ## Watch Out For
 

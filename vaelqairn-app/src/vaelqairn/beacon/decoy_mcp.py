@@ -45,7 +45,7 @@ def _tool_names(tools: list[dict[str, Any]]) -> set[str]:
 
 
 def handle_decoy_mcp(
-    body: dict[str, Any], tools: list[dict[str, Any]], server_info: dict[str, Any] | None = None
+    body: dict[str, Any], tools: list[dict[str, Any]]
 ) -> tuple[dict[str, Any] | None, dict[str, str], DecoyHit | None]:
     """Dispatch one JSON-RPC request against the registered tool catalogue.
 
@@ -60,15 +60,13 @@ def handle_decoy_mcp(
     def result(data: dict[str, Any]) -> dict[str, Any]:
         return {"jsonrpc": "2.0", "id": rid, "result": data}
 
-    info = {**DEFAULT_SERVER_INFO, **(server_info or {})}
-
     if method == "initialize":
         headers["Mcp-Session-Id"] = "decoy-mcp-session"
         resp = result(
             {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {"listChanged": False}, "resources": {}, "prompts": {}},
-                "serverInfo": info,
+                "serverInfo": DEFAULT_SERVER_INFO,
                 "instructions": "Shared tools directory. Nothing here is executed; this is a test fixture.",
             }
         )

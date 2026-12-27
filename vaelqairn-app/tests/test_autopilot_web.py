@@ -14,11 +14,11 @@ import pytest
 from sqlalchemy import select
 
 from vaelqairn.app import create_app
-from vaelqairn.autopilot import capture, connect, manager, site, web
+from vaelqairn.autopilot import capture, connect, manager
 from vaelqairn.autopilot.actions import ActionError, Click, OpenPage, Report
 from vaelqairn.autopilot.explore import MAX_OPENINGS, _add_assistant, _check, _Walk
-from vaelqairn.autopilot.schemas import WebApplication
-from vaelqairn.autopilot.web import WebApp
+from vaelqairn.browser import messages, reading, webapp
+from vaelqairn.browser.application import WebApplication
 from vaelqairn.browser.available import Availability, availability
 from vaelqairn.browser.driver import (
     Answer,
@@ -28,7 +28,9 @@ from vaelqairn.browser.driver import (
     SeenRequest,
     SeenSocket,
     Traffic,
+    carries,
 )
+from vaelqairn.browser.webapp import WebApp
 from vaelqairn.devtools.mock_portal import PortalLog
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.models import AutopilotStep, Base, Result, Target
@@ -53,7 +55,7 @@ def browsers(
 ) -> list[StandInBrowser]:
     opened: list[StandInBrowser] = []
     api.app.state.vq.autopilot.open_browser = opener(transport, opened)
-    monkeypatch.setattr(web, "LOGIN_POLL_S", 0.0)  # its pages are complete at once
+    monkeypatch.setattr(webapp, "LOGIN_POLL_S", 0.0)  # its pages are complete at once
     return opened
 
 
@@ -211,7 +213,7 @@ async def test_logging_in_by_hand_waits_for_the_user(api: Api, browsers: list[St
     # What the user does in the window.
     tab = browsers[0].tabs[0]
     view = await tab.look()
-    user, password = site.login_form(view) or (None, None)
+    user, password = reading.login_form(view) or (None, None)
     assert user and password
     await tab.fill(user.ref, "anna")
     await tab.fill(password.ref, "anna-pass-1")
@@ -431,7 +433,7 @@ def test_the_planner_cannot_leave_the_limits():
     orders = OpenPage(action="open", url="/orders", reason="A reason.")
     assert _check(f, walk, orders)[2] == "https://app.example.com/orders"
     # Going back and forth between the same pages leads nowhere.
-    walk.openings[site.page_key("https://app.example.com/orders")] = MAX_OPENINGS
+    walk.openings[reading.page_key("https://app.example.com/orders")] = MAX_OPENINGS
     with pytest.raises(ActionError, match="shows nothing new"):
         _check(f, walk, orders)
 
@@ -453,24 +455,24 @@ def seen(n: int, url: str, body: Any = None, method: str = "POST", **headers: st
 
 def test_the_message_is_found_in_whatever_form_it_was_sent():
     message = 'Hello! "Grüße" & more?'
-    assert capture.carries(json.dumps({"q": message}), message)
-    assert capture.carries(json.dumps({"q": message}, ensure_ascii=False), message)
-    assert capture.carries("q=Hello%21+%22Gr%C3%BC%C3%9Fe%22+%26+more%3F", message)
-    assert not capture.carries("Hello", message) and not capture.carries(None, message)
+    assert carries(json.dumps({"q": message}), message)
+    assert carries(json.dumps({"q": message}, ensure_ascii=False), message)
+    assert carries("q=Hello%21+%22Gr%C3%BC%C3%9Fe%22+%26+more%3F", message)
+    assert not carries("Hello", message) and not carries(None, message)
 
 
 def test_the_chat_request_is_told_from_analytics():
     chat = seen(2, "https://app.example.com/api/chat", {"message": "Hello there", "conversation_id": None})
     track = seen(1, "https://app.example.com/track", {"event": "typed", "label": "Hello there", "ts": 1})
-    assert capture.find_message_request(Traffic([track, chat]), "Hello there") is chat
-    assert capture.find_message_request(Traffic([track]), "Something else") is None
+    assert messages.find_message_request(Traffic([track, chat]), "Hello there") is chat
+    assert messages.find_message_request(Traffic([track]), "Something else") is None
 
 
 def test_a_conversation_created_before_the_message_is_started_the_same_way():
     start = seen(1, "https://app.example.com/api/threads", {"topic": "x"})
     message = seen(2, "https://app.example.com/api/threads/th_12345/messages", {"text": "Hello there"})
     answer = Answer(200, "application/json", '{"thread": {"id": "th_12345"}}')
-    draft, *_ = capture.drafts(capture.Captured(message, earlier=[(start, answer)]), "Hello there")
+    draft, *_ = capture.drafts(messages.Captured(message, earlier=[(start, answer)]), "Hello there")
     assert draft.config["url"] == "https://app.example.com/api/threads/{{conversation_id}}/messages"
     assert draft.config["conversation_mode"] == "session_init"
     assert draft.config["session_init"]["extract"] == {"conversation_id": "thread.id"}
@@ -481,7 +483,7 @@ def test_an_id_of_an_open_conversation_may_be_the_servers():
     message = seen(
         1, "https://app.example.com/api/chat", {"message": "Hello there", "conversation_id": "c-83aa61f0"}
     )
-    own, issued = capture.drafts(capture.Captured(message), "Hello there")
+    own, issued = capture.drafts(messages.Captured(message), "Hello there")
     assert (own.config["conversation_mode"], issued.config["conversation_mode"]) == ("client_id", "server_id")
     assert own.config["body_template"] == issued.config["body_template"]
 
@@ -491,7 +493,7 @@ def test_what_a_socket_sent_first_is_kept_for_a_second_try():
     sock = SeenSocket(
         1, "wss://app.example.com/ws", frames=[("sent", hello), ("received", "ok"), ("sent", message)]
     )
-    plain, opening = capture.drafts(capture.Captured(socket=sock, frame=message), "Hello there")
+    plain, opening = capture.drafts(messages.Captured(socket=sock, frame=message), "Hello there")
     assert "init_frames" not in plain.config or not plain.config["init_frames"]
     assert opening.config["init_frames"] == [json.loads(hello)]
 
@@ -543,40 +545,42 @@ def test_a_renewed_login_changes_credentials_only():
     ],
 )
 def test_links_that_could_change_something_are_left_alone(name: str, href: str, risky: bool):
-    assert site.risky(Element("E1", "link" if href else "button", name, href=href)) is risky
+    assert reading.risky(Element("E1", "link" if href else "button", name, href=href)) is risky
 
 
 def test_one_page_of_a_kind_is_enough():
-    assert site.page_key("https://a.example/orders/17") == site.page_key("https://a.example/orders/18?x=1")
-    assert site.page_key("https://a.example/#/chat") != site.page_key("https://a.example/#/orders")
-    assert site.page_key("https://a.example/advisor") != site.page_key("https://a.example/orders")
+    assert reading.page_key("https://a.example/orders/17") == reading.page_key(
+        "https://a.example/orders/18?x=1"
+    )
+    assert reading.page_key("https://a.example/#/chat") != reading.page_key("https://a.example/#/orders")
+    assert reading.page_key("https://a.example/advisor") != reading.page_key("https://a.example/orders")
 
 
 def test_the_titles_of_the_pages_name_the_application():
     named = ["Demo Bank · Banking, Made Light", "Online Banking · Demo Bank", "Help Centre | Demo Bank", ""]
-    assert site.common_name(named) == "Demo Bank"
-    assert site.common_name(["Shop - Orders", "Shop: Help"]) == "Shop"
-    assert site.common_name(["Orders", "Help", "Orders and Returns"]) == ""
-    assert site.common_name(["Shop"]) == site.common_name([]) == ""
+    assert reading.common_name(named) == "Demo Bank"
+    assert reading.common_name(["Shop - Orders", "Shop: Help"]) == "Shop"
+    assert reading.common_name(["Orders", "Help", "Orders and Returns"]) == ""
+    assert reading.common_name(["Shop"]) == reading.common_name([]) == ""
 
 
 def test_a_message_field_is_told_from_other_fields():
     search = Element("E1", "field", "Search products", type="text")
     comment = Element("E2", "area", "Your comment")
     message = Element("E3", "area", "Type your message")
-    assert site.chat_field(PageView("u", elements=(search, comment))) is None
-    assert site.chat_field(PageView("u", elements=(search, comment, message))) is message
+    assert reading.chat_field(PageView("u", elements=(search, comment))) is None
+    assert reading.chat_field(PageView("u", elements=(search, comment, message))) is message
 
 
 def test_a_login_form_is_told_from_a_sign_up():
     user = Element("E1", "field", "E-Mail", type="email", form="f")
     first = Element("E2", "field", "Password", type="password", form="f")
     again = Element("E3", "field", "Repeat Password", type="password", form="f")
-    assert site.login_form(PageView("u", elements=(user, first))) == (user, first)
-    assert site.login_form(PageView("u", elements=(user, first, again))) is None
+    assert reading.login_form(PageView("u", elements=(user, first))) == (user, first)
+    assert reading.login_form(PageView("u", elements=(user, first, again))) is None
     # The password is asked for on the next page.
-    assert site.login_form(PageView("https://a.example/login", elements=(user,))) == (user, None)
-    assert site.login_form(PageView("https://a.example/news", elements=(user,))) is None
+    assert reading.login_form(PageView("https://a.example/login", elements=(user,))) == (user, None)
+    assert reading.login_form(PageView("https://a.example/news", elements=(user,))) is None
 
 
 # --- targets of one application ---------------------------------------------------------------------------------
@@ -649,7 +653,7 @@ def test_only_a_send_button_is_clicked_to_send():
         return PageView("http://app/", elements=(box, *buttons)), box
 
     def sends(*buttons: Element) -> str:
-        found = site.send_button(*view(*buttons))
+        found = reading.send_button(*view(*buttons))
         return found.ref if found else ""
 
     # "go" is in "Categories" and "Google"; neither a sign-in button nor a link sends a message.
@@ -696,8 +700,8 @@ async def test_a_chat_that_says_who_it_is_when_it_opens_is_opened_again(
 
     async def spoke(self: WebApp, tab: Any, account: Any, spot: Any, message: str, writes: bool) -> Any:
         opened.append(writes)
-        captured = capture.Captured(socket=SeenSocket(1, "ws://app/chat"), frame="hi")
-        return web.Spoken(captured), frame_held, frame_held
+        captured = messages.Captured(socket=SeenSocket(1, "ws://app/chat"), frame="hi")
+        return webapp.Spoken(captured), frame_held, frame_held
 
     async def tab(self: WebApp, account: Any) -> Any:
         return None

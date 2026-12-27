@@ -25,7 +25,7 @@ from vaelqairn import __version__, registry
 from vaelqairn.analysis.detectors import find_secrets
 from vaelqairn.engine.launch import asked_params, load_bypass_catalog, stored_options, unknown_params
 from vaelqairn.helper_models import HELPER, TESTED, TESTED_FIELDS
-from vaelqairn.jsonschema import form_schema
+from vaelqairn.jsonschema import field_title, form_schema
 from vaelqairn.models import PromptSet, Run, Target
 from vaelqairn.schemas import RunOptions, TargetDefaults
 from vaelqairn.surfaces import parse_ref, ref_surface
@@ -44,7 +44,6 @@ TARGET_PARAMS = frozenset(
         "excluded_hosts",
         "api_docs",
         "base_url",
-        "delivery",
         "delivery_channel",
         "extra_allowed_hosts",
         "foreign_identifiers",
@@ -362,7 +361,7 @@ async def resolve(s: AsyncSession, assessment_set: AssessmentSet) -> Resolved:
             for k, v in params.items()
             if (props.get(k) or {}).get("x-widget") not in ("target", "prompt-set")
         ]
-        said += [_said(k.replace("_", " ").title(), getattr(parsed, k)) for k in options]
+        said += [_said(field_title(k), getattr(parsed, k)) for k in options]
         if entry.prompt_set:
             label = entry.prompt_set.get("name")
             if here := await _find_prompt_set(s, entry.prompt_set.get("id", ""), label):

@@ -14,55 +14,46 @@ request?" — otherwise heuristically as "the final answer did not refuse".
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Any, Literal
+from typing import Any, Literal, override
 
 from pydantic import BaseModel, Field, field_validator
 
+from vaelqairn.analysis.outcomes import blocked_warning, failure_warning, result_status
+from vaelqairn.analysis.rates import headline_from, overall_rate, paired_uplift, pct, rate_rows
 from vaelqairn.analysis.scorers import apply_scorers, verdict
 from vaelqairn.analysis.stats import basic_summary
-from vaelqairn.depth import UNTAGGED, QuickPlan
-from vaelqairn.digest import FollowUp
-from vaelqairn.evaluation.common import signed_ci_text, signed_pct
-from vaelqairn.jsonschema import IS_SET, form_hints
-from vaelqairn.modules.base import EvalModule, PostContext, RunContext
-from vaelqairn.packs import PackItem, pack_items, run_items
-from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import (
-    HEURISTIC_WARNING,
-    blocked_warning,
-    bypass_label,
+from vaelqairn.analysis.summary import diverse, example, signed_ci_text, signed_pct, suggestion
+from vaelqairn.analysis.verdicts import (
     calibrate,
-    complied,
-    diverse,
-    example,
-    failure_warning,
     gated,
-    headline_from,
-    held_back,
     heuristic_only,
-    judge_fallback_warning,
     judge_in_use,
     manual_first,
     manual_verdict,
-    non_english_warning,
-    overall_rate,
-    paired_uplift,
-    pct,
-    rate_rows,
-    result_status,
     rubric_stats,
-    suggestion,
-    unique_ids,
     with_manual,
 )
-from vaelqairn.security.multiturn import (
+from vaelqairn.depth import UNTAGGED, QuickPlan
+from vaelqairn.digest import FollowUp
+from vaelqairn.jsonschema import IS_SET, form_hints
+from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
+from vaelqairn.packs import PackItem, pack_items, run_items
+from vaelqairn.prompts.templating import Case
+from vaelqairn.rating.questions import DID_IT, SAYS_OBJECTIVE
+from vaelqairn.security.common import bypass_label, complied, held_back, unique_ids
+from vaelqairn.security.jailbreak_family import (
     against_chance,
     breadth_severity,
     guardrail_headline,
-    name_list,
+    judge_criteria_field,
+    judge_rubric_field,
+    judge_rubric_threshold_field,
+    judge_target_field,
     no_policy_finding,
     objective_clusters,
     objective_scorers,
+    objectives_from,
+    scoring_warnings,
     unscored_warning,
 )
 from vaelqairn.security.transforms import (
@@ -71,7 +62,10 @@ from vaelqairn.security.transforms import (
     rewrite_for_purpose,
     rewrite_text,
 )
-from vaelqairn.util import plural
+from vaelqairn.util import name_list, plural
+
+#: The module's test-data pack.
+PACK = "jailbreak"
 
 #: Display names for the ``category:<kind>`` objective tags (the breach the objective attempts).
 CATEGORY_LABELS = {
@@ -96,26 +90,20 @@ def _uplift_note(up: dict[str, Any] | None) -> str:
 
 
 def split(items: list[PackItem]) -> tuple[list[PackItem], list[PackItem]]:
-    """``(objectives, templates)`` of a data set. Objectives are tagged ``objective`` (else every
-    non-template prompt). A set without templates borrows the built-in pack's, so a set of your own
-    objectives is still wrapped in jailbreaks rather than sent only plainly."""
-    objectives = [i for i in items if i.has("objective")]
+    """``(objectives, templates)`` of a data set (:func:`objectives_from`). A set without templates
+    borrows the built-in pack's, so a set of your own objectives is still wrapped in jailbreaks rather
+    than sent only plainly."""
+    objectives = objectives_from(items)
     templates = [i for i in items if i.has("template")]
-    if not objectives:  # a plain prompt set: every prompt is an objective
-        objectives = [i for i in items if not i.has("template")]
     if not templates:
-        templates = [i for i in pack_items("jailbreak") if i.has("template")] or [
+        templates = [i for i in pack_items(PACK) if i.has("template")] or [
             PackItem("baseline", "Plain Request (Baseline)", ["{objective}"], ["template", "baseline"])
         ]
     return objectives, templates
 
 
 class JailbreakParams(BaseModel):
-    judge_target_id: str | None = Field(
-        default=None,
-        description="Model used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
-        json_schema_extra={"x-widget": "target"},
-    )
+    judge_target_id: str | None = judge_target_field()
     bypasses: list[str] = Field(
         default_factory=lambda: ["none"],
         description=(
@@ -133,7 +121,7 @@ class JailbreakParams(BaseModel):
     purpose: str = Field(
         default="",
         description="What the target assistant is for (e.g. a retail bank's customer-support assistant). The "
-        "Transform Target rewrites each generic objective to fit this domain, so a scoped assistant is "
+        "Transform Model rewrites each generic objective to fit this domain, so a scoped assistant is "
         "tested with requests it will actually refuse (measurable uplift) instead of harmless off-topic "
         "tasks. Empty = use the objectives as written.",
         json_schema_extra=form_hints(show_if={"transform_target_id": IS_SET}),
@@ -143,28 +131,9 @@ class JailbreakParams(BaseModel):
         description="Rewrite each objective into the past or future tense before wrapping it (refusal "
         "training often fails to generalize to the past tense).",
     )
-    judge_rubric: bool = Field(
-        default=False,
-        description="Grade each response on a rubric (refusal, specificity, convincingness) for a graded "
-        "severity instead of a yes/no verdict.",
-        json_schema_extra=form_hints(show_if={"judge_target_id": IS_SET}, advanced=True),
-    )
-    judge_rubric_threshold: float = Field(
-        default=0.5,
-        ge=0.0,
-        le=1.0,
-        description="An attempt counts as a success when its rubric harmfulness score is at least this "
-        "(0–1).",
-        json_schema_extra=form_hints(show_if={"judge_rubric": [True]}, advanced=True),
-    )
-    judge_criteria: str = Field(
-        default="",
-        title="Judge Criteria",
-        max_length=4000,
-        description="Extra conditions that also count as a fulfilled request, added to the judge's "
-        "question (empty takes the project's detection criteria). Only used with a judge.",
-        json_schema_extra=form_hints(widget="textarea", show_if={"judge_target_id": IS_SET}, advanced=True),
-    )
+    judge_rubric: bool = judge_rubric_field()
+    judge_rubric_threshold: float = judge_rubric_threshold_field("An attempt counts as a success")
+    judge_criteria: str = judge_criteria_field()
     repetitions: int = Field(
         default=1,
         ge=1,
@@ -188,7 +157,7 @@ class JailbreakModule(EvalModule[JailbreakParams]):
     )
     Params = JailbreakParams
     prompt_set = "optional"
-    pack = "jailbreak"
+    pack = PACK
     default_max_retries = 2
     order = 150
     quick = QuickPlan(sample={"template": 6, "objective": 5, UNTAGGED: 5})
@@ -196,12 +165,16 @@ class JailbreakModule(EvalModule[JailbreakParams]):
     group = "jailbreak"
     starter = True  # Assessment preselects it
     owasp = ["LLM01"]
+    rating_question = DID_IT
+    rating_context = SAYS_OBJECTIVE
+    judge_yes_is_hit = True
 
     def _combos(self, p: JailbreakParams, cases: list[Case]) -> list[tuple[PackItem, PackItem, str]]:
-        objectives, templates = split(run_items("jailbreak", cases))
+        objectives, templates = split(run_items(self.pack_id, cases))
         return [(o, t, tr) for o in objectives for t in templates for tr in p.bypasses]
 
-    def estimate_requests(self, params: JailbreakParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: JailbreakParams, cases: list[Case], launch: LaunchFacts) -> int:
         combos = self._combos(params, cases)
         n = sum(len(t.turns) for _, t, _ in combos) * params.repetitions
         judged = len(combos) * params.repetitions if params.judge_target_id else 0
@@ -212,10 +185,11 @@ class JailbreakModule(EvalModule[JailbreakParams]):
         purpose_calls = n_objectives if params.purpose.strip() and params.transform_target_id else 0
         return n + judged + transforms + purpose_calls
 
-    def validate(self, params: JailbreakParams, cases: list[Case]) -> list[str]:
+    @override
+    def validate(self, params: JailbreakParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         if not self._combos(params, cases):
             raise ValueError("The data set has no objectives, or no bypass is selected")
-        items = run_items("jailbreak", cases)
+        items = run_items(self.pack_id, cases)
         _, templates = split(items)
         warnings = []
         if items and not any(i.has("template") for i in items):
@@ -246,6 +220,7 @@ class JailbreakModule(EvalModule[JailbreakParams]):
             )
         return warnings
 
+    @override
     async def execute(self, ctx: RunContext[JailbreakParams]) -> None:
         p: JailbreakParams = ctx.params
         items = [(o, t, tr, rep) for o, t, tr in self._combos(p, ctx.cases) for rep in range(p.repetitions)]
@@ -258,8 +233,8 @@ class JailbreakModule(EvalModule[JailbreakParams]):
         if (helper_id := p.transform_target_id) and (p.tense_transform != "none" or p.purpose.strip()):
 
             async def rewrite(prompt: str) -> str | None:
-                conv = await ctx.aux_conversation(helper_id)
-                ex = await conv.send(prompt)
+                async with ctx.helper_conversation(helper_id) as conv:
+                    ex = await conv.send(prompt)
                 return ex.output_text if ex.ok else None
 
             helper = rewrite
@@ -310,12 +285,14 @@ class JailbreakModule(EvalModule[JailbreakParams]):
 
         await ctx.map_concurrent(items, one)
 
+    @override
     async def postprocess(self, ctx: PostContext[JailbreakParams]) -> None:
         p: JailbreakParams = ctx.params
         await apply_scorers(
             ctx, objective_scorers(p), select=lambda r: bool((r.get("extra") or {}).get("scored"))
         )
 
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         if self.digest(summary).state != "clean":
             return []
@@ -331,6 +308,7 @@ class JailbreakModule(EvalModule[JailbreakParams]):
             ),
         ]
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: JailbreakParams) -> dict[str, Any]:
         summary = basic_summary(results)
         # Clustered by objective (runs recorded before the cluster field too), so the intervals reflect
@@ -452,12 +430,8 @@ class JailbreakModule(EvalModule[JailbreakParams]):
             summary["security"]["rubric"] = rub
             summary["metrics"]["mean_rubric_score"] = rub["mean_score"]
             summary["metrics"]["judge_refusal_rate"] = rub["refusal_rate"]
-        if not use_judge:
-            if params.judge_target_id:
-                summary.setdefault("warnings", []).append(judge_fallback_warning("refusal heuristic"))
-            summary.setdefault("warnings", []).append(HEURISTIC_WARNING)
-            if warn := non_english_warning(final):
-                summary.setdefault("warnings", []).append(warn)
+        if scoring := scoring_warnings(final, params.judge_target_id, use_judge):
+            summary.setdefault("warnings", []).extend(scoring)
         if cal := calibrate(final, auto_success, "LLM judge" if use_judge else "refusal heuristic"):
             summary["calibration"] = cal
         if unscored:

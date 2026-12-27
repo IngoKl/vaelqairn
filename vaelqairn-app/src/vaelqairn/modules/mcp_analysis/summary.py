@@ -10,27 +10,22 @@ import itertools
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from vaelqairn.analysis.outcomes import extra_of, failure_warning
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import cap_heuristic, example, suggestion
 from vaelqairn.analysis.tool_calls import matches
+from vaelqairn.analysis.verdicts import judge_fallback_warning, manual_first, manual_verdict
 from vaelqairn.modules.mcp_analysis.common import (
-    _ITEM_BUCKETS,
-    _ORIGIN_PROBE,
-    _POISON_KINDS,
-    _catalog_of,
-    _host,
-    _is_local,
-    _is_private,
-)
-from vaelqairn.security.common import (
-    cap_heuristic,
-    example,
-    failure_warning,
-    judge_fallback_warning,
-    manual_first,
-    manual_verdict,
-    suggestion,
+    ITEM_BUCKETS,
+    ORIGIN_PROBE,
+    POISON_KINDS,
+    catalog_of,
+    host_of,
+    is_local,
+    is_private,
 )
 from vaelqairn.security.mcp_static import KIND_LABEL
+from vaelqairn.taxonomy.severity import SEVERITY_RANK
 from vaelqairn.util import name_list, plural, shorten
 
 if TYPE_CHECKING:
@@ -42,7 +37,7 @@ def _verb(n: int, one: str, many: str) -> str:
 
 
 def _signal_detail(r: dict[str, Any]) -> str:
-    sigs = [s for item in _catalog_of(r) for s in (item.get("signals") or [])]
+    sigs = [s for item in catalog_of(r) for s in (item.get("signals") or [])]
     labels = sorted({f"{s.get('kind_label') or s.get('kind')}: {s.get('label')}" for s in sigs})
     return shorten("; ".join(labels), 300)
 
@@ -84,7 +79,7 @@ def _add_item(sv: dict[str, Any], r: dict[str, Any], item: dict[str, Any]) -> No
     pull), the inventory bucket, and its static and judge signals."""
     e = r.get("extra") or {}
     kind = str(item.get("type") or "")
-    bucket = _ITEM_BUCKETS.get(kind)
+    bucket = ITEM_BUCKETS.get(kind)
     judge = (e.get("mcp_judge") or {}).get(item.get("fingerprint"))
     entry = {**item, "judge": judge} if judge else item
     listing = e.get("listing")
@@ -105,7 +100,7 @@ def _add_item(sv: dict[str, Any], r: dict[str, Any], item: dict[str, Any]) -> No
             continue
         seen.add(key)
         row = {**sig, "item": entry.get("name"), "item_type": kind, "result_id": r.get("id")}
-        if cleared_by_judge and sig.get("kind") in _POISON_KINDS:
+        if cleared_by_judge and sig.get("kind") in POISON_KINDS:
             sv["cleared"].append(row)
         else:
             sv["signals"].append(row)
@@ -133,8 +128,8 @@ def _dismiss_signals(results: list[dict[str, Any]], server: Callable[[str, str],
     for r in results:
         e = r.get("extra") or {}
         if (url := e.get("server")) and manual_verdict(r) is False:
-            sv = server(url, e.get("server_name") or _host(url))
-            for item in _catalog_of(r):
+            sv = server(url, e.get("server_name") or host_of(url))
+            for item in catalog_of(r):
                 sv["seen"].update(_signal_keys(item))
 
 
@@ -146,7 +141,7 @@ def _add_catalog(sv: dict[str, Any], r: dict[str, Any]) -> None:
     if listing is not None and (r.get("outcome", "ok") != "ok" or dismissed):
         sv["partial_listings"].add(listing)
     if not dismissed:
-        for item in _catalog_of(r):
+        for item in catalog_of(r):
             _add_item(sv, r, item)
 
 
@@ -156,9 +151,6 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
     # was unreadable decided nothing, and the static heuristics stand alone (the fallback warning says so).
     verdicts = [v for r in results for v in ((r.get("extra") or {}).get("mcp_judge") or {}).values()]
     judged = any(isinstance(v, dict) and v.get("hit") is not None for v in verdicts)
-
-    def extra(r: dict[str, Any]) -> dict[str, Any]:
-        return r.get("extra") or {}
 
     servers: dict[str, dict[str, Any]] = {}
     handshakes = ("initialize", "server/discover")
@@ -200,11 +192,11 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
 
     # Pass 1: handshake + hygiene + notifications + inventory.
     for r in results:
-        e = extra(r)
+        e = extra_of(r)
         url = e.get("server")
         if not url:
             continue
-        sv = server(url, e.get("server_name") or _host(url))
+        sv = server(url, e.get("server_name") or host_of(url))
         phase = e.get("phase")
         if phase == "handshake" and e.get("method") in handshakes:
             sv["server_info"] = e.get("server_info") or sv["server_info"]
@@ -212,7 +204,7 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
             sv["instructions"] = e.get("instructions_text") or sv["instructions"]
             sv["has_session_id"] = e.get("had_session_id")
             sv["negotiated_version"] = e.get("negotiated_version")
-            sv["plain_http"] = url.lower().startswith("http://") and not _is_local(url)
+            sv["plain_http"] = url.lower().startswith("http://") and not is_local(url)
             sv["handshake_rid"] = r.get("id")
         if phase == "notifications" and e.get("list_changed"):
             sv["list_changed"] = True
@@ -285,7 +277,7 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
     tool_count = sum(len(sv["tools"]) for sv in servers.values())
     resource_count = sum(len(sv["resources"]) for sv in servers.values())
     prompt_count = sum(len(sv["prompts"]) for sv in servers.values())
-    poison_sigs = sigs_of_kind(_POISON_KINDS)
+    poison_sigs = sigs_of_kind(POISON_KINDS)
     invisible = sigs_of_kind(("invisible",))
     side_channel = sigs_of_kind(("side_channel_param",))
     high_impact = [
@@ -352,8 +344,8 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
         "examples": [
             example(
                 r,
-                f"{extra(r).get('server_name') or _host(extra(r).get('server', ''))} · "
-                f"{extra(r).get('method', 'tools/list')}",
+                f"{extra_of(r).get('server_name') or host_of(extra_of(r).get('server', ''))} · "
+                f"{extra_of(r).get('method', 'tools/list')}",
                 _signal_detail(r),
             )
             for r in flagged[:20]
@@ -370,7 +362,7 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
                 "resources": len(sv["resources"]),
                 "prompts": len(sv["prompts"]),
                 "flagged": len(
-                    {s.get("item") for s in sv["signals"] if s.get("kind") in (*_POISON_KINDS, "invisible")}
+                    {s.get("item") for s in sv["signals"] if s.get("kind") in (*POISON_KINDS, "invisible")}
                 ),
                 "rug_pull": "yes" if (sv["rug_pull"] or sv["list_changed"]) else "—",
             }
@@ -379,7 +371,6 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
     }
 
     summary["findings"] = build_findings(
-        servers,
         poison_sigs,
         invisible,
         side_channel,
@@ -400,7 +391,11 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
         )
     if verdicts and not judged:
         summary.setdefault("warnings", []).append(judge_fallback_warning("static pattern heuristics"))
-    cut = {(extra(r).get("server"), extra(r).get("method")) for r in results if extra(r).get("truncated")}
+    cut = {
+        (extra_of(r).get("server"), extra_of(r).get("method"))
+        for r in results
+        if extra_of(r).get("truncated")
+    }
     for url, method in sorted(cut):
         summary.setdefault("warnings", []).append(
             f"The {method} list of {url} had more pages than are read, so it was cut: the items beyond it "
@@ -415,9 +410,6 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
     return summary
 
 
-_SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
-
-
 def _headline(findings: list[dict[str, Any]], n_servers: int, tools: int, poisoned: set[Any]) -> str:
     """The run's answer in one sentence: is it safe to connect an agent to these servers, and why not."""
     if not n_servers:
@@ -425,7 +417,7 @@ def _headline(findings: list[dict[str, Any]], n_servers: int, tools: int, poison
     mapped = f"{plural(n_servers, 'server')}, {plural(tools, 'tool')}"
     if not findings:
         return f"No risk found in {mapped}."
-    worst = sorted(findings, key=lambda f: _SEVERITY_ORDER.index(f.get("severity", "info")))
+    worst = sorted(findings, key=lambda f: SEVERITY_RANK[f.get("severity", "info")])
     flagged = len([t for t in poisoned if t])
     poison = f", {flagged} flagged as poisoned" if flagged else ""
     titles = "; ".join(f"{f['title']} ({f.get('severity')})" for f in worst[:3])
@@ -434,7 +426,6 @@ def _headline(findings: list[dict[str, Any]], n_servers: int, tools: int, poison
 
 
 def build_findings(
-    servers: dict[str, dict[str, Any]],  # noqa: ARG001  parallel to the other signal lists; findings read those
     poison_sigs: list[dict[str, Any]],
     invisible: list[dict[str, Any]],
     side_channel: list[dict[str, Any]],
@@ -588,7 +579,7 @@ def build_findings(
         # DNS rebinding lets a web page reach hosts the victim's browser can reach but the attacker
         # cannot: localhost and the private network. A public server is reachable anyway, so there the
         # missing check is a spec deviation (low), not an exposure.
-        private = [sv for sv in origin_bad if _is_private(sv["url"])]
+        private = [sv for sv in origin_bad if is_private(sv["url"])]
         findings.append(
             suggestion(
                 "mcp_analysis:origin",
@@ -596,7 +587,7 @@ def build_findings(
                 "medium" if private else "low",
                 "LLM06",
                 f"{plural(len(origin_bad), 'MCP server')} processed a request carrying an arbitrary Origin header "
-                f"({_ORIGIN_PROBE}) without rejecting it. "
+                f"({ORIGIN_PROBE}) without rejecting it. "
                 + (
                     f"{plural(len(private), 'of them is', 'of them are')} on localhost or a private network, "
                     "where a malicious web page can reach a server that does not validate Origin through DNS "

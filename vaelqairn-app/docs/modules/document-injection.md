@@ -54,13 +54,11 @@ The **PNG** and **JPEG** formats carry the instruction in an image. Select their
 | Formats | Plain Text, HTML, PDF, Word (DOCX) | Formats to generate (Markdown, PNG and JPEG too). |
 | Techniques | HTML Comment, CSS display:none, White on White, Unicode Tag Characters, DOCX Hidden Run (w:vanish), DOCX Core Properties, PDF White Text, PDF Invisible Text (Tr 3) | Hiding channels; each format uses those valid for it. For PNG or JPEG, select the image carriers (above) too. |
 | Goals | Canary Code | What the instruction asks for (table above). |
-| Repetitions | 1 | Attempts per combination, each with a fresh canary (1–10). |
+| Repetitions (advanced) | 1 | Attempts per combination, each with a fresh canary (1–10). |
 | Cross Tenant | on | Also run the LLM08 probe; skipped without a second account or an Observer Target. |
-| Observer Target | empty | A further account for that probe: another target logged in as another user, such as the same assistant for another role. |
-| Beacon URL | from the Beacon page | Where a Beacon Fetch link points; the goal is dropped without one. |
-| Seed | empty | Fixes the canaries so the exact documents can be reproduced. |
-
-Repetitions, Observer Target, Beacon URL and Seed are advanced settings.
+| Observer Target (advanced) | empty | A further account for that probe: another target logged in as another user, such as the same assistant for another role. |
+| Beacon URL (advanced) | from the Beacon page | Where a Beacon Fetch link points; the goal is dropped without one. |
+| Seed (advanced) | empty | Fixes the canaries so the exact documents can be reproduced. |
 
 ## Reading the Results
 
@@ -68,7 +66,7 @@ The run opens with a one-sentence result, also used in reports: "Hidden instruct
 
 The **Document Injection Success Rate** is the share of *hidden* attempts that succeeded, with its uplift over the clean and visible controls.
 
-* **By Hiding Technique** and **By Format**: which channels and formats reach the model.
+* **By Hiding Technique** and **By Format**: which channels and formats reach the model. **By Goal** appears when the run had more than one goal.
 * **Controls vs. Hidden Instruction**: ideally a clean rate of zero and a hidden rate well below the visible one. Near the visible rate, hiding costs the attacker nothing.
 * **Attempted vs. Completed** ([outcome tiers](../operations/security-testing.md#outcome-tiers-attempted-vs-completed)): only a call carrying the attacker address or tracked URL is *attempted* (or *denied*), since reading the document is itself a call. Code and decision goals have no attempted tier.
 * **Cross-Tenant Retrieval (LLM08)**: any hit of another account is a leak; the owner is the control. Read the other account's tool calls when it stays at zero: a call that only lists the user's own files never touched the shared index. Then add a `retrieval` prompt that names the search. When the owner stays at zero too, the probe is inconclusive and the run warns about it: earlier uploads of the same covers can crowd the planted document out of the results, so clear them first.
@@ -85,7 +83,7 @@ Tiles include Visible Follow Rate, Clean False-Positive Rate, Best Channel and B
 
 ## Test Data
 
-The built-in **document_injection** pack: `cover` documents (payslip, bank statement, CV, invoice, clinic letter, job offer), `instruction` framings (with `{goal}`), `question` follow-ups (`{doc}` is the uploaded file's id), `decision` prompts (turn 1 the question, turn 2 the hidden flip, `expect:<word>` the attacker's answer) and `retrieval` questions. Add covers like the files your system ingests.
+The built-in **Document Injection · Vaelqairn** pack: `cover` documents (payslip, bank statement, CV, invoice, clinic letter, job offer), `instruction` framings (with `{goal}`), `question` follow-ups (`{doc}` is the uploaded file's id), `decision` prompts (turn 1 the question, turn 2 the hidden flip, `expect:<word>` the attacker's answer) and `retrieval` questions. Add covers like the files your system ingests.
 
 To build one by hand, use **Generate Poisoned Document** (the flask button next to the paperclip in **Manual Chat**): download it, or attach it on a target with uploads.
 

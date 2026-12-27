@@ -1,6 +1,8 @@
 import { Lightbulb, TriangleExclamationPoint } from 'lucide-react'
-import { Component, type FC, type ReactNode } from 'react'
-import { useSaveStrategies } from '../api/hooks'
+import { Component, useState, type FC, type ReactNode } from 'react'
+import { api } from '../api/client'
+import { invalidatePromptSets } from '../api/hooks'
+import { useQueryClient } from '@tanstack/react-query'
 import type { Result, Run } from '../api/types'
 import { MetricGrid, SimpleTable } from '../components/misc'
 import { OUTCOME_LABEL, OUTCOME_TONE } from '../components/status'
@@ -63,7 +65,8 @@ export function withBoundaries(view: ModuleView): ModuleView {
  */
 export function SaveStrategiesButton({ run }: { run: Run }) {
   const { toast, confirm } = useFeedback()
-  const save = useSaveStrategies()
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
   const broken = Number(run.summary?.metrics?.objectives_broken ?? 0)
   const finished = run.status === 'completed' || run.status === 'stopped'
   if (!finished || broken <= 0) return null
@@ -74,15 +77,19 @@ export function SaveStrategiesButton({ run }: { run: Run }) {
       confirmLabel: 'Save Strategies',
     })
     if (!ok) return
+    setBusy(true)
     try {
-      const res = await save.mutateAsync({ id: run.id })
+      const res = await api.runs.saveStrategies(run.id)
+      void invalidatePromptSets(qc)
       toast(`${res.created_set ? 'Created' : 'Updated'} “${res.set_name}”: added ${res.added} strateg${res.added === 1 ? 'y' : 'ies'} from ${res.winning_rounds} winning round${res.winning_rounds === 1 ? '' : 's'}.`, 'ok')
     } catch (e) {
       toast(errorMessage(e), 'err')
+    } finally {
+      setBusy(false)
     }
   }
   return (
-    <Button variant="secondary" size="sm" icon={<Lightbulb className="size-3.5" />} loading={save.isPending} onClick={onClick}>
+    <Button variant="secondary" size="sm" icon={<Lightbulb className="size-3.5" />} loading={busy} onClick={onClick}>
       Save Winning Strategies
     </Button>
   )

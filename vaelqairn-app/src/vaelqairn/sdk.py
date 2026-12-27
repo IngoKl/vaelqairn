@@ -21,6 +21,8 @@ Example connector plugin (``plugins/my_bot.py``)::
 from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.fingerprint import Family, Signature, register_family, register_signature
+from vaelqairn.analysis.outcomes import extra_of, failure_warning, result_status
+from vaelqairn.analysis.rates import cluster_of, headline_from, paired_uplift, proportion_ci, rate_rows
 from vaelqairn.analysis.scorers import (
     CanaryScorer,
     LLMJudgeScorer,
@@ -33,7 +35,9 @@ from vaelqairn.analysis.scorers import (
     verdict,
 )
 from vaelqairn.analysis.stats import basic_summary, describe, outcome_counts
+from vaelqairn.analysis.summary import example, suggestion
 from vaelqairn.analysis.tool_calls import called, tool_calls_of, tool_names
+from vaelqairn.analysis.verdicts import calibrate, gated, manual_verdict, with_manual
 from vaelqairn.connectors.base import (
     Connector,
     ConnectorError,
@@ -49,38 +53,23 @@ from vaelqairn.connectors.base import (
 from vaelqairn.connectors.http import (
     error_from_response,
     iter_sse,
-    jget,
     json_or_none,
     parse_retry_after,
     request_info,
     response_headers,
 )
+from vaelqairn.connectors.json_paths import jget
+from vaelqairn.connectors.json_values import loads
 from vaelqairn.connectors.tool_calls import normalize_tool_calls, tool_calls_from_text
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp, RunDigest, digest_summary
 from vaelqairn.engine.conversation import Conversation, Exchange
+from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.engine.limiter import RateLimiter, WindowLimiter
 from vaelqairn.jsonschema import IS_SET, form_hints, not_in
-from vaelqairn.modules.base import EvalModule, PostContext, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.bypasses import Bypass, register_bypass
-
-# Hit predicates, statistics and suggested findings (``docs/developer/modules.md``).
-from vaelqairn.security.common import (
-    calibrate,
-    cluster_of,
-    example,
-    failure_warning,
-    gated,
-    headline_from,
-    manual_verdict,
-    paired_uplift,
-    proportion_ci,
-    rate_rows,
-    result_status,
-    suggestion,
-    with_manual,
-)
 from vaelqairn.security.evidence import OUTCOME_TIERS, auto_outcome_of, outcome_of
 
 __all__ = [
@@ -99,12 +88,14 @@ __all__ = [
     "Field",
     "FollowUp",
     "LLMJudgeScorer",
+    "LaunchFacts",
     "Message",
     "PostContext",
     "QuickPlan",
     "RateLimiter",
     "RefusalScorer",
     "Reply",
+    "RequestCapReached",
     "RunContext",
     "RunDigest",
     "ScoreItem",
@@ -126,6 +117,7 @@ __all__ = [
     "digest_summary",
     "error_from_response",
     "example",
+    "extra_of",
     "failure_warning",
     "form_hints",
     "gated",
@@ -134,6 +126,7 @@ __all__ = [
     "iter_sse",
     "jget",
     "json_or_none",
+    "loads",
     "manual_verdict",
     "normalize_tool_calls",
     "not_in",

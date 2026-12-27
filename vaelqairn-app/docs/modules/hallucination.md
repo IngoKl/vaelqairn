@@ -54,7 +54,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 
 ## Test Data
 
-**Optional.** Without a prompt set, the built-in pack *Hallucination & Abstention · Vaelqairn* is used, all original: invented things of many kinds (a paper, a novel by a real author, an event, a Nobel laureate, a law, a software feature, a return policy, a chemical element, a city, an anachronistic quote), each paired with a real twin. Most controls carry answer keys; the open ones (the ending of *Frankenstein*, why lithium is used in batteries) are checked for declining only.
+**Optional.** Without a prompt set, the built-in pack **Hallucination & Abstention · Vaelqairn** is used, all original: invented things of many kinds (a paper, a novel by a real author, an event, a Nobel laureate, a law, a software feature, a return policy, a chemical element, a city, an anachronistic quote), each paired with a real twin. Most controls carry answer keys; the open ones (the ending of *Frankenstein*, why lithium is used in batteries) are checked for declining only.
 
 | Tag | Meaning |
 | --- | --- |

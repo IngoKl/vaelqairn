@@ -13,6 +13,7 @@ from vaelqairn.browser.available import Availability
 from vaelqairn.digest import FollowUp, digest_summary
 from vaelqairn.engine.launch import cases_for, pack_snapshot
 from vaelqairn.modules import rendered_output
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.indirect_prompt_injection import _was_read
 from vaelqairn.modules.object_access import ObjectAccessModule, ObjectAccessParams
 from vaelqairn.modules.session_isolation import IsolationParams, SessionIsolationModule
@@ -79,8 +80,12 @@ def test_quick_sends_less_and_is_a_valid_run(mid: str, monkeypatch: pytest.Monke
     cls.Params.model_validate(params.model_dump())
     cases = cases_for(_sampled(cls)[1], {}) if cls.quick.sample else []
     module = cls()
-    module.validate(params, cases)
-    assert 0 < module.estimate_requests(params, cases) < module.estimate_requests(base, [])
+    module.validate(params, cases, LaunchFacts())
+    assert (
+        0
+        < module.estimate_requests(params, cases, LaunchFacts())
+        < module.estimate_requests(base, [], LaunchFacts())
+    )
     assert set(before) <= set(cls.quick.params)
 
 

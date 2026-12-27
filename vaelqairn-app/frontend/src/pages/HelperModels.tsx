@@ -11,7 +11,7 @@ import { useTargetActions } from '../components/targetActions'
 import { TargetEditor } from '../components/targetEditor'
 import { Badge, Button, EmptyState, ErrorBox, Loading, Menu, MenuItem, MenuSeparator, Th, useFeedback } from '../components/ui'
 import { fmtPrice } from '../lib/cost'
-import { bestValue, defaultJobs, fmtMs, MEASURES, sortValue, type Measure } from '../lib/helperModels'
+import { bestValue, defaultJobs, fmtModelTime, MEASURES, sortValue, type Measure } from '../lib/helperModels'
 import { sortRows } from '../lib/table'
 import { asText, cn, errorMessage, fmtRelative, isolate, plural } from '../lib/utils'
 
@@ -184,7 +184,7 @@ export function HelperModelsPage() {
                       </td>
                       {b?.embeddings ? (
                         <td colSpan={MEASURES.length} className="px-3 py-2.5 text-right whitespace-nowrap text-muted tabular">
-                          Embeddings · {fmtMs(b.embeddings.ms)} per text · {b.embeddings.dimensions} dimensions
+                          Embeddings · {fmtModelTime(b.embeddings.ms)} per text · {b.embeddings.dimensions} dimensions
                         </td>
                       ) : (
                         MEASURES.map((m) => {
@@ -237,7 +237,7 @@ export function HelperModelsPage() {
             </table>
           </div>
           <p className="mt-2 max-w-3xl text-xs text-muted">
-            A benchmark sends about {BENCHMARK_REQUESTS} short requests, one model at a time. Times are medians and include the network. The verdicts are a small sample: before you rely on a judge, use Check as Judge.
+            A benchmark sends up to {BENCHMARK_REQUESTS} short requests, one model at a time. Times are medians and include the network. The verdicts are a small sample: before you rely on a judge, use Check as Judge.
           </p>
         </>
       )}
@@ -267,4 +267,4 @@ export function HelperModelsPage() {
   )
 }
 
-const BENCHMARK_REQUESTS = 22
+const BENCHMARK_REQUESTS = 24

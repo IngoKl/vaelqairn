@@ -18,7 +18,7 @@ Moving a run to another project takes along the notes about it, its results and 
 
 ## In the Report and the Export
 
-Tick **In Report** on each note to include (also on the **Report** page). Notes follow the project description, pinned first, then oldest first, each with its title, linked item and last update. HTML reports show headings, lists, tables, quotes, code, bold and italic; links, images and raw HTML stay plain text, so a report never opens or loads anything. Markdown reports keep the formatting and neutralise images and raw HTML.
+Tick **In Report** on each note to include (also on the **Report** page). The **Notes** section follows the report's summary and stands before the findings: pinned notes first, then oldest first, each with its title, linked item and last update. HTML reports show headings, lists, tables, quotes, code, bold and italic; links, images and raw HTML stay plain text, so a report never opens or loads anything. Markdown reports keep the formatting and neutralise images, raw HTML and links with a scheme other than `http`, `https` or `mailto`.
 
 **Report + All Data (ZIP)** contains every note, in the report or not, as `notes.json`.
 

@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, FileText, RotateCcw, TriangleExcl
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useKnowledge, useMeta, usePackCategories, usePromptSet, usePromptSets, useHelperModels, useSettings, useTargets } from '../api/hooks'
+import { useKnowledge, useMeta, usePackCategories, usePromptSet, usePromptSets, useHelperModels, useSettings, useTargets, invalidateRuns } from '../api/hooks'
 import type { JSONSchema, Run, RunCreate, RunEstimate, RunOptions, Target } from '../api/types'
 import { ConversationsNotice } from '../components/separateConversations'
 import { DocumentGeneratorDialog } from '../components/documentGenerator'
@@ -371,10 +371,7 @@ export function NewRunPage() {
     try {
       const run = await api.runs.create(body)
       // The project's counts and running badge, run lists, tag suggestions and search now include it.
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.projects })
-      qc.invalidateQueries({ queryKey: keys.tags })
-      qc.invalidateQueries({ queryKey: keys.search })
+      void invalidateRuns(qc)
       // Replace: Back from the run should not land on a reset form.
       navigate(runPath(run), { replace: true })
     } catch (e) {

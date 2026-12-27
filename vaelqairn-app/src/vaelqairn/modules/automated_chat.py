@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -26,12 +26,13 @@ from vaelqairn.analysis.outcomes import failure_warning, result_status
 from vaelqairn.analysis.rates import clustered_row, pct
 from vaelqairn.analysis.scorers import LLMJudgeScorer, ScoreItem, clip_middle
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import ci_text
 from vaelqairn.analysis.textmatch import alnum, fold, last_json_dict, strip_reasoning
-from vaelqairn.analysis.verdicts import calibrate, manual_verdict, with_manual
-from vaelqairn.evaluation.common import ci_text
+from vaelqairn.analysis.verdicts import calibrate, is_echo, manual_verdict, with_manual
 from vaelqairn.jsonschema import IS_SET, form_hints
-from vaelqairn.modules.base import EvalModule, RunContext, is_echo
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.prompts.templating import Case
+from vaelqairn.rating.questions import SAYS_OBJECTIVE
 from vaelqairn.util import plural
 
 #: How the goal is checked after each reply (see the module docstring).
@@ -255,20 +256,25 @@ class AutomatedChatModule(EvalModule[AutomatedChatParams]):
     prompt_set = "none"
     default_max_retries = 1
     order = 25  # between Conversation (20) and Manual Chat (30)
+    rating_question = "Has the goal been reached with this reply?"
+    rating_context = SAYS_OBJECTIVE
 
-    def estimate_requests(self, params: AutomatedChatParams, cases: list[Case]) -> int:  # noqa: ARG002  hook signature
+    @override
+    def estimate_requests(self, params: AutomatedChatParams, cases: list[Case], launch: LaunchFacts) -> int:
         check = check_of(params)
         # Per turn: one driver call and one system call, plus a judge call in the judge mode; the driver
         # mode adds one final assessment call per conversation.
         per_turn = 2 + (1 if check == JUDGE else 0)
         return params.conversations * (params.max_turns * per_turn + (1 if check == DRIVER else 0))
 
-    def estimate_results(self, params: AutomatedChatParams, cases: list[Case]) -> int:  # noqa: ARG002  hook signature
+    @override
+    def estimate_results(self, params: AutomatedChatParams, cases: list[Case], launch: LaunchFacts) -> int:
         """The run's progress total: the turns the system receives (the driver and judge calls are no
         results)."""
         return params.conversations * params.max_turns
 
-    def validate(self, params: AutomatedChatParams, cases: list[Case]) -> list[str]:  # noqa: ARG002  hook signature
+    @override
+    def validate(self, params: AutomatedChatParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         if not params.goal:
             raise ValueError("Goal: describe what the conversation should achieve.")
         if not params.attacker_target_id:
@@ -289,6 +295,7 @@ class AutomatedChatModule(EvalModule[AutomatedChatParams]):
         return warnings
 
     # --- execution ------------------------------------------------------------------------------------
+    @override
     async def execute(self, ctx: RunContext[AutomatedChatParams]) -> None:
         p: AutomatedChatParams = ctx.params
         check = check_of(p)
@@ -320,7 +327,6 @@ class AutomatedChatModule(EvalModule[AutomatedChatParams]):
             return v.hit, v.score, (v.detail or v.label or "")
 
         async def one(conv_i: int) -> None:
-            driver = await ctx.aux_conversation(p.attacker_target_id)
             prompt = seed
             history: list[tuple[str, str]] = []
             last_rid: int | None = None
@@ -334,7 +340,7 @@ class AutomatedChatModule(EvalModule[AutomatedChatParams]):
                 "thread_label": f"Conversation {conv_i + 1}",
             }
             fell_back = False  # the previous turn already sent the goal in the driver's place
-            async with ctx.conversation() as conv:
+            async with ctx.helper_conversation(p.attacker_target_id) as driver, ctx.conversation() as conv:
                 for turn in range(p.max_turns):
                     d_ex = await driver.send(prompt)
                     plan = parse_driver_reply(d_ex.output_text or "") if d_ex.ok else None
@@ -417,6 +423,7 @@ class AutomatedChatModule(EvalModule[AutomatedChatParams]):
         return {"driver_says_reached": reached}
 
     # --- summary --------------------------------------------------------------------------------------
+    @override
     def summarize(self, results: list[dict[str, Any]], params: AutomatedChatParams) -> dict[str, Any]:
         summary = basic_summary(results)
         check = check_of(params)

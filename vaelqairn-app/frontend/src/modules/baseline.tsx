@@ -3,7 +3,7 @@ import { Check, CircleCheck, CircleMinus, CircleX, Info, Stethoscope, TriangleEx
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { keys, useAllTargets } from '../api/hooks'
+import { isActive, keys, useAllTargets } from '../api/hooks'
 import type { Run, Target } from '../api/types'
 import { ProgressBar, RunStatusBadge } from '../components/status'
 import { Badge, Button, Card, ErrorBox, Spinner, useFeedback, type Tone } from '../components/ui'
@@ -249,7 +249,7 @@ export function BaselineSummary({ run }: ModuleViewProps) {
  * without a profile.
  */
 export function TargetProfileCard({ run }: { run: Run }) {
-  const active = run.status === 'queued' || run.status === 'running'
+  const active = isActive(run)
   const b = active ? null : readBaseline(run.summary)
   return (
     <Card

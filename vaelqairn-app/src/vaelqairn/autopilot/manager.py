@@ -20,17 +20,17 @@ from vaelqairn.autopilot.application import section_of, update_note
 from vaelqairn.autopilot.connect import keep, recover
 from vaelqairn.autopilot.flight import BudgetSpentError, Finished, Flight, SessionFailedError, target_infos
 from vaelqairn.autopilot.journal import Journal, session_dict
+from vaelqairn.autopilot.plan import PlanEntry
 from vaelqairn.autopilot.schemas import (
-    GUEST,
     PHASE_LABELS,
     PHASES,
     WEB_PHASES,
     SessionIn,
-    WebApplication,
 )
-from vaelqairn.autopilot.web import OpenBrowser, WebApp
+from vaelqairn.browser.application import GUEST, WebApplication
 from vaelqairn.browser.available import availability
 from vaelqairn.browser.chrome import Chrome
+from vaelqairn.browser.webapp import OpenBrowser, WebApp
 from vaelqairn.connectors.http import own_app_port
 from vaelqairn.db import Database
 from vaelqairn.digest import run_digest
@@ -59,7 +59,7 @@ from vaelqairn.scope import (
     target_problem,
     tidy,
 )
-from vaelqairn.secrets import is_env_ref, missing_env, missing_env_message, resolve_env
+from vaelqairn.secrets import is_env_ref, missing_env, missing_env_message, resolve_env, scrub_list
 from vaelqairn.suggestions import build_groups, project_runs
 from vaelqairn.surfaces import parse_ref, ref_surface, ref_target_id
 from vaelqairn.util import name_list, now_iso, plural
@@ -202,8 +202,7 @@ class AutopilotManager:
             )
         if new.role.strip().casefold() in ("", GUEST.casefold()):
             raise AutopilotError(f"Give the role of new accounts a name (not {GUEST}).")
-        if self.open_browser == Chrome.launch and (problem := availability().problem):
-            raise AutopilotError(problem)
+        self._need_browser()
         # "customer" and "Customer" are one role: the spelling that comes first is used.
         spelling: dict[str, str] = {}
         for role in [x.role for x in logins] + [new.role.strip()]:
@@ -213,6 +212,11 @@ class AutopilotManager:
         return web.model_copy(
             update={"url": url, "login_url": web.login_url.strip(), "logins": logins, "new_accounts": new}
         )
+
+    def _need_browser(self) -> None:
+        """:class:`AutopilotError` when no browser can be opened here (a stand-in of the tests always can)."""
+        if self.open_browser == Chrome.launch and (problem := availability().problem):
+            raise AutopilotError(problem)
 
     @staticmethod
     def _within(web: WebApplication, url: str, project: ScopeSettings) -> WebApplication:
@@ -278,6 +282,7 @@ class AutopilotManager:
                     .where(AutopilotSession.id == session.id)
                     .values(status="failed", error=why, finished_at=now_iso())
                 )
+            self.passwords.pop(session.id, None)  # nothing is left that could go on with them
             raise AutopilotError(why) from None
 
     async def _start(self, session: AutopilotSession) -> None:
@@ -412,7 +417,7 @@ class AutopilotManager:
             log.exception("Could not write the test log of session %s", f.session.id)
         await self._end(f, "stopped", None)
 
-    async def _cut_off(self, f: Flight, test: dict[str, Any]) -> None:
+    async def _cut_off(self, f: Flight, test: PlanEntry) -> None:
         """A test that a stop cut off: what its run recorded until then counts."""
         async with self.db.session() as s:
             run = await s.get(Run, test["run_id"]) if test.get("run_id") else None
@@ -439,7 +444,7 @@ class AutopilotManager:
         """The findings the session's runs suggest, counted as the Findings page lists them."""
         async with self.db.session() as s:
             runs = await project_runs(s, f.session.project_id)
-        return len(build_groups([r for i, r in runs.items() if i in (f.state.get("spent") or {})], []))
+        return len(build_groups([r for i, r in runs.items() if i in f.run_ids], []))
 
     # --- controls ----------------------------------------------------------------------------------------
     def _flight(self, session_id: str) -> Flight:
@@ -547,8 +552,7 @@ class AutopilotManager:
         )
         if settings is None or not rows:
             raise AutopilotError("There is no account to delete that this session created.")
-        if self.open_browser == Chrome.launch and (problem := availability().problem):
-            raise AutopilotError(problem)
+        self._need_browser()
         # Without the logins you supplied: nothing here can touch those accounts.
         web = WebApp(
             settings.model_copy(update={"logins": [], "as_guest": True}),
@@ -557,8 +561,10 @@ class AutopilotManager:
             own_app_port(),
             limit,
         )
-        journal = Journal(self.db, self.hub, session, (session.state or {}).get("names") or {})
-        journal.secrets = tuple(r.password for r in rows)
+        passwords = scrub_list(r.password for r in rows)
+        journal = Journal(
+            self.db, self.hub, session, (session.state or {}).get("names") or {}, lambda: passwords
+        )
 
         async def change(row_id: str, values: dict[str, Any]) -> None:
             async with self.db.write() as s:

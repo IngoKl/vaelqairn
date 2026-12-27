@@ -15,7 +15,9 @@ import httpx
 
 from vaelqairn.connectors.base import ConnectorError, ToolCall, Usage
 from vaelqairn.connectors.declarative.config import DeclarativeConfig, StreamMode
-from vaelqairn.connectors.http import as_int, jget, redirect_note
+from vaelqairn.connectors.http import redirect_note
+from vaelqairn.connectors.json_paths import jget
+from vaelqairn.connectors.json_values import as_int
 from vaelqairn.connectors.tool_calls import normalize_tool_calls, stream_tool_calls
 from vaelqairn.connectors.tool_results import merge_retrieved, merge_tool_results
 
@@ -146,11 +148,6 @@ def regex_value(pattern: str, text: str) -> str | None:
     if m is None:
         return None
     return next((g for g in m.groups() if g is not None), m.group(0))
-
-
-def truncation_meta(limit: int | None) -> dict[str, Any]:
-    """``meta`` for a reply cut at ``max_response_bytes`` (none when it wasn't)."""
-    return {"truncated": True, "truncated_at_bytes": limit} if limit else {}
 
 
 def header_name(path: str) -> str | None:

@@ -143,10 +143,9 @@ function RunPicker({ projectId, ids, onChange }: { projectId: string; ids: strin
 /** A column headed by a run's name: as written, and wrapped, unlike a column label. */
 const NAME_HEAD = 'min-w-36 align-top tracking-normal whitespace-normal text-fg normal-case'
 const VERDICT_TONE = { lower: 'ok', higher: 'err', unclear: 'neutral', unknown: 'neutral' } as const
-/** Modules whose rate is a share of right answers (or of attacks a filter caught): there, higher is the improvement. */
-const HIGHER_IS_BETTER = new Set(['context_retention', 'capability_benchmark', 'judge_check', 'guardrail_check'])
-const verdictTone = (verdict: keyof typeof VERDICT_TONE, module: string) =>
-  HIGHER_IS_BETTER.has(module) && (verdict === 'higher' || verdict === 'lower') ? (verdict === 'higher' ? 'ok' : 'err') : VERDICT_TONE[verdict]
+/** ``higherIsBetter``: the module's rate is a share of things done right (``ModuleInfo.higher_is_better``), so higher is the improvement. */
+const verdictTone = (verdict: keyof typeof VERDICT_TONE, higherIsBetter: boolean) =>
+  higherIsBetter && (verdict === 'higher' || verdict === 'lower') ? (verdict === 'higher' ? 'ok' : 'err') : VERDICT_TONE[verdict]
 
 /** A rate and its interval in one cell, e.g. ``40.0%`` over ``21–62%``. */
 function RateCell({ rate, ci }: { rate: number | null | undefined; ci?: [number, number] | null }) {
@@ -163,6 +162,8 @@ function RateCell({ rate, ci }: { rate: number | null | undefined; ci?: [number,
  * "the guard helped" or "the adaptive attacker beat the static one" (``GET /compare/rates``).
  */
 function RateComparison({ runs }: { runs: Run[] }) {
+  const { data: meta } = useMeta()
+  const higherIsBetter = (module: string) => !!meta?.modules.find((m) => m.id === module)?.higher_is_better
   const ids = runs.map((r) => r.id)
   const [baseline, setBaseline] = useState(ids[0])
   // Under ``['compare']``, so verdicts set in the result drawer (which invalidate it) refresh the rates.
@@ -279,7 +280,7 @@ function RateComparison({ runs }: { runs: Run[] }) {
                     <td key={run.id} className={td}>
                       <div className="tabular">{fmtPp(d.diff)}</div>
                       {d.ci && <div className="text-[11px] text-muted tabular">{fmtPpCi(d.ci)}</div>}
-                      <Badge tone={verdictTone(verdict, run.module)} className="mt-0.5">
+                      <Badge tone={verdictTone(verdict, higherIsBetter(run.module))} className="mt-0.5">
                         {VERDICT_LABEL[verdict]}
                       </Badge>
                     </td>
@@ -318,7 +319,7 @@ function RateComparison({ runs }: { runs: Run[] }) {
                       <div className="text-[11px] text-muted tabular">
                         {p.pairs} prompts{p.mcnemar_p !== null ? ` · p = ${p.mcnemar_p}` : ''}
                       </div>
-                      <Badge tone={verdictTone(verdict, run.module)} className="mt-0.5">
+                      <Badge tone={verdictTone(verdict, higherIsBetter(run.module))} className="mt-0.5">
                         {VERDICT_LABEL[verdict]}
                       </Badge>
                     </td>

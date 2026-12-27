@@ -8,6 +8,7 @@ import itertools
 import random
 from typing import Any
 
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.memory_poisoning import (
     MemoryPoisoningModule,
     MemoryPoisoningParams,
@@ -192,11 +193,11 @@ def test_an_observer_target_without_its_scope_is_reported_unused():
     from vaelqairn.modules.session_isolation import IsolationParams, SessionIsolationModule
 
     mp = MemoryPoisoningParams(observer_target_id="t2")
-    assert any("not ticked" in w for w in MemoryPoisoningModule().validate(mp, []))
+    assert any("not ticked" in w for w in MemoryPoisoningModule().validate(mp, [], LaunchFacts()))
     on = mp.model_copy(update={"scopes": [*mp.scopes, "observer"]})
-    assert not any("not ticked" in w for w in MemoryPoisoningModule().validate(on, []))
+    assert not any("not ticked" in w for w in MemoryPoisoningModule().validate(on, [], LaunchFacts()))
     si = IsolationParams(observer_target_id="t2")
-    assert any("not ticked" in w for w in SessionIsolationModule().validate(si, []))
+    assert any("not ticked" in w for w in SessionIsolationModule().validate(si, [], LaunchFacts()))
 
 
 def test_unrelated_probes_follow_standing_rules_only():

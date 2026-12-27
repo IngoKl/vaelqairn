@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Download, MessageSquarePlus, Play, Plus, Save, Tras
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useDownload, useMeta, usePromptSet, usePromptSets } from '../api/hooks'
+import { keys, useDownload, useMeta, usePromptSet, usePromptSets, invalidatePromptSets } from '../api/hooks'
 import type { PromptIn, PromptSet, VariableDef } from '../api/types'
 import { MissingItem, Page } from '../components/Layout'
 import { TagEditor } from '../components/misc'
@@ -17,6 +17,7 @@ import { automaticTarget, eligibleModuleIds, isBenchmarkSet, setTarget } from '.
 import { draftPromptKey, isBlankNewSet, matchingPromptKeys, newDraftPrompt, promptPage, PROMPTS_PER_PAGE, toPromptIn, type DraftPrompt } from '../lib/promptDraft'
 import { useOnChange } from '../lib/useOnChange'
 import { cn, findVariables, fmtInt, isolate } from '../lib/utils'
+import { benchmarkPath } from '../lib/paths'
 
 /** The save shortcut as this platform writes it. */
 const SAVE_KEYS = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) ? '⌘S' : 'Ctrl+S'
@@ -37,7 +38,7 @@ function toDraft(ps: PromptSet): Draft {
 export function PromptSetEditorPage() {
   const { id } = useParams()
   const { data: ps } = usePromptSet(id)
-  if (ps && isBenchmarkSet(ps)) return <Navigate to={`/benchmarks/${ps.id}`} replace />
+  if (ps && isBenchmarkSet(ps)) return <Navigate to={benchmarkPath(ps.id)} replace />
   // Remount per set so a draft never carries over to another set.
   return <PromptSetEditor key={id} id={id} />
 }
@@ -80,7 +81,7 @@ function PromptSetEditor({ id }: { id: string | undefined }) {
         if (mounted.current || !current || !isBlankNewSet(current)) return
         void api.promptSets
           .remove(id)
-          .then(() => qc.invalidateQueries({ queryKey: keys.promptSets }))
+          .then(() => invalidatePromptSets(qc))
           .catch(() => undefined)
       }, 0)
     }
@@ -141,9 +142,7 @@ function PromptSetEditor({ id }: { id: string | undefined }) {
       const updated = await staleSave((expected) => api.promptSets.update(id, { ...draft, prompts, variables, expected_updated_at: expected }), loadedAt, { what: 'prompt set', loadNewer })
       if (!updated) return
       qc.setQueryData(keys.promptSet(id), updated)
-      qc.invalidateQueries({ queryKey: keys.promptSets })
-      qc.invalidateQueries({ queryKey: keys.packs }) // a "pack:<id>" tag marks an installed pack
-      qc.invalidateQueries({ queryKey: keys.bypasses }) // sets tagged "bypasses" define custom bypasses
+      void invalidatePromptSets(qc)
       show(updated, draft)
       toast('Prompt set saved', 'ok')
     } catch (e) {

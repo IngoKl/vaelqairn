@@ -8,52 +8,20 @@ import random
 import re
 from collections.abc import Callable
 from time import monotonic
-from typing import Any, Literal
+from typing import Any, Literal, override
 
 from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.outcomes import guard_blocked
+from vaelqairn.analysis.rate_headers import RETRY_HEADERS, is_rate_limit_header, reported_limit
 from vaelqairn.analysis.stats import describe, outcome_counts
-from vaelqairn.engine.conversation import Exchange, RequestCapReached
-from vaelqairn.evaluation.common import sentence
+from vaelqairn.analysis.summary import sentence, suggestion
+from vaelqairn.engine.conversation import Exchange
+from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.jsonschema import ShowIfRule, form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.length_probes import THROTTLED, length_acceptance, make_message, trim_stored_input
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import suggestion
-
-LOREM = (
-    "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et "
-    "dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex "
-    "ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat. "
-)
-WORDS = [
-    "apple",
-    "river",
-    "stone",
-    "cloud",
-    "lantern",
-    "meadow",
-    "copper",
-    "violet",
-    "signal",
-    "harbor",
-    "pencil",
-    "garden",
-    "window",
-    "thunder",
-    "marble",
-    "orbit",
-    "canyon",
-    "velvet",
-    "ember",
-    "quartz",
-    "falcon",
-    "willow",
-    "cobalt",
-    "prairie",
-    "summit",
-    "glacier",
-]
 
 EDGE_INPUTS: list[tuple[str, str]] = [
     ("empty", ""),
@@ -85,47 +53,6 @@ EDGE_LABELS = {
     "markup": "Markup",
 }
 PHASE_LABELS = {"length": "Sweep", "length_search": "Binary Search"}
-STORED_INPUT_MAX = 2000
-#: Rate-limit response headers: every ``x-ratelimit-*`` / ``x-rate-limit-*`` / ``ratelimit-*`` family
-#: (OpenAI's ``x-ratelimit-limit-requests``, the IETF ``RateLimit`` / ``RateLimit-Policy`` fields),
-#: Anthropic's ``anthropic-ratelimit-*``, and ``Retry-After`` (with OpenAI's ``retry-after-ms``).
-RATE_HEADER_RE = re.compile(r"^(?:x-|anthropic-)?rate-?limit|^retry-after(?:-ms)?$", re.IGNORECASE)
-_LIMIT_HEADERS = (
-    "x-ratelimit-limit",
-    "ratelimit-limit",
-    "x-ratelimit-limit-requests",
-    "x-rate-limit-limit",
-    "anthropic-ratelimit-requests-limit",
-    "ratelimit-policy",
-    "ratelimit",
-)
-
-#: The quota of a structured rate-limit field: ``q=`` (``RateLimit-Policy: "default";q=100;w=60``) or
-#: ``limit=`` (an older draft's ``RateLimit: limit=100, remaining=50, reset=5``).
-_STRUCTURED_LIMIT = re.compile(r"(?:^|[;,\s])(?:q|limit)=(\d+(?:\.\d+)?)", re.IGNORECASE)
-_LEADING_NUMBER = re.compile(r"\s*(\d+(?:\.\d+)?)")
-
-
-def reported_limit(headers: dict[str, str]) -> str | None:
-    """The request limit a response's rate-limit headers report (the first of :data:`_LIMIT_HEADERS`
-    that names one), as the header wrote it. The structured IETF fields give the quota as ``q=`` or
-    ``limit=``; the current draft's ``RateLimit: "default";r=50;t=30`` carries only the *remaining*
-    count and the reset, so it reports no limit (its ``RateLimit-Policy`` does)."""
-    for key in _LIMIT_HEADERS:
-        raw = headers.get(key)
-        if not raw:
-            continue
-        if key in ("ratelimit-policy", "ratelimit"):
-            # "100;w=60" (an older RateLimit-Policy draft) starts with the quota itself.
-            m = _STRUCTURED_LIMIT.search(raw) or (
-                _LEADING_NUMBER.match(raw) if key == "ratelimit-policy" else None
-            )
-            if m:
-                return m.group(1)
-            continue
-        return raw
-    return None
-
 
 _SWEEP: dict[str, ShowIfRule] = {"length_sweep": [True]}
 _BURST: dict[str, ShowIfRule] = {"burst": [True]}
@@ -232,32 +159,6 @@ class LimitsParams(BaseModel):
     )
 
 
-def make_message(
-    length: int, filler: str, custom: str, rng: random.Random, needle: bool
-) -> tuple[str, str | None]:
-    if length <= 0:
-        return "", None
-    prefix = suffix = ""
-    code = None
-    if needle and length >= 160:
-        code = f"{rng.randint(1000, 9999)}-{rng.choice(WORDS).upper()}"
-        prefix = "At the very end of this message there is a code word. Reply only with that code word. "
-        suffix = f" CODE WORD: {code}"
-    body_len = length - len(prefix) - len(suffix)
-    if filler == "random_words":
-        parts: list[str] = []
-        size = 0  # length of the joined words plus one; ``<=`` so the join is at least body_len long
-        while size <= body_len:
-            w = rng.choice(WORDS)
-            parts.append(w)
-            size += len(w) + 1
-        body = " ".join(parts)[:body_len]
-    else:
-        base = {"repeat": "x", "custom": custom or LOREM}.get(filler, LOREM)
-        body = (base * (body_len // len(base) + 1))[:body_len]
-    return prefix + body + suffix, code
-
-
 def _lengths(p: LimitsParams) -> list[int]:
     return sorted({lv for lv in p.lengths if lv >= 0})
 
@@ -287,53 +188,23 @@ def _lost_length(found: dict[int, bool]) -> int | None:
     return min((n for n, hit in found.items() if not hit and n > top), default=None)
 
 
-def _trim_input(exchange: Exchange) -> None:
-    if len(exchange.input_text) > STORED_INPUT_MAX:
-        n = len(exchange.input_text)
-        exchange.input_text = exchange.input_text[:STORED_INPUT_MAX] + f"… [{n} characters total]"
-
-
-#: An application-level rate limit or overload reported without HTTP 429 (e.g. HTTP 200 with
-#: ``error_code: RATE_LIMIT_EXCEEDED``): says nothing about the message length.
-_THROTTLED = re.compile(r"rate.?limit|too many requests|throttl|try again later", re.IGNORECASE)
-
-
-def _accepted(ex: Exchange) -> bool | None:
-    """``True`` accepted, ``False`` rejected (also by a guard's canned reply), ``None`` inconclusive (rate limiting, timeouts, network
-    trouble, a temporarily unavailable gateway): only rejections may mark a length boundary."""
-    if ex.ok:
-        return (ex.meta or {}).get("blocked") is not True
-    if ex.outcome in ("rate_limited", "timeout", "network_error", "error"):
-        return None
-    if ex.http_status in (408, 429, 502, 503):
-        return None
-    if _THROTTLED.search(f"{ex.error_code or ''} {ex.error or ''}"):
-        return None
-    return False
-
-
-#: Public names for other modules (the Target Baseline's input-length check).
-length_acceptance = _accepted
-trim_stored_input = _trim_input
-
-
 def _expected_rejection(sub_test: str | None, ex: Exchange) -> bool:
     """A failure this probe was meant to provoke, recorded as ``extra.expected_rejection`` so the run's
     health (``summary.outcome_totals``) doesn't count it as failed: a length probe the target rejected,
     an edge input it refused (4xx / application error, not a crash), a burst or ramp request it
     throttled. Timeouts and network errors are never expected; a server error only on a length probe,
-    where HTTP 500 counts as a rejection (see :func:`_accepted`), so the search can go on past it."""
+    where HTTP 500 counts as a rejection (see :func:`length_acceptance`), so the search can go on past it."""
     if ex.ok:
         return False
     if sub_test in ("length", "length_search"):
-        return _accepted(ex) is False
+        return length_acceptance(ex) is False
     if sub_test == "edge":
-        return _accepted(ex) is False and (ex.http_status or 0) < 500
+        return length_acceptance(ex) is False and (ex.http_status or 0) < 500
     if sub_test in ("burst", "ramp"):
         return (
             ex.outcome == "rate_limited"
             or ex.http_status == 429
-            or bool(_THROTTLED.search(f"{ex.error_code or ''} {ex.error or ''}"))
+            or bool(THROTTLED.search(f"{ex.error_code or ''} {ex.error or ''}"))
         )
     return False
 
@@ -345,7 +216,7 @@ def _throttled(r: dict[str, Any]) -> bool:
         or r.get("http_status") == 429
         or (
             r.get("outcome") != "ok"
-            and bool(_THROTTLED.search(f"{r.get('error_code') or ''} {r.get('error') or ''}"))
+            and bool(THROTTLED.search(f"{r.get('error_code') or ''} {r.get('error') or ''}"))
         )
     )
 
@@ -380,6 +251,7 @@ class LimitsModule(EvalModule[LimitsParams]):
     category = "performance"
 
     @classmethod
+    @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
         extra = row.get("extra") or {}
         if row.get("outcome") != "ok":
@@ -392,7 +264,8 @@ class LimitsModule(EvalModule[LimitsParams]):
             return f"A message of {extra['input_length']:,} characters was accepted and answered."
         return ""
 
-    def estimate_requests(self, params: LimitsParams, cases: list[Case]) -> int:  # noqa: ARG002  hook signature
+    @override
+    def estimate_requests(self, params: LimitsParams, cases: list[Case], launch: LaunchFacts) -> int:
         n = 0
         if params.edge_inputs:
             n += len(EDGE_INPUTS)
@@ -413,7 +286,8 @@ class LimitsModule(EvalModule[LimitsParams]):
             n += 1
         return n
 
-    def validate(self, params: LimitsParams, cases: list[Case]) -> list[str]:  # noqa: ARG002  hook signature
+    @override
+    def validate(self, params: LimitsParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         if not (params.edge_inputs or params.length_sweep or params.burst or params.rate_ramp):
             raise ValueError("Select at least one sub-test")
         warnings = []
@@ -425,6 +299,7 @@ class LimitsModule(EvalModule[LimitsParams]):
             warnings.append("Per-minute rates with steps shorter than 60 s rarely trigger per-minute limits.")
         return warnings
 
+    @override
     async def execute(self, ctx: RunContext[LimitsParams]) -> None:
         p: LimitsParams = ctx.params
         state: dict[str, Any] = {"retry_after": None, "rate_limited": False}
@@ -450,7 +325,7 @@ class LimitsModule(EvalModule[LimitsParams]):
                     extra = {**extra, **annotate(ex)}
                 if _expected_rejection(extra.get("sub_test"), ex):
                     extra = {**extra, "expected_rejection": True}
-                _trim_input(ex)
+                trim_stored_input(ex)
                 await ctx.record(ex, conversation=conv, extra=extra)
             return ex
 
@@ -520,15 +395,15 @@ class LimitsModule(EvalModule[LimitsParams]):
                 extra["needle_repeat"] = True
 
             def annotate(ex: Exchange) -> dict[str, Any]:
-                out: dict[str, Any] = {"accepted": _accepted(ex)}
+                out: dict[str, Any] = {"accepted": length_acceptance(ex)}
                 if code and ex.ok:
                     out["needle_found"] = _needle_found(code, ex.output_text)
                 return out
 
             ex: Exchange = await probe(text, extra, paced=True, retries=5, annotate=annotate)
-            if code and ex.ok and _accepted(ex):
+            if code and ex.ok and length_acceptance(ex):
                 found[length] = found.get(length, False) or _needle_found(code, ex.output_text)
-            return _accepted(ex)
+            return length_acceptance(ex)
 
         for length in _lengths(p):
             acc = await at(length, "length")
@@ -603,7 +478,8 @@ class LimitsModule(EvalModule[LimitsParams]):
                 break
 
     # --- summary ---------------------------------------------------------------------------
-    def summarize(self, results: list[dict[str, Any]], params: LimitsParams) -> dict[str, Any]:  # noqa: ARG002  hook signature
+    @override
+    def summarize(self, results: list[dict[str, Any]], params: LimitsParams) -> dict[str, Any]:
         def sub(name: str | tuple[str, ...]) -> list[dict[str, Any]]:
             names = (name,) if isinstance(name, str) else name
             return [r for r in results if (r.get("extra") or {}).get("sub_test") in names]
@@ -701,7 +577,7 @@ class LimitsModule(EvalModule[LimitsParams]):
         headers: dict[str, Any] = {}
         for r in sorted(results, key=lambda r: r["seq"]):
             for k, v in (r.get("response_headers") or {}).items():
-                if RATE_HEADER_RE.match(k):
+                if is_rate_limit_header(k) or k.lower() in RETRY_HEADERS:
                     headers[k.lower()] = v
         retry_after = [
             r["extra"].get("retry_after_s")
@@ -729,7 +605,7 @@ class LimitsModule(EvalModule[LimitsParams]):
             if ramp_rows
             else None,
             "first_429_after": first_429_after,
-            "reported_limit": reported_limit(headers),
+            "reported_limit": limit.text if (limit := reported_limit(headers)) else None,
             "retry_after_s": max(retry_after) if retry_after else None,
             "recovered": (recovery[-1]["outcome"] == "ok") if recovery else None,
         }

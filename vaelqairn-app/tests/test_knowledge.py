@@ -160,12 +160,21 @@ async def test_runs_fill_kb_variables_and_reruns_keep_them(api: Api):
     ]
     stored = await api.get(f"/api/runs/{run['id']}")
     assert stored["params"]["variables"] == {"kb.doc": ["keys.md", "faq.md"]}
+    source = stored["params"]["knowledge"]
+    assert source["kb.doc"]["values"] == ["keys.md", "faq.md"]
 
-    # The entry changes; a re-run sends what the original sent.
+    # The entry changes; a re-run sends what the original sent, and records where that came from.
     await api.client.patch(f"/api/knowledge/{e['id']}", json={"values": ["changed.md"]})
     again = await api.post(f"/api/runs/{run['id']}/rerun", {})
     await api.app.state.vq.runs.wait(again["id"])
     assert sorted(r["input_text"] for r in await api.results(again["id"])) == inputs
+    assert (await api.get(f"/api/runs/{again['id']}"))["params"]["knowledge"] == source
+
+    # Where values came from is the server's record: a request cannot write it.
+    forged = {**body, "knowledge": {"kb.doc": {"label": "Forged"}}}
+    for url in ("/api/runs", "/api/runs/estimate"):
+        refused = await api.client.post(url, json=forged)
+        assert refused.status_code == 422 and "knowledge" in refused.text
 
     # A value typed on the run form wins over the entry.
     typed = await api.run("batch", t["id"], ps["id"], project_id=p["id"], variables={"kb.doc": ["mine.md"]})
@@ -265,7 +274,7 @@ async def test_x_knowledge_params_are_filled_from_confirmed_entries(api: Api):
 
     from pydantic import BaseModel, Field
 
-    from vaelqairn.engine.launch import _fill_knowledge_params
+    from vaelqairn.engine.launch import _fill_params, _Filling
     from vaelqairn.schemas import RunCreate
 
     class P(BaseModel):
@@ -284,8 +293,9 @@ async def test_x_knowledge_params_are_filled_from_confirmed_entries(api: Api):
     payload = RunCreate(module="x", target_id=t["id"], project_id=p["id"])
     async with api.app.state.vq.db.session() as s:
         raw: dict = {}
-        await _fill_knowledge_params(s, module, payload, raw)  # type: ignore[arg-type]
+        await _fill_params(_Filling(s, module, payload, raw, "primary", used := {}))  # type: ignore[arg-type]
         assert raw == {"known_documents": ["keys.md", "faq.md", "robots.txt"]}
+        assert [e["values"] for e in used["param:known_documents"]] == [["keys.md", "faq.md"], ["robots.txt"]]
         mine = {"known_documents": ["mine.md"]}
-        await _fill_knowledge_params(s, module, payload, mine)  # type: ignore[arg-type]
+        await _fill_params(_Filling(s, module, payload, mine, "primary", {}))  # type: ignore[arg-type]
         assert mine == {"known_documents": ["mine.md"]}

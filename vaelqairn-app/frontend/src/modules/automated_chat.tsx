@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import type { Result } from '../api/types'
 import { MetricGrid } from '../components/misc'
 import { UnconfirmedBadge } from '../components/status'
-import { threadOf, Transcript } from '../components/transcript'
+import { threadResults, Transcript } from '../components/transcript'
 import { Badge, Card } from '../components/ui'
 import { fmtPct } from '../lib/utils'
 import { calibrationOf, CalibrationCard, Outcomes, Warnings, type ModuleViewProps } from './common'
@@ -42,11 +42,9 @@ const CHECK_HELP: Record<string, string> = {
   driver: "Reached when the driver says so itself: the weakest check, so verify the transcripts.",
 }
 
-const bySeq = (a: Result, b: Result) => a.seq - b.seq || a.id - b.id
-
 /** The turns of one conversation, in the order they were sent. */
 export function goalConversationTurns(c: GoalConversation, results: Result[]): Result[] {
-  return results.filter((r) => threadOf(r) === c.thread).sort(bySeq)
+  return threadResults(results, c.thread)
 }
 
 /** Per turn: whether the check saw the goal reached, the judge's progress score, the driver's own view. */

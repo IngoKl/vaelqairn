@@ -11,7 +11,8 @@ import pytest
 from vaelqairn.autopilot import payloads, roles
 from vaelqairn.autopilot.actions import ActionError, RunTest
 from vaelqairn.autopilot.catalog import Option, given_params
-from vaelqairn.autopilot.phases import _check_next, _planned_test
+from vaelqairn.autopilot.phases import _check_next
+from vaelqairn.autopilot.plan import new_entry
 from vaelqairn.devtools import mock_planner
 from vaelqairn.models import Run
 from vaelqairn.plugins import load_builtins
@@ -174,6 +175,8 @@ def flight(plan: list[dict[str, Any]], state: dict[str, Any] | None = None, **se
     return SimpleNamespace(
         plan=plan,
         state=state or {},
+        rules_only=False,
+        connected=(state or {}).get("connected") or {},
         settings=SimpleNamespace(**{"tailor": True, **settings}),
         options={
             (m, t.id): Option(module=m, target_id=t.id, requests=5, depths=("quick", "standard"))
@@ -189,7 +192,7 @@ def flight(plan: list[dict[str, Any]], state: dict[str, Any] | None = None, **se
 
 
 def ran(module: str, target_id: str = "t1", state: str = "weakness", **kw: Any) -> dict[str, Any]:
-    entry = _planned_test({"module": module, "target_id": target_id, **kw}, source="planner")
+    entry = new_entry({"module": module, "target_id": target_id, **kw}, source="planner")
     return {
         **entry,
         "status": "done",
@@ -239,7 +242,7 @@ def test_a_weakness_is_repeated_for_every_other_role():
     assert new and new["prompt_set"] == written() and new["params"] == {"a": 1}
     assert new["compared_with"] == first["id"]
     # An open test takes over the settings instead of running twice.
-    f.plan.append(planned := _planned_test({"module": LEAK, "target_id": "t2"}, source="planner"))
+    f.plan.append(planned := new_entry({"module": LEAK, "target_id": "t2"}, source="planner"))
     assert roles.repeat(f, first, "t2") is planned and planned["prompt_set"] == written()
     # What ran already with the same prompts is only put beside it.
     f.plan[1] = same = ran(LEAK, "t2", "clean", prompt_set=written(), params={"a": 1})

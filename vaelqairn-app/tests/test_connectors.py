@@ -17,7 +17,8 @@ from vaelqairn.connectors.base import SendContext
 from vaelqairn.connectors.http_chat import HttpChat
 from vaelqairn.connectors.mock import MockConnector
 from vaelqairn.connectors.openai_chat import OpenAIChat
-from vaelqairn.devtools.mock_server import create_mock_app, recall
+from vaelqairn.devtools.mock_common import recall
+from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.registry import get_connector
 
@@ -164,7 +165,7 @@ async def test_retry_on_rate_limit_honours_retry_after():
 
 
 async def test_request_cap(transport):
-    from vaelqairn.engine.conversation import RequestCapReached
+    from vaelqairn.engine.errors import RequestCapReached
 
     s = session(OpenAIChat({"base_url": f"{BASE}/v1", "model": "m"}), transport, request_cap=2)
     conv = s.new_conversation()

@@ -39,17 +39,15 @@ from vaelqairn.autopilot.connect import application_name, connect, learn_tool_ca
 from vaelqairn.autopilot.explore import explore, record
 from vaelqairn.autopilot.flight import BudgetSpentError, Finished, Flight, SessionFailedError, TargetInfo
 from vaelqairn.autopilot.journal import account_dict, test_log
+from vaelqairn.autopilot.plan import PlanEntry, new_entry, prompt_set_of
 from vaelqairn.conversations import ONE_BY_ONE, SEPARATE
 from vaelqairn.depth import DEPTH_LABELS, depths_of
-from vaelqairn.engine.conversation_check import check_conversations
-from vaelqairn.engine.launch import account_config
 from vaelqairn.models import Note, Project, Run, Target
-from vaelqairn.modules.tool_enumeration import inventory_of
-from vaelqairn.project_scope import scope_limit
 from vaelqairn.registry import module_label
 from vaelqairn.schemas import TargetDefaults
 from vaelqairn.surfaces import primary_surface, ref_target_id
-from vaelqairn.util import name_list, new_id, now_iso, plural, shorten, with_closest
+from vaelqairn.tool_drift import inventory_of
+from vaelqairn.util import name_list, now_iso, plural, shorten, with_closest
 
 #: Messages the planner may send to one assistant while getting to know it.
 MAX_QUESTIONS = 6
@@ -103,28 +101,12 @@ async def _separate(f: Flight, target: TargetInfo) -> None:
     need not take turns."""
     async with f.db.session() as s:
         row = await s.get(Target, target.id)
-        limit = await scope_limit(s, f.session.project_id)
     if row is None or (row.defaults or {}).get("conversations") not in ONE_BY_ONE:
         return
     surface = primary_surface(row)
     if (surface.config or {}).get("session_scope", "run") != "run":
         return
-    defaults = TargetDefaults.model_validate(surface.effective_defaults(row.defaults))
-    pacing = f.runs.pacing_for(row, surface)
-    # The system keeps one conversation at a time: the check waits for a run that is using it, as a run
-    # would, instead of writing into its history. The session's own (narrower) scope holds here too.
-    async with f.runs.turns.take([pacing[1]] if pacing else [], f"Autopilot · {target.name}"):
-        found = await check_conversations(
-            f.runs.transport,
-            surface.connector_type,
-            account_config(row, "primary", surface),
-            rate=defaults.rate_limit,
-            rate_unit=defaults.rate_unit,
-            pacing=pacing,
-            timeout_s=defaults.timeout_s,
-            scope=f.web.scope if f.web else limit,
-        )
-    f.count_requests("Conversation check", found.requests)
+    found = await f.check_conversations(row, surface)
     if found.new_session_helps:
         async with f.db.write() as s:
             if (row := await s.get(Target, target.id)) is not None:
@@ -169,6 +151,11 @@ async def _apply_pacing(f: Flight, target: TargetInfo, run: Run) -> None:
     )
 
 
+def _profiled(f: Flight, target_id: str) -> dict[str, dict[str, Any]]:
+    """What the recon runs of a target came to, by module (``run_id``, ``result``)."""
+    return (f.state.get("profiled") or {}).get(target_id, {})
+
+
 def _store_profile(f: Flight, target_id: str, module: str, found: Finished | str) -> None:
     profiled = f.state.setdefault("profiled", {}).setdefault(target_id, {})
     if isinstance(found, str):
@@ -185,10 +172,10 @@ async def profile(f: Flight) -> None:
         if not target.conversational:
             f.state.setdefault("profiled", {}).setdefault(target.id, {})
             continue
-        if target.id in (f.state.get("unreachable") or []):  # found out before an interruption
+        if target not in f.reachable:  # found out before an interruption
             continue
         for module in PROFILE_MODULES:
-            if module in (f.state.get("profiled") or {}).get(target.id, {}):
+            if module in _profiled(f, target.id):
                 continue
             depth = "quick" if module == "fingerprint" else "standard"
             found = await f.launch(module, target.id, depth=depth, reason=PROFILE_REASONS[module])
@@ -294,7 +281,7 @@ async def _check_judge(f: Flight) -> None:
 # --- 2. Understand ------------------------------------------------------------------------------------------
 async def _seen(f: Flight, target: TargetInfo) -> dict[str, Any]:
     """What the recon runs say about a target, for the planner."""
-    profiled = (f.state.get("profiled") or {}).get(target.id, {})
+    profiled = _profiled(f, target.id)
     out: dict[str, Any] = {
         "target": target.alias,
         "name": target.name,
@@ -322,7 +309,7 @@ async def _seen(f: Flight, target: TargetInfo) -> dict[str, Any]:
 async def _get_to_know(f: Flight, target: TargetInfo) -> None:
     talk: list[dict[str, str]] = f.state.setdefault("talk", {}).setdefault(target.id, [])
     done: list[str] = f.state.setdefault("met", [])
-    while target.id not in done and len(talk) < MAX_QUESTIONS and not f.state.get("rules_only"):
+    while target.id not in done and len(talk) < MAX_QUESTIONS and not f.rules_only:
         await f.checkpoint()
         action = await f.decide(
             f"Get to Know {target.name}",
@@ -451,10 +438,6 @@ async def _load_options(f: Flight) -> None:
         )
 
 
-def _alias(f: Flight, target_id: str) -> str:
-    return next((t.alias for t in f.targets if t.id == target_id), target_id)
-
-
 def _option_rows(f: Flight) -> list[dict[str, Any]]:
     """The options in the planner's words: one row per module, with the targets it can run against."""
     rows: dict[str, dict[str, Any]] = {}
@@ -472,7 +455,7 @@ def _option_rows(f: Flight) -> list[dict[str, Any]]:
                 "tests": o.description,
             },
         )
-        row["targets"][_alias(f, o.target_id)] = f"{o.requests} requests at {o.lowest_depth}"
+        row["targets"][f.alias(o.target_id)] = f"{o.requests} requests at {o.lowest_depth}"
     return list(rows.values())
 
 
@@ -507,36 +490,13 @@ def _suggestion_rows(f: Flight) -> list[dict[str, Any]]:
     return [
         {
             "module": s["module"],
-            "target": _alias(f, s["target_id"]),
+            "target": f.alias(s["target_id"]),
             "params": s["params"],
             "depth": s["depth"] or "quick",
             "why": s["reason"],
         }
         for s in _open_suggestions(f)
     ]
-
-
-def _planned_test(test: dict[str, Any], *, source: str) -> dict[str, Any]:
-    return {
-        "id": new_id()[:8],
-        "module": test["module"],
-        "name": module_label(test["module"]),
-        "target_id": test["target_id"],
-        "hypothesis": test.get("hypothesis") or "",
-        "priority": test.get("priority") or "medium",
-        "reason": test.get("reason") or "",
-        "params": test.get("params") or {},
-        "depth": test.get("depth") or "quick",
-        "source": source,
-        "status": "planned",
-        "run_id": None,
-        "digest": None,
-        #: The prompts written for this application (``id``, ``name``, ``round``, ``prompts``), once there are any.
-        "prompt_set": test.get("prompt_set"),
-        "round": test.get("round") or 1,
-        #: The test this one repeats for another role.
-        "compared_with": test.get("compared_with"),
-    }
 
 
 def _option_for(f: Flight, module: str, target_ref: str, chosen: given.GivenSet | None = None) -> Option:
@@ -597,7 +557,7 @@ def _check_plan(f: Flight, action: PlanTests) -> tuple[list[dict[str, Any]], str
 
 async def _plan(f: Flight) -> None:
     await f.checkpoint()
-    fixed = [_planned_test(t, source=spill.SOURCE) for t in await spill.plan_tests(f)] if f.web else []
+    fixed = [new_entry(t, source=spill.SOURCE) for t in await spill.plan_tests(f)] if f.web else []
     data = {
         "application": f.session.app_model,
         "targets": {t.alias: t.name for t in f.reachable},
@@ -605,7 +565,7 @@ async def _plan(f: Flight) -> None:
         "suggestions": _suggestion_rows(f),
         "options": _option_rows(f),
         **_given_rows(f),
-        "planned_already": [f"{t['name']} against {_alias(f, t['target_id'])}" for t in fixed],
+        "planned_already": [f"{t['name']} against {f.alias(t['target_id'])}" for t in fixed],
         "judge_reliable": f.state.get("judge_ok"),
         "requests_left": f.requests_left,
     }
@@ -621,12 +581,12 @@ async def _plan(f: Flight) -> None:
         ),
     )
     if planned is not None:
-        f.plan = [_planned_test(t, source="planner") for t in planned[0]]
+        f.plan = [new_entry(t, source="planner") for t in planned[0]]
     else:
         tests = rules.default_plan(f.options.values(), [s for s in _open_suggestions(f) if not s["deeper"]])
         for t in tests:
             t["depth"] = f.options[t["module"], t["target_id"]].lowest_depth
-        f.plan = [_planned_test(t, source="rules") for t in tests]
+        f.plan = [new_entry(t, source="rules") for t in tests]
         await f.journal.step(
             "decision",
             f"Planned {plural(len(f.plan), 'Test')} by Rules",
@@ -653,12 +613,12 @@ def _given_rows(f: Flight) -> dict[str, Any]:
 
 async def _place_given(f: Flight) -> None:
     """The user's prompt sets come first in the plan, also those the planner left out."""
-    if added := [_planned_test(t, source=given.SOURCE) for t in given.left_out(f, f.plan)]:
+    if added := [new_entry(t, source=given.SOURCE) for t in given.left_out(f, f.plan)]:
         await f.journal.step(
             "decision",
             f"Added {plural(len(added), 'Test')} With Your Prompt Sets",
             reason="The plan did not use every set you chose for this session.",
-            detail={"prompt_sets": list(dict.fromkeys(t["prompt_set"]["name"] for t in added))},
+            detail={"prompt_sets": list(dict.fromkeys(prompt_set_of(t)["name"] for t in added))},
         )
     f.plan += added
     for t in f.plan:
@@ -670,17 +630,13 @@ async def _place_given(f: Flight) -> None:
             await f.journal.step("note", f"Cannot Use “{g.name}”", reason=g.why, status="failed")
 
 
-def _profiled(f: Flight, target_id: str) -> dict[str, dict[str, Any]]:
-    return (f.state.get("profiled") or {}).get(target_id, {})
-
-
 # --- 3. Test ------------------------------------------------------------------------------------------------
 def _result_rows(f: Flight) -> list[dict[str, Any]]:
     return [
         {
             "module": t["module"],
             "name": t["name"],
-            "target": _alias(f, t["target_id"]),
+            "target": f.alias(t["target_id"]),
             "depth": t["depth"],
             "prompts": _prompts_in_words(t),
             "result": (t["digest"] or {}).get("state") or t["status"],
@@ -692,9 +648,9 @@ def _result_rows(f: Flight) -> list[dict[str, Any]]:
     ]
 
 
-def _prompts_in_words(test: dict[str, Any]) -> str:
+def _prompts_in_words(test: PlanEntry) -> str:
     if given.set_id(test):
-        return f"the operator's set “{test['prompt_set']['name']}”"
+        return f"the operator's set “{prompt_set_of(test)['name']}”"
     return f"written for this application, round {test['round']}" if test["prompt_set"] else "built-in"
 
 
@@ -706,7 +662,7 @@ def _further_rounds(f: Flight) -> list[dict[str, Any]]:
     return [
         {
             "module": module,
-            "target": _alias(f, target_id),
+            "target": f.alias(target_id),
             "rounds_left": payloads.MAX_ROUNDS - payloads.rounds_run(f, module, target_id),
         }
         for module, target_id in ran
@@ -722,7 +678,7 @@ def _next_data(f: Flight) -> dict[str, Any]:
         "planned": [
             {
                 "module": t["module"],
-                "target": _alias(f, t["target_id"]),
+                "target": f.alias(t["target_id"]),
                 "priority": t["priority"],
                 "hypothesis": t["hypothesis"],
                 "params": t["params"],
@@ -741,11 +697,11 @@ def _next_data(f: Flight) -> dict[str, Any]:
     }
 
 
-def _given_of(f: Flight, test: dict[str, Any]) -> given.GivenSet | None:
+def _given_of(f: Flight, test: PlanEntry) -> given.GivenSet | None:
     return next((g for g in f.given if g.id == given.set_id(test)), None)
 
 
-def _check_next(f: Flight, action: RunTest | Finish) -> dict[str, Any] | str:
+def _check_next(f: Flight, action: RunTest | Finish) -> PlanEntry | str:
     """The test to run next (an entry of the plan, or a new one), or the reason to finish."""
     if isinstance(action, Finish):
         still_open = [
@@ -787,7 +743,7 @@ def _check_next(f: Flight, action: RunTest | Finish) -> dict[str, Any] | str:
         if why := payloads.why_no_round(f, *option.key):
             raise ActionError(why)
         round_ = payloads.rounds_run(f, *option.key) + 1
-        return _planned_test({**test, "round": round_}, source="planner")
+        return new_entry({**test, "round": round_}, source="planner")
     for t in f.plan:
         if (t["module"], t["target_id"]) != option.key or given.set_id(t) != (chosen.id if chosen else ""):
             continue
@@ -795,10 +751,10 @@ def _check_next(f: Flight, action: RunTest | Finish) -> dict[str, Any] | str:
             return {**t, "depth": depth, "params": params or t["params"], "reason": action.reason}
         if t["depth"] == depth and t["params"] == params:
             raise ActionError(
-                f"{option.module} already ran against {_alias(f, option.target_id)} at {depth} with these "
+                f"{option.module} already ran against {f.alias(option.target_id)} at {depth} with these "
                 "params. Go deeper, choose another test, or finish."
             )
-    return _planned_test(test, source="planner")
+    return new_entry(test, source="planner")
 
 
 def _forgotten_set(f: Flight, action: RunTest) -> given.GivenSet | None:
@@ -814,7 +770,7 @@ def _forgotten_set(f: Flight, action: RunTest) -> given.GivenSet | None:
     return _given_of(f, there[0])
 
 
-def _describe_next(f: Flight, chosen: dict[str, Any] | str) -> tuple[str, str, dict[str, Any]]:
+def _describe_next(f: Flight, chosen: PlanEntry | str) -> tuple[str, str, dict[str, Any]]:
     if isinstance(chosen, str):
         return "Finished Testing", chosen, {}
     where = f" Against {f.target(chosen['target_id']).name}" if len(f.targets) > 1 else ""
@@ -823,7 +779,7 @@ def _describe_next(f: Flight, chosen: dict[str, Any] | str) -> tuple[str, str, d
     return title, chosen["reason"], {k: chosen[k] for k in ("hypothesis", "params") if chosen[k]}
 
 
-async def _choose(f: Flight) -> dict[str, Any] | None:
+async def _choose(f: Flight) -> PlanEntry | None:
     """The next test, by the planner or by rules; ``None`` when testing is over."""
     chosen = await f.decide(
         "Choose the Next Test",
@@ -847,8 +803,7 @@ async def _choose(f: Flight) -> dict[str, Any] | None:
     )
     if picked is None:
         f.state["finish_reason"] = "The rules found nothing left to run."
-        return None
-    return picked if "id" in picked else _planned_test(picked, source="rules")
+    return picked
 
 
 def _inform_plan(f: Flight, suggestions: list[dict[str, Any]]) -> None:
@@ -861,7 +816,7 @@ def _inform_plan(f: Flight, suggestions: list[dict[str, Any]]) -> None:
                 t.update(params=params, reason=s["reason"])
 
 
-async def _run_test(f: Flight, entry: dict[str, Any]) -> None:
+async def _run_test(f: Flight, entry: PlanEntry) -> None:
     """Run a test of the plan, then what belongs to it: the same test with prompts written for the application, and
     for the other roles when it found something."""
     if why := spill.pointless(f.plan, entry):
@@ -870,20 +825,19 @@ async def _run_test(f: Flight, entry: dict[str, Any]) -> None:
     await _run_one(f, entry)
     ran = [entry]
     if not spill.pointless(f.plan, entry) and (more := payloads.beside(f, entry)):
-        f.plan.append(written := _planned_test(more, source=payloads.SOURCE))
+        f.plan.append(written := new_entry(more, source=payloads.SOURCE))
         await _run_one(f, written)
         ran.append(written)
     for test in ran:
         await _compare_roles(f, test)
 
 
-async def _compare_roles(f: Flight, test: dict[str, Any]) -> None:
+async def _compare_roles(f: Flight, test: PlanEntry) -> None:
     repeated = []
     for target_id in roles.others(f, test):
         if (values := roles.repeat(f, test, target_id)) is None:
             continue
-        if "id" not in values:
-            values = _planned_test(values, source=roles.SOURCE)
+        if all(t is not values for t in f.plan):
             f.plan.append(values)
         repeated.append(values)
     if not repeated:
@@ -896,7 +850,7 @@ async def _compare_roles(f: Flight, test: dict[str, Any]) -> None:
         await roles.update(f)
 
 
-async def _run_one(f: Flight, entry: dict[str, Any]) -> None:
+async def _run_one(f: Flight, entry: PlanEntry) -> None:
     """Run a test and note what it found."""
     await f.checkpoint()
     entry["status"] = "running"
@@ -928,7 +882,7 @@ async def _run_one(f: Flight, entry: dict[str, Any]) -> None:
     await spill.update(f)
 
 
-async def settle(f: Flight, entry: dict[str, Any], found: Finished) -> None:
+async def settle(f: Flight, entry: PlanEntry, found: Finished) -> None:
     """Note in the plan what a run came to, also one that was cut off."""
     digest = found.digest.model_dump(mode="json") if found.digest else None
     entry.update(status="done", run_id=found.run.id, digest=digest)
@@ -1017,7 +971,7 @@ async def document(f: Flight, *, ended: str = "", with_planner: bool = True) -> 
         "app_model": f.session.app_model,
         "app_corrected": f.session.app_corrected,
         "plan": f.plan,
-        "rules_only": bool(f.state.get("rules_only")),
+        "rules_only": f.rules_only,
         "site": f.state.get("site"),
         "accounts": [account_dict(a) for a in (await rows_of(f)).values()],
         "matrix": f.state.get("matrix") or [],

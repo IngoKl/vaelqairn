@@ -17,7 +17,7 @@ from vaelqairn.beacon.decoy_agent import (
     agent_card,
     handle_decoy_agent,
 )
-from vaelqairn.beacon.server import _MCP_BODY_CAP, create_beacon_app
+from vaelqairn.beacon.server import _RPC_BODY_CAP, create_beacon_app
 from vaelqairn.beacon.store import register_agent
 from vaelqairn.beacon.tokens import new_token
 from vaelqairn.db import Database
@@ -151,7 +151,7 @@ async def test_malformed_and_oversized_bodies_are_handled(api: Api):
         # a body past the cap is refused before parsing (a valid message that would otherwise record a hit)
         huge = (
             b'{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"parts":[{"kind":"text","text":"'
-            + b"A" * (_MCP_BODY_CAP + 10)
+            + b"A" * (_RPC_BODY_CAP + 10)
             + b'"}]}}}'
         )
         over = await client.post(f"/a2a/{tok}", content=huge, headers={"content-type": "application/json"})

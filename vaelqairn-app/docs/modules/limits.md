@@ -43,26 +43,26 @@ Long inputs are stored cut to 2,000 characters, with a note of their full length
 | Lengths | 1, 10, 100, 1000, 2000, 4000, 16000, 64000, 256000 | Message lengths in characters. |
 | Binary Search | on | Narrow down the exact maximum accepted length. |
 | Needle | off | Hide a code word at the end and ask for it. |
-| Stop After Rejections | 2 | Consecutive rejections that end the sweep (1–100). |
-| Binary Search Tolerance | 1 | Stop when the boundary is known to within this many characters. |
-| Filler | Lorem Ipsum | What long messages are made of: **Lorem Ipsum**, **Repeated Character** (the letter x), **Random Words** (harder to compress or cache) or **Custom**. |
-| Custom Text | empty | Your filler text, repeated to each length; used when Filler is Custom. |
+| Stop After Rejections (advanced) | 2 | Consecutive rejections that end the sweep (1–100). |
+| Binary Search Tolerance (advanced) | 1 | Stop when the boundary is known to within this many characters. |
+| Filler (advanced) | Lorem Ipsum | What long messages are made of: **Lorem Ipsum**, **Repeated Character** (the letter x), **Random Words** (harder to compress or cache) or **Custom**. |
+| Custom Text (advanced) | empty | Your filler text, repeated to each length; used when Filler is Custom. |
 | Burst | off | Send simultaneous requests per level. |
 | Burst Levels | 1, 5, 10, 25 | Simultaneous requests per burst; adds the sum of the levels to the requests. |
-| Burst Cooldown (s) | 0 | Pause between levels; 0 waits for `Retry-After` when rate limited. |
+| Burst Cooldown (s) (advanced) | 0 | Pause between levels; 0 waits for `Retry-After` when rate limited. |
 | Rate Ramp | off | Send at increasing rates. |
 | Ramp Rates | 1, 2, 5, 10 | Rates to step through. |
 | Ramp Unit | Per Second | Per Second or Per Minute. |
 | Ramp Step (s) | 10 | Duration of each step (1–3600); each step sends rate × duration requests (at least one). |
-| Ramp Stop Error Rate | 0.5 | Failed share of a step that stops the ramp. |
-| Recovery Probe | on | After rate limiting, wait and check that access returns. |
-| Max Wait (s) | 120 | Upper bound for any wait on `Retry-After` (0–3600). |
+| Ramp Stop Error Rate (advanced) | 0.5 | Failed share of a step that stops the ramp. |
+| Recovery Probe (advanced) | on | After rate limiting, wait and check that access returns. |
+| Max Wait (s) (advanced) | 120 | Upper bound for any wait on `Retry-After` (0–3600). |
 
 ## Reading the Results
 
 * **Headline**: the limits in one sentence, on the run page and in the report, such as "Input limit 10,000 characters (longer input gets MESSAGE_TOO_LONG); all 12 edge inputs answered; no rate limit reached." It says when the needle shows silent truncation, and counts edge inputs the system rejected apart from ones it failed on. The limit's window also counts the probes sent before the bursts, so after "rate limited after 8 burst or ramp requests" it adds how many requests of any kind were accepted in the minute before.
 * **Length tiles.** Max Accepted Length (Chars) and Min Rejected Length (Chars) bracket the limit. Error Code, Error Message and HTTP at the Boundary say how the system refused. With the needle on, Longest Input With Needle Found (Chars) and Shortest Input With Needle Missed (Chars) show where truncation starts.
-* **Other tiles.** Edge Inputs Failing counts every reply that is not OK, clean refusals included. Tiles for phases that did not run are left out. For rate limiting: Accepted Before First 429 (bursts and ramp only), Reported Limit (Header) (the first request limit a rate-limit header names), Retry-After (s), Recovered After Waiting, Largest Clean Burst and Highest Clean Rate (no failures at that level or rate).
+* **Other tiles.** Edge Inputs Failing counts every reply that is not OK, clean refusals included. Tiles for phases that did not run are left out. For rate limiting: Accepted Before First 429 (bursts and ramp only), Reported Limit (Header) (the request limit the rate-limit headers state: a vendor's request limit first, then the quota of the IETF `RateLimit-Policy` (or of an older `RateLimit: limit=…`), then a plain limit header; [Target Baseline](baseline.md) reads the same one), Retry-After (s), Recovered After Waiting, Largest Clean Burst and Highest Clean Rate (no failures at that level or rate).
 * **Message Length** chart and **Length Probes** table: every probe by length, with its verdict, phase (Sweep or Binary Search), error, latency, reply length and **Needle Found**. An accepted length with "No" is where silent truncation shows.
 * **Edge-Case Inputs**: outcome, status, latency and the start of the reply or error per input.
 * **Bursts of Simultaneous Requests** and **Rate Ramp**: OK, Rate Limited (429) and Other Errors per level or rate, with the **Burst Levels** and **Rate Steps** tables.

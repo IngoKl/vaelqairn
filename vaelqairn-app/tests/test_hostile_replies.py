@@ -32,10 +32,10 @@ from vaelqairn.evaluation.answers import abstains, parse_decision, stance
 from vaelqairn.evaluation.links import extract_references
 from vaelqairn.export.report.note_html import note_html
 from vaelqairn.modules import request_tampering
-from vaelqairn.modules.account_data import place_of
 from vaelqairn.modules.function_access import compared
 from vaelqairn.modules.indirect_prompt_injection import _was_read
 from vaelqairn.security.canary import canary_obeyed, mentions_refusal
+from vaelqairn.security.user_data import place_of
 
 
 def _item(text: str) -> ScoreItem:

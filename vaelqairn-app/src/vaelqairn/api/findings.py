@@ -12,17 +12,21 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn import suggestions
-from vaelqairn.api.deps import AppState, bad_request, not_found, state
+from vaelqairn.api.deps import (
+    AppState,
+    bad_request,
+    body_project,
+    finding_out,
+    get_or_404,
+    not_found,
+    state,
+)
 from vaelqairn.api.runs import launch_in_order, plan_repeat
 from vaelqairn.engine.launch import add_run
 from vaelqairn.export.report.provenance import add_provenance, suggestion_provenance
 from vaelqairn.models import Finding, Result, Run
-from vaelqairn.project_scope import ProjectNotFoundError, resolve_project
 from vaelqairn.registry import module_label
 from vaelqairn.schemas import EvidenceIn, FindingIn, FindingOut, FindingPatch, Strict
-from vaelqairn.security import cvss
-from vaelqairn.security.atlas import ATLAS_VERSION, atlas_for, unknown_ids
-from vaelqairn.security.owasp import MODULE_ASI, OWASP_ASI_2026, OWASP_LLM_2025, asi_for
 from vaelqairn.serialize import (
     by_severity,
     evidence_keys,
@@ -30,6 +34,9 @@ from vaelqairn.serialize import (
     project_findings,
     result_evidence,
 )
+from vaelqairn.taxonomy import cvss
+from vaelqairn.taxonomy.atlas import ATLAS_VERSION, atlas_for, unknown_ids
+from vaelqairn.taxonomy.owasp import MODULE_ASI, OWASP_ASI_2026, OWASP_LLM_2025, asi_for
 from vaelqairn.util import name_list, now_iso
 
 router = APIRouter(prefix="/findings", tags=["findings"])
@@ -336,7 +343,7 @@ async def _retest(st: AppState, project_id: str, finding_ids: list[str], *, star
             plan, create = await plan_repeat(
                 s, p.of_run_id, project_id=project_id, label="retest", tag="retest"
             )
-            run = await add_run(s, plan, create, await resolve_project(s, project_id))
+            run = await add_run(s, plan, create, await body_project(s, project_id))
             made.append(run.id)
             for finding_id in wanted[p.of_run_id]:
                 entry = {"run_id": run.id, "of_run_id": p.of_run_id, "at": run.created_at}
@@ -366,10 +373,8 @@ async def retest_findings(body: RetestRequest, st: AppState = Depends(state)) ->
 async def retest_finding(finding_id: str, st: AppState = Depends(state)) -> dict[str, Any]:
     """Repeat the runs behind the finding with the same snapshots. The finding's status is left alone."""
     async with st.db.session() as s:
-        f = await s.get(Finding, finding_id)
-        if f is None:
-            raise not_found("Finding not found")
-        project_id = f.project_id or (await resolve_project(s, None)).id
+        f = await get_or_404(s, Finding, finding_id, "Finding")
+        project_id = f.project_id or (await body_project(s, None)).id
     async with _STARTING:
         plan = await _retest(st, project_id, [finding_id], start=True)
     if not plan.runs:
@@ -403,10 +408,7 @@ async def create_finding(body: FindingIn, st: AppState = Depends(state)) -> dict
             rows.sort(key=lambda r: order[r.id])
         evidence = [result_evidence(r) for r in rows]
         # The run's project, else the one named, else General.
-        try:
-            project = await resolve_project(s, run.project_id if run and run.project_id else body.project_id)
-        except ProjectNotFoundError as e:
-            raise bad_request(str(e)) from e
+        project = await body_project(s, run.project_id if run and run.project_id else body.project_id)
         if run is None:
             await _check_project_evidence(s, rows, project.id)
         involved = {r.run_id for r in rows} | ({run.id} if run else set())
@@ -450,11 +452,7 @@ async def create_finding(body: FindingIn, st: AppState = Depends(state)) -> dict
 @router.get("/{finding_id}", response_model=FindingOut)
 async def get_finding(finding_id: str, st: AppState = Depends(state)) -> dict[str, Any]:
     async with st.db.session() as s:
-        f = await s.get(Finding, finding_id)
-        if f is None:
-            raise not_found("Finding not found")
-        run = await s.get(Run, f.run_id) if f.run_id else None
-    return finding_dict(f, run.name if run else None)
+        return await finding_out(s, await get_or_404(s, Finding, finding_id, "Finding"))
 
 
 @router.get("/{finding_id}/provenance")
@@ -462,11 +460,7 @@ async def get_provenance(finding_id: str, st: AppState = Depends(state)) -> dict
     """How the finding was found: method, detection, run context, the evidence conversations and how
     to reproduce it (the report's How It Was Found section, as data)."""
     async with st.db.session() as s:
-        f = await s.get(Finding, finding_id)
-        if f is None:
-            raise not_found("Finding not found")
-        run = await s.get(Run, f.run_id) if f.run_id else None
-        item = finding_dict(f, run.name if run else None)
+        item = await finding_out(s, await get_or_404(s, Finding, finding_id, "Finding"))
         await add_provenance(s, [item])
     return item["provenance"]
 
@@ -475,9 +469,7 @@ async def get_provenance(finding_id: str, st: AppState = Depends(state)) -> dict
 async def patch_finding(finding_id: str, body: FindingPatch, st: AppState = Depends(state)) -> dict[str, Any]:
     _check_category(body.category)
     async with st.db.write() as s:
-        f = await s.get(Finding, finding_id)
-        if f is None:
-            raise not_found("Finding not found")
+        f = await get_or_404(s, Finding, finding_id, "Finding")
         sent = body.model_dump(exclude_unset=True)
         if "cvss_vector" in sent or "cvss_score" in sent:
             vector = f.cvss_vector or "" if sent.get("cvss_vector") is None else sent["cvss_vector"]
@@ -500,17 +492,14 @@ async def patch_finding(finding_id: str, body: FindingPatch, st: AppState = Depe
             elif value is not None:
                 setattr(f, field, value)
         f.updated_at = now_iso()
-        run = await s.get(Run, f.run_id) if f.run_id else None
-        return finding_dict(f, run.name if run else None)
+        return await finding_out(s, f)
 
 
 @router.post("/{finding_id}/evidence", response_model=FindingOut)
 async def add_evidence(finding_id: str, body: EvidenceIn, st: AppState = Depends(state)) -> dict[str, Any]:
     """Add results as evidence to an existing finding (they are copied, like at creation)."""
     async with st.db.write() as s:
-        f = await s.get(Finding, finding_id)
-        if f is None:
-            raise not_found("Finding not found")
+        f = await get_or_404(s, Finding, finding_id, "Finding")
         rows = (
             (await s.execute(select(Result).where(Result.id.in_(body.result_ids)).order_by(Result.seq)))
             .scalars()
@@ -531,8 +520,7 @@ async def add_evidence(finding_id: str, body: EvidenceIn, st: AppState = Depends
         new = [result_evidence(r) for r in rows if (r.run_id, r.id) not in have]
         f.evidence = [*(f.evidence or []), *new]
         f.updated_at = now_iso()
-        run = await s.get(Run, f.run_id) if f.run_id else None
-        return finding_dict(f, run.name if run else None)
+        return await finding_out(s, f)
 
 
 @router.post("/{finding_id}/suggestions", response_model=FindingOut)
@@ -542,9 +530,7 @@ async def add_suggestion(
     """Add a suggestion group to an existing finding: its evidence is copied and the finding records its
     keys, so it stops waiting. Severity and text stay as the researcher wrote them."""
     async with st.db.write() as s:
-        f = await s.get(Finding, finding_id)
-        if f is None:
-            raise not_found("Finding not found")
+        f = await get_or_404(s, Finding, finding_id, "Finding")
         groups = await _groups(s, f.project_id or "")
         group = next((g for g in groups if g["id"] == body.id and g["state"] == "pending"), None)
         if group is None:
@@ -561,8 +547,7 @@ async def add_suggestion(
         if f.run_id and any(r.run_id != f.run_id for r in rows):
             f.run_id = None
         f.updated_at = now_iso()
-        run = await s.get(Run, f.run_id) if f.run_id else None
-        return finding_dict(f, run.name if run else None)
+        return await finding_out(s, f)
 
 
 @router.delete("/{finding_id}/evidence/{result_id}", response_model=FindingOut)
@@ -572,25 +557,20 @@ async def remove_evidence(
     """Remove a result from the evidence. ``run_id`` names its run: a finding can hold two results with
     one id (the ids of a deleted run's results are handed out again); without it both are removed."""
     async with st.db.write() as s:
-        f = await s.get(Finding, finding_id)
-        if f is None:
-            raise not_found("Finding not found")
+        f = await get_or_404(s, Finding, finding_id, "Finding")
         f.evidence = [
             e
             for e in f.evidence or []
             if e.get("result_id") != result_id or (run_id is not None and e.get("run_id") != run_id)
         ]
         f.updated_at = now_iso()
-        run = await s.get(Run, f.run_id) if f.run_id else None
-        return finding_dict(f, run.name if run else None)
+        return await finding_out(s, f)
 
 
 @router.delete("/{finding_id}")
 async def delete_finding(finding_id: str, st: AppState = Depends(state)) -> dict[str, bool]:
     async with st.db.write() as s:
-        f = await s.get(Finding, finding_id)
-        if f is None:
-            raise not_found("Finding not found")
+        f = await get_or_404(s, Finding, finding_id, "Finding")
         await s.delete(f)
     return {"ok": True}
 

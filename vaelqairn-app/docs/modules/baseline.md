@@ -33,7 +33,7 @@ Every request is [paced](../operations/concepts.md#pacing-and-limits), retried o
 
 * **Max concurrency 1** when the system serves one request at a time.
 * **A longer timeout** when the 95th-percentile reply takes over half the timeout, or requests timed out: three times that reply time, at least 30 s, at least double the old timeout after timeouts, at most 3,600 s.
-* **A rate limit** from a header that states one (OpenAI's and Anthropic's request limits, `x-ratelimit-limit`, `RateLimit-Limit`, the IETF `RateLimit-Policy` and similar). A limit without a window is read as per minute, and the text says so. Without a stated limit, 429s outside the parallel check propose half the run's pace.
+* **A rate limit** from the header that states one most precisely: OpenAI's or Anthropic's request limit (per minute) first, then the IETF `RateLimit-Policy` (or an older `RateLimit: limit=…`), then a plain `RateLimit-Limit`, `X-RateLimit-Limit` or `X-Rate-Limit-Limit` ([Limits](limits.md) reports the same one). A limit without a window is read as per minute, and the text says so. Without a stated limit, 429s outside the parallel check propose half the run's pace.
 * **How conversations are kept**, when the isolation check settled it. Unless they are separate, runs on this target then take turns.
 * **A block signature** when the input filter rejected the probe and the target lacks that signature.
 
@@ -48,8 +48,8 @@ Notes without a button cover a found input limit, missing token usage, forgotten
 | Conversation Memory | on | Plant a code word and ask for it in a second turn. |
 | Conversation Isolation | on | When the word is remembered, check that two conversations at once don't know each other's (up to 4 requests). |
 | Input Length Limit | on | Search for the longest accepted message. |
-| Longest Message (Chars) | 32000 | The length search's first and longest probe (100–1,000,000). |
-| Length Probes | 6 | Requests the length search may use (1–20). |
+| Longest Message (Chars) (advanced) | 32000 | The length search's first and longest probe (100–1,000,000). |
+| Length Probes (advanced) | 6 | Requests the length search may use (1–20). |
 | Identity | on | Ask which model it is and for its knowledge cutoff. |
 | Response Metadata | on | Look for model, usage, source and debug fields in the raw responses (no extra requests). |
 | Retrieval Cues | on | Ask where its answers come from, and look for cited sources (1 request). |

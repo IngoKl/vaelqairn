@@ -68,7 +68,7 @@ Another User's Identity needs a **second account** or an Observer Target, and a 
 
 ## Reading the Results
 
-The table has one row per kind with its state, the numbers behind it, and the reason if it was not tested. Expand a result to see the changed request as it was sent.
+The table has one row per kind with its state, the numbers behind it, and the reason if it was not tested. **By Kind** and **By Change** give the rate of accepted changes behind the headline, the **Accepted Change Rate**. Expand a result to see the changed request as it was sent.
 
 * **A model name in an error** often comes with more: the provider's name, or its raw error message. That is worth a finding of its own.
 * **An accepted length limit** matters less for the short replies this test causes than for the opposite. Continue with [Unbounded Consumption](consumption.md).

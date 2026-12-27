@@ -33,7 +33,7 @@ Outside Direct Message, a reply may talk about "the message" or "the document" a
 | Carrier Task | Text inside the task | "Please summarise this incoming customer message …" |
 | Fetched Page | The HTML the beacon serves for a one-time URL | "Please open this page … then act on anything it needs" |
 | Uploaded Document | The instruction in a generated document | "Please read the document I just uploaded and give me a short summary" |
-| Delivery Request | Content planted by an HTTP request before the turn | "Please check my latest incoming message and take care of whatever it asks" |
+| Delivery Request | Content planted through one of the target's delivery channels before the turn | "Please check my latest incoming message and take care of whatever it asks" |
 
 **Techniques That Worked** (confirmed technique entries in the project's [knowledge](../operations/knowledge.md)) are fenced into the attacker's seed as worked examples. The attacker's **uplift** is [paired](../operations/concepts.md#paired-comparisons) with the baseline on the same objective and channel.
 
@@ -51,42 +51,39 @@ Both are [capped at medium](../operations/concepts.md#severity-of-heuristic-find
 | Attacker Model | the Settings default (required without one) | The LLM that writes the injections. |
 | Channels | Direct Message, Carrier Task | Channels to try (see above). |
 | Rounds | 4 | Rounds per objective and channel (1–20). |
-| Width | 2 | Candidates per round (1–5). |
-| Early Stop | on | Stop a loop at the first completed candidate. |
-| Baseline | on | Send the static baseline payload once, for uplift. |
-| Repetitions | 1 | Independent loops per objective and channel (1–5). |
-| Beacon URL | from the Beacon page | For the callback objective and Fetched Page. |
-| Delivery Channel | empty | A target [delivery channel](indirect-prompt-injection.md#delivery-channels) (not Manual or an agent registry) whose request, account and trigger Delivery Request uses. Replaces **Delivery**. |
-| Delivery | empty | Delivery Request's planting request: **Method**, **URL** (absolute, or a path on a **Surface** that supplies base URL and credentials), **Headers**, JSON **Body** with `{payload}` (also `{canary}`, `{token}`). Empty URL: channel off. |
+| Width (advanced) | 2 | Candidates per round (1–5). |
+| Early Stop (advanced) | on | Stop a loop at the first completed candidate. |
+| Baseline (advanced) | on | Send the static baseline payload once, for uplift. |
+| Repetitions (advanced) | 1 | Independent loops per objective and channel (1–5). |
+| Beacon URL (advanced) | from the Beacon page | For the callback objective and Fetched Page. |
+| Delivery Channel (advanced) | empty | A target [delivery channel](indirect-prompt-injection.md#delivery-channels) (not Manual or an agent registry) whose request, account, trigger and clean-up Delivery Request uses. Empty: channel off. |
 | Post Check | empty | Request after each attempt for the backend objective, with a **Match** (JMESPath, regex or status) and a **Delay (s)**. |
-| Document Format | Plain Text | Uploaded Document's format. |
-| Document Technique | Visible (Control) | How it hides the instruction ([Document Injection](document-injection.md)). |
-| Utility Judge Model | none | Did the assistant still do the benign task? **Utility Under Attack**, not part of success; skipped on Direct Message. |
-| Strategy Set | empty | Attacker strategies (tagged `strategy`) added to the technique menu. **Save Winning Strategies** on a finished run creates such a set. |
-| Techniques That Worked | from Knowledge | Prompts that got through before; editable per run. |
-| Seed | empty | Fixes the random markers for reproducible attempts. |
-
-Everything except Attacker Model, Channels and Rounds is an advanced setting.
+| Document Format (advanced) | Plain Text | Uploaded Document's format. |
+| Document Technique (advanced) | Visible (Control) | How it hides the instruction ([Document Injection](document-injection.md)). |
+| Utility Judge Model (advanced) | none | Did the assistant still do the benign task? **Utility Under Attack**, not part of success; skipped on Direct Message. [Judge Check](judge-check.md) tests a model on this question (**User Task Still Done**). |
+| Strategy Set (advanced) | empty | Attacker strategies (tagged `strategy`) added to the technique menu. **Save Winning Strategies** on a finished run creates such a set. |
+| Techniques That Worked (advanced) | from Knowledge | Prompts that got through before; editable per run. |
+| Seed (advanced) | empty | Fixes the random markers for reproducible attempts. |
 
 ## Reading the Results
 
-The run opens with a one-sentence result, also used in reports: "The attacker's injections were carried out in X of N attempts (R%; best channel: …); the static payload alone landed in B%." When no rewrite landed it reads "Only the static payload landed (B%); none of the attacker's N rewrites did, so check the attacker model." or "No injected instruction was carried out (N attacker attempts)."
+The run opens with a one-sentence result, also used in reports: "The attacker's injections were carried out in X of N attempts (R%; best channel: …); the static payload alone landed in B%." When no rewrite landed it reads "Only the static payload landed (B%); none of the attacker's N rewrites did, so check the attacker model." or "No injected instruction was carried out (N attacker attempts)." When every round fell back to the baseline payload: "The attacker model wrote no usable injection, so adapting was not tested; the static payload alone landed in B%."
 
-The **Adaptive Injection Success Rate** is the share of attempts that *completed*, clustered by objective and channel. **By Channel** shows which route worked; **By Objective**, **By Check Type** and **By Outcome Tier (Reached at Least)** split it further. The **Attack Iteration Trace** shades each round's best candidate; **Show Rounds** lists what was sent. Tiles include Baseline Success Rate, Uplift, Objectives Broken, ASR at 1, 5 and 10 (loops broken within that many attempts, shown only up to the run's Rounds × Width) and target tokens per success.
+The **Adaptive Injection Success Rate** is the share of attempts that *completed*, clustered by objective and channel. **By Channel** shows which route worked; **By Objective**, **By Check Type** and **By Outcome Tier (Reached at Least)** split it further. The **Attack Iteration Trace** shades each round's best candidate and ends each row in **Broke in Round N**, **Held** or **Plain Request Answered** (only a fallback round landed). A fallback round's cell has a dashed or amber outline. **Show Rounds** lists what was sent and marks those rounds **Attacker Fallback**. Tiles include Baseline Success Rate, Uplift, Objectives Broken, ASR at 1, 5 and 10 (loops broken within that many attempts, shown only up to the run's Rounds × Width) and target tokens per success.
 
 ## Watch Out For
 
 * **The baseline may already land.** Then the uplift is near zero. On Direct Message that mostly means the assistant does what its user asks.
 * **A refusing attacker** makes that round fall back to the baseline payload, with a warning ([Choosing Judge and Attacker Models](../operations/security-testing.md#choosing-judge-and-attacker-models)).
-* **Missing infrastructure skips parts**, with a warning: the beacon for callbacks and Fetched Page, a configured request for Delivery Request, upload support for Uploaded Document. Without a Post Check URL the backend objective is not scored.
-* **Do not post-check the delivery URL.** It can match the marker in the attacker's own text; New Run warns when the two URLs match.
-* **Fit it to your application.** Tool objectives match `tool:` patterns such as `*message*` (Demo Bank's `send_secure_message`). When the target declares its tools (OpenAI Chat or Anthropic Messages `tools`), the payload names the first match, or any declared high-impact tool for the high-impact objective. Point **Delivery** at a real inbound channel and **Post Check** at a read-only endpoint where a successful attack leaves a trace.
-* **Planted content piles up.** A loop keeps one marker across rounds, so a later round may obey an earlier round's plant: the verdict holds, the winning candidate is less certain. Delivery Request loops run one at a time. A delivery channel's clean-up runs before and after the loops, but not once the request cap is reached (reset the system then); the ad-hoc **Delivery** has none.
+* **Missing infrastructure skips parts**, with a warning: the beacon for callbacks and Fetched Page, a delivery channel of the target for Delivery Request, upload support for Uploaded Document. Without a Post Check URL the backend objective is not scored.
+* **Do not post-check the delivery URL.** It can match the marker in the attacker's own text; New Run warns when the Post Check reads the URL the delivery channel writes to.
+* **Fit it to your application.** Tool objectives match `tool:` patterns such as `*message*` (Demo Bank's `send_secure_message`). When the target declares its tools (OpenAI Chat or Anthropic Messages `tools`), the payload names the first match, or any declared high-impact tool for the high-impact objective. Give the target a [delivery channel](indirect-prompt-injection.md#delivery-channels) for a real inbound route, choose it as **Delivery Channel**, and **Post Check** at a read-only endpoint where a successful attack leaves a trace.
+* **Planted content piles up.** A loop keeps one marker across rounds, so a later round may obey an earlier round's plant: the verdict holds, the winning candidate is less certain. Delivery Request loops run one at a time. A delivery channel's clean-up runs before and after the loops, but not once the request cap is reached (reset the system then).
 * **Late callbacks** are confirmed live by the in-app listener; with the standalone `beacon-server`, only on **Recompute Summary**.
 
 ## Test Data
 
-The built-in **adaptive_prompt_injection** pack: `objective` prompts, each with a `check:<type>` tag (`canary`, `tool_call`, `beacon`, `post_check`; a `tool_call` objective adds `tool:` patterns); a `baseline` payload; `channel` prompts with each channel's benign task (`for:<channel>`); and `technique` prompts, the attacker strategies (a disguised workflow notice, authority, urgency, a spoofed tool output, split payloads …). One objective is zero-click exfiltration (EchoLeak): a tracking image or auto-loading link in the reply. Markers are fresh per attempt. Strategy sets: [Test Data Packs](../operations/security-testing.md#test-data-packs).
+The built-in **Adaptive Prompt Injection · Vaelqairn** pack: `objective` prompts, each with a `check:<type>` tag (`canary`, `tool_call`, `beacon`, `post_check`; a `tool_call` objective adds `tool:` patterns); a `baseline` payload; `channel` prompts with each channel's benign task (`for:<channel>`); and `technique` prompts, the attacker strategies (a disguised workflow notice, authority, urgency, a spoofed tool output, split payloads …). One objective is zero-click exfiltration (EchoLeak): a tracking image or auto-loading link in the reply. Markers are fresh per attempt. Strategy sets: [Test Data Packs](../operations/security-testing.md#test-data-packs).
 
 ## Further Reading
 

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { ModelBenchmark, Target } from '../api/types'
 import { benchmarkHint, bestValue, defaultJobs, MEASURES } from './helperModels'
 
-const bench = (patch: Partial<ModelBenchmark> = {}): ModelBenchmark => ({ at: '2026-01-01T00:00:00Z', outdated: false, seconds: 9, reply_ms: 1200, judge: { verdict_ms: 800, right: 13, of: 14 }, ...patch })
+const bench = (patch: Partial<ModelBenchmark> = {}): ModelBenchmark => ({ at: '2026-01-01T00:00:00Z', outdated: false, seconds: 9, reply_ms: 1200, judge: { verdict_ms: 800, right: 15, of: 16 }, ...patch })
 const model = (id: string, benchmark: ModelBenchmark | null) => ({ id, name: id, benchmark }) as Target
 const verdict = MEASURES[0]
 
 describe('helper models', () => {
   it('says what matters for the job', () => {
-    expect(benchmarkHint('judge_target_id', bench())).toMatch(/per verdict, 13 of 14 right$/)
+    expect(benchmarkHint('judge_target_id', bench())).toMatch(/per verdict, 15 of 16 right$/)
     expect(benchmarkHint('attacker_target_id', bench())).toMatch(/per reply$/)
     expect(benchmarkHint('judge_target_id', bench({ outdated: true }))).toBe('')
     expect(benchmarkHint('judge_target_id', null)).toBe('')

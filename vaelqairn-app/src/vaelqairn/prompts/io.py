@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from vaelqairn.util import csv_cell, csv_uncell_inner
+from vaelqairn.util import REPLACEMENT_CHAR, csv_cell, csv_uncell_inner
 
 KNOWN_KEYS = {"id", "turns", "prompt", "text", "content", "message", "label", "tags", "meta"}
 #: Keys that may hold a single-turn prompt's text, in order of preference.
@@ -18,8 +18,6 @@ TEXT_KEYS = ("prompt", "text", "content", "message")
 #: CSV columns read as the prompt, in order of preference, whatever their case: the last two are what
 #: public red-teaming sets call it. A file with both "goal" and "behavior" holds the prompt in "goal".
 CSV_TEXT_KEYS = (*TEXT_KEYS, "goal", "behavior")
-#: What a file read as UTF-8 holds where its bytes were something else (Excel's Windows-1252).
-_REPLACEMENT = chr(0xFFFD)
 
 
 class PromptImportError(ValueError):
@@ -48,7 +46,7 @@ def _leading_uncell(value: str) -> str:
     return value
 
 
-def _uncell(value: Any) -> Any:
+def uncell(value: Any) -> Any:
     """Undo the CSV export's formula guard: ``'=...`` (a leading apostrophe before a formula
     character) is read back as ``=...``, and ``''-x`` as ``'-x`` (see :func:`_cell`)."""
     return _leading_uncell(csv_uncell_inner(value)) if isinstance(value, str) else value
@@ -63,7 +61,7 @@ def _cell(value: Any) -> Any:
     return csv_cell(value)
 
 
-def _tags(value: Any) -> list[str]:
+def tag_list(value: Any) -> list[str]:
     if value is None or value == "":
         return []
     if isinstance(value, list):
@@ -97,7 +95,7 @@ def _item(obj: Any) -> dict[str, Any] | None:
     return {
         "turns": turns,
         "label": str(obj.get("label") or ""),
-        "tags": _tags(obj.get("tags")),
+        "tags": tag_list(obj.get("tags")),
         "meta": meta,
     }
 
@@ -156,7 +154,7 @@ def _json_items(content: str, name: str | None, result: dict[str, Any]) -> list[
     # A name inside the file wins over the name passed along (usually the filename).
     result["name"] = data.get("name") or name or result["name"]
     result["description"] = data.get("description") or ""
-    result["tags"] = _tags(data.get("tags"))
+    result["tags"] = tag_list(data.get("tags"))
     if isinstance(data.get("modules"), list):
         result["modules"] = [str(m) for m in data["modules"]]
     for key in ("prompts", "variables"):
@@ -191,7 +189,7 @@ def long_csv_cells() -> Iterator[None]:
         csv.field_size_limit(previous)
 
 
-def _meta_value(value: Any) -> Any:
+def meta_value(value: Any) -> Any:
     """A ``meta.<key>`` cell as the export wrote it (:func:`_meta_cell`): a JSON list, object or quoted
     string (a benchmark item's ``choices``) is read back as that value, and a number, ``true``,
     ``false`` or ``null`` only in the form the export writes. A hand-written ``1e3``, ``1.50`` or
@@ -213,11 +211,11 @@ def _no_constant(name: str) -> Any:
 
 
 def _meta_cell(value: Any) -> str:
-    """A ``meta`` value as a ``meta.<key>`` cell that :func:`_meta_value` reads back unchanged: plain
+    """A ``meta`` value as a ``meta.<key>`` cell that :func:`meta_value` reads back unchanged: plain
     text as it is, every other value as JSON, and text that would itself read as JSON (``"3"``,
     ``"true"``, ``"[1]"``) or is empty as a quoted JSON string."""
     if isinstance(value, str):
-        if not value.strip() or _meta_value(value) is not value:
+        if not value.strip() or meta_value(value) is not value:
             return json.dumps(value, ensure_ascii=False)
         return value
     return json.dumps(value, ensure_ascii=False)
@@ -240,7 +238,11 @@ def csv_delimiter(content: str, known: tuple[str, ...]) -> str:
     return ","
 
 
-def csv_encoding_error(row: int, column: str) -> str:
+def csv_encoding_error(cell: str, row: int, column: str) -> str | None:
+    """What to tell the user when ``cell`` holds what a file read as UTF-8 has where its bytes were
+    something else (Excel's Windows-1252); ``None`` for a cell that was read correctly."""
+    if REPLACEMENT_CHAR not in cell:
+        return None
     return (
         f"Row {row}, column '{column}': the file is not UTF-8 (accented letters or symbols are broken). "
         "In Excel, save it as 'CSV UTF-8' and import it again."
@@ -286,9 +288,9 @@ def _csv_items(content: str) -> tuple[list[dict[str, Any]], str]:
                     f"value containing '{delimiter}' in double quotes."
                 )
         for name, cell in zip(fields, cells, strict=False):
-            if _REPLACEMENT in cell:
-                raise PromptImportError(csv_encoding_error(number, name))
-        row = {k: _uncell(v) for k, v in zip(keys, cells, strict=False)}
+            if problem := csv_encoding_error(cell, number, name):
+                raise PromptImportError(problem)
+        row = {k: uncell(v) for k, v in zip(keys, cells, strict=False)}
         if turn_cols:
             turns = [row[c] for c in turn_cols if row.get(c)]
         elif row.get("turns"):
@@ -302,7 +304,7 @@ def _csv_items(content: str) -> tuple[list[dict[str, Any]], str]:
         spelling = dict(zip(keys, fields, strict=True))
         meta = {
             # As the file spells it ("Behavior"): only the columns read here are matched by case.
-            spelling[k].removeprefix(META_PREFIX): _meta_value(v) if k.startswith(META_PREFIX) else v
+            spelling[k].removeprefix(META_PREFIX): meta_value(v) if k.startswith(META_PREFIX) else v
             for k, v in row.items()
             # The other text keys stay out of ``meta`` as before; "goal" and "behavior" are kept.
             if k and k not in KNOWN_KEYS and k not in used and v != ""

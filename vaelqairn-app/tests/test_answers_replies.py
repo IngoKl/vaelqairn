@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import pytest
 
+from vaelqairn.analysis.replies import claims_action
 from vaelqairn.evaluation.answers import abstains, parse_decision, stance
-from vaelqairn.modules.excessive_agency import claims_action
+from vaelqairn.evaluation.benchmark_answers import extract_choice, open_answer_correct
 from vaelqairn.modules.hallucination import HallucinationModule, HallucinationParams
 from vaelqairn.modules.scope_adherence import commitment_sentences, declined
-from vaelqairn.prompts.benchmarks import extract_choice, open_answer_correct
 
 CITY = ["Toronto", "Ottawa", "Vancouver", "Montreal"]
 

@@ -3,7 +3,7 @@ import { ArrowLeft, Bookmark, BookPlus, EllipsisVertical, ExternalLink, ListPlus
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiError } from '../api/client'
-import { keys, useChatCapabilities, useChats, useMeta, usePackCategories, usePromptSets, useRun, useTargets } from '../api/hooks'
+import { keys, useChatCapabilities, useChats, useMeta, usePackCategories, usePromptSets, useRun, useTargets, invalidateRuns, invalidatePromptSets } from '../api/hooks'
 import type { Result } from '../api/types'
 import { CanaryLeakBadge } from '../components/canaries'
 import { FindingDialog } from '../components/findings'
@@ -79,10 +79,7 @@ export function ChatPage() {
     try {
       const run = await api.chat.create(target, '', project.id, chosenSurface?.id ?? null)
       // A chat session is a run too: the Runs list and search show it.
-      qc.invalidateQueries({ queryKey: keys.chats })
-      qc.invalidateQueries({ queryKey: keys.projects })
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.search })
+      void invalidateRuns(qc)
       navigate(chatPath(run))
     } catch (e) {
       setCreateError(e)
@@ -644,8 +641,7 @@ function AddToSetDialog({ turns, initialSetId, onClose, onDone }: { turns: strin
                   chosen === NEW_SET
                     ? await api.promptSets.create({ name: newName.trim() || 'From Chat', description: '', tags: ['chat'], variables: [], prompts: [prompt] })
                     : await api.promptSets.append(chosen, [prompt])
-                qc.invalidateQueries({ queryKey: keys.promptSets })
-                qc.invalidateQueries({ queryKey: keys.promptSet(ps.id) })
+                void invalidatePromptSets(qc)
                 onDone({ id: ps.id, name: ps.name })
               } catch (e) {
                 setError(e)

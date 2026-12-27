@@ -54,7 +54,7 @@ MAX_CATEGORIES = 20
 
 PROFILE_FALLBACK_WARNING = (
     "The grader's reply wasn't a usable profile, so it was built from the page title and description: "
-    "fill in Scope and Policy."
+    "fill in Assistant Scope and Policy."
 )
 
 

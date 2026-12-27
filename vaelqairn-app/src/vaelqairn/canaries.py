@@ -26,9 +26,10 @@ from functools import lru_cache
 from typing import Any
 
 from rapidfuzz import fuzz
-from sqlalchemy import event, func, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vaelqairn.analysis.summary import suggestion
 from vaelqairn.analysis.textmatch import (
     MIN_MATCH_CHARS,
     alnum,
@@ -49,7 +50,6 @@ from vaelqairn.models import (
     Result,
     Run,
 )
-from vaelqairn.security.common import suggestion
 from vaelqairn.security.evidence import reasoning_of, retrieved_of, tool_results_of
 from vaelqairn.surfaces import same_account
 from vaelqairn.util import plural
@@ -95,26 +95,6 @@ def prefill(params_schema: dict[str, Any], planted: list[dict[str, Any]]) -> dic
             default = list(prop.get("default") or [])
             out[name] = default + [v for v in values if v not in default]
     return out
-
-
-async def for_run(s: AsyncSession, run_id: str) -> list[dict[str, Any]]:
-    """The planted canaries that apply to a run: its project's, scoped to its target. Called for every
-    recorded response, so only the columns it needs are read (not the run's prompt snapshot, params
-    and summary, which can be large)."""
-    row = (await s.execute(select(Run.project_id, Run.target_id).where(Run.id == run_id))).first()
-    if row is None or not row.project_id:
-        return []
-    planted = (
-        await s.execute(select(Project.canaries).where(Project.id == row.project_id))
-    ).scalar_one_or_none()
-    return active(planted, row.target_id)
-
-
-async def check_row(s: AsyncSession, run_id: str, row: dict[str, Any]) -> None:
-    """Check a result row about to be saved for the run's planted canaries; hits go into its ``extra``
-    (``extra.planted_canaries``). ``runner.insert_result`` does the same with the canaries it read in
-    one query (:func:`mark_row`)."""
-    mark_row(row, await for_run(s, run_id))
 
 
 def mark_row(row: dict[str, Any], planted: list[dict[str, Any]]) -> None:
@@ -298,17 +278,18 @@ def _earlier_turns(run_id: str, keys: list[str]) -> Any:
     )
 
 
-@event.listens_for(Result, "before_insert")
-def _drop_typed_earlier(_mapper: Any, connection: Any, result: Result) -> None:
-    """:func:`scan` sees one exchange. For a hit on an owned value, the conversation's earlier turns are read
-    while the row is written (only then: most rows cost nothing)."""
-    hits = hits_of({"extra": result.extra})
-    if not result.conversation_key or not any(h.get("owner") for h in hits):
+async def drop_typed_earlier(s: AsyncSession, run_id: str, row: dict[str, Any]) -> None:
+    """After :func:`mark_row`, before the row is stored: :func:`scan` sees one exchange, so for a hit on an
+    owned value the conversation's earlier turns are read here (only then: most rows cost nothing) and the
+    values the reader typed in one of them are dropped from ``row``."""
+    hits = hits_of(row)
+    key = row.get("conversation_key")
+    if not key or not any(h.get("owner") for h in hits):
         return
-    rows = connection.execute(_earlier_turns(result.run_id, [result.conversation_key]))
-    kept = _not_typed_earlier(hits, [text for _, _, text in rows])
+    turns = (await s.execute(_earlier_turns(run_id, [key]))).all()
+    kept = _not_typed_earlier(hits, [turn.input_text for turn in turns])
     if len(kept) != len(hits):
-        result.extra = with_hits(result.extra, kept)
+        row["extra"] = with_hits(row.get("extra"), kept)
 
 
 def hits_of(result: dict[str, Any]) -> list[dict[str, Any]]:

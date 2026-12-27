@@ -125,9 +125,10 @@ def _same_item(new: dict[str, Any], old: dict[str, Any]) -> bool:
     return urls[0] == urls[1] and new.get("method") == old.get("method")
 
 
-def _restore_masked(new: Any, old: Any) -> Any:
-    """``MASK`` values nested anywhere in ``new`` take the stored value at the same path; a masked
-    value without a stored one becomes empty."""
+def restore_masked(new: Any, old: Any) -> Any:
+    """``MASK`` values nested anywhere in ``new`` take the stored value at the same path in ``old``; a
+    masked value without a stored one becomes empty. (Free-form structures use it directly, e.g. a
+    target's delivery channels; a connector config goes through :func:`merge_secrets`.)"""
     if isinstance(new, dict):
         stored = old if isinstance(old, dict) else {}
         out: dict[Any, Any] = {}
@@ -136,7 +137,7 @@ def _restore_masked(new: Any, old: Any) -> Any:
                 prev = stored.get(k)
                 out[k] = prev if isinstance(prev, str) else ""
             else:
-                out[k] = _restore_masked(v, stored.get(k))
+                out[k] = restore_masked(v, stored.get(k))
         return out
     if isinstance(new, list):
         stored_list = old if isinstance(old, list) else []
@@ -145,7 +146,7 @@ def _restore_masked(new: Any, old: Any) -> Any:
             prev = stored_list[i] if i < len(stored_list) else None
             if isinstance(v, dict) and isinstance(prev, dict) and not _same_item(v, prev):
                 prev = None
-            items.append(_restore_masked(v, prev))
+            items.append(restore_masked(v, prev))
         return items
     if isinstance(new, str):
         return _restore_url(new, old)
@@ -164,11 +165,11 @@ def merge_secrets(new: dict[str, Any], old: dict[str, Any], config_model: type[B
         elif isinstance(v, dict):
             stored = old_value if isinstance(old_value := old.get(name), dict) else {}
             out[name] = {k: (stored.get(k, "") if x == MASK else x) for k, x in v.items()}
-    return _restore_masked(out, old)
+    return restore_masked(out, old)
 
 
 #: Keys that look like credentials (used inside request bodies, and for connectors that are not
-#: installed, whose secret fields are unknown; ``api.targets`` masks and exports with the same rules).
+#: installed, whose secret fields are unknown; ``target_editing`` masks and exports with the same rules).
 _SECRETISH_KEY = re.compile(
     r"(api_?key|token|secret|passw|pwd|credential|cookie|authorization)", re.IGNORECASE
 )
@@ -205,11 +206,12 @@ def _secretish(key: str) -> bool:
 _URL_PASSWORD = re.compile(r"(?<=://)([^/?#@:]*:)([^/?#\s]+)(?=@)")
 #: A query parameter as ``(?name=, value)``.
 _URL_PARAM = re.compile(r"([?&]([^=&#\s]+)=)([^&#\s]*)")
-#: Query parameter names that carry a credential. Narrow on purpose: ``max_tokens`` or ``sort_key``
-#: must stay readable and must not have their values scrubbed.
+#: Query parameter names that carry a credential. Narrow on purpose (whole names and endings, where
+#: :data:`_SECRETISH_KEY` searches a config key anywhere): a recorded URL is evidence, so ``max_tokens``,
+#: ``token_count`` or ``sort_key`` must stay readable and must not have their values scrubbed.
 _URL_SECRET_PARAM = re.compile(
-    r"^(?:key|sig|auth|jwt)$|(?:api|access|subscription|private|app|client|auth)[_-]?key$"
-    r"|(?:token|secret|signature|password|passwd|pwd|credential|apikey)$",
+    r"^(?:key|sig|auth)$|(?:api|access|subscription|private|app|client|auth)[_-]?key$"
+    r"|(?:token|secret|signature|password|passwd|pwd|credentials?|apikey|jwt|ticket|cookie|authorization)$",
     re.IGNORECASE,
 )
 _URL_SCHEMES = ("http://", "https://", "ws://", "wss://")
@@ -217,6 +219,13 @@ _URL_SCHEMES = ("http://", "https://", "ws://", "wss://")
 #: wherever it occurs only when it is this long: ``Bearer EMPTY`` or ``?key=1`` would blank records.
 _MIN_URL_SECRET_LEN = 6
 _MIN_TOKEN_LEN = 8
+
+
+def url_credential_param(name: str) -> bool:
+    """Whether a query parameter of this name carries a credential (``?access_token=``, ``?ticket=``). The one
+    rule for URLs: what the cURL import moves to a secret field or warns about is what :func:`redact_url`
+    and the scrubbing of records remove."""
+    return bool(_URL_SECRET_PARAM.search(name))
 
 
 def _url_credential(value: str) -> bool:
@@ -230,7 +239,7 @@ def _redact_url(value: str, replacement: str) -> str:
         return value
     value = _URL_PASSWORD.sub(lambda m: m[1] + (replacement if _url_credential(m[2]) else m[2]), value)
     return _URL_PARAM.sub(
-        lambda m: m[1] + (replacement if _URL_SECRET_PARAM.search(m[2]) and _url_credential(m[3]) else m[3]),
+        lambda m: m[1] + (replacement if url_credential_param(m[2]) and _url_credential(m[3]) else m[3]),
         value,
     )
 
@@ -240,7 +249,7 @@ def _url_secrets(value: str) -> list[str]:
     if not value.lower().startswith(_URL_SCHEMES):
         return []
     found = [m[2] for m in _URL_PASSWORD.finditer(value)]
-    found += [m[3] for m in _URL_PARAM.finditer(value) if _URL_SECRET_PARAM.search(m[2])]
+    found += [m[3] for m in _URL_PARAM.finditer(value) if url_credential_param(m[2])]
     return [
         form
         for v in found
@@ -331,12 +340,6 @@ def hide_unknown_secrets(
         elif _secretish(str(k)) and isinstance(v, dict):
             out[k] = _per_value(v, replacement)
     return out
-
-
-def blank_nested_credentials(config: dict[str, Any]) -> dict[str, Any]:
-    """For target export files: credential-looking headers and request-body keys at any depth (e.g. a
-    login setup request's literal password) are blanked; env references and placeholders stay."""
-    return _redact_nested(dict(config), replacement="", header_mask="")
 
 
 def redact_config(config: dict[str, Any], config_model: type[BaseModel] | None) -> dict[str, Any]:
@@ -470,17 +473,12 @@ def mask_nested(value: Any) -> Any:
     return _redact_nested(value, replacement=MASK, header_mask=MASK)
 
 
-def restore_masked(new: Any, old: Any) -> Any:
-    """``MASK`` values nested anywhere in ``new`` take the stored value at the same path in ``old`` (a
-    masked value without a stored one becomes empty)."""
-    return _restore_masked(new, old)
-
-
 def redact_nested(value: Any) -> Any:
     """For snapshots: credential-looking headers and request-body keys at any depth are removed."""
     return _redact_nested(value)
 
 
 def blank_nested(value: Any) -> Any:
-    """For export files: credential-looking headers and request-body keys at any depth are blanked."""
+    """For export files: credential-looking headers and request-body keys at any depth (e.g. a login
+    setup request's literal password) are blanked; env references and placeholders stay."""
     return _redact_nested(value, replacement="", header_mask="")

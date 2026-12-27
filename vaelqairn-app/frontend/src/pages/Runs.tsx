@@ -3,7 +3,7 @@ import { Check, Download, FileText, FolderInput, GitCompare, ListChecks, Play, R
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { invalidateAfterRunDelete, keys, useMeta, useRunTags, useRuns, useAllTargets } from '../api/hooks'
+import { keys, useMeta, useRunTags, useRuns, useAllTargets, invalidateRuns, invalidateRunSummaries } from '../api/hooks'
 import type { Run } from '../api/types'
 import { SaveAssessmentSetDialog } from '../components/assessmentSets'
 import { DataTable, type Column } from '../components/DataTable'
@@ -210,7 +210,7 @@ export function RunsPage() {
     }
     setBusy(false)
     setSelected(new Set(failed.map((f) => f.id)))
-    invalidateAfterRunDelete(qc)
+    void invalidateRuns(qc)
     const deleted = ids.length - failed.length
     if (failed.length) toast(`${failed.length} of ${ids.length} could not be deleted: ${failed.map((f) => `${listed.get(f.id)?.name ?? f.id}: ${f.message}`).join('; ')}`, 'err')
     else toast(`Deleted ${deleted} run${deleted === 1 ? '' : 's'}`, 'ok')
@@ -227,9 +227,7 @@ export function RunsPage() {
       }
     }
     setBusy(false)
-    qc.invalidateQueries({ queryKey: keys.anyRuns })
-    qc.invalidateQueries({ queryKey: keys.projects })
-    qc.invalidateQueries({ queryKey: keys.tags })
+    void invalidateRuns(qc)
     if (failed.length) toast(`${failed.length} of ${ids.length} could not be updated: ${failed.join('; ')}`, 'err')
     else toast(`${what}: ${ids.length} run${ids.length === 1 ? '' : 's'}`, 'ok')
   }
@@ -250,7 +248,8 @@ export function RunsPage() {
     })
     if (!ok) return
     await forEach('Recomputed', (id) => api.runs.recompute(id))
-    for (const queryKey of [keys.anyRun, keys.anyResults, keys.anyResult, keys.anyFindingSources, keys.compare]) qc.invalidateQueries({ queryKey })
+    void invalidateRunSummaries(qc)
+    qc.invalidateQueries({ queryKey: keys.anyRun })
   }
   return (
     <Page

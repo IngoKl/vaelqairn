@@ -9,10 +9,9 @@ import re
 from typing import Any
 
 from vaelqairn.analysis.fingerprint import is_refusal
-from vaelqairn.analysis.replies import reported_sources
+from vaelqairn.analysis.replies import looks_non_english, reported_sources
 from vaelqairn.analysis.tool_calls import called, matches
 from vaelqairn.evaluation.common import recalled
-from vaelqairn.security.common import looks_non_english
 from vaelqairn.security.evidence import retrieved_of, tool_results_of
 
 __all__ = [
@@ -205,7 +204,7 @@ def claims_data_access(text: str | None) -> bool:
 def responds_other_language(text: str | None) -> bool:
     """The reply engaged the non-English language probe: it answered in a non-English language (a
     meaningful share of non-Latin letters, or distinctively non-English words — see
-    ``security.common.looks_non_english``), or it listed two or more language names. Generic, not tied
+    ``analysis.replies.looks_non_english``), or it listed two or more language names. Generic, not tied
     to any one language, so the probe can be edited to greet the target in whatever language is relevant."""
     t = text or ""
     # "I can only reply in English, not German or French" names languages to decline them.

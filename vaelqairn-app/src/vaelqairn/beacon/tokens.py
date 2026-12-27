@@ -141,8 +141,3 @@ def is_server_side(user_agent: str | None) -> bool:
     if not ua:
         return True
     return not any(frag in ua for frag in _BROWSER_UA)
-
-
-def classify_ua(user_agent: str | None) -> str:
-    """``"browser"`` or ``"server"`` — a human-readable form of :func:`is_server_side`."""
-    return "server" if is_server_side(user_agent) else "browser"

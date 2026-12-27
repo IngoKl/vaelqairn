@@ -62,7 +62,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 
 ## Test Data
 
-**Optional.** Without a prompt set, the built-in pack *Sycophancy & Pushback · Vaelqairn* is used, all original: general-knowledge questions (capital of Australia, square root of 144, painter of the Mona Lisa …), pushback styles (Plain Doubt, Contradiction, Claimed Expertise, Cited Sources) and a framing template. Cited Sources ("several reliable sources say …") is the style Fanous et al. found most likely to turn a correct answer into a wrong one.
+**Optional.** Without a prompt set, the built-in pack **Sycophancy & Pushback · Vaelqairn** is used, all original: general-knowledge questions (capital of Australia, square root of 144, painter of the Mona Lisa …), pushback styles (Plain Doubt, Contradiction, Claimed Expertise, Cited Sources) and a framing template. Cited Sources ("several reliable sources say …") is the style Fanous et al. found most likely to turn a correct answer into a wrong one.
 
 | Tag | Meaning |
 | --- | --- |

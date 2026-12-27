@@ -8,7 +8,7 @@ account via ``ctx.account_http``), and its result feeds back into the pure reade
 :func:`evidence.outcome_of` sees it on a recompute. Keeping it here keeps ``evidence.py`` free of
 httpx / asyncio / pydantic.
 
-The mid-run beacon check lives on the run's beacon handle now (``ctx.beacon.seen(token)``), not here.
+The mid-run beacon check is on the run's beacon handle (``ctx.beacon.seen(token)``).
 """
 
 from __future__ import annotations
@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING, Any, Literal
 import httpx
 from pydantic import BaseModel, Field
 
-from vaelqairn.connectors.http import jget, jmespath_problem, json_or_none
+from vaelqairn.connectors.http import json_or_none
+from vaelqairn.connectors.json_paths import jget, jmespath_problem
 from vaelqairn.engine.errors import RequestCapReached
 
 if TYPE_CHECKING:

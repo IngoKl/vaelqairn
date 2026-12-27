@@ -1,5 +1,5 @@
 """Exceptions that stop a run cleanly. A leaf module (no imports of its own), so modules and the security
-layer can catch them without importing the engine (``engine.conversation`` re-exports them)."""
+layer can catch them without importing the engine."""
 
 from __future__ import annotations
 

@@ -34,7 +34,7 @@ async def test_launch_with_and_without_project(api: Api):
     await api.post("/api/projects", {"name": "X", "target_ids": ["nope"]}, expect=400)
 
     run = await api.run("batch", t2["id"], ps["id"], project_id=p["id"])
-    assert run["project_id"] == p["id"] and run["project_name"] == "P"
+    assert run["project_id"] == p["id"]
     project = await api.get(f"/api/projects/{p['id']}")
     assert [m["run"]["id"] for m in project["runs"]] == [run["id"]] and project["runs"][0]["in_report"]
     assert project["target_ids"] == [t["id"], t2["id"]]  # a target the project's runs use joins it
@@ -78,7 +78,7 @@ async def test_filters_and_moving_runs(api: Api):
 
     # PATCH moves the run with its membership (to the end, notes kept) and its findings
     r = await api.client.patch(f"/api/runs/{r1['id']}", json={"project_id": b["id"]})
-    assert r.status_code == 200 and r.json()["project_id"] == b["id"] and r.json()["project_name"] == "B"
+    assert r.status_code == 200 and r.json()["project_id"] == b["id"]
     pb = await api.get(f"/api/projects/{b['id']}")
     assert [(m["run"]["id"], m["run"]["notes"]) for m in pb["runs"]] == [
         (r3["id"], ""),
@@ -158,7 +158,7 @@ async def test_report_includes_only_runs_in_the_report(api: Api):
     assert "First Run" in html and "Second Run" in html and "Chat Run" not in html
     assert "Project Finding" in html and "Elsewhere" not in html
 
-    out = await api.client.delete(f"/api/projects/{p['id']}/runs/{first['id']}")
+    out = await api.client.patch(f"/api/projects/{p['id']}/runs/{first['id']}", json={"in_report": False})
     assert [m["in_report"] for m in out.json()["runs"] if m["run"]["id"] == first["id"]] == [False]
     assert (await api.get(f"/api/runs/{first['id']}"))["project_id"] == p["id"]  # still in the project
     r = await api.client.patch(f"/api/projects/{p['id']}/runs/{chat['id']}", json={"in_report": True})
@@ -196,14 +196,12 @@ async def test_findings_belong_to_one_project(api: Api):
         loose["id"]: "project",
     }
     assert await api.get("/api/findings", project_id=a["id"]) == []
-    # taking a finding out of a project returns it to its run's project, else to General
-    left = (await api.client.delete(f"/api/projects/{b['id']}/findings/{by_run['id']}")).json()
-    assert by_run["id"] not in {f["id"] for f in left}
-    assert (await api.get(f"/api/findings/{by_run['id']}"))["project_id"] == a["id"]
-    await api.client.delete(f"/api/projects/{b['id']}/findings/{direct['id']}")
+    # a finding leaves a project by moving to another one: back to its run's, or to General
+    back = await api.post(f"/api/projects/{a['id']}/findings", {"finding_ids": [by_run["id"]]})
+    assert [(f["id"], f["via"]) for f in back] == [(by_run["id"], "run")]
+    assert by_run["id"] not in {f["id"] for f in await api.get("/api/findings", project_id=b["id"])}
+    await api.post(f"/api/projects/{general['id']}/findings", {"finding_ids": [direct["id"]]})
     assert (await api.get(f"/api/findings/{direct['id']}"))["project_id"] == general["id"]
-    r = await api.client.delete(f"/api/projects/{general['id']}/findings/{direct['id']}")
-    assert r.status_code == 400
 
 
 async def test_chat_sessions_live_in_a_project(api: Api):

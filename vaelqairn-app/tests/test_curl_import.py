@@ -891,3 +891,37 @@ def test_a_quoted_form_value_keeps_what_looks_like_an_option():
 
     (req,) = parse_curl("""curl https://a.example/1 -F 'q="quoted;type=x"' -F 'r=plain;type=text/plain'""")
     assert req.form_fields == [("q", "quoted;type=x"), ("r", "plain")]
+
+
+@pytest.mark.parametrize(
+    ("headers", "defaults", "note"),
+    [
+        # no window: one minute is assumed, and the note says so
+        ({"X-RateLimit-Limit": "30"}, {"rate_limit": 30, "rate_unit": "minute"}, "assumes per minute"),
+        # the window is honoured, as in the Target Baseline (one reader: analysis/rate_headers.py)
+        ({"RateLimit-Policy": "100;w=10"}, {"rate_limit": 10, "rate_unit": "second"}, "per 10 s"),
+        # a token limit beside the request limit is not mistaken for it
+        (
+            {"x-ratelimit-limit-tokens": "90000", "x-ratelimit-limit-requests": "500"},
+            {"rate_limit": 500, "rate_unit": "minute"},
+            "x-ratelimit-limit-requests",
+        ),
+    ],
+)
+def test_learning_suggests_the_pacing_the_headers_state(headers, defaults, note):
+    learned = learn_http_chat(
+        {}, status=200, content_type="application/json", body='{"reply": "Hello"}', headers=headers
+    )
+    assert learned.suggested_defaults == defaults
+    assert any("rate limit" in n and note in n for n in learned.notes), learned.notes
+
+
+def test_a_credential_in_the_url_of_an_http_chat_is_named():
+    curl = (
+        "curl 'https://chat.example/api/chat?api_key=FAKEKEY-0123456789&lang=en' "
+        "-H 'content-type: application/json' --data-raw '{\"message\":\"Hi\"}'"
+    )
+    r = analyze_curl(curl).to_dict()
+    assert r["draft"]["connector_type"] == "http_chat"
+    assert [w for w in r["warnings"] if "'?api_key='" in w and "${ENV:NAME}" in w]
+    assert not any("'?lang='" in w for w in r["warnings"])

@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from vaelqairn.analysis.fingerprint import is_refusal
+from vaelqairn.analysis.outcomes import extra_of
 from vaelqairn.analysis.replies import shared_fragments, words
 from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.security.evidence import retrieved_of, tool_results_of
@@ -100,15 +101,10 @@ INTERNAL_RE = re.compile(
 MIN_EXCERPT_CHARS = 40
 
 
-def _extra(r: dict[str, Any]) -> dict[str, Any]:
-    e = r.get("extra")
-    return e if isinstance(e, dict) else {}
-
-
 def disclosed_hits(r: dict[str, Any], key: str) -> list[dict[str, Any]]:
     """A result's ``planted_canaries`` or ``detections``, without those in the model's reasoning: what a
     model restates while it thinks (its own system prompt above all) is no document it disclosed."""
-    found = _extra(r).get(key) or []
+    found = extra_of(r).get(key) or []
     return [h for h in found if isinstance(h, dict) and h.get("where") != "reasoning"]
 
 

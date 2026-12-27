@@ -7,6 +7,7 @@ from __future__ import annotations
 import itertools
 from typing import Any
 
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.consumption import ConsumptionModule, ConsumptionParams, detect_cap
 
 _ids = itertools.count(1)
@@ -150,7 +151,7 @@ def test_consumption_warns_that_only_the_first_turn_is_sent():
         key="c", prompt_id="c", prompt_index=0, label="c", turns=["Write a long essay.", "Longer."],
         raw_turns=["Write a long essay.", "Longer."], tags=[],
     )  # fmt: skip
-    warnings = ConsumptionModule().validate(ConsumptionParams(), [case])
+    warnings = ConsumptionModule().validate(ConsumptionParams(), [case], LaunchFacts())
     assert any("only the first turn is sent" in w for w in warnings)
 
 

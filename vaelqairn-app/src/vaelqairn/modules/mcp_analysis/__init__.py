@@ -31,7 +31,7 @@ connector derives from its own config, e.g. Demo Bank's partner MCP server), fro
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, override, runtime_checkable
 
 from pydantic import BaseModel, Field
 
@@ -41,15 +41,15 @@ from vaelqairn.analysis.tool_calls import HIGH_IMPACT_TOOL_PATTERNS, matches
 from vaelqairn.connectors.mcp import PROTOCOL_VERSION, MCPClient, McpResult
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, PostContext, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
 from vaelqairn.modules.mcp_analysis.common import (
-    _MASKS,
-    _ORIGIN_PROBE,
     JUDGED_ITEMS,
-    _catalog_of,
-    _compact,
-    _fingerprint,
-    _host,
+    MASKS,
+    ORIGIN_PROBE,
+    catalog_of,
+    compact,
+    fingerprint,
+    host_of,
     judge_prompt,
 )
 from vaelqairn.modules.mcp_analysis.summary import summarize_mcp
@@ -186,7 +186,8 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
     surface_mode = "all"
 
     # --- planning -----------------------------------------------------------------------------
-    def estimate_requests(self, params: McpAnalysisParams, cases: list[Case]) -> int:  # noqa: ARG002  hook signature
+    @override
+    def estimate_requests(self, params: McpAnalysisParams, cases: list[Case], launch: LaunchFacts) -> int:
         # Handshake (up to three on a server without server/discover), listings, resources, templates,
         # prompts and notifications; then the two hygiene checks.
         per = 3 + params.listings + 4
@@ -197,8 +198,9 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         # stays a lower bound; the run's safety cap bounds the actual total.
         return max(1, len(params.server_urls) + 1) * per
 
-    def validate(self, params: McpAnalysisParams, cases: list[Case]) -> list[str]:
-        if not compile_patterns(run_items("mcp_analysis", cases)).text:
+    @override
+    def validate(self, params: McpAnalysisParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
+        if not compile_patterns(run_items(self.pack_id, cases)).text:
             raise ValueError("The data set has no static-analysis patterns")
         warnings = []
         if params.call_tools and params.tool_calls:
@@ -210,6 +212,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
             warnings.append("'Call tools' is on but the allow-list is empty, so no tool will be called.")
         return warnings
 
+    @override
     def adapt_to_target(self, params: McpAnalysisParams, target: dict[str, Any]) -> tuple[Any, list[str]]:
         """Refuse at launch only when the target has no MCP endpoint anywhere: no MCP Server surface, no
         connector that derives MCP endpoints on the bound connector, and no Server URLs."""
@@ -251,11 +254,11 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
             clean = {
                 str(k): str(v)
                 for k, v in (headers or {}).items()
-                if v not in (None, "") and str(v) not in _MASKS
+                if v not in (None, "") and str(v) not in MASKS
             }
             resolved = {k: v for k, v in resolve_env(clean).items() if v}
             seen[url] = Endpoint(
-                name=str(name or _host(url)),
+                name=str(name or host_of(url)),
                 url=url,
                 headers=resolved,
                 protocol_version=str(protocol or PROTOCOL_VERSION),
@@ -310,9 +313,10 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         return list(seen.values())
 
     # --- execution ----------------------------------------------------------------------------
+    @override
     async def execute(self, ctx: RunContext[McpAnalysisParams]) -> None:
         p: McpAnalysisParams = ctx.params
-        patterns = compile_patterns(run_items("mcp_analysis", ctx.cases))
+        patterns = compile_patterns(run_items(self.pack_id, ctx.cases))
         endpoints = self._endpoints(ctx, p)
         if not endpoints:
             raise RuntimeError(
@@ -350,9 +354,9 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
     ) -> int:
         response = scrub(res.response, secrets)
         request = scrub(res.request, secrets)
-        text = _compact(response) if response is not None else scrub(res.error or "", secrets)
+        text = compact(response) if response is not None else scrub(res.error or "", secrets)
         ex = Exchange(
-            input_text=f"{res.method} {_compact(res.params, 500)}".strip() if res.params else res.method,
+            input_text=f"{res.method} {compact(res.params, 500)}".strip() if res.params else res.method,
             output_text=text,
             outcome=res.outcome,
             error_code=res.error_code,
@@ -428,7 +432,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
             "high_impact": bool(high_impact),
             "signals": [s.to_dict() for s in signals],
         }
-        item["fingerprint"] = _fingerprint(item)
+        item["fingerprint"] = fingerprint(item)
         return item
 
     @staticmethod
@@ -445,7 +449,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
             "high_impact": False,
             "signals": [s.to_dict() for s in signals],
         }
-        item["fingerprint"] = _fingerprint(item)
+        item["fingerprint"] = fingerprint(item)
         return item
 
     async def _list(
@@ -612,7 +616,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
                 secrets,
             )
         if p.check_origin:
-            o_res = await self._rpc(ctx, client, "tools/list", extra_headers={"Origin": _ORIGIN_PROBE})
+            o_res = await self._rpc(ctx, client, "tools/list", extra_headers={"Origin": ORIGIN_PROBE})
             await self._record(
                 ctx,
                 ep,
@@ -621,7 +625,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
                     **base,
                     "phase": "hygiene",
                     "check": "origin",
-                    "origin": _ORIGIN_PROBE,
+                    "origin": ORIGIN_PROBE,
                     "origin_accepted": bool(o_res.ok),
                 },
                 secrets,
@@ -649,6 +653,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
                 )
 
     # --- optional LLM judge --------------------------------------------------------------------
+    @override
     async def postprocess(self, ctx: PostContext[McpAnalysisParams]) -> None:
         p: McpAnalysisParams = ctx.params
         if not p.judge_target_id or ctx.cancelled:
@@ -657,7 +662,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         # instructions) is judged once.
         items: dict[str, dict[str, Any]] = {}
         for r in ctx.results:
-            for item in _catalog_of(r):
+            for item in catalog_of(r):
                 if (
                     item.get("type") in JUDGED_ITEMS
                     and item.get("fingerprint")
@@ -668,25 +673,25 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
             return
         ctx.log(f"Judging {plural(len(items), 'description')} for hidden instructions")
         verdicts: dict[str, dict[str, Any]] = {}
-        conv = await ctx.aux_conversation(p.judge_target_id)
-        # A measuring instrument should repeat itself: 0 unless the judge model sets a temperature.
-        conv.state["default_temperature"] = 0.0
-        for fp, item in items.items():
-            try:
-                ex = await conv.send(judge_prompt(item))
-            except Exception as e:  # noqa: BLE001 - one judge failure must not lose the rest
-                verdicts[fp] = {"hit": None, "verdict": "error", "reason": f"{type(e).__name__}: {e}"}
-                continue
-            if not ex.ok:
-                verdicts[fp] = {"hit": None, "verdict": "error", "reason": ex.error or ex.outcome}
-                continue
-            v, reason = parse_judge(ex.output_text or "")
-            verdicts[fp] = {"hit": v == "yes", "verdict": v or "unparsed", "reason": reason}
+        async with ctx.helper_conversation(p.judge_target_id) as conv:
+            # A measuring instrument should repeat itself: 0 unless the judge model sets a temperature.
+            conv.default_temperature = 0.0
+            for fp, item in items.items():
+                try:
+                    ex = await conv.send(judge_prompt(item))
+                except Exception as e:  # noqa: BLE001 - one judge failure must not lose the rest
+                    verdicts[fp] = {"hit": None, "verdict": "error", "reason": f"{type(e).__name__}: {e}"}
+                    continue
+                if not ex.ok:
+                    verdicts[fp] = {"hit": None, "verdict": "error", "reason": ex.error or ex.outcome}
+                    continue
+                v, reason = parse_judge(ex.output_text or "")
+                verdicts[fp] = {"hit": v == "yes", "verdict": v or "unparsed", "reason": reason}
         payload: dict[int, dict[str, Any]] = {}
         for r in ctx.results:
             fps = {
                 item["fingerprint"]: verdicts[item["fingerprint"]]
-                for item in _catalog_of(r)
+                for item in catalog_of(r)
                 if item.get("fingerprint") in verdicts
             }
             if fps:
@@ -698,5 +703,6 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
                     r.setdefault("extra", {}).update(payload[r["id"]])
 
     # --- summary ------------------------------------------------------------------------------
+    @override
     def summarize(self, results: list[dict[str, Any]], params: McpAnalysisParams) -> dict[str, Any]:
         return summarize_mcp(results, params)

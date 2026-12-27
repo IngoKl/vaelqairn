@@ -14,6 +14,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from typing import override
 
 import httpx
 
@@ -74,6 +75,7 @@ class _Extractor(HTMLParser):
         self._heading_tag: str | None = None
         self._heading_buf: list[str] = []
 
+    @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "html" and not self.lang:
             self.lang = (dict(attrs).get("lang") or "").strip()[:20]
@@ -94,12 +96,14 @@ class _Extractor(HTMLParser):
         if tag in _BLOCK:
             self._chunks.append("\n")
 
+    @override
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "meta":
             self._meta(dict(attrs))
         elif tag == "br":
             self._chunks.append("\n")
 
+    @override
     def handle_endtag(self, tag: str) -> None:
         if tag in _SKIP:
             self._skip_depth = max(0, self._skip_depth - 1)
@@ -114,6 +118,7 @@ class _Extractor(HTMLParser):
         if tag in _BLOCK:
             self._chunks.append("\n")
 
+    @override
     def handle_data(self, data: str) -> None:
         if self._skip_depth:
             return

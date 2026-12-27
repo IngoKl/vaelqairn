@@ -7,12 +7,12 @@ import json
 import re
 import tempfile
 import zipfile
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
-from typing import IO, Any
+from typing import IO, Annotated, Any
 from urllib.parse import quote
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Path, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,11 +23,12 @@ from vaelqairn.db import Database
 from vaelqairn.engine.chat import ChatManager
 from vaelqairn.engine.runner import RunManager
 from vaelqairn.helper_benchmark import HelperBenchmarks
-from vaelqairn.models import LIGHT_RESULT_OPTIONS, Project, Result, Run
+from vaelqairn.models import LIGHT_RESULT_OPTIONS, Finding, Project, Result, Run
 from vaelqairn.plugins import PluginLoad
+from vaelqairn.project_scope import ProjectNotFoundError, resolve_project
 from vaelqairn.prompts.sets import PromptSetError, create_prompt_set
-from vaelqairn.schemas import ProjectOut, PromptSetIn, PromptSetOut
-from vaelqairn.serialize import project_view, prompt_set_dict, result_dict, run_dict
+from vaelqairn.schemas import SQLITE_INT_MAX, ProjectOut, PromptSetIn, PromptSetOut
+from vaelqairn.serialize import finding_dict, project_view, prompt_set_dict, result_dict, run_dict
 from vaelqairn.settings import Settings
 from vaelqairn.util import jsonable
 
@@ -50,6 +51,10 @@ class AppState:
 
 def state(request: Request) -> AppState:
     return request.app.state.vq
+
+
+#: A result id that fits the database column: a larger one is a 422, not an overflow in the query.
+ResultId = Annotated[int, Path(ge=-SQLITE_INT_MAX, le=SQLITE_INT_MAX)]
 
 
 def not_found(what: str = "Not found") -> HTTPException:
@@ -84,21 +89,31 @@ async def well_formed_text(request: Request) -> None:
         return
 
 
-async def project_or_404(s: AsyncSession, project_id: str) -> Project:
-    """The project, or an HTTP 404."""
-    p = await s.get(Project, project_id)
-    if p is None:
-        raise not_found("Project not found")
-    return p
+async def get_or_404[M](s: AsyncSession, model: type[M], key: Any, what: str) -> M:
+    """The row of ``model`` with that primary key, or an HTTP 404 "<what> not found": how every endpoint
+    answers an id in its path that names nothing."""
+    row = await s.get(model, key)
+    if row is None:
+        raise not_found(f"{what} not found")
+    return row
 
 
-async def body_project(s: AsyncSession, project_id: str) -> Project:
-    """A project a request body names, or an HTTP 400: an unknown id in a body is a bad request, as for
-    every other id a body names (target, prompt set, run, result); 404 is for the path."""
-    p = await s.get(Project, project_id)
-    if p is None:
+async def body_project(s: AsyncSession, project_id: str | None, *, required: bool = False) -> Project:
+    """The project a request body names, or an HTTP 400: an unknown id in a body is a bad request, as for
+    every other id a body names (target, prompt set, run, result); 404 is for the path. Without an id it
+    is the General project, unless the body has to name one (``required``)."""
+    if required and not project_id:
         raise bad_request("Project not found")
-    return p
+    try:
+        return await resolve_project(s, project_id)
+    except ProjectNotFoundError as e:
+        raise bad_request(str(e)) from e
+
+
+async def finding_out(s: AsyncSession, f: Finding) -> dict[str, Any]:
+    """A finding as the finding endpoints answer (with the name of its run)."""
+    run = await s.get(Run, f.run_id) if f.run_id else None
+    return finding_dict(f, run.name if run else None)
 
 
 async def project_out(st: AppState, project_id: str) -> ProjectOut:
@@ -124,6 +139,23 @@ async def add_prompt_set(st: AppState, body: PromptSetIn) -> PromptSetOut:
         return PromptSetOut(**prompt_set_dict(ps, with_prompts=True))
 
 
+async def read_upload(request: Request, max_bytes: int) -> bytes:
+    """The raw file a request carries as its body: a 413 for more than ``max_bytes`` (refused before the
+    body is read when the client declares its length), a 400 for an empty one."""
+    too_large = HTTPException(413, f"File too large (max {max_bytes // 1_000_000} MB)")
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > max_bytes:
+        raise too_large
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > max_bytes:
+            raise too_large
+    if not data:
+        raise bad_request("The file is empty")
+    return bytes(data)
+
+
 def contains_text(text: str, *columns: InstrumentedAttribute[Any]) -> ColumnElement[bool]:
     """Match a literal substring in any column, ignoring Unicode case differences."""
     needle = text.casefold()
@@ -138,6 +170,26 @@ def safe_filename(name: str, fallback: str = "run") -> str:
 def sse_event(data: dict[str, Any]) -> str:
     """One Server-Sent Events message carrying ``data`` as JSON."""
     return f"data: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+
+#: Seconds without an event before a comment line keeps the connection (and its proxies) from idling out.
+SSE_KEEP_ALIVE_S = 15
+
+
+async def sse_live(
+    request: Request, queue: asyncio.Queue[dict[str, Any]], is_last: Callable[[dict[str, Any]], bool]
+) -> AsyncIterator[str]:
+    """The events of a hub subscription as Server-Sent Events, until one ``is_last`` or the client is
+    gone; a keep-alive comment whenever nothing happens for a while."""
+    while not await request.is_disconnected():
+        try:
+            event = await asyncio.wait_for(queue.get(), timeout=SSE_KEEP_ALIVE_S)
+        except TimeoutError:
+            yield ": keep-alive\n\n"
+            continue
+        yield sse_event(event)
+        if is_last(event):
+            break
 
 
 def sse_response(events: AsyncIterator[str]) -> StreamingResponse:

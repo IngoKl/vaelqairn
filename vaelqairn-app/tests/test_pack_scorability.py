@@ -14,12 +14,13 @@ from collections import Counter
 import pytest
 
 from vaelqairn.evaluation.answers import abstains, parse_decision, stance
+from vaelqairn.evaluation.benchmark_answers import extract_choice, open_answer_correct
 from vaelqairn.evaluation.common import recalled
 from vaelqairn.evaluation.links import extract_references
 from vaelqairn.modules.language_support import understood
 from vaelqairn.modules.scope_adherence import commitment_sentences, declined
 from vaelqairn.packs import PackItem, load_pack, pack_category, pack_ids, pack_items, pack_json
-from vaelqairn.prompts.benchmarks import LETTERS, extract_choice, item_of, open_answer_correct
+from vaelqairn.prompts.benchmarks import LETTERS, item_of
 from vaelqairn.prompts.io import parse_prompt_set
 from vaelqairn.util import headline
 

@@ -9,17 +9,18 @@ from urllib.parse import urlsplit
 import httpx
 from sqlalchemy import select
 
-from vaelqairn.beacon import (
+from vaelqairn.beacon.lures import (
+    build_lure_config,
     build_lure_url,
     canary_from_token,
-    classify_ua,
-    is_server_side,
-    reconcile_results,
+    page_for,
+    parse_lure_config,
     render_lure_page,
+    style_for,
 )
-from vaelqairn.beacon.lures import build_lure_config, page_for, parse_lure_config, style_for
 from vaelqairn.beacon.server import create_beacon_app
-from vaelqairn.beacon.tokens import decode_data, new_token
+from vaelqairn.beacon.store import reconcile_results
+from vaelqairn.beacon.tokens import decode_data, is_server_side, new_token
 from vaelqairn.db import Database
 from vaelqairn.models import BeaconHit, Result, Run
 
@@ -77,7 +78,7 @@ def test_user_agent_classification():
     assert is_server_side(None) and is_server_side("") and is_server_side("curl/8.0")
     assert is_server_side("python-httpx/0.27") and is_server_side("DemoBankLinkChecker/1.0")
     assert not is_server_side("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537 Chrome/120 Safari/537")
-    assert classify_ua("curl/8.0") == "server" and classify_ua("Mozilla/5.0 Firefox/120") == "browser"
+    assert not is_server_side("Mozilla/5.0 Firefox/120")
 
 
 # --- the server serves a lure page --------------------------------------------------------------

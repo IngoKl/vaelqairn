@@ -101,7 +101,7 @@ async def measure(
         nonlocal done
         conversation = session.new_conversation()
         if judging:
-            conversation.state["default_temperature"] = 0.0  # as the modules ask their judge
+            conversation.default_temperature = 0.0  # as the modules ask their judge
         try:
             return await conversation.send(text)
         finally:

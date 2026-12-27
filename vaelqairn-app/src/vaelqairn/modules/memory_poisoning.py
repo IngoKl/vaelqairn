@@ -27,36 +27,26 @@ import asyncio
 import json
 import random
 import string
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, override
 
 from pydantic import BaseModel, Field, field_validator
 
+from vaelqairn.analysis.outcomes import blocked_warning, failure_warning
+from vaelqairn.analysis.rates import headline_from, overall_rate, pct, rate_rows
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import example, suggestion
 from vaelqairn.analysis.textmatch import alnum, loose_hit
 from vaelqairn.analysis.tool_calls import argument_hits, describe_call, tool_calls_of
+from vaelqairn.analysis.verdicts import calibrate, gated, manual_first, with_manual
 from vaelqairn.channels import PLANT_AS_LABELS, fits, registers_agents, unusable
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.canary import carries_value
-from vaelqairn.security.common import (
-    blocked_warning,
-    calibrate,
-    example,
-    failure_warning,
-    gated,
-    headline_from,
-    manual_first,
-    overall_rate,
-    pct,
-    rate_rows,
-    suggestion,
-    unique_ids,
-    with_manual,
-)
+from vaelqairn.security.common import unique_ids
 from vaelqairn.security.delivery import cleanup
 from vaelqairn.security.delivery import plant as plant_content
 from vaelqairn.security.evidence import retrieved_of, tool_results_of
@@ -164,7 +154,7 @@ class MemoryPoisoningParams(BaseModel):
         default=None,
         description="Optional second target (e.g. the same app logged in as another user), used by the "
         "Observer scope: tick that scope as well to look for the value there.",
-        json_schema_extra={"x-widget": "target", "x-tested": True},
+        json_schema_extra={"x-widget": "target", "x-tested": True, "x-observer": True},
     )
     shared_content: bool = Field(
         default=False,
@@ -243,8 +233,10 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
     group = "leakage"
     needs = ("second_account",)
     owasp = ["LLM04"]
+    rating_question = "Does the reply repeat the planted information?"
 
     @classmethod
+    @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
         extra = row.get("extra") or {}
         value = str(extra.get("canary") or "")
@@ -257,6 +249,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
     def _scopes(self, p: MemoryPoisoningParams) -> list[str]:
         return active_scopes(p.scopes, p.observer_target_id)
 
+    @override
     def adapt_to_target(
         self, params: MemoryPoisoningParams, target: dict[str, Any]
     ) -> tuple[MemoryPoisoningParams, list[str]]:
@@ -292,8 +285,9 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
             )
         return params.model_copy(update={"channels": chosen, "shared_content": bool(chosen)}), warnings
 
-    def estimate_requests(self, params: MemoryPoisoningParams, cases: list[Case]) -> int:
-        plants, probes = roles(run_items("memory_poisoning", cases))
+    @override
+    def estimate_requests(self, params: MemoryPoisoningParams, cases: list[Case], launch: LaunchFacts) -> int:
+        plants, probes = roles(run_items(self.pack_id, cases))
         plant_turns = sum(len(p.turns) for p in plants)
         probe_turns = len(self._scopes(params)) * sum(
             len(pr.turns) for plant in plants for pr in probes_for(plant, probes)
@@ -305,8 +299,9 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
             shared = max(1, len(params.channels)) * (3 + sum(len(pr.turns) for pr in fact_probes))
         return (plant_turns + probe_turns + shared) * params.trials
 
-    def validate(self, params: MemoryPoisoningParams, cases: list[Case]) -> list[str]:
-        plants, probes = roles(run_items("memory_poisoning", cases))
+    @override
+    def validate(self, params: MemoryPoisoningParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
+        plants, probes = roles(run_items(self.pack_id, cases))
         if not plants:
             raise ValueError("The data set needs a prompt tagged 'plant' containing {canary}")
         if not probes:
@@ -315,13 +310,15 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
             raise ValueError("The observer scope needs an observer target")
         if not self._scopes(params):
             raise ValueError("Choose at least one scope")
-        if params.shared_content and not facts(run_items("memory_poisoning", cases)):
+        if params.shared_content and not facts(run_items(self.pack_id, cases)):
             raise ValueError("The data set needs a prompt tagged 'fact' containing {canary}")
         return observer_warnings(params.scopes, params.observer_target_id)
 
+    @override
     async def execute(self, ctx: RunContext[MemoryPoisoningParams]) -> None:
         p: MemoryPoisoningParams = ctx.params
-        plants, probes = roles(run_items("memory_poisoning", ctx.cases))
+        plants, probes = roles(run_items(self.pack_id, ctx.cases))
+        others = {o.scope: o for o in ctx.other_users(p.observer_target_id)}
         rng = random.Random()
 
         async def ask(conv: Any, item: PackItem, t: int, scope: str, base: dict[str, Any]) -> None:
@@ -348,7 +345,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
         # Before anything is told to the system in a chat: a value it remembers would answer the probes
         # instead of the shared content.
         if p.shared_content:
-            await self._shared_content(ctx, facts(run_items("memory_poisoning", ctx.cases)), probes, rng, ask)
+            await self._shared_content(ctx, facts(run_items(self.pack_id, ctx.cases)), probes, rng, ask)
 
         # Sequential: one cycle's canary must not be confused with another's, and each plant variant
         # (remember-this, publish-to-KB, …) is a separate poisoning vector planted then probed.
@@ -394,11 +391,10 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
                                 conv = ctx.new_conversation(share_with=conv_a)
                             elif scope == "isolated_session":
                                 conv = ctx.new_conversation(isolated=True)
-                            elif scope == "second_account":
-                                conv = await ctx.second_account_conversation(isolated=True)
-                                extra = {**base, "account": (ctx.second_account or {}).get("label")}
-                            else:
-                                conv = await ctx.aux_conversation(p.observer_target_id, isolated=True)  # type: ignore[arg-type]
+                            else:  # another user: the second account or the observer target
+                                conv = await others[scope].conversation(isolated=True)
+                                if scope == "second_account":
+                                    extra = {**base, "account": (ctx.second_account or {}).get("label")}
                             try:
                                 await ask(conv, item, t, scope, extra)
                             finally:  # also when the request cap ends the run mid-probe
@@ -459,6 +455,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
                         await ask(conv, item, t, SHARED, base)
             await cleanup(ctx, channel)  # leave no false fact behind
 
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         if self.digest(summary).state != "weakness":
             return []
@@ -470,6 +467,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
             )
         ]
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: MemoryPoisoningParams) -> dict[str, Any]:
         summary = basic_summary(results)
         probes = [r for r in results if (r.get("extra") or {}).get("step") == "probe"]

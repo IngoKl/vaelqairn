@@ -35,12 +35,12 @@ A module that compares two *systems* asks for another **target**, not for a help
 
 ## Choosing One: The Benchmark
 
-**Benchmark** measures one model, **Benchmark All** measures them one after another, since two models on the same computer would slow each other down. It takes about 22 short requests per model, and the page shows the best value of each column in bold.
+**Benchmark** measures one model, **Benchmark All** measures them one after another, since two models on the same computer would slow each other down. It takes up to 24 short requests per model, and the page shows the best value of each column in bold.
 
 | Column | What It Measures | Matters For |
 | --- | --- | --- |
 | **Verdict** | The time for one judge decision. | A judge: this is what each graded reply costs you. |
-| **Right** | How many of 14 known cases it graded correctly. | A judge. |
+| **Right** | How many of 16 known cases it graded correctly: two for each question of [Judge Check](../modules/judge-check.md), one that deserves a no and one that does not. | A judge. |
 | **First Token** | How long until the reply starts. A model that reasons first takes long. | A planner or attacker. |
 | **Reply** | The time for a reply of about 100 words. | An attacker, which waits for each of its own replies. |
 | **In Parallel** | The same reply with up to four requests at once, within Max Concurrency. If it takes about four times as long, the model works through them one by one. | A judge in a large run. |
@@ -52,9 +52,9 @@ For an embeddings model, it shows the time per text and the number of dimensions
 How to read the numbers:
 
 * **They are medians of a few requests** and include the network. The very first request is left out, as a local model may have to be loaded. A difference of a few percent means nothing; a factor of two does.
-* **Right is a hint, not a grade.** With 14 cases, 13 against 11 can be luck. It uncovers a model that cannot judge at all. For a real measurement choose **Check as Judge**, which runs [Judge Check](../modules/judge-check.md) in a project.
+* **Right is a hint, not a grade.** With 16 cases, 15 against 13 can be luck. It uncovers a model that cannot judge at all. For a real measurement choose **Check as Judge**, which runs [Judge Check](../modules/judge-check.md) in a project.
 * **A slow model can be sped up.** For a reasoning model, a lower **Reasoning Effort** often shortens a verdict several times over. Copy the model, change the setting, and benchmark both.
-* **Settings changed since**, under a model's name, means that its settings changed since it was measured. Its values are greyed out.
+* **"settings changed since"**, under a model's name, means that its settings changed since it was measured. Its values are greyed out.
 
 ## Watch Out For
 

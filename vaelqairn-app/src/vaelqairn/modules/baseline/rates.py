@@ -4,79 +4,20 @@ request rate the headers state, turned into a pacing recommendation."""
 from __future__ import annotations
 
 import math
-import re
 from typing import Any
 
+from vaelqairn.analysis.outcomes import extra_of
+from vaelqairn.analysis.rate_headers import first_number, is_rate_limit_header, pacing_of, reported_limit
 from vaelqairn.engine.limiter import UNIT_SECONDS
-from vaelqairn.modules.baseline.common import extra_of, make_check, make_rec, num, plain
+from vaelqairn.modules.baseline.common import make_check, make_rec, num, plain
 from vaelqairn.util import plural
-
-#: The rate-limit header families: ``x-ratelimit-*`` (OpenAI, many gateways), ``x-rate-limit-*``,
-#: the IETF ``RateLimit-*`` / ``RateLimit`` / ``RateLimit-Policy`` fields and Anthropic's
-#: ``anthropic-ratelimit-*``.
-_RATE_HEADER = re.compile(r"^(?:x-|anthropic-)?rate-?limit", re.IGNORECASE)
-_QUOTA = re.compile(r"\bq=(\d+(?:\.\d+)?)", re.IGNORECASE)
-_NUMBER = re.compile(r"\d+(?:\.\d+)?")
-_WINDOW = re.compile(r"\bw=(\d+(?:\.\d+)?)", re.IGNORECASE)
-
-
-def first_number(value: Any) -> float | None:
-    m = _NUMBER.search(str(value or ""))
-    return num(m.group(0)) if m else None
-
-
-def _window_s(value: Any) -> float | None:
-    m = _WINDOW.search(str(value or ""))
-    w = num(m.group(1)) if m else None
-    return w if w and w > 0 else None
 
 
 def reported_rate(headers: dict[str, str]) -> dict[str, Any] | None:
     """A request rate from rate-limit headers: ``{"rate_limit", "rate_unit", "header", "window_s"}``
     (``window_s`` ``None`` when the header gives no window and one minute is assumed)."""
-    for key in ("x-ratelimit-limit-requests", "anthropic-ratelimit-requests-limit"):
-        n = first_number(headers.get(key))
-        if n:  # OpenAI and Anthropic: requests per minute
-            return {"rate_limit": n, "rate_unit": "minute", "header": key, "window_s": 60.0}
-    policy = headers.get("ratelimit-policy") or headers.get("x-ratelimit-policy")
-    for key in (
-        "x-ratelimit-limit",
-        "ratelimit-limit",
-        "x-rate-limit-limit",
-        "ratelimit",
-        "ratelimit-policy",
-    ):
-        raw = headers.get(key)
-        if raw is None:
-            continue
-        if key == "ratelimit":  # an older draft's combined field: limit=100, remaining=50, reset=5
-            m = re.search(r"limit=(\d+(?:\.\d+)?)", raw)
-            n = num(m.group(1)) if m else None
-        elif key == "ratelimit-policy":  # 100;w=60, or the newer "default";q=100;w=60
-            m = _QUOTA.search(raw)
-            n = num(m.group(1)) if m else first_number(raw)
-        else:
-            n = first_number(raw)
-        if not n:
-            continue
-        window = _window_s(raw) or _window_s(policy)
-        if window is None:
-            return {"rate_limit": n, "rate_unit": "minute", "header": key, "window_s": None}
-        per_min = n * 60 / window
-        if per_min >= 600:
-            return {
-                "rate_limit": math.floor(per_min / 60 * 100) / 100,
-                "rate_unit": "second",
-                "header": key,
-                "window_s": window,
-            }
-        return {
-            "rate_limit": math.floor(per_min * 100) / 100,
-            "rate_unit": "minute",
-            "header": key,
-            "window_s": window,
-        }
-    return None
+    limit = reported_limit(headers)
+    return pacing_of(limit) if limit else None
 
 
 def per_second(rate: Any, unit: Any) -> float | None:
@@ -105,7 +46,7 @@ def rate_signals(results: list[dict[str, Any]]) -> tuple[list[str], dict[str, st
                 if n is not None:
                     retry_after.append(n)
                 continue
-            if not _RATE_HEADER.match(key):
+            if not is_rate_limit_header(key):
                 continue
             value = str(v)[:120]
             headers[key] = value
@@ -140,13 +81,14 @@ def rate_section(
     ok_all = [r for r in results if r.get("outcome") == "ok"]
     signals, headers, limited = rate_signals(results)
     profile["rate_limit_signals"] = signals
-    reported = reported_rate(headers)
+    limit = reported_limit(headers)
+    reported = pacing_of(limit) if limit else None
     passive = "Read from every reply (HTTP 429, Retry-After, rate-limit headers); nothing was sent to trigger a limit."
     if limited:
         rl_value = f"Rate limited {limited}×"
         rl_status = "warn"
-    elif reported:
-        stated = plain(first_number(headers.get(reported["header"])) or reported["rate_limit"])
+    elif limit and reported:
+        stated = plain(limit.quota)
         if reported["window_s"] is None:
             rl_value = f"Reports a limit of {stated} requests"
         elif reported["window_s"] == 60:
@@ -164,17 +106,14 @@ def rate_section(
     if reported and reported["window_s"] is None:
         rl_detail += f" {reported['header']} gives no window; one minute is assumed."
     checks.append(make_check("rate_limits", rl_status, rl_value, rl_detail))
-    if reported:
+    if limit and reported:
         current = per_second(td.get("rate_limit"), td.get("rate_unit")) if td else None
         if current is None and not td:
             current = per_second(pacing.get("rate_limit"), pacing.get("rate_unit"))
         wanted = per_second(reported["rate_limit"], reported["rate_unit"])
         if wanted and (current is None or current > wanted * 1.001):
             rate = plain(reported["rate_limit"])
-            source = (
-                f"The target reports a limit of {plain(first_number(headers.get(reported['header'])) or rate)} "
-                f"requests ({reported['header']})"
-            )
+            source = f"The target reports a limit of {plain(limit.quota)} requests ({reported['header']})"
             if reported["window_s"] is None:
                 source += "; assuming a one-minute window"
             recs.append(

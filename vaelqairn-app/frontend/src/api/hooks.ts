@@ -1,4 +1,4 @@
-import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { useFeedback } from '../components/ui'
 import { api } from './client'
@@ -49,7 +49,14 @@ export const keys = {
   chatMessages: (runId: string) => ['chat-messages', runId] as const,
   /** The project list; also the prefix of every ``project(id)``, so invalidating it refreshes both. */
   projects: ['projects'] as const,
+  /** Prefix of every findings query: the lists, the suggestions, the retests, a finding's provenance. */
   findings: ['findings'] as const,
+  findingList: (params: { run_id?: string; project_id?: string }) => ['findings', params] as const,
+  /** Keyed on what the project's runs suggest (``suggestionSignature``), so a changed run refreshes it. */
+  suggestions: (projectId: string, signature: string) => ['findings', 'suggestions', projectId, signature] as const,
+  /** What a suggestion rests on; its results are part of the key, as a verdict changes them. */
+  suggestionEvidence: (projectId: string, groupId: string | undefined, resultIds: readonly number[] | undefined) => ['suggestion-evidence', projectId, groupId, resultIds] as const,
+  retests: (projectId: string) => ['findings', 'retests', projectId] as const,
   /** How a finding was found; under ``findings``, so whatever refreshes findings (evidence edits) refreshes it. */
   findingProvenance: (findingId: string) => ['findings', 'provenance', findingId] as const,
   /** Every run's saved-finding sources (which suggestions are already findings). */
@@ -68,8 +75,9 @@ export const keys = {
   canaries: (projectId: string) => ['canaries', projectId] as const,
   /** A project's detection settings. */
   detection: (projectId: string) => ['detection', projectId] as const,
-  /** Prefix of every ``[knowledge, projectId, params]``. */
+  /** Prefix of every knowledge query. */
   knowledge: ['knowledge'] as const,
+  knowledgeList: (projectId: string | undefined, params: { status?: string }) => ['knowledge', projectId, params] as const,
   /** A target's injection kits in a project: kits are knowledge entries, so this sits under ``knowledge``. */
   injectionKits: (projectId: string, targetId: string) => ['knowledge', 'injection-kits', projectId, targetId] as const,
   /** Every project's usage. */
@@ -85,10 +93,13 @@ export const keys = {
   autopilotStep: (id: string, stepId: number) => ['autopilot', 'step', id, stepId] as const,
   /** Notes (prefix of every filtered notes query). */
   notes: ['notes'] as const,
-  /** Search palette results (prefix of every ``[search, projectId, query]``). */
+  noteList: (params: { project_id?: string; run_id?: string; result_id?: number; finding_id?: string }) => ['notes', params] as const,
+  /** Search palette results (prefix of every ``projectSearch``). */
   search: ['search'] as const,
-  /** What a chat session's target supports (prefix of every ``[chat-capabilities, runId]``). */
+  projectSearch: (projectId: string | undefined, query: string) => ['search', projectId, query] as const,
+  /** What a chat session's target supports (prefix of every ``chatCapability``). */
   chatCapabilities: ['chat-capabilities'] as const,
+  chatCapability: (runId: string) => ['chat-capabilities', runId] as const,
   /** Comparisons across runs (prefix of ``compareRates`` and ``compareGrid``): verdicts change them. */
   compare: ['compare'] as const,
   compareRates: (ids: string[], baseline: string | undefined) => ['compare', 'rates', ids, baseline] as const,
@@ -185,7 +196,7 @@ export function useRuns(filters: Record<string, string | undefined> = {}) {
   return useQuery({
     queryKey: keys.runs(filters),
     queryFn: () => api.runs.list(filters),
-    refetchInterval: (q) => (q.state.data?.items.some((r) => r.status === 'running' || r.status === 'queued') ? 2000 : false),
+    refetchInterval: (q) => (q.state.data?.items.some(isActive) ? 2000 : false),
   })
 }
 
@@ -199,7 +210,7 @@ export function useAllRuns(filters: Record<string, string | undefined> = {}) {
     queryFn: () => api.runs.listAll(filters),
     // Slowly: this loads every run of a project with its summary (megabytes in a large one), and what
     // changes runs invalidates ``anyRuns`` anyway. The poll only notices runs that end by themselves.
-    refetchInterval: (q) => (q.state.data?.items.some((r) => r.status === 'running' || r.status === 'queued') ? 10_000 : false),
+    refetchInterval: (q) => (q.state.data?.items.some(isActive) ? 10_000 : false),
   })
 }
 
@@ -232,41 +243,21 @@ export function useRunTags() {
   return useQuery({ queryKey: keys.tags, queryFn: api.runs.tags })
 }
 
+/** Saves a run's name, tags or notes; a failure shows a toast. */
 export function usePatchRun() {
   const qc = useQueryClient()
   const { toast } = useFeedback()
-  return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; name?: string; tags?: string[]; notes?: string; project_id?: string }) => api.runs.patch(id, body),
-    onSuccess: (run: Run, vars) => {
-      qc.setQueryData(keys.run(run.id), run)
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.tags })
-      // Projects, findings, notes, search and the chat list show the run's name (and move with it).
-      qc.invalidateQueries({ queryKey: keys.projects })
-      qc.invalidateQueries({ queryKey: keys.findings })
-      qc.invalidateQueries({ queryKey: keys.chats })
-      qc.invalidateQueries({ queryKey: keys.notes })
-      qc.invalidateQueries({ queryKey: keys.search })
-      if (vars.project_id) {
-        // A moved run changes both projects' canary reports and usage.
-        qc.invalidateQueries({ queryKey: keys.anyCanaries })
-        qc.invalidateQueries({ queryKey: keys.anyUsage })
+  return useCallback(
+    async ({ id, ...body }: { id: string; name?: string; tags?: string[]; notes?: string }) => {
+      try {
+        qc.setQueryData(keys.run(id), await api.runs.patch(id, body))
+        void invalidateRuns(qc)
+      } catch (e) {
+        toast(`Could not save the run: ${errorMessage(e)}`, 'err')
       }
     },
-    onError: (e) => toast(`Could not save the run: ${e.message}`, 'err'),
-  })
-}
-
-/** Save an attacker run's winning rounds into a user strategy set (invalidates the prompt-set list). */
-export function useSaveStrategies() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; strategy_set_id?: string | null; max_strategies?: number }) => api.runs.saveStrategies(id, body),
-    onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: keys.promptSets })
-      qc.invalidateQueries({ queryKey: keys.promptSet(res.set_id) })
-    },
-  })
+    [qc, toast],
+  )
 }
 
 /**
@@ -287,18 +278,45 @@ export function useDownload() {
   )
 }
 
-/** Refresh everything that shows runs after deleting some (lists, findings, projects, chats). */
-export function invalidateAfterRunDelete(qc: ReturnType<typeof useQueryClient>) {
-  qc.invalidateQueries({ queryKey: keys.anyRuns })
-  qc.invalidateQueries({ queryKey: keys.findings })
-  qc.invalidateQueries({ queryKey: keys.projects })
-  qc.invalidateQueries({ queryKey: keys.chats })
-  qc.invalidateQueries({ queryKey: keys.tags })
-  qc.invalidateQueries({ queryKey: keys.notes }) // notes keep their links but lose the run's name
-  qc.invalidateQueries({ queryKey: keys.search })
-  // The project's canary report and usage count the deleted runs' responses.
-  qc.invalidateQueries({ queryKey: keys.anyCanaries })
-  qc.invalidateQueries({ queryKey: keys.anyUsage })
+/** Invalidates each of ``queryKeys``; resolves once the queries in use are fetched again. */
+async function invalidate(qc: QueryClient, queryKeys: readonly (readonly unknown[])[]): Promise<void> {
+  await Promise.all(queryKeys.map((queryKey) => qc.invalidateQueries({ queryKey })))
+}
+
+/**
+ * After runs or chat sessions were started, ended, renamed, tagged, moved or deleted: the run lists and
+ * everything that names a run or counts what a project holds (findings and their retests, projects,
+ * chats, tags, notes, search, the canary reports, usage). An open run itself (``keys.run``) is the
+ * caller's: it has the response, or the run is gone.
+ */
+export function invalidateRuns(qc: QueryClient): Promise<void> {
+  return invalidate(qc, [keys.anyRuns, keys.findings, keys.projects, keys.chats, keys.tags, keys.notes, keys.search, keys.anyCanaries, keys.anyUsage])
+}
+
+/**
+ * After summaries were computed again (Recompute Summary, a verdict, imported ratings): the results with
+ * their verdicts, the lists and comparisons that show a run's result, which suggestions are findings, and
+ * the canary reports (a "not a hit" dismisses canary hits). The run itself is the caller's.
+ */
+export function invalidateRunSummaries(qc: QueryClient): Promise<void> {
+  return invalidate(qc, [keys.anyResults, keys.anyResult, keys.anyRuns, keys.anyFindingSources, keys.compare, keys.projects, keys.anyCanaries])
+}
+
+/**
+ * After a finding was added, changed, moved or deleted: findings (lists, suggestions, retests,
+ * provenance), which suggestions are findings, the projects' counts, a canary's finding link, the notes
+ * that name it and search.
+ */
+export function invalidateFindings(qc: QueryClient): Promise<void> {
+  return invalidate(qc, [keys.findings, keys.anyFindingSources, keys.projects, keys.anyCanaries, keys.notes, keys.search])
+}
+
+/**
+ * After a prompt set was added, changed or deleted: the sets, the packs (a ``pack:<id>`` tag marks an
+ * installed copy) and the bypasses (sets tagged "bypasses" define custom ones).
+ */
+export function invalidatePromptSets(qc: QueryClient): Promise<void> {
+  return invalidate(qc, [keys.promptSets, keys.packs, keys.bypasses])
 }
 
 export function isActive(run: Pick<Run, 'status'> | undefined): boolean {
@@ -341,7 +359,7 @@ export function useChats(projectId: string | undefined) {
 }
 
 export function useFindings(params: { run_id?: string; project_id?: string } = {}) {
-  return useQuery({ queryKey: [...keys.findings, params], queryFn: () => api.findings.list(params) })
+  return useQuery({ queryKey: keys.findingList(params), queryFn: () => api.findings.list(params) })
 }
 
 /** The fixed choices of a finding's classification (OWASP Agentic ids, CVSS calculators). */
@@ -390,23 +408,24 @@ export function useBeaconHits(filters: { run_id?: string; token?: string } = {})
 
 /** Notes of a project, or about one run, result or finding (pinned first, then most recently updated). */
 export function useNotes(params: { project_id?: string; run_id?: string; result_id?: number; finding_id?: string }) {
-  return useQuery({ queryKey: [...keys.notes, params], queryFn: () => api.notes.list(params) })
+  return useQuery({ queryKey: keys.noteList(params), queryFn: () => api.notes.list(params) })
 }
 
 /** A project's knowledge entries (dismissed suggestions only when ``status`` asks for them). */
 export function useKnowledge(projectId: string | undefined, params: { status?: string } = {}) {
   return useQuery({
-    queryKey: [...keys.knowledge, projectId, params],
+    queryKey: keys.knowledgeList(projectId, params),
     queryFn: projectId ? () => api.knowledge.list({ project_id: projectId, ...params }) : skipToken,
   })
 }
 
 /**
- * After the server checked a project's recorded responses again (its planted canaries, watched
- * knowledge or detection settings changed): the tagged results wherever they show, run summaries
- * (canary and detection suggestions), the canary report, knowledge suggestions and the project.
+ * After the server checked a project's recorded responses again, which it does when the planted canaries,
+ * the detection settings or a knowledge entry changed (watched entries are the planted canaries): the
+ * tagged results wherever they show, run summaries (canary and detection suggestions), the canary report,
+ * the knowledge lists with their suggestions, the project and search.
  */
-export function invalidateAfterRescan(qc: ReturnType<typeof useQueryClient>, projectId: string) {
+export function invalidateAfterRescan(qc: QueryClient, projectId: string) {
   qc.invalidateQueries({ queryKey: keys.canaries(projectId) })
   qc.invalidateQueries({ queryKey: keys.knowledge })
   qc.invalidateQueries({ queryKey: keys.anyResults })
@@ -419,16 +438,8 @@ export function invalidateAfterRescan(qc: ReturnType<typeof useQueryClient>, pro
   qc.invalidateQueries({ queryKey: keys.search })
 }
 
-/**
- * After an entry changed: knowledge lists and search, and, since watched entries are the project's
- * planted canaries and a change to them rescans its responses, everything ``invalidateAfterRescan`` covers.
- */
-export function invalidateKnowledge(qc: ReturnType<typeof useQueryClient>, projectId: string) {
-  invalidateAfterRescan(qc, projectId)
-}
-
 /** After a note changed: every notes list, search results, and the projects (note counts, last activity). */
-export function invalidateNotes(qc: ReturnType<typeof useQueryClient>) {
+export function invalidateNotes(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: keys.notes })
   qc.invalidateQueries({ queryKey: keys.search })
   qc.invalidateQueries({ queryKey: keys.projects })
@@ -437,7 +448,7 @@ export function invalidateNotes(qc: ReturnType<typeof useQueryClient>) {
 /** What a chat session's target supports beyond messages (file upload). */
 export function useChatCapabilities(runId: string | undefined) {
   // No staleTime: a target edited a moment ago (Upload turned on) must show up when the chat reopens.
-  return useQuery({ queryKey: [...keys.chatCapabilities, runId ?? ''], queryFn: runId ? () => api.chat.capabilities(runId) : skipToken })
+  return useQuery({ queryKey: keys.chatCapability(runId ?? ''), queryFn: runId ? () => api.chat.capabilities(runId) : skipToken })
 }
 
 /** The poisoned-document generator's formats and hiding techniques (static; cached forever). */
@@ -453,7 +464,7 @@ export function useSuggestions(projectId: string): SuggestionGroup[] | undefined
   const { data: runs } = useAllRuns({ project_id: projectId })
   const signature = useMemo(() => (runs ? suggestionSignature(runs.items) : ''), [runs])
   const { data } = useQuery({
-    queryKey: [...keys.findings, 'suggestions', projectId, signature],
+    queryKey: keys.suggestions(projectId, signature),
     queryFn: () => api.findings.suggestions(projectId),
     enabled: !!runs && !!projectId,
     placeholderData: (previous, query) => (query?.queryKey[2] === projectId ? previous : undefined),
@@ -470,7 +481,7 @@ export function usePendingSuggestions(projectId: string): SuggestionGroup[] | un
 /** What the retest runs of the project's findings say, polled while one is running. */
 export function useRetests(projectId: string) {
   return useQuery({
-    queryKey: [...keys.findings, 'retests', projectId],
+    queryKey: keys.retests(projectId),
     queryFn: () => api.findings.retests(projectId),
     refetchInterval: (q) => (Object.values(q.state.data ?? {}).some(stillRunning) ? 3000 : false),
   })

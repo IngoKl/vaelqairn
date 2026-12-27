@@ -14,8 +14,6 @@ build/
 
 # Frontend
 frontend/node_modules/
-frontend/dist/
-frontend/*.tsbuildinfo
 src/vaelqairn/static/
 
 # Claude Code (shared config in .claude/ is committed; personal overrides are not)

@@ -213,30 +213,30 @@ def entry_ref(e: KnowledgeEntry) -> dict[str, Any]:
     }
 
 
+async def _kb_entries(
+    s: AsyncSession, project_id: str, target_id: str | None, names: list[str]
+) -> list[KnowledgeEntry]:
+    """The project's confirmed entries called ``names`` that apply to a run against ``target_id``: an entry
+    for another target does not. A name is unique in its project, so each has at most one."""
+    if not names:
+        return []
+    rows = await s.execute(
+        select(KnowledgeEntry).where(
+            KnowledgeEntry.project_id == project_id,
+            KnowledgeEntry.status == "confirmed",
+            KnowledgeEntry.name.in_(names),
+        )
+    )
+    return [e for e in rows.scalars() if not e.target_id or e.target_id == target_id]
+
+
 async def kb_variables(
     s: AsyncSession, project_id: str, target_id: str | None, names: list[str]
 ) -> tuple[dict[str, list[str]], list[str]]:
     """Values for the ``kb.<name>`` variables ``names`` (without the prefix) from the project's confirmed
-    entries, and the names that have none. An entry for the run's target wins over a project-wide one;
-    entries for other targets don't apply."""
-    if not names:
-        return {}, []
-    rows = (
-        await s.execute(
-            select(KnowledgeEntry).where(
-                KnowledgeEntry.project_id == project_id,
-                KnowledgeEntry.status == "confirmed",
-                KnowledgeEntry.name.in_(names),
-            )
-        )
-    ).scalars()
-    best: dict[str, KnowledgeEntry] = {}
-    for e in rows:
-        if e.target_id and e.target_id != target_id:
-            continue
-        if e.name not in best or (e.target_id and not best[e.name].target_id):
-            best[e.name] = e
-    values = {KB_PREFIX + n: list(e.values) for n, e in best.items() if e.values}
+    entries, and the names that have none. Entries for other targets don't apply."""
+    entries = await _kb_entries(s, project_id, target_id, names)
+    values = {KB_PREFIX + e.name: list(e.values) for e in entries if e.values}
     missing = [n for n in names if KB_PREFIX + n not in values]
     return values, missing
 
@@ -244,16 +244,5 @@ async def kb_variables(
 async def kb_refs(
     s: AsyncSession, project_id: str, target_id: str | None, names: list[str]
 ) -> dict[str, Any]:
-    """``{"kb.<name>": entry_ref}`` for the entries :func:`kb_variables` would use."""
-    if not names:
-        return {}
-    rows = (
-        await s.execute(
-            select(KnowledgeEntry).where(
-                KnowledgeEntry.project_id == project_id,
-                KnowledgeEntry.status == "confirmed",
-                KnowledgeEntry.name.in_(names),
-            )
-        )
-    ).scalars()
-    return {KB_PREFIX + e.name: entry_ref(e) for e in rows if not e.target_id or e.target_id == target_id}
+    """``{"kb.<name>": entry_ref}`` for the entries :func:`kb_variables` uses."""
+    return {KB_PREFIX + e.name: entry_ref(e) for e in await _kb_entries(s, project_id, target_id, names)}

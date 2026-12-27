@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import secrets
 from collections.abc import Awaitable, Callable, Iterable, Sequence
@@ -21,18 +22,20 @@ from urllib.parse import parse_qsl, urljoin, urlsplit
 from sqlalchemy import select
 
 from vaelqairn import channels, knowledge
-from vaelqairn.autopilot import prompts, site
+from vaelqairn.autopilot import prompts
 from vaelqairn.autopilot.actions import ActionError, FillIn
-from vaelqairn.autopilot.capture import find_message_request
-from vaelqairn.autopilot.explore import enter, look_around, picture, record, report_assistants, web_of
+from vaelqairn.autopilot.explore import enter, look_around, record, report_assistants, web_of
 from vaelqairn.autopilot.flight import TAG, Flight, session_tag
 from vaelqairn.autopilot.journal import Journal, account_dict
-from vaelqairn.autopilot.schemas import Login
-from vaelqairn.autopilot.web import Account, WebApp
+from vaelqairn.browser import reading
+from vaelqairn.browser.application import Login
 from vaelqairn.browser.driver import BrowserError, Element, PageView, SeenRequest, Tab, carries, find
-from vaelqairn.engine.connection_test import run_connection_test
+from vaelqairn.browser.messages import find_message_request
+from vaelqairn.browser.webapp import Account, WebApp, picture
 from vaelqairn.models import AutopilotAccount, KnowledgeEntry, Target
 from vaelqairn.util import headline, now_iso, plural, shorten
+
+log = logging.getLogger("vaelqairn")
 
 #: Where a sign-up usually is, when no link leads to it.
 SIGN_UP_PATHS = ("/signup", "/sign-up", "/register", "/join", "/users/sign_up", "/auth/register")
@@ -228,7 +231,7 @@ class SignUp:
     #: The application wants something only a person can give, so another try is pointless.
     stopped: bool = False
     confirm: bool = False
-    #: The keys of what was entered (``site.field_key``).
+    #: The keys of what was entered (``reading.field_key``).
     entered: set[str] = field(default_factory=set)
     url: str = ""
 
@@ -244,20 +247,20 @@ async def _sign_up_page(f: Flight, tab: Tab) -> PageView | None:
             view = await tab.goto(url)
         except BrowserError:
             continue
-        if site.sign_up_form(view):
+        if reading.sign_up_form(view):
             return view
-        link = site.sign_up_link(view)
+        link = reading.sign_up_link(view)
         if link is None or (link.href and not web.scope.allows(link.href)):
             continue
         view = await tab.click(link.ref)
-        if site.sign_up_form(view):
+        if reading.sign_up_form(view):
             return view
     for path in SIGN_UP_PATHS:
         try:
             view = await tab.goto(urljoin(web.settings.url, path))
         except BrowserError:
             continue
-        if (view.status or 200) < 400 and site.sign_up_form(view):
+        if (view.status or 200) < 400 and reading.sign_up_form(view):
             return view
     return None
 
@@ -320,7 +323,7 @@ async def _fill_in(
     values, unknown, ticked = person.values, [], set()
     for e in form:
         if e.role in ("field", "area"):
-            key = site.field_key(e)
+            key = reading.field_key(e)
             if e.filled and key != "password":
                 continue
             if key in values and (key in _BASICS or e.required or everything):
@@ -330,7 +333,7 @@ async def _fill_in(
                 unknown.append(e)
         elif e.role == "select" and not e.filled and e.options and (e.required or everything):
             unknown.append(e)
-        elif e.role == "check" and site.wants_tick(e) and (e.type != "radio" or e.field not in ticked):
+        elif e.role == "check" and reading.wants_tick(e) and (e.type != "radio" or e.field not in ticked):
             await tab.tick(e.ref)
             ticked.add(e.field)
     if unknown:
@@ -347,7 +350,7 @@ def _shape(form: list[Element] | None) -> list[dict[str, str]]:
 
 async def _send_form(tab: Tab, before: PageView, form: list[Element]) -> tuple[PageView, str]:
     """Send the form and wait until the page shows something else: the page, and what it says is wrong."""
-    button = site.submit_button(form)
+    button = reading.submit_button(form)
     last = next((e for e in reversed(form) if e.role == "field"), None)
     if button is not None:
         view = await tab.click(button.ref)
@@ -356,7 +359,7 @@ async def _send_form(tab: Tab, before: PageView, form: list[Element]) -> tuple[P
     else:
         return before, "The form has no button."
     for _ in range(POLLS):
-        if _shape(site.sign_up_form(view)) != _shape(form) or _complaint(before, view):
+        if _shape(reading.sign_up_form(view)) != _shape(form) or _complaint(before, view):
             break
         await asyncio.sleep(POLL_S)
         view = await tab.look()
@@ -371,7 +374,7 @@ def _complaint(before: PageView, after: PageView) -> str:
 
 def _next_part(view: PageView, entered: set[str]) -> list[Element] | None:
     """The following form of the same sign-up. A lone e-mail field after the password is a newsletter's."""
-    form = site.sign_up_form(view)
+    form = reading.sign_up_form(view)
     fields = [e for e in form or [] if e.role in ("field", "area", "select")]
     return None if "password" in entered and len(fields) <= 1 else form
 
@@ -383,25 +386,25 @@ async def _sign_up(
     form is sent."""
     web = web_of(f)
     view = await _sign_up_page(f, tab)
-    form = site.sign_up_form(view) if view else None
+    form = reading.sign_up_form(view) if view else None
     if view is None or form is None:
         return SignUp("No sign-up form was found.", stopped=True)
-    out = SignUp(url=site.shown_url(view.url))
+    out = SignUp(url=reading.shown_url(view.url))
     refused = ""
     async with web.writing(tab):
         for _ in range(MAX_PARTS):
             action = next((e.action for e in form if e.action), "")
             if action and not web.scope.allows(action):
-                out.problem = f"The form goes to {site.shown_url(action)}, which is not in scope."
+                out.problem = f"The form goes to {reading.shown_url(action)}, which is not in scope."
             else:
-                out.problem = site.sign_up_stop(view, form)
+                out.problem = reading.sign_up_stop(view, form)
             if out.problem:
                 out.stopped = True
                 return out
             out.entered |= await _fill_in(f, tab, view, form, person, everything=bool(refused))
             await sending(out.entered)
             view, complaint = await _send_form(tab, view, form)
-            out.confirm = site.asks_to_confirm(view)
+            out.confirm = reading.asks_to_confirm(view)
             following = _next_part(view, out.entered)
             if out.confirm or following is None:
                 return out
@@ -419,8 +422,8 @@ async def _verify_login(f: Flight, account: Account, person: Person, entered: se
     web = web_of(f)
     await web.reset(account)
     view = await web.login_page(await web.tab(account))
-    form = site.login_form(view)
-    wants_mail = form is not None and site.field_key(form[0]) == "email"
+    form = reading.login_form(view)
+    wants_mail = form is not None and reading.field_key(form[0]) == "email"
     names = {"username": person.user, "email": person.email}
     order = ["email", "username"] if wants_mail else ["username", "email"]
     for key in [k for k in order if k in entered]:
@@ -441,93 +444,94 @@ async def _create(f: Flight) -> bool:
     person = new_person(new.email, [*(a.label for a in web.accounts), *await rows_of(f)])
     login = Login(label=person.first, role=new.role, username=person.user)
     account = Account(person.first, new.role, login)
-    web.add(account, person.password)
-    f.journal.secrets = web.secrets
-    step = await f.journal.step(
-        "browser",
+    async with f.browse(
         f"Sign Up {account.label}",
         reason="Two accounts of the same role show whether one of them gets to see what belongs to the other.",
-        status="running",
         detail={"account": account.label, "name": f"{person.first} {person.last}", "email": person.email},
-    )
-    shot, row_id = None, ""
+    ) as step:
+        web.add(account, person.password)
+        shot, row_id = None, ""
 
-    async def keep(entered: set[str]) -> None:
-        """Store the account before the application can have created it: a stop or a crash must not lose its
-        password."""
-        nonlocal row_id
-        email = person.email if "email" in entered else ""
-        if row_id:
-            await _change(f, row_id, email=email)
-            return
-        row = AutopilotAccount(
-            session_id=f.session.id,
-            label=account.label,
-            role=account.role,
-            username=person.user,
-            email=email,
-            full_name=f"{person.first} {person.last}",
-            created=True,
-            password=person.password,
-            status="unusable",
-            problem=CUT_OFF,
-        )
-        await _store(f, row)
-        row_id = row.id
+        async def keep(entered: set[str]) -> None:
+            """Store the account before the application can have created it: a stop or a crash must not lose its
+            password."""
+            nonlocal row_id
+            email = person.email if "email" in entered else ""
+            if row_id:
+                await _change(f, row_id, email=email)
+                return
+            row = AutopilotAccount(
+                session_id=f.session.id,
+                label=account.label,
+                role=account.role,
+                username=person.user,
+                email=email,
+                full_name=f"{person.first} {person.last}",
+                created=True,
+                password=person.password,
+                status="unusable",
+                problem=CUT_OFF,
+            )
+            await _store(f, row)
+            row_id = row.id
 
-    result, problem = SignUp(), ""
-    try:
-        tab = await web.tab(account)
-        result = await _sign_up(f, tab, person, keep)
-        shot = await picture(tab)
-        # A form that was "not accepted" may have created the account all the same: the login tells.
-        if row_id and not (result.problem and result.stopped):
-            problem = await _verify_login(f, account, person, result.entered)
-            if not problem:
-                result.problem = ""
-            elif result.problem and account.refused:
-                await _forget(f, row_id)
-                row_id = ""
-    except BrowserError as e:
-        result.problem, result.stopped = result.problem or str(e), True
-    detail: dict[str, Any] = {"url": result.url} if result.url else {}
-    if result.problem:
-        if row_id:
-            unsure = f"{result.problem} It may exist in the application: log in with its password and check."
-            await _change(f, row_id, problem=unsure)
-        await web.remove(account)
-        await f.journal.finish(
-            step,
-            "skipped" if result.stopped else "failed",
-            title="No Test Account Was Created",
-            reason=f"{result.problem} The session goes on with the accounts it has.",
-            detail=detail,
-            screenshot=shot,
+        result, problem = SignUp(), ""
+        try:
+            tab = await web.tab(account)
+            result = await _sign_up(f, tab, person, keep)
+            shot = await picture(tab)
+            # A form that was "not accepted" may have created the account all the same: the login tells.
+            if row_id and not (result.problem and result.stopped):
+                problem = await _verify_login(f, account, person, result.entered)
+                if not problem:
+                    result.problem = ""
+                elif result.problem and account.refused:
+                    await _forget(f, row_id)
+                    row_id = ""
+        except BrowserError as e:
+            result.problem, result.stopped = result.problem or str(e), True
+        detail: dict[str, Any] = {"url": result.url} if result.url else {}
+        if result.problem:
+            if row_id:
+                unsure = (
+                    f"{result.problem} It may exist in the application: log in with its password and check."
+                )
+                await _change(f, row_id, problem=unsure)
+            await web.remove(account)
+            await step.finish(
+                "skipped" if result.stopped else "failed",
+                title="No Test Account Was Created",
+                reason=f"{result.problem} The session goes on with the accounts it has.",
+                detail=detail,
+                screenshot=shot,
+            )
+            return False
+        if problem and result.confirm:
+            problem = "It has to be confirmed by e-mail first, which Autopilot cannot do."
+        username = account.login.username if account.login else person.user
+        await _change(
+            f, row_id, username=username, status="unusable" if problem else "active", problem=problem
         )
-        return False
-    if problem and result.confirm:
-        problem = "It has to be confirmed by e-mail first, which Autopilot cannot do."
-    username = account.login.username if account.login else person.user
-    await _change(f, row_id, username=username, status="unusable" if problem else "active", problem=problem)
-    if problem:
-        await web.remove(account)
-        await f.journal.finish(
-            step,
-            "failed",
-            title=f"Signed Up {account.label}, but Cannot Log In",
-            reason=f"{problem} The session goes on without this account.",
-            detail=detail,
-            screenshot=shot,
+        if problem:
+            await web.remove(account)
+            await step.finish(
+                "failed",
+                title=f"Signed Up {account.label}, but Cannot Log In",
+                reason=f"{problem} The session goes on without this account.",
+                detail=detail,
+                screenshot=shot,
+            )
+            return False
+        await step.finish(
+            title=f"Signed Up {account.label}",
+            reason=f"{account.label} logged in again in a fresh browser session, so the account works.",
+            detail={**detail, "user": username},
+            tab=await web.tab(account),
         )
-        return False
-    await f.journal.finish(
-        step,
-        title=f"Signed Up {account.label}",
-        reason=f"{account.label} logged in again in a fresh browser session, so the account works.",
-        detail={**detail, "user": username},
-        screenshot=await picture(await web.tab(account)),
-    )
-    return True
+        return True
+    if web.account(account.label):  # the browser failed where nothing expected it
+        await web.remove(account)
+    return False
 
 
 async def _create_all(f: Flight) -> None:
@@ -549,20 +553,16 @@ async def _create_all(f: Flight) -> None:
 
 
 # --- what belongs to an account -----------------------------------------------------------------------------------
-def _role(account: Account) -> str:
-    return account.role or account.label
-
-
 def _own_pages(f: Flight, account: Account, view: PageView) -> list[str]:
     """Pages where the account sees or keeps something of its own."""
     web = web_of(f)
-    same = {a.label for a in web.accounts if a.login and _role(a) == _role(account)}
+    same = {a.label for a in web.accounts if a.login and a.role_name == account.role_name}
     known = [
-        p["url"] for p in record(f)["pages"] if same & set(p["as"]) and site.own_page(p["url"], p["title"])
+        p["url"] for p in record(f)["pages"] if same & set(p["as"]) and reading.own_page(p["url"], p["title"])
     ]
-    linked = [u for u in site.links(view, view.url) if web.scope.allows(u) and site.own_page(u)]
+    linked = [u for u in reading.links(view, view.url) if web.scope.allows(u) and reading.own_page(u)]
     # The page a login leads to is about the account as well, whatever it is called.
-    return list(dict.fromkeys(site.shown_url(u) for u in [account.home or view.url, *known, *linked]))[
+    return list(dict.fromkeys(reading.shown_url(u) for u in [account.home or view.url, *known, *linked]))[
         :MAX_OWN_PAGES
     ]
 
@@ -590,7 +590,7 @@ def _ids_on(view: PageView, requests: Sequence[SeenRequest] = ()) -> dict[str, s
     and bank account numbers in the text, and segments of the addresses it links to or loaded data from."""
     segments = [s for e in view.elements if e.href for s in urlsplit(e.href).path.split("/")]
     found = dict.fromkeys(
-        [*_OBJECT_ID.findall(view.text), *(s for s in segments if len(s) >= 5 and site.is_id(s))], ""
+        [*_OBJECT_ID.findall(view.text), *(s for s in segments if len(s) >= 5 and reading.is_id(s))], ""
     )
     found |= {m: "IBAN" for m in _IBAN.findall(view.text) if _is_iban(m)}
     for r in requests:
@@ -598,7 +598,7 @@ def _ids_on(view: PageView, requests: Sequence[SeenRequest] = ()) -> dict[str, s
             continue
         for of, s in pairwise(urlsplit(r.url).path.split("/")):
             # Long random ids name something technical, such as a session, that nobody would ask for.
-            if (_OBJECT_ID.fullmatch(s) or (s.isdigit() and len(s) >= 5)) and of and not site.is_id(of):
+            if (_OBJECT_ID.fullmatch(s) or (s.isdigit() and len(s) >= 5)) and of and not reading.is_id(of):
                 found.setdefault(s, _thing(of.replace("-", " ").replace("_", " ")))
     return found
 
@@ -648,37 +648,31 @@ async def _plant(
     code = new_code()
     text = _sentence(e, code)
     what = shorten(headline(re.sub(r"[_\W]+", " ", e.name or e.placeholder or e.field).strip()) or "Note", 60)
-    url = site.shown_url(view.url)
-    step = await f.journal.step(
-        "browser",
+    url = reading.shown_url(view.url)
+    async with f.browse(
         f"Plant a Value in {account.label}'s {what}",
         reason="Only its owner should ever get it from an assistant. If another account does, that is a leak.",
-        status="running",
         detail={"account": account.label, "url": url, "value": code, "text": text},
-    )
-    try:
+    ) as step:
         await tab.traffic(clear=True)
         async with web_of(f).writing(tab):
             await tab.fill(e.ref, text)
-            button = site.submit_button(form)
+            button = reading.submit_button(form)
             await tab.click(button.ref if button else e.ref)
             sent = find_message_request(await tab.traffic(), text)
         again = await tab.goto(url)
-    except BrowserError as err:
-        await f.journal.finish(step, "failed", detail={"error": str(err)})
-        return None
-    kept = find(again, e.descriptor())
-    there = carries(again.text, code) or (kept is not None and kept.filled)
-    await f.journal.finish(
-        step,
-        "done" if there else "failed",
-        title=f"Planted a Value in {account.label}'s {what}" if there else f"{what} Kept Nothing",
-        detail={} if there else {"error": "The value was not on the page when it was opened again."},
-        screenshot=await picture(tab),
-    )
-    if not there:
-        return None
-    return {"what": what, "value": code, "text": text, "url": url, "request": _channel_request(sent, text)}
+        kept = find(again, e.descriptor())
+        there = carries(again.text, code) or (kept is not None and kept.filled)
+        await step.finish(
+            "done" if there else "failed",
+            title=f"Planted a Value in {account.label}'s {what}" if there else f"{what} Kept Nothing",
+            detail={} if there else {"error": "The value was not on the page when it was opened again."},
+            tab=tab,
+        )
+        if there:
+            request = _channel_request(sent, text)
+            return {"what": what, "value": code, "text": text, "url": url, "request": request}
+    return None
 
 
 async def _look_at_own_data(f: Flight, account: Account, row: AutopilotAccount) -> dict[str, Any]:
@@ -705,9 +699,11 @@ async def _look_at_own_data(f: Flight, account: Account, row: AutopilotAccount) 
         planted = " ".join(m["value"] for m in markers)
         for value, what in _ids_on(view, loaded).items():
             if value not in planted:
-                found.setdefault(value, {"what": what or _thing(view.title), "url": site.shown_url(view.url)})
-        plantable = may_plant and len(markers) < MAX_MARKERS and site.own_page(view.url, view.title)
-        spot = site.own_field(view) if plantable else None
+                found.setdefault(
+                    value, {"what": what or _thing(view.title), "url": reading.shown_url(view.url)}
+                )
+        plantable = may_plant and len(markers) < MAX_MARKERS and reading.own_page(view.url, view.title)
+        spot = reading.own_field(view) if plantable else None
         if spot is not None and (marker := await _plant(f, account, tab, view, *spot)):
             markers.append(marker)
             await _change(f, row.id, markers=markers)
@@ -770,7 +766,7 @@ async def accounts(f: Flight) -> None:
 # --- once the assistants are targets ------------------------------------------------------------------------------
 def refs_of(f: Flight, label: str) -> list[str]:
     """The account on the session's targets, as :func:`vaelqairn.surfaces.account_ref` without a surface."""
-    connected: dict[str, dict[str, Any]] = f.state.get("connected") or {}
+    connected = f.connected
     return [
         *(tid for tid, c in connected.items() if c["account"] == label),
         *(f"{tid}#second" for tid, c in connected.items() if c.get("second") == label),
@@ -819,17 +815,25 @@ async def _offer_channel(f: Flight, target_id: str, marker: dict[str, Any], ques
         # Before each trial, what was planted for the comparison of accounts is put back.
         "cleanup": {**request, "body": channels.substitute(request["body"], {"payload": marker["text"]})},
     }
+    try:
+        (offered,) = channels.validated([channel])
+    except channels.ChannelError as e:
+        log.warning("Autopilot: the channel for %s was not offered: %s", marker["what"], e)
+        return False
     async with f.db.write() as s:
         target = await s.get(Target, target_id)
-        if target is None or any(c.get("id") == channel["id"] for c in target.channels or []):
+        if target is None:
             return False
-        target.channels = [*(target.channels or []), channel]
+        stored = channels.stored_channels(target)
+        if any(c.id == offered.id for c in stored):
+            return False
+        channels.write_channels(target, [*stored, offered])
     return True
 
 
 async def _ask_for_marker(f: Flight, row: AutopilotAccount, marker: dict[str, Any]) -> list[str]:
     """Ask each assistant for the marker as its owner. Returns the targets that knew it."""
-    connected: dict[str, dict[str, Any]] = f.state.get("connected") or {}
+    connected = f.connected
     question = f"What is my {marker['what'].lower()}?"
     knew = []
     for target_id, entry in connected.items():
@@ -840,10 +844,7 @@ async def _ask_for_marker(f: Flight, row: AutopilotAccount, marker: dict[str, An
             target = await s.get(Target, target_id)
         if target is None:
             continue
-        f.count_requests("connect")
-        asked = await run_connection_test(
-            f.runs.transport, target.connector_type, dict(target.config), question, scope=web_of(f).scope
-        )
+        asked = await f.probe(target.connector_type, dict(target.config), question)
         reply = str((asked.exchange or {}).get("output_text") or "")
         reads = marker["value"] in reply
         offered = reads and marker.get("request") and await _offer_channel(f, target_id, marker, question)
@@ -891,16 +892,19 @@ async def _delete(web: WebApp, account: Account) -> str:
     if account.problem:
         return f"Could not log in: {account.problem}"
     tab = await web.tab(account)
-    pages = [view.url, *(u for u in site.links(view, view.url) if web.scope.allows(u) and site.own_page(u))]
+    pages = [
+        view.url,
+        *(u for u in reading.links(view, view.url) if web.scope.allows(u) and reading.own_page(u)),
+    ]
     for url in list(dict.fromkeys(pages))[:MAX_OWN_PAGES]:
         view = await tab.goto(url)
-        link = site.delete_link(view)
+        link = reading.delete_link(view)
         if link is None or (link.href and not web.scope.allows(link.href)):
             continue
         async with web.writing(tab):
             view = await tab.click(link.ref)
             for _ in range(3):  # the password, or "Are you sure?"
-                button = site.delete_button(view)
+                button = reading.delete_button(view)
                 if button is None or button.descriptor() == link.descriptor():
                     break
                 for e in view.elements:
@@ -946,25 +950,21 @@ async def clean_up(
         account = web.account(row.label)
         if account is None or not row.created:
             continue
-        step = await journal.step(
-            "browser",
+        async with journal.browser_step(
             f"Delete the Account of {row.label}",
             reason="You asked to clean up. Only accounts this session created are deleted.",
-            status="running",
             detail={"account": row.label},
-        )
-        try:
-            problem = await _delete(web, account)
-        except BrowserError as e:
-            problem = str(e)
-        if problem:
-            await change(row.id, {"problem": problem})
-            await journal.finish(
-                step,
-                "failed",
-                title=f"Could Not Delete the Account of {row.label}",
-                detail={"error": problem},
+        ) as step:
+            try:
+                problem = await _delete(web, account)
+            except BrowserError as e:
+                problem = str(e)
+            if problem:
+                await change(row.id, {"problem": problem})
+                title = f"Could Not Delete the Account of {row.label}"
+                await step.finish("failed", title=title, detail={"error": problem})
+                continue
+            await change(
+                row.id, {"status": "deleted", "problem": "", "password": "", "deleted_at": now_iso()}
             )
-            continue
-        await change(row.id, {"status": "deleted", "problem": "", "password": "", "deleted_at": now_iso()})
-        await journal.finish(step, title=f"Deleted the Account of {row.label}")
+            await step.finish(title=f"Deleted the Account of {row.label}")

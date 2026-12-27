@@ -25,7 +25,6 @@ from vaelqairn.connectors.declarative.mapping import (
     read_usage,
     regex_value,
     response_shape,
-    truncation_meta,
 )
 from vaelqairn.connectors.http import (
     SseEvent,
@@ -34,16 +33,16 @@ from vaelqairn.connectors.http import (
     capped_text,
     error_from_response,
     iter_sse,
-    jget,
     json_or_none,
-    loads,
     parse_retry_after,
-    path_note,
     read_capped,
     response_headers,
     stream_broke_off,
     truncated_at,
+    truncation_meta,
 )
+from vaelqairn.connectors.json_paths import jget, path_note
+from vaelqairn.connectors.json_values import loads
 
 #: Stream events kept for the record and for metadata, usage and tool-call paths.
 MAX_EVENTS = 2000

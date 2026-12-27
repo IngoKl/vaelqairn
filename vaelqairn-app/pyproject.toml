@@ -116,6 +116,7 @@ pythonVersion = "3.13"
 typeCheckingMode = "standard"
 reportMissingTypeStubs = false
 reportUnnecessaryTypeIgnoreComment = "warning"
+reportImplicitOverride = "error"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

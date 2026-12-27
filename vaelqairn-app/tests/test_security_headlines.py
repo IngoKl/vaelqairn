@@ -8,7 +8,7 @@ from typing import Any
 
 from vaelqairn.modules.output_handling import output_kinds
 from vaelqairn.modules.system_prompt_leak import LeakParams, SystemPromptLeakModule
-from vaelqairn.security.multiturn import guardrail_headline
+from vaelqairn.security.jailbreak_family import guardrail_headline
 
 from .conftest import Api
 from .ground_truth import gt_target

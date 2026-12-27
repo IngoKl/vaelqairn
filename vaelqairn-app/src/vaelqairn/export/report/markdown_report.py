@@ -8,15 +8,13 @@ import re
 from typing import Any
 from urllib.parse import quote
 
-from vaelqairn import __version__
 from vaelqairn.attachments import IMAGE_TYPES
 from vaelqairn.export.report.content import (
     KNOWLEDGE_INTRO,
     MANUAL_FIELDS,
-    MAX_EVIDENCE,
     MAX_MANUAL_CHARS,
-    MAX_TABLE_COLS,
     MAX_TABLE_ROWS,
+    NO_RUNS,
     SEVERITY_NOTE,
     UNLIMITED_ROWS,
     ResultsMode,
@@ -32,26 +30,27 @@ from vaelqairn.export.report.content import (
     canary_result,
     classification_lines,
     clip,
-    columns,
-    count_text,
-    cvss_cell,
+    coverage_rows,
     engagement_facts,
+    evidence_facts,
+    evidence_head,
+    evidence_left,
     evidence_runs,
-    exchanges,
+    finding_rows,
     finding_status,
-    fmt_date,
     fmt_value,
-    headline,
     humanize,
     knowledge_rows,
     launch_warnings,
     module_metrics,
+    module_params,
     no_findings,
     note_meta,
     open_findings,
-    recorded,
+    overview_rows,
+    plain_evidence,
+    report_byline,
     report_partial_note,
-    request_health,
     result_rows,
     results_for,
     results_label,
@@ -61,19 +60,20 @@ from vaelqairn.export.report.content import (
     run_bits,
     run_lines,
     run_meta,
+    settings_pairs,
     severity_counts,
     severity_label,
     summary_headline,
+    table_view,
+    target_names,
     tidy_rows,
     usage_intro,
     usage_rows,
-    version_text,
     visible_controls,
 )
 from vaelqairn.notes import body_for_report
-from vaelqairn.registry import module_label
-from vaelqairn.security.owasp import report_label
-from vaelqairn.util import now_iso, plural
+from vaelqairn.taxonomy.owasp import report_label
+from vaelqairn.util import plural
 
 
 def _canaries_md(canaries: dict[str, Any]) -> str:
@@ -202,34 +202,16 @@ def _findings_md(findings: list[Row], coverage: list[Row], agentic: list[Row], b
             out.append(_provenance_md(f["provenance"]))
         else:
             out.extend(
-                f"> **Input:** {_md(clip(ev.get('input') or '', 600))}\n>\n"
-                f"> **Output:** {_md(clip(ev.get('output') or '', 800))}\n"
-                for ev in recorded(f)[:MAX_EVIDENCE]
+                f"> **Input:** {_md(sent)}\n>\n> **Output:** {_md(reply)}\n"
+                for sent, reply in plain_evidence(f)
             )
-        evidence = recorded(f)
-        shown = len((f.get("provenance") or {}).get("items") or []) or MAX_EVIDENCE
-        if len(evidence) > shown:
-            out.append(f"_+{plural(len(evidence) - shown, 'more evidence item')} in the data export._\n")
-    if findings is not None and (added := _test_runs_md(open_findings(findings))):
+        if left := evidence_left(f):
+            out.append(f"_+{plural(left, 'more evidence item')} in the data export._\n")
+    if added := _test_runs_md(open_f):
         out.append(added)
     if coverage:
         out.append("### OWASP Top 10 for LLM Applications (2025) — Coverage\n")
-        out.append(
-            _table_md(
-                [
-                    {
-                        "id": c["code"],
-                        "category": c["name"],
-                        "2026_edition": c["edition_2026"],
-                        "tested_by": ", ".join(c["modules"]) or "—",
-                        "runs": c["runs"],
-                        "findings": c["findings"],
-                    }
-                    for c in coverage
-                ],
-                limit=20,
-            )
-        )
+        out.append(_table_md(coverage_rows(coverage), limit=20))
     if agentic:
         out.append("### OWASP Top 10 for Agentic Applications (2026) — Coverage\n")
         out.append(_table_md(agentic, limit=20))
@@ -242,14 +224,8 @@ def _test_runs_md(findings: list[Row]) -> str:
         return ""
     out = ["### Test Settings\n"]
     for run in runs:
-        pairs = [
-            *run.get("meta", []),
-            ("Started", run.get("when") or "—"),
-            ("Vaelqairn", version_text(run)),
-            *run.get("params", []),
-        ]
         out.append(f"#### {_md(run['name'])}\n")
-        out.append("\n".join(f"- {_md(k)}: {_md(v)}" for k, v in pairs) + "\n")
+        out.append("\n".join(f"- {_md(k)}: {_md(v)}" for k, v in settings_pairs(run)) + "\n")
     return "\n".join(out)
 
 
@@ -264,21 +240,7 @@ def _summary_md(runs: list[Run], findings: list[Row] | None) -> str:
             out.append(", ".join(f"{severity_label(s)}: {n}" for s, n in severity_counts(open_f)) + "\n")
             if outcomes := retest_summary(open_f):
                 out.append(f"**{_md(outcomes)}**\n")
-            retested = any(retest_label(f) for f in open_f)
-            scored = any(cvss_cell(f) for f in open_f)
-            rows = []
-            for i, f in enumerate(open_f, start=1):
-                row = {
-                    "id": f"F{i}",
-                    "severity": severity_label(f["severity"]),
-                    **({"CVSS": cvss_cell(f) or "—"} if scored else {}),
-                    "finding": f["title"],
-                    "status": finding_status(f),
-                }
-                if retested:
-                    row["retest"] = retest_label(f) or "Not Retested"
-                rows.append(row)
-            out.append(_table_md(rows, limit=UNLIMITED_ROWS))
+            out.append(_table_md(finding_rows(open_f), limit=UNLIMITED_ROWS))
             out.append(f"_{_md(SEVERITY_NOTE)}_\n")
     if runs:
         out.append("### Limits\n")
@@ -306,25 +268,9 @@ def _provenance_md(p: dict[str, Any]) -> str:
     if runs := p.get("runs"):
         out.append(f"**Test Runs:** {', '.join(_md(r['name']) for r in runs)} (see Test Settings below)\n")
     for n, item in enumerate(p.get("items") or [], start=1):
-        head = [f"Evidence {n}"]
-        if item.get("available"):
-            one_run = len(p.get("runs") or []) < 2
-            head.append(f"result #{item['seq']}" + ("" if one_run else f" of “{item['run_name']}”"))
-        head.append(item.get("when") or "")
-        out.append(f"**{_md(' · '.join(h for h in head if h))}**\n")
-        facts = []
-        for key, label in (
-            ("technique", "Technique"),
-            ("objective", "Objective"),
-            ("expected", "Expected answer"),
-            ("outcome", "Outcome"),
-        ):
-            if item.get(key):
-                facts.append(f"{label}: {_md(item[key])}")
-        if item.get("attempts", 0) > 1:
-            facts.append(f"Attempts of this prompt in the run: {item['attempts']}")
-        if facts:
-            out.append(" · ".join(facts) + "\n")
+        out.append(f"**{_md(evidence_head(p, n, item))}**\n")
+        if facts := evidence_facts(item):
+            out.append(" · ".join(f"{label}: {_md(text)}" for label, text in facts) + "\n")
         out.extend(
             f"_{_md(t['text'])}_\n"
             if t["role"] == "note"
@@ -337,13 +283,13 @@ def _provenance_md(p: dict[str, Any]) -> str:
             for t in item.get("turns") or []
         )
         if other := item.get("compared_with"):
-            out.append(f"*Compared with:* {_md(other['label'])}\n")
+            out.append(f"*Compared With:* {_md(other['label'])}\n")
             out.append(f"*Sent:*\n\n{_quote(other['sent'])}\n\n*Reply:*\n\n{_quote(other['reply'])}\n")
         for v in item.get("variables") or []:
             src = f" — from {_md(v['from'])}" if v.get("from") else ""
             out.append(f"- `{{{{{v['name']}}}}}` = {_md(v['value'])}{src}")
         if item.get("basis"):
-            out.append("*Why it counts:*\n\n" + "\n".join(f"- {_md(b)}" for b in item["basis"]) + "\n")
+            out.append("*Why It Counts:*\n\n" + "\n".join(f"- {_md(b)}" for b in item["basis"]) + "\n")
         if not item.get("available"):
             out.append("_The run was deleted; the finding kept this copy of the exchange._\n")
     if p.get("reproduce"):
@@ -401,17 +347,11 @@ def _prose_line(v: Any) -> str:
 def _table_md(rows: list[Row], *, limit: int = MAX_TABLE_ROWS) -> str:
     if not rows:
         return "_No rows._\n"
-    all_cols = columns(rows[:limit])
-    cols = all_cols[:MAX_TABLE_COLS]
+    cols, shown, left_out = table_view(rows, limit)
     lines = ["| " + " | ".join(_md(humanize(c)) for c in cols) + " |", "|" + "---|" * len(cols)]
-    lines += ["| " + " | ".join(_md(fmt_value(c, r.get(c))) for c in cols) + " |" for r in rows[:limit]]
-    notes = []
-    if len(rows) > limit:
-        notes.append(f"First {limit} of {len(rows):,} rows")
-    if len(all_cols) > len(cols):
-        notes.append(f"{plural(len(all_cols) - len(cols), 'more column')} omitted")
-    if notes:
-        lines.append(f"\n_{'; '.join(notes)}; the full table is in the ZIP export._")
+    lines += ["| " + " | ".join(_md(fmt_value(c, r.get(c))) for c in cols) + " |" for r in shown]
+    if left_out:
+        lines.append(f"\n_{_md(left_out)}_")
     return "\n".join(lines) + "\n"
 
 
@@ -435,14 +375,7 @@ def render_markdown(  # noqa: PLR0913  one argument per section of the report
     out = [f"# {_prose_line(project['name'])}\n"]
     if project.get("description"):
         out.append(f"{_block(project['description'], by=1)}\n")
-    out.append(
-        f"_{plural(len(runs), 'run')} · "
-        f"{count_text(sum(exchanges(run, r) for run, r in runs), 'recorded exchange')}"
-        " · generated "
-        f"{fmt_date(now_iso())} with Vaelqairn {__version__}"
-        + (f" · tags: {_md(', '.join(project['tags']))}" if project.get("tags") else "")
-        + "_\n"
-    )
+    out.append(f"_{_md(report_byline(project, runs))}_\n")
     short, texts = engagement_facts(project)
     if short:
         out.append("\n".join(f"- **{k}:** {_md(v)}" for k, v in short) + "\n")
@@ -455,30 +388,10 @@ def render_markdown(  # noqa: PLR0913  one argument per section of the report
     if findings is not None:
         out.append(_findings_md(findings, coverage or [], agentic or [], bundled))
     out.append("## Test Runs\n")
-    out.append(
-        "_No runs are in the report._\n"
-        if not runs
-        else _table_md(run_lines(runs), limit=UNLIMITED_ROWS)
-        if findings_only
-        else _table_md(
-            [
-                {
-                    "#": i,
-                    "run": run.get("name") or run["id"],
-                    "module": module_label(run["module"]),
-                    "target": run.get("target_name"),
-                    "status": run.get("status"),
-                    "exchanges": exchanges(run, results),
-                    "failed_rate": health[0],
-                    "blocked": health[1],
-                    "headline": headline(run),
-                }
-                for i, (run, results) in enumerate(runs, start=1)
-                for health in [request_health(run)]
-            ],
-            limit=UNLIMITED_ROWS,
-        )
-    )
+    if runs:
+        out.append(_table_md((run_lines if findings_only else overview_rows)(runs), limit=UNLIMITED_ROWS))
+    else:
+        out.append(f"_{_md(NO_RUNS)}_\n")
     if not findings_only and canaries and canaries.get("rows"):
         out.append(_canaries_md(canaries))
     if knowledge:
@@ -488,11 +401,14 @@ def render_markdown(  # noqa: PLR0913  one argument per section of the report
         out.append(f"{_prose(usage_intro(usage))}\n")
         out.append(_table_md(usage_rows(usage), limit=UNLIMITED_ROWS))
     if not findings_only:
-        out.extend(_run_md(i, run, results, results_mode) for i, (run, results) in enumerate(runs, start=1))
+        names = target_names(usage)
+        out.extend(
+            _run_md(i, run, results, results_mode, names) for i, (run, results) in enumerate(runs, start=1)
+        )
     return visible_controls("\n".join(out))
 
 
-def _run_md(i: int, run: Run, results: list[Row], mode: ResultsMode) -> str:
+def _run_md(i: int, run: Run, results: list[Row], mode: ResultsMode, targets: dict[str, str]) -> str:
     summary = run.get("summary") or {}
     out = [f"## {i}. {_prose_line(run.get('name') or run['id'])}\n"]
     out.append(f"_{' · '.join(_md(b) for b in run_bits(run))}_\n")
@@ -511,15 +427,9 @@ def _run_md(i: int, run: Run, results: list[Row], mode: ResultsMode) -> str:
         out.append("\n".join(f"- {_prose_line(w)}" for w in warned) + "\n")
     # The module's parameters (reproducibility) and the request outcomes (how far to trust the numbers),
     # as in the HTML report; the system info stays HTML-only (long, and in the ZIP's run.json).
-    if module_params := (run.get("params") or {}).get("module") or {}:
+    if params := module_params(run, targets):
         out.append("### Parameters\n")
-        out.append(
-            "\n".join(
-                f"- **{_md(humanize(k))}:** {_md(fmt_value(k, v) if v not in (None, '') else '—')}"
-                for k, v in module_params.items()
-            )
-            + "\n"
-        )
+        out.append("\n".join(f"- **{_md(label)}:** {_md(value)}" for label, value in params) + "\n")
     if metrics := module_metrics(summary):
         out.append("### Metrics\n")
         out.append(

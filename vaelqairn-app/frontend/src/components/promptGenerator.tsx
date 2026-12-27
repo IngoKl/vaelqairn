@@ -3,13 +3,14 @@ import { Check, ChevronLeft, Globe, Play, Shield, Sparkles, SquarePen, Wand2, X 
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { keys, useMeta, usePromptGenCategories, useSettings, useHelperModels, useTargets } from '../api/hooks'
+import { useMeta, usePromptGenCategories, useSettings, useHelperModels, useTargets, invalidatePromptSets } from '../api/hooks'
 import type { GenPromptItem, GenProfile, GenSiteInfo, PromptGenCategory, PromptGenEvent, PromptSet } from '../api/types'
 import { helperOptions } from '../lib/surfaces'
 import { errorMessage } from '../lib/utils'
 import { useCommaList } from './SchemaForm'
 import { OwaspBadge } from './findings'
 import { Badge, Button, Checkbox, Dialog, ErrorBox, Field, Input, Select, Spinner, Textarea, useGuardedClose } from './ui'
+import { promptSetPath } from '../lib/paths'
 
 type Step = 'setup' | 'profile' | 'review' | 'done'
 
@@ -184,7 +185,7 @@ export function GenerateFromWebsiteDialog({ onClose, onSaved, onUseInNewRun }: {
         category_keys: [...selected],
         prompts: kept.map((i) => ({ label: i.label, text: i.text, tags: i.tags, category: i.category })),
       })
-      qc.invalidateQueries({ queryKey: keys.promptSets })
+      void invalidatePromptSets(qc)
       setSaved(set)
       setStep('done')
       onSaved(set)
@@ -506,7 +507,7 @@ function DoneStep({ set, onClose, onUseInNewRun }: { set: PromptSet; onClose: ()
           icon={<SquarePen className="size-3.5" />}
           onClick={() => {
             onClose()
-            navigate(`/prompt-sets/${set.id}`)
+            navigate(promptSetPath(set.id))
           }}
         >
           Edit Set

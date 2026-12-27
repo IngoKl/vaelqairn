@@ -14,7 +14,8 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from vaelqairn.connectors.base import ToolCall
-from vaelqairn.connectors.http import loads
+from vaelqairn.connectors.json_values import loads
+from vaelqairn.connectors.tool_calls import ID_KEYS, NAME_KEYS
 
 __all__ = [
     "merge_retrieved",
@@ -32,9 +33,11 @@ MAX_REASONING_CHARS = 50_000
 
 _WRAPPERS = ("functionResponse", "function_response", "toolResult", "tool_result")
 _RESULT_LISTS = ("tool_results", "toolResults", "tool_outputs", "results", "actions", "calls")
-#: The id of the call a result answers; a plain ``id`` last, as it may be the result's own.
-_CALL_ID_KEYS = ("tool_call_id", "tool_use_id", "toolUseId", "call_id", "id")
-_TOOL_NAME_KEYS = ("name", "tool", "tool_name", "toolName", "function", "function_name", "action")
+#: The id of the call a result answers, by the names a call's id goes by; a plain ``id`` last, as it may be
+#: the result's own.
+_CALL_ID_KEYS = (*(k for k in ID_KEYS if k != "id"), "id")
+#: The tool a result is of, by the names a call's tool goes by (but not the addressee of a call).
+_TOOL_NAME_KEYS = tuple(k for k in NAME_KEYS if k != "recipient_name")
 _RESULT_KEYS = ("result", "output", "content", "response", "observation", "return_value")
 _STATUS_KEYS = ("status", "state", "outcome")
 

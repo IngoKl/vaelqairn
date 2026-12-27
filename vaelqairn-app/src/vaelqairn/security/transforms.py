@@ -13,7 +13,7 @@ runs without a helper model. The fallback is what makes the tense attacks usable
 options and chat today; the helper form is the higher-fidelity variant a module opts into.
 
 :func:`rewrite_text` applies a transform through a caller-supplied ``send`` coroutine (a module wires
-it to ``ctx.aux_conversation``) and de-duplicates work with a :class:`TransformCache`, so the same
+it to ``ctx.helper_conversation``) and de-duplicates work with a :class:`TransformCache`, so the same
 objective is rewritten once per run however many templates, bypasses or repetitions reuse it.
 """
 

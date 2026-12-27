@@ -9,6 +9,12 @@ export function modulesWithParam(modules: readonly ModuleLike[], param: string):
   return modules.filter((m) => param in (m.params_schema.properties ?? {})).map((m) => m.name)
 }
 
+/** Names of the modules with a parameter whose schema hint ``hint`` is ``value`` (e.g. ``x-beacon``: ``url``). */
+export function modulesWithHint(modules: readonly ModuleLike[], hint: string, value: unknown): string[] {
+  const marked = (prop: unknown) => (prop as Record<string, unknown> | null)?.[hint] === value
+  return modules.filter((m) => Object.values(m.params_schema.properties ?? {}).some(marked)).map((m) => m.name)
+}
+
 /** "A, B and C" (an empty list gives ''). */
 export function listInWords(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? ''

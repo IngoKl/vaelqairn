@@ -31,32 +31,22 @@ setup and session-init requests) are sent back on the conversation's later reque
 ``cookies`` the HTTP client's own jar applies, scoped by ``session_scope``.
 
 The machinery shared with ``ws_chat`` lives in :mod:`vaelqairn.connectors.declarative`; this module
-holds the HTTP specifics (the message request, re-login, the follow-up request) and re-exports the
-names other code imports from here.
+holds the HTTP specifics (the message request, re-login, the follow-up request).
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 from typing import Any, override
 
 import httpx
 
 from vaelqairn.connectors.base import ConnectorError, Reply, RequestChange, SendContext
 from vaelqairn.connectors.declarative import (
-    EXTRACT_HELP,
-    PLACEHOLDER,
-    BodyFormat,
-    CookieJar,
     DeclarativeConnector,
     FollowupRequest,
-    SetupRequest,
-    StreamText,
     TemplateContext,
-    UploadRequest,
     encode_body,
-    html_to_text,
     render_headers,
     render_path,
     render_template,
@@ -70,28 +60,10 @@ from vaelqairn.connectors.declarative.http_response import (
     reply_from_stream,
 )
 from vaelqairn.connectors.declarative.mapping import adopt_conversation_id, response_shape
-from vaelqairn.connectors.declarative.templating import HISTORY_PLACEHOLDER
-from vaelqairn.connectors.http import body_preview, jget, json_or_none, response_headers
+from vaelqairn.connectors.http import body_preview, json_or_none, response_headers
+from vaelqairn.connectors.json_paths import jget
 
-__all__ = [
-    "EXTRACT_HELP",
-    "PLACEHOLDER",
-    "BodyFormat",
-    "CookieJar",
-    "DeclarativeConnector",
-    "FollowupRequest",
-    "HttpChat",
-    "HttpChatConfig",
-    "SetupRequest",
-    "StreamText",
-    "UploadRequest",
-    "encode_body",
-    "html_to_text",
-    "render_headers",
-    "render_path",
-    "render_template",
-    "render_url",
-]
+__all__ = ["HttpChat", "HttpChatConfig"]
 
 #: Re-login bookkeeping (``relogin_on``), next to the login state it renews.
 _LOGIN_GEN = "__login_generation__"
@@ -112,11 +84,7 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
     @override
     def config_warnings(self) -> list[str]:
         c = self.config
-        templates = json.dumps(
-            [c.url, c.query, c.headers, c.body_template, c.followup.model_dump() if c.followup else None],
-            ensure_ascii=False,
-        )
-        if c.conversation_mode != "stateless" or HISTORY_PLACEHOLDER.search(templates):
+        if c.conversation_mode != "stateless" or self.sends_history:
             return []
         out = [
             (

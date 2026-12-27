@@ -1,8 +1,8 @@
-"""Benjamini-Hochberg FDR adjustment (``analysis/rates.py``, re-exported by ``security.common``)."""
+"""Benjamini-Hochberg FDR adjustment (``analysis/rates.py``)."""
 
 from __future__ import annotations
 
-from vaelqairn.security.common import benjamini_hochberg
+from vaelqairn.analysis.rates import benjamini_hochberg
 
 
 def test_known_values_match_a_hand_computed_example():

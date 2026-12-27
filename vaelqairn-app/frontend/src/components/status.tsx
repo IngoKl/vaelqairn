@@ -4,7 +4,7 @@ import type { Run, RunStatus } from '../api/types'
 import { secondsLeft, timeLeftText } from '../lib/eta'
 import { failedShareText, runBlocked, runFailure, shareText } from '../lib/runHealth'
 import type { Confidence } from '../lib/runResult'
-import { cn, headline, fmtInt } from '../lib/utils'
+import { cn, fmtInt, humanize } from '../lib/utils'
 import { Badge, Hint, type Tone } from './ui'
 
 const RUN: Record<RunStatus, { tone: Tone; label: string; icon: ReactNode }> = {
@@ -25,7 +25,7 @@ export const RUN_STATUSES = Object.keys(RUN) as RunStatus[]
  * covers two badges (the safety cap and the failure breaker), so its filter names both. */
 export function runStatusLabel(status: string): string {
   if (status === 'stopped') return 'Stopped (Cap or Failures)'
-  return RUN[status as RunStatus]?.label ?? headline(status.replace(/_/g, ' '))
+  return RUN[status as RunStatus]?.label ?? humanize(status)
 }
 
 /** Error text of a run the failure breaker stopped (run option ``stop_after_failures``); the safety

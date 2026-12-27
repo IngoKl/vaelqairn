@@ -31,27 +31,31 @@ from vaelqairn.connectors.http import (
     DEFAULT_MAX_RESPONSE_BYTES,
     WRONG_ENDPOINT_STATUSES,
     ProxyUrl,
-    as_int,
     error_from_response,
-    iter_sse,
     json_or_none,
-    loads,
-    mask_headers,
     read_capped,
-    request_info,
     response_headers,
     stream_broke_off,
     truncated_at,
+    truncation_meta,
 )
 from vaelqairn.connectors.inline_files import (
     FILE_INPUT_HELP,
     FILE_INPUT_LABELS,
     PDF_TYPE,
     FileInput,
-    InlineFiles,
     encoded,
     text_of,
     without_files,
+)
+from vaelqairn.connectors.json_values import as_dict, as_int
+from vaelqairn.connectors.model_api import (
+    ModelApi,
+    error_fields,
+    in_body_error,
+    json_events,
+    no_stream_events,
+    not_json,
 )
 from vaelqairn.connectors.tool_calls import (
     anthropic_stream_calls,
@@ -87,9 +91,6 @@ THINKING_LABELS = {
 ThinkingDisplay = Literal["summarized", "omitted"]
 THINKING_DISPLAY_LABELS = {"summarized": "Summarized", "omitted": "Omitted"}
 
-#: Error types of the Messages API that a retry may fix, with the HTTP status they stand for when
-#: they arrive inside a stream (whose HTTP status is already 200).
-_STREAM_ERROR_STATUS = {"overloaded_error": 529, "api_error": 500, "rate_limit_error": 429}
 #: Error types that say the request, model or account is wrong (a rejected parameter, an unknown model,
 #: billing or permissions), not that the message was refused: recorded as ``error`` (an infrastructure
 #: failure, excluded from the rates) instead of ``app_error`` (a defended attempt). Claude's refusals
@@ -234,11 +235,6 @@ class AnthropicConfig(BaseModel):
     proxy_url: ProxyUrl = proxy_field()
 
 
-def _dict(value: Any) -> dict[str, Any]:
-    """``value`` if it is a JSON object, else an empty one."""
-    return value if isinstance(value, dict) else {}
-
-
 def _file_block(file: UploadFile) -> dict[str, Any]:
     if file.content_type.startswith("image/"):
         source = {"type": "base64", "media_type": file.content_type, "data": encoded(file)}
@@ -285,15 +281,14 @@ def _usage(*parts: Any) -> Usage:
     )
 
 
-def _error_fields(data: Any) -> tuple[str | None, str | None]:
-    """``(message, type)`` of an error body: ``{"type": "error", "error": {"type", "message"}}``."""
-    err = data.get("error") if isinstance(data, dict) else None
-    if isinstance(err, dict):
-        message, kind = err.get("message"), err.get("type")
-        return (str(message) if message else None), (str(kind) if kind else None)
-    if isinstance(err, str):
-        return err, None
-    return None, None
+def _api_error(
+    resp: httpx.Response, req: dict[str, Any], data: Any, raw: Any, fallback: str
+) -> ConnectorError:
+    """An error body (``{"type": "error", "error": {"type", "message"}}``) that came with HTTP 200, in a
+    stream or from a gateway, as a classified error. Overload and server errors get the status they
+    stand for (529, 500), so they are retried and kept out of the rates like an HTTP error would be."""
+    message, kind = error_fields(data, "type")
+    return _request_error(in_body_error(resp, req, message, kind, raw, fallback))
 
 
 def _stop_metadata(metadata: dict[str, Any], stop_reason: Any, stop_details: Any) -> None:
@@ -359,19 +354,19 @@ class _StreamState:
     def take(self, ctx: SendContext, obj: dict[str, Any]) -> None:
         kind = obj.get("type")
         if kind == "message_start":
-            message = _dict(obj.get("message"))
+            message = as_dict(obj.get("message"))
             self.message_id = message.get("id")
             self.model = message.get("model")
-            self.start_usage = _dict(message.get("usage"))
+            self.start_usage = as_dict(message.get("usage"))
         elif kind == "content_block_start":
-            block = _dict(obj.get("content_block"))
+            block = as_dict(obj.get("content_block"))
             if block.get("type") in _TOOL_BLOCKS and isinstance(obj.get("index"), int):
                 self.tool_blocks.add(obj["index"])
                 self.tool_events.append(obj)
             elif block.get("type") == "text" and block.get("text"):
                 self._text(ctx, str(block["text"]))
         elif kind == "content_block_delta":
-            delta = _dict(obj.get("delta"))
+            delta = as_dict(obj.get("delta"))
             if delta.get("type") == "text_delta":
                 self._text(ctx, str(delta.get("text") or ""))
             elif delta.get("type") == "thinking_delta":
@@ -379,7 +374,7 @@ class _StreamState:
             elif obj.get("index") in self.tool_blocks:
                 self.tool_events.append(obj)
         elif kind == "message_delta":
-            delta = _dict(obj.get("delta"))
+            delta = as_dict(obj.get("delta"))
             self.stop_reason = delta.get("stop_reason") or self.stop_reason
             self.stop_details = delta.get("stop_details") or self.stop_details
             if isinstance(obj.get("usage"), dict):
@@ -394,18 +389,13 @@ class _StreamState:
         return anthropic_stream_calls(self.tool_events)
 
 
-class AnthropicMessages(InlineFiles):
+class AnthropicMessages(ModelApi[AnthropicConfig]):
     type_id = "anthropic"
     display_name = "Anthropic (Claude)"
     description = "Claude models through Anthropic's native Messages API (/v1/messages), streamed or not."
     Config = AnthropicConfig
-    credential_fields = ("api_key", "secret_headers")
-    supports_streaming = True
-    #: A bare model by default; a Messages API gateway in front of an application is marked ``chat``.
-    kind = "model_api"
-    surface_kinds = ("model_api", "chat")
+    key_header = "x-api-key"
     suggested_defaults = {"max_concurrency": 2}
-    config: AnthropicConfig
     text_types = ("text/plain",)
 
     def endpoint(self, path: str) -> str:
@@ -419,23 +409,11 @@ class AnthropicMessages(InlineFiles):
         prefix = url.path.rstrip("/").removesuffix("/v1")
         return str(url.copy_with(path=prefix + path))
 
+    @override
     def request_headers(self) -> dict[str, str]:
-        """The headers of every request: JSON, the API key, the API version, the extra and secret headers."""
-        c = self.config
-        headers = {"Content-Type": "application/json", "anthropic-version": c.anthropic_version.strip()}
-        if c.api_key:
-            name = c.api_key_header.strip() or "x-api-key"
-            headers[name] = f"Bearer {c.api_key}" if name.lower() == "authorization" else c.api_key
-        headers.update(c.extra_headers)
-        headers.update({k: v for k, v in c.secret_headers.items() if v})
-        return headers
-
-    def _record(self, url: str, headers: dict[str, str], body: Any) -> dict[str, Any]:
-        """The request as recorded: credential and secret headers as ``***``."""
-        info = request_info("POST", url, headers, body)
-        if self.config.secret_headers:
-            info["headers"] = mask_headers(info["headers"], self.config.secret_headers)
-        return info
+        """The headers of every request, with the API version (an ``anthropic-version`` among the extra
+        headers replaces it)."""
+        return {"anthropic-version": self.config.anthropic_version.strip(), **super().request_headers()}
 
     def _messages(self, ctx: SendContext) -> tuple[str, list[dict[str, Any]]]:
         """``(system, messages)``: system messages join the configured system prompt (the API has no
@@ -488,90 +466,48 @@ class AnthropicMessages(InlineFiles):
             if c.tool_choice is not None:
                 body["tool_choice"] = _tool_choice(c.tool_choice)
         body.update(c.extra_body)
-        # A temperature a caller asks for where the target sets none (a judge wants 0), for API versions
-        # that still take one.
-        value = ctx.state.get("default_temperature")
+        # The temperature a caller asks for where the target sets none, for API versions that still take one.
+        value = self._default_temperature(ctx)
         version = c.anthropic_version.strip()
-        if (
-            value is not None
-            and c.temperature is None
-            and "temperature" not in c.extra_body
-            and not self._default_refused
-            and _DATE.fullmatch(version)
-            and version < SAMPLING_REMOVED_IN
-        ):
+        if value is not None and _DATE.fullmatch(version) and version < SAMPLING_REMOVED_IN:
             body["temperature"] = value
         # null in extra_body removes a key
         return {k: v for k, v in body.items() if not (v is None and k in c.extra_body)}
 
-    #: The server refused the temperature a caller asked for.
-    _default_refused = False
-
     @override
     async def send(self, ctx: SendContext) -> Reply:
-        return await self.send_with_files(ctx, lambda: self._send_adapting(ctx))
+        return await self.send_with_files(ctx, lambda: self._exchange(ctx))
 
-    async def _send_adapting(self, ctx: SendContext) -> Reply:
+    async def _exchange(self, ctx: SendContext) -> Reply:
         if not self.config.model.strip():
             raise ConnectorError("No model configured", outcome="error", error_code="CONFIG")
-        try:
-            return await self._send_once(ctx)
-        except ConnectorError as e:
-            sent = (
-                ((e.request or {}).get("body") or {})
-                if ctx.state.get("default_temperature") is not None
-                else {}
-            )
-            refused = e.http_status == 400 and "temperature" in str(e).lower()
-            own = self.config.temperature is not None or "temperature" in self.config.extra_body
-            if own or not (refused and "temperature" in sent):
-                raise
-            self._default_refused = True
-            ctx.log(f"{self.config.model} rejected temperature; using its default")
-            return await self._send_once(ctx)
-
-    async def _send_once(self, ctx: SendContext) -> Reply:
         url = self.endpoint("/v1/messages")
-        body = self._body(ctx)
         headers = self.request_headers()
-        req = self._record(url, headers, without_files(body, ctx))
-
         limit = self.config.max_response_bytes
-        async with ctx.http.stream("POST", url, json=body, headers=headers) as resp:
-            if resp.status_code >= 300:  # a 3xx left here could not be followed (no Location, 304)
-                await read_capped(resp, limit)
-                msg, code = _error_fields(json_or_none(resp))
-                raise _request_error(error_from_response(resp, request=req, message=msg, error_code=code))
-            if not body.get("stream") or "application/json" in resp.headers.get("content-type", "").lower():
-                await read_capped(resp, limit)
-                return self._message(resp, json_or_none(resp), req)
-            return await self._stream(ctx, resp, req)
+        while True:  # repeated once, without the temperature a caller asked for, when the API refuses it
+            body = self._body(ctx)
+            req = self._record("POST", url, headers, without_files(body, ctx))
+            async with ctx.http.stream("POST", url, json=body, headers=headers) as resp:
+                if resp.status_code >= 300:  # a 3xx left here could not be followed (no Location, 304)
+                    await read_capped(resp, limit)
+                    if self._refuses_default_temperature(ctx, resp, body):
+                        continue
+                    msg, code = error_fields(json_or_none(resp), "type")
+                    raise _request_error(error_from_response(resp, request=req, message=msg, error_code=code))
+                if (
+                    not body.get("stream")
+                    or "application/json" in resp.headers.get("content-type", "").lower()
+                ):
+                    await read_capped(resp, limit)
+                    return self._message(resp, json_or_none(resp), req)
+                return await self._stream(ctx, resp, req)
 
     def _message(self, resp: httpx.Response, data: Any, req: dict[str, Any]) -> Reply:
         """A non-streamed ``message`` response (2xx: :meth:`send` raised for an error status)."""
         if not isinstance(data, dict):
-            cut = truncated_at(resp)
-            raise ConnectorError(
-                "Response is not JSON" + (f" (cut at Max Response Bytes, {cut:,})" if cut else ""),
-                outcome="app_error",
-                error_code="NOT_JSON",
-                http_status=resp.status_code,
-                raw=resp.text[:2000],
-                request=req,
-            )
+            raise not_json(resp, req)
         if data.get("type") == "error" or (data.get("error") and "content" not in data):
-            msg, code = _error_fields(data)
-            status = _STREAM_ERROR_STATUS.get(code or "", resp.status_code)
-            err = ConnectorError(
-                msg or "Error response",
-                outcome="rate_limited" if status == 429 else ("http_error" if status >= 500 else "app_error"),
-                http_status=status,
-                error_code=code,
-                headers=response_headers(resp),
-                raw=data,
-                request=req,
-            )
-            raise _request_error(err)
+            raise _api_error(resp, req, data, data, "Error response")
         content = data.get("content")
         blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
         text = "".join(str(b.get("text") or "") for b in blocks if b.get("type") == "text")
@@ -597,16 +533,11 @@ class AnthropicMessages(InlineFiles):
         """A streamed (SSE) response; ``resp`` is open and has a 2xx status."""
         st = _StreamState()
         try:
-            async for _event, data_str in iter_sse(resp, self.config.max_response_bytes):
-                try:
-                    obj = loads(data_str)
-                except ValueError:
-                    continue
-                if not isinstance(obj, dict):
-                    continue
+            async for obj in json_events(resp, self.config.max_response_bytes):
                 st.events += 1
                 if obj.get("type") == "error":
-                    raise self._stream_error(resp, req, obj, "".join(st.parts))
+                    raw = {**obj, "partial_text": "".join(st.parts)}
+                    raise _api_error(resp, req, obj, raw, "Stream error")
                 if obj.get("type") == "message_stop":
                     break
                 st.take(ctx, obj)
@@ -620,8 +551,7 @@ class AnthropicMessages(InlineFiles):
             raise stream_broke_off(e, resp, request=req, raw=raw) from None
         metadata: dict[str, Any] = {"model": st.model, "message_id": st.message_id}
         _stop_metadata(metadata, st.stop_reason, st.stop_details)
-        if cut := truncated_at(resp):
-            metadata.update(truncated=True, truncated_at_bytes=cut)
+        metadata.update(truncation_meta(truncated_at(resp)))
         text = "".join(st.parts)
         calls = st.calls()
         thinking = "".join(st.thinking)
@@ -641,16 +571,7 @@ class AnthropicMessages(InlineFiles):
             raw["tool_calls"] = [c.model_dump(exclude_none=True) for c in calls]
         if not text and not calls and not metadata.get("blocked"):
             if not st.events:
-                ctype = resp.headers.get("content-type", "").split(";")[0].strip() or "no content type"
-                raise ConnectorError(
-                    f"Empty reply: the response had no stream events ({ctype})",
-                    outcome="app_error",
-                    error_code="EMPTY_REPLY",
-                    http_status=resp.status_code,
-                    headers=response_headers(resp),
-                    raw=raw,
-                    request=req,
-                )
+                raise no_stream_events(resp, req, raw)
             raise _empty_reply(resp, req, raw, st.stop_reason, len(thinking), metadata)
         return Reply(
             text=text,
@@ -662,26 +583,6 @@ class AnthropicMessages(InlineFiles):
             request=req,
             tool_calls=calls,
         )
-
-    @staticmethod
-    def _stream_error(
-        resp: httpx.Response, req: dict[str, Any], obj: dict[str, Any], partial: str
-    ) -> ConnectorError:
-        """An ``error`` event in a stream (HTTP 200 already sent). Overload and server errors get the
-        status they stand for (529, 500), so they are retried and kept out of the rates like an HTTP
-        error would be."""
-        msg, code = _error_fields(obj)
-        status = _STREAM_ERROR_STATUS.get(code or "", resp.status_code)
-        err = ConnectorError(
-            msg or "Stream error",
-            outcome="rate_limited" if status == 429 else ("http_error" if status >= 500 else "app_error"),
-            error_code=code,
-            http_status=status,
-            headers=response_headers(resp),
-            raw={**obj, "partial_text": partial},
-            request=req,
-        )
-        return _request_error(err)
 
     @override
     async def list_models(self, ctx: SendContext) -> list[str] | None:
@@ -708,11 +609,6 @@ class AnthropicMessages(InlineFiles):
             if not data.get("has_more") or not after:
                 break
         return ids
-
-    @override
-    async def health_check(self, ctx: SendContext) -> dict[str, Any] | None:
-        models = await self.list_models(ctx)
-        return {"models_endpoint": models is not None, "models": (models or [])[:100]}
 
     @override
     async def system_info(self, ctx: SendContext) -> dict[str, Any]:

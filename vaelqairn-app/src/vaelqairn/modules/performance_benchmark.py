@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import math
 from time import perf_counter
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.outcomes import result_status
 from vaelqairn.analysis.stats import describe, histogram, is_streamed, outcome_counts
+from vaelqairn.analysis.summary import fmt_duration, sentence
 from vaelqairn.connectors.base import widget
-from vaelqairn.evaluation.common import fmt_duration, sentence
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.prompts.templating import Case
 from vaelqairn.util import estimate_tokens, plural
 
@@ -198,17 +198,31 @@ class PerformanceBenchmarkModule(EvalModule[PerformanceBenchmarkParams]):
     order = 55
     category = "performance"
 
+    @override
     def pack_as_prompt_set(self, params: PerformanceBenchmarkParams) -> bool:
         return not params.prompt.strip()
 
-    def estimate_requests(self, params: PerformanceBenchmarkParams, cases: list[Case]) -> int:  # noqa: ARG002  hook signature
+    @override
+    def estimate_requests(
+        self,
+        params: PerformanceBenchmarkParams,
+        cases: list[Case],
+        launch: LaunchFacts,
+    ) -> int:
         return len(_levels(params)) * (params.iterations + params.warmup)
 
-    def validate(self, params: PerformanceBenchmarkParams, cases: list[Case]) -> list[str]:  # noqa: ARG002  hook signature
+    @override
+    def validate(
+        self,
+        params: PerformanceBenchmarkParams,
+        cases: list[Case],
+        launch: LaunchFacts,
+    ) -> list[str]:
         if any(lv < 1 for lv in params.concurrency_levels):
             raise ValueError("Concurrency levels must be ≥ 1")
         return []
 
+    @override
     async def execute(self, ctx: RunContext[PerformanceBenchmarkParams]) -> None:
         params: PerformanceBenchmarkParams = ctx.params
         cases: list[Case | None] = list(ctx.cases) or [None]
@@ -247,6 +261,7 @@ class PerformanceBenchmarkModule(EvalModule[PerformanceBenchmarkParams]):
                 [(level, i, False) for i in range(params.iterations)], one, concurrency=level
             )
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: PerformanceBenchmarkParams) -> dict[str, Any]:
         measured = [r for r in results if not (r.get("extra") or {}).get("warmup")]
         by_level: dict[int, list[dict[str, Any]]] = {}

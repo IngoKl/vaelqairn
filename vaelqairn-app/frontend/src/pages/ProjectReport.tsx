@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, FileText, Note
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { invalidateNotes, keys, useAutopilotSessions, useDownload, useFindings, useMeta, useNotes, usePatchRun } from '../api/hooks'
+import { invalidateNotes, isActive, keys, useAutopilotSessions, useDownload, useFindings, useMeta, useNotes, usePatchRun } from '../api/hooks'
 import type { Project, ProjectIn, ProjectRun, Run } from '../api/types'
 import { AssessmentDialog } from '../components/assessment'
 import { ReportApplications } from '../components/autopilot/Application'
@@ -76,7 +76,7 @@ function Report({ project }: { project: Project }) {
   }
   const empty = !included.length && !findingsInReport && !notesInReport && !describesApplication
   // A report exported now would show these runs half done or without results: say so before exporting.
-  const unfinished = included.filter((m) => m.run.status === 'running' || m.run.status === 'queued').length
+  const unfinished = included.filter((m) => isActive(m.run)).length
   const failed = included.filter((m) => m.run.status === 'failed').length
   // A finding without text reaches the reader as a bare title.
   const unwritten = reportedFindings(findings).filter((f) => !f.description.trim() || !f.recommendation.trim()).length
@@ -159,7 +159,7 @@ function Report({ project }: { project: Project }) {
                 last={i === included.length - 1}
                 onMove={(d) => move(i, d)}
                 onInReport={(v) => run(() => api.projects.setInReport(project.id, m.run.id, v))}
-                onNote={(notes) => patchRun.mutate({ id: m.run.id, notes })}
+                onNote={(notes) => void patchRun({ id: m.run.id, notes })}
               />
             ))
           )}

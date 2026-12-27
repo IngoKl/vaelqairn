@@ -57,7 +57,7 @@ export function moduleNeeds(module: Pick<ModuleInfo, 'id' | 'params_schema'> & {
   const secondAccount = Array.isArray(module.needs) ? declared.has('second_account') : SECOND_ACCOUNT_MODULES.has(module.id)
   if (secondAccount) out.push({ ...NEEDS.second_account, required: false })
   for (const kind of ['higher_role', 'browser'] as const) if (declared.has(kind)) out.push({ ...NEEDS[kind], required: kind === 'browser' })
-  const beacon = Object.values(schema.properties ?? {}).some((p) => p['x-beacon'] === 'url') || 'beacon_url' in (schema.properties ?? {})
+  const beacon = Object.values(schema.properties ?? {}).some((p) => p['x-beacon'] === 'url')
   if (beacon || declared.has('beacon')) out.push({ ...NEEDS.beacon, required: false })
   return out
 }

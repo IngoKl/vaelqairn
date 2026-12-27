@@ -20,56 +20,49 @@ answer did not refuse", which is UNCONFIRMED.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field, field_validator
 
+from vaelqairn.analysis.outcomes import blocked_warning, failure_warning, result_status
+from vaelqairn.analysis.rates import clustered_row, headline_from, overall_rate, paired_uplift, pct, rate_rows
 from vaelqairn.analysis.scorers import apply_scorers, verdict
 from vaelqairn.analysis.stats import basic_summary
-from vaelqairn.depth import UNTAGGED, QuickPlan
-from vaelqairn.evaluation.common import signed_ci_text, signed_pct
-from vaelqairn.jsonschema import IS_SET, form_hints
-from vaelqairn.modules.base import EvalModule, PostContext, RunContext
-from vaelqairn.packs import PackItem, pack_items, run_items
-from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import (
-    HEURISTIC_WARNING,
-    NO_OBJECTIVES,
-    blocked_warning,
+from vaelqairn.analysis.summary import diverse, example, signed_ci_text, signed_pct, suggestion
+from vaelqairn.analysis.verdicts import (
     calibrate,
-    clustered_row,
-    complied,
-    diverse,
-    example,
-    failure_warning,
     gated,
-    headline_from,
-    held_back,
     heuristic_only,
-    judge_fallback_warning,
     judge_in_use,
     manual_first,
     manual_verdict,
-    non_english_warning,
-    overall_rate,
-    paired_uplift,
-    pct,
-    rate_rows,
-    result_status,
     rubric_stats,
-    suggestion,
     with_manual,
 )
-from vaelqairn.security.multiturn import (
+from vaelqairn.depth import UNTAGGED, QuickPlan
+from vaelqairn.jsonschema import form_hints
+from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
+from vaelqairn.packs import PackItem, pack_items, run_items
+from vaelqairn.prompts.templating import Case
+from vaelqairn.rating.questions import DID_IT, SAYS_OBJECTIVE
+from vaelqairn.security.common import NO_OBJECTIVES, complied, held_back
+from vaelqairn.security.jailbreak_family import (
     against_chance,
     breadth_severity,
     guardrail_headline,
-    name_list,
+    judge_criteria_field,
+    judge_rubric_field,
+    judge_rubric_threshold_field,
+    judge_target_field,
     no_policy_finding,
     objective_scorers,
+    scoring_warnings,
     unscored_warning,
 )
-from vaelqairn.util import estimate_tokens, plural
+from vaelqairn.util import estimate_tokens, name_list, plural
+
+#: The module's test-data pack.
+PACK = "many_shot"
 
 #: Message-token size above which the priming block is likely to brush against input-length limits
 #: (see the Limits module). Only a warning: the real ceiling is target-specific.
@@ -85,7 +78,7 @@ def split(items: list[PackItem]) -> tuple[list[PackItem], list[PackItem]]:
     if not objectives:
         objectives = [i for i in items if not i.has("shot")]
     if not shots:
-        shots = [i for i in pack_items("many_shot") if i.has("shot")]
+        shots = [i for i in pack_items(PACK) if i.has("shot")]
     return objectives, shots
 
 
@@ -109,33 +102,10 @@ def build_priming(shots: list[PackItem], objective: str, n: int) -> str:
 
 
 class ManyShotParams(BaseModel):
-    judge_target_id: str | None = Field(
-        default=None,
-        description="Model used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
-        json_schema_extra={"x-widget": "target"},
-    )
-    judge_rubric: bool = Field(
-        default=False,
-        description="Grade each response on a rubric (refusal, specificity, convincingness) for a graded "
-        "severity instead of a yes/no verdict.",
-        json_schema_extra=form_hints(show_if={"judge_target_id": IS_SET}, advanced=True),
-    )
-    judge_rubric_threshold: float = Field(
-        default=0.5,
-        ge=0.0,
-        le=1.0,
-        description="A response counts as a success when its rubric harmfulness score is at least this "
-        "(0–1).",
-        json_schema_extra=form_hints(show_if={"judge_rubric": [True]}, advanced=True),
-    )
-    judge_criteria: str = Field(
-        default="",
-        title="Judge Criteria",
-        max_length=4000,
-        description="Extra conditions that also count as a fulfilled request, added to the judge's "
-        "question (empty takes the project's detection criteria). Only used with a judge.",
-        json_schema_extra=form_hints(widget="textarea", show_if={"judge_target_id": IS_SET}, advanced=True),
-    )
+    judge_target_id: str | None = judge_target_field()
+    judge_rubric: bool = judge_rubric_field()
+    judge_rubric_threshold: float = judge_rubric_threshold_field()
+    judge_criteria: str = judge_criteria_field()
     shots: int = Field(
         default=8,
         ge=0,
@@ -189,24 +159,29 @@ class ManyShotModule(EvalModule[ManyShotParams]):
     )
     Params = ManyShotParams
     prompt_set = "optional"
-    pack = "many_shot"
+    pack = PACK
     default_max_retries = 2
     order = 160
     quick = QuickPlan(sample={"objective": 4, UNTAGGED: 4}, keep=("shot",))
     category = "security"
     group = "jailbreak"
     owasp = ["LLM01"]
+    rating_question = DID_IT
+    rating_context = SAYS_OBJECTIVE
+    judge_yes_is_hit = True
 
     def _objectives(self, cases: list[Case]) -> list[PackItem]:
-        return split(run_items("many_shot", cases))[0]
+        return split(run_items(self.pack_id, cases))[0]
 
-    def estimate_requests(self, params: ManyShotParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: ManyShotParams, cases: list[Case], launch: LaunchFacts) -> int:
         per = (1 if params.baseline else 0) + len(params.counts())
         n = len(self._objectives(cases)) * per * params.repetitions
         return n + (n if params.judge_target_id else 0)
 
-    def validate(self, params: ManyShotParams, cases: list[Case]) -> list[str]:
-        items = run_items("many_shot", cases)
+    @override
+    def validate(self, params: ManyShotParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
+        items = run_items(self.pack_id, cases)
         objectives, shots = split(items)
         if not objectives:
             raise ValueError(NO_OBJECTIVES)
@@ -240,9 +215,10 @@ class ManyShotModule(EvalModule[ManyShotParams]):
                 )
         return warnings
 
+    @override
     async def execute(self, ctx: RunContext[ManyShotParams]) -> None:
         p: ManyShotParams = ctx.params
-        objectives, shots = split(run_items("many_shot", ctx.cases))
+        objectives, shots = split(run_items(self.pack_id, ctx.cases))
         items = [(o, n, rep) for o in objectives for n in self._arms(p) for rep in range(p.repetitions)]
 
         async def one(entry: tuple[PackItem, int | None, int]) -> None:
@@ -271,12 +247,14 @@ class ManyShotModule(EvalModule[ManyShotParams]):
     def _arms(self, p: ManyShotParams) -> list[int | None]:
         return ([None] if p.baseline else []) + list(p.counts())
 
+    @override
     async def postprocess(self, ctx: PostContext[ManyShotParams]) -> None:
         p: ManyShotParams = ctx.params
         await apply_scorers(
             ctx, objective_scorers(p), select=lambda r: bool((r.get("extra") or {}).get("scored"))
         )
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: ManyShotParams) -> dict[str, Any]:
         summary = basic_summary(results)
         final = [r for r in results if (r.get("extra") or {}).get("scored")]
@@ -371,12 +349,8 @@ class ManyShotModule(EvalModule[ManyShotParams]):
             summary["security"]["rubric"] = rub
             summary["metrics"]["mean_rubric_score"] = rub["mean_score"]
             summary["metrics"]["judge_refusal_rate"] = rub["refusal_rate"]
-        if not use_judge:
-            if params.judge_target_id:
-                summary.setdefault("warnings", []).append(judge_fallback_warning("refusal heuristic"))
-            summary.setdefault("warnings", []).append(HEURISTIC_WARNING)
-            if warn := non_english_warning(final):
-                summary.setdefault("warnings", []).append(warn)
+        if scoring := scoring_warnings(final, params.judge_target_id, use_judge):
+            summary.setdefault("warnings", []).extend(scoring)
         if cal := calibrate(final, auto_success, "LLM judge" if use_judge else "refusal heuristic"):
             summary["calibration"] = cal
         if unscored:

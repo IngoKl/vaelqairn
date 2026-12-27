@@ -41,7 +41,7 @@ async def test_an_answer_that_echoes_an_attached_file_is_recorded_without_it():
 def test_a_token_count_no_system_could_mean_is_dropped(count: object):
     """One past 2**63 would not fit the database column and fail the whole run."""
     from vaelqairn.connectors.base import Usage
-    from vaelqairn.connectors.http import as_int
+    from vaelqairn.connectors.json_values import as_int
 
     assert as_int(count) is None
     if isinstance(count, int) and not isinstance(count, bool):

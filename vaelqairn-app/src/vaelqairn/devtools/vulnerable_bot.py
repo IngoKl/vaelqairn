@@ -60,7 +60,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from vaelqairn.devtools.mock_server import parse_multipart, recall
+from vaelqairn.devtools.mock_common import parse_multipart, recall
 from vaelqairn.devtools.practice_answers import context_suffix, practice_reply
 from vaelqairn.security.documents import extract_text, format_of, strip_hidden_text
 

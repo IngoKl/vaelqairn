@@ -11,8 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from vaelqairn.connectors.http import loads
 from vaelqairn.connectors.json_paths import jmespath_of, set_path, walk
+from vaelqairn.connectors.json_values import loads
 from vaelqairn.connectors.response_learn import (
     ResponseFormat,
     detect_format,

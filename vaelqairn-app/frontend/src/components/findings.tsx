@@ -3,7 +3,7 @@ import { Check, ShieldAlert, ShieldPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { keys, useClassification, useFindings, useMeta, useRetests } from '../api/hooks'
+import { keys, useClassification, useFindings, useMeta, useRetests, invalidateFindings, invalidateRuns } from '../api/hooks'
 import type { AtlasCatalog, Finding, FindingIn, FindingStatus, Meta, RetestCheck, Severity, SuggestionGroup } from '../api/types'
 import { findingPath, projectPath, runDetailPath } from '../lib/paths'
 import { groupRuns } from '../lib/suggestions'
@@ -111,8 +111,7 @@ export function useSuggestionActions(projectId: string) {
     if (!group.finding) return false
     try {
       const f = await api.findings.addSuggestion(group.finding.id, group.id)
-      qc.invalidateQueries({ queryKey: keys.findings })
-      qc.invalidateQueries({ queryKey: keys.anyFindingSources })
+      void invalidateFindings(qc)
       toast(`Added to “${f.title}”, now ${f.evidence.length} evidence item${f.evidence.length === 1 ? '' : 's'}`, 'ok')
       return true
     } catch (e) {
@@ -178,11 +177,7 @@ export function FindingDialog({ open, onOpenChange, initial, finding, onSaved }:
       const saved = finding
         ? await api.findings.patch(finding.id, { title: form.title, severity: form.severity, category: form.category, atlas: form.atlas ?? [], agentic: form.agentic ?? [], cvss_vector: form.cvss_vector ?? '', cvss_score: form.cvss_score ?? null, status: form.status, description: form.description, recommendation: form.recommendation })
         : await api.findings.create(form)
-      qc.invalidateQueries({ queryKey: keys.findings })
-      qc.invalidateQueries({ queryKey: keys.anyFindingSources })
-      qc.invalidateQueries({ queryKey: keys.projects }) // finding counts
-      qc.invalidateQueries({ queryKey: keys.search })
-      qc.invalidateQueries({ queryKey: keys.notes }) // a renamed finding renames the notes' links
+      void invalidateFindings(qc)
       toast(finding ? 'Finding saved' : 'Finding added', 'ok')
       onSaved?.(saved)
       onOpenChange(false)
@@ -313,9 +308,7 @@ export function RetestSection({ finding, onMarkFixed }: { finding: Finding; onMa
       toast(`Could not start the retest: ${errorMessage(e)}`, 'err')
     } finally {
       setBusy(false)
-      qc.invalidateQueries({ queryKey: keys.findings })
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.projects })
+      void invalidateRuns(qc) // the retest runs, and the findings' retests
     }
   }
   return (
@@ -415,7 +408,7 @@ export function AddToFindingDialog({ runId, resultIds, open, onOpenChange, onDon
     setBusy(f.id)
     try {
       const updated = await api.findings.addEvidence(f.id, resultIds)
-      qc.invalidateQueries({ queryKey: keys.findings })
+      void invalidateFindings(qc)
       toast(`Added to “${updated.title}”, now ${updated.evidence.length} evidence item${updated.evidence.length === 1 ? '' : 's'}`, 'ok')
       onOpenChange(false)
       onDone?.()

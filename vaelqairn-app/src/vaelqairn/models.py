@@ -73,7 +73,7 @@ class PromptSet(Base):
     modules: Mapped[list[str] | None] = mapped_column(JSON, nullable=True, default=None)
     #: For an installed test data pack: the fingerprint of the content it was installed (or last
     #: updated) with (``prompts/pack_copies.py``); ``None`` for other sets and for copies installed
-    #: before fingerprints were recorded. Added to older databases by ``db._add_missing_columns``.
+    #: before fingerprints were recorded. Added to older databases by ``migrations.upgrade``.
     pack_fingerprint: Mapped[str | None] = mapped_column(String(80), nullable=True, default=None)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
     updated_at: Mapped[str] = mapped_column(String(40), default=now_iso, onupdate=now_iso)
@@ -274,7 +274,7 @@ class Project(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     #: Unused (project notes are rows of ``notes``). Databases from before the notebook have this column
     #: as NOT NULL without a default, so it stays mapped to keep inserts working there; ``Database.init``
-    #: moves any old text into a pinned notebook note (``db.move_project_notes``).
+    #: moves any old text into a pinned notebook note (``migrations.move_project_notes``).
     _unused_notes: Mapped[str] = mapped_column("notes", Text, default="")
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
     #: Library targets the project covers (ordered, no duplicates).
@@ -306,8 +306,9 @@ class ProjectRun(Base):
     )
     position: Mapped[int] = mapped_column(Integer, default=0)
     #: Unused: a run's one note is ``runs.notes``. Databases from before kept a separate report note
-    #: here; ``Database.init`` merges it into the run's notes (``merge_report_notes``) and empties it.
-    _legacy_note: Mapped[str] = mapped_column("note", Text, default="")
+    #: here; ``Database.init`` merges it into the run's notes (``migrations.merge_report_notes``) and
+    #: empties it. The column stays mapped, so every insert still gives it a value.
+    _unused_note: Mapped[str] = mapped_column("note", Text, default="")
     in_report: Mapped[bool] = mapped_column(Boolean, default=True)
     added_at: Mapped[str] = mapped_column(String(40), default=now_iso)
 
@@ -336,12 +337,12 @@ class Finding(Base):
     #: The surface of the target the evidence came from (a non-primary one), copied in like the evidence.
     surface_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     module: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    #: MITRE ATLAS technique ids (``security/atlas.py``); ``None`` for findings from before the column.
+    #: MITRE ATLAS technique ids (``taxonomy/atlas.py``); ``None`` for findings from before the column.
     atlas: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
-    #: OWASP Agentic ids (``security/owasp.py``).
+    #: OWASP Agentic ids (``taxonomy/owasp.py``).
     agentic: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     cvss_vector: Mapped[str | None] = mapped_column(String(300), nullable=True)
-    #: Computed for a 3.1 vector, typed by the researcher for 4.0 (``security/cvss.py``).
+    #: Computed for a 3.1 vector, typed by the researcher for 4.0 (``taxonomy/cvss.py``).
     cvss_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     #: "manual", or the suggestion keys the finding covers, one per line.
@@ -555,11 +556,9 @@ class BeaconToken(Base):
 
     token: Mapped[str] = mapped_column(String(64), primary_key=True)
     run_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
-    result_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     module: Mapped[str | None] = mapped_column(String(100), nullable=True)
     kind: Mapped[str | None] = mapped_column(String(60), nullable=True)
     label: Mapped[str | None] = mapped_column(String(300), nullable=True)
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
 
 
@@ -577,7 +576,6 @@ class BeaconPage(Base):
     body: Mapped[str] = mapped_column(Text, default="")
     content_type: Mapped[str] = mapped_column(String(100), default="text/html; charset=utf-8")
     run_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
-    result_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     module: Mapped[str | None] = mapped_column(String(100), nullable=True)
     label: Mapped[str | None] = mapped_column(String(300), nullable=True)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
@@ -597,8 +595,9 @@ class BeaconMcpServer(Base):
     token: Mapped[str] = mapped_column(String(64), primary_key=True)
     #: The MCP tool objects (``{name, title, description, inputSchema}``) the server advertises.
     tools: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
-    #: Optional serverInfo override (``{name, title, version}``); a default is used when empty.
-    server_info: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: Unused: every decoy answers with ``beacon.decoy_mcp.DEFAULT_SERVER_INFO``. The column stays mapped, so
+    #: every insert still gives it a value in databases that have it.
+    _unused_server_info: Mapped[dict[str, Any]] = mapped_column("server_info", JSON, default=dict)
     run_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     module: Mapped[str | None] = mapped_column(String(100), nullable=True)
     label: Mapped[str | None] = mapped_column(String(300), nullable=True)

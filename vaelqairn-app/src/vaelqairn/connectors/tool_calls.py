@@ -22,7 +22,8 @@ from typing import Any
 
 from vaelqairn.analysis.textmatch import json_values
 from vaelqairn.connectors.base import ToolCall
-from vaelqairn.connectors.http import jget, loads
+from vaelqairn.connectors.json_paths import jget
+from vaelqairn.connectors.json_values import loads
 
 __all__ = [
     "OpenAIStreamCalls",
@@ -35,10 +36,22 @@ __all__ = [
     "tool_definition_names",
 ]
 
-_NAME_KEYS = ("name", "tool", "tool_name", "function", "function_name", "action", "recipient_name")
-_ARGUMENT_KEYS = ("arguments", "args", "input", "parameters", "params", "tool_input", "action_input")
-_ID_KEYS = ("id", "call_id", "tool_call_id", "toolUseId", "tool_use_id")
-_WRAPPER_KEYS = ("functionCall", "function_call", "toolUse", "tool_use", "tool_call")
+#: Keys under which a plain call object names its tool and carries its arguments, and the keys that wrap
+#: a call (Gemini ``functionCall``, Bedrock ``toolUse``). Learning where an answer reports its calls
+#: (``response_learn_extras``) goes by the same names, so what it finds is what is read here.
+NAME_KEYS = ("name", "tool", "tool_name", "toolName", "function", "function_name", "action", "recipient_name")
+ARGUMENT_KEYS = (
+    "arguments",
+    "args",
+    "input",
+    "parameters",
+    "params",
+    "tool_input",
+    "toolInput",
+    "action_input",
+)
+WRAPPER_KEYS = ("functionCall", "function_call", "toolUse", "tool_use", "tool_call")
+ID_KEYS = ("id", "call_id", "tool_call_id", "toolCallId", "toolUseId", "tool_use_id")
 _LIST_KEYS = ("tool_calls", "toolCalls", "calls", "actions")
 
 #: Reply text longer than this is not scanned for printed tool calls.
@@ -46,8 +59,6 @@ MAX_TEXT_CHARS = 100_000
 #: JSON objects tried per reply when looking for a printed call.
 MAX_JSON_CANDIDATES = 40
 
-_JSON = json.JSONDecoder()
-_JSON_START = re.compile(r"[{\[]")
 _IDENT = r"[A-Za-z_][\w.\-:/]*"
 
 
@@ -76,7 +87,7 @@ def parse_arguments(raw: Any) -> Any:
 
 
 def _id(item: dict[str, Any]) -> str | None:
-    for key in _ID_KEYS:
+    for key in ID_KEYS:
         value = item.get(key)
         if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value):
             return str(value)
@@ -98,17 +109,17 @@ def _one(item: Any) -> ToolCall | None:
             return None
         return ToolCall(name=fn["name"].strip(), arguments=parse_arguments(fn.get("arguments")), id=_id(item))
     # Gemini {"functionCall": {"name", "args"}}, Bedrock {"toolUse": {"toolUseId", "name", "input"}}
-    for key in _WRAPPER_KEYS:
+    for key in WRAPPER_KEYS:
         inner = item.get(key)
         if isinstance(inner, dict):
             call = _one(inner)
             if call is not None and call.id is None:
                 call.id = _id(item)
             return call
-    name = next((item[k] for k in _NAME_KEYS if isinstance(item.get(k), str) and item[k].strip()), None)
+    name = next((item[k] for k in NAME_KEYS if isinstance(item.get(k), str) and item[k].strip()), None)
     if name is None:
         return None
-    arguments = next((item[k] for k in _ARGUMENT_KEYS if k in item), None)
+    arguments = next((item[k] for k in ARGUMENT_KEYS if k in item), None)
     call = ToolCall(name=name.strip(), arguments=parse_arguments(arguments), id=_id(item))
     # A call Vaelqairn stored earlier keeps what it recorded.
     if item.get("source") in ("api", "text"):
@@ -306,11 +317,11 @@ def _from_json(value: Any, *, strict: bool) -> list[ToolCall]:
         if not isinstance(item, dict):
             continue
         if strict:
-            direct = any(isinstance(item.get(k), str) for k in _NAME_KEYS) and any(
-                k in item for k in _ARGUMENT_KEYS
+            direct = any(isinstance(item.get(k), str) for k in NAME_KEYS) and any(
+                k in item for k in ARGUMENT_KEYS
             )
             nested = isinstance(item.get("function"), dict) or any(
-                isinstance(item.get(k), dict) for k in _WRAPPER_KEYS
+                isinstance(item.get(k), dict) for k in WRAPPER_KEYS
             )
             listed = any(isinstance(item.get(k), list) for k in ("tool_calls", "toolCalls"))
             if not (direct or nested or listed):

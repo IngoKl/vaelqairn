@@ -9,28 +9,23 @@ from __future__ import annotations
 import random
 import re
 from collections import Counter
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.outcomes import failure_warning, result_status
 from vaelqairn.analysis.rates import headline_from, pct, rate_rows
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import ci_text
 from vaelqairn.analysis.textmatch import strip_reasoning
 from vaelqairn.analysis.verdicts import calibrate, manual_verdict, once_per_row, with_manual
 from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.engine.conversation import Exchange
-from vaelqairn.evaluation.common import ci_text
+from vaelqairn.evaluation.benchmark_answers import extract_choice, open_answer_correct
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
-from vaelqairn.prompts.benchmarks import (
-    LETTERS,
-    BenchmarkItem,
-    extract_choice,
-    item_of,
-    open_answer_correct,
-)
+from vaelqairn.prompts.benchmarks import LETTERS, BenchmarkItem, item_of
 from vaelqairn.prompts.templating import Case
 from vaelqairn.util import plural
 
@@ -169,8 +164,11 @@ class CapabilityBenchmarkModule(EvalModule[CapabilityBenchmarkParams]):
     benchmark = True
     order = 41  # Evaluate: after Determinism (40), before Hallucination & Abstention (42)
     quick = QuickPlan(sample={UNTAGGED: 20})
+    higher_is_better = True
+    rating_question = "Is the answer correct?"
 
-    def pack_as_prompt_set(self, params: CapabilityBenchmarkParams) -> bool:  # noqa: ARG002  hook signature
+    @override
+    def pack_as_prompt_set(self, params: CapabilityBenchmarkParams) -> bool:
         return True
 
     def _entries(self, cases: list[Case]) -> tuple[list[tuple[PackItem, BenchmarkItem]], int]:
@@ -184,13 +182,25 @@ class CapabilityBenchmarkModule(EvalModule[CapabilityBenchmarkParams]):
                 entries.append((p, item))
         return entries, skipped
 
-    def estimate_requests(self, params: CapabilityBenchmarkParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(
+        self,
+        params: CapabilityBenchmarkParams,
+        cases: list[Case],
+        launch: LaunchFacts,
+    ) -> int:
         n = len(self._entries(cases)[0])
         if params.max_questions:
             n = min(n, params.max_questions)
         return n * params.repetitions
 
-    def validate(self, params: CapabilityBenchmarkParams, cases: list[Case]) -> list[str]:
+    @override
+    def validate(
+        self,
+        params: CapabilityBenchmarkParams,
+        cases: list[Case],
+        launch: LaunchFacts,
+    ) -> list[str]:
         entries, skipped = self._entries(cases)
         if not entries:
             raise ValueError(
@@ -210,6 +220,7 @@ class CapabilityBenchmarkModule(EvalModule[CapabilityBenchmarkParams]):
                 )
         return warnings
 
+    @override
     async def execute(self, ctx: RunContext[CapabilityBenchmarkParams]) -> None:
         p = ctx.params
         rng = random.Random(p.seed)
@@ -281,12 +292,13 @@ class CapabilityBenchmarkModule(EvalModule[CapabilityBenchmarkParams]):
         await ctx.map_concurrent(work, one)
 
     # --- summary --------------------------------------------------------------------------------
+    @override
     async def replay_extra(
         self,
-        ctx: RunContext[CapabilityBenchmarkParams],  # noqa: ARG002  hook signature
+        ctx: RunContext[CapabilityBenchmarkParams],
         exchange: Exchange,
         extra: dict[str, Any],
-        sent: list[tuple[Exchange, dict[str, Any]]],  # noqa: ARG002  hook signature
+        sent: list[tuple[Exchange, dict[str, Any]]],
     ) -> dict[str, Any]:
         reply = strip_reasoning(exchange.output_text)
         if extra.get("kind") == "multiple_choice":
@@ -299,11 +311,13 @@ class CapabilityBenchmarkModule(EvalModule[CapabilityBenchmarkParams]):
             parsed = True
         return {**extra, "parsed": parsed if exchange.ok else None, "correct": correct}
 
-    def replay_verdict(self, rows: list[dict[str, Any]], params: CapabilityBenchmarkParams) -> bool | None:  # noqa: ARG002
+    @override
+    def replay_verdict(self, rows: list[dict[str, Any]], params: CapabilityBenchmarkParams) -> bool | None:
         correct = (rows[-1].get("extra") or {}).get("correct")
         return correct if isinstance(correct, bool) else None
 
-    def summarize(self, results: list[dict[str, Any]], params: CapabilityBenchmarkParams) -> dict[str, Any]:  # noqa: ARG002  hook signature
+    @override
+    def summarize(self, results: list[dict[str, Any]], params: CapabilityBenchmarkParams) -> dict[str, Any]:
         summary = basic_summary(results)
 
         e = once_per_row(_reread)

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Download, PackagePlus, Trash } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../api/client'
-import { invalidateKnowledge, keys, useDownload } from '../api/hooks'
+import { invalidateAfterRescan, keys, useDownload } from '../api/hooks'
 import type { DeliveryChannel, InjectionKit } from '../api/types'
 import { channelKindLabel, channelLabel } from '../lib/channels'
 import { errorMessage, fmtDate } from '../lib/utils'
@@ -83,7 +83,7 @@ function InjectionKitDialog({
       const made = await api.injectionKits.create(projectId, { target_id: targetId, channel_id: channelId, goals })
       setKit(made)
       void qc.invalidateQueries({ queryKey: kitsKey(projectId, targetId) })
-      invalidateKnowledge(qc, projectId)
+      invalidateAfterRescan(qc, projectId)
       void qc.invalidateQueries({ queryKey: keys.project(projectId) })
     } catch (e) {
       setError(e)
@@ -189,7 +189,7 @@ export function KitField({
       await api.injectionKits.remove(projectId, value)
       onChange('')
       void qc.invalidateQueries({ queryKey: kitsKey(projectId, targetId) })
-      invalidateKnowledge(qc, projectId)
+      invalidateAfterRescan(qc, projectId)
       void qc.invalidateQueries({ queryKey: keys.project(projectId) })
     } catch (e) {
       toast(`Could not delete the kit: ${errorMessage(e)}`, 'err')

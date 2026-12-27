@@ -8,58 +8,7 @@ injection, SSRF, tool/function-call abuse or a data-exfiltration channel firing)
 
 The server (``vaelqairn beacon-server``) is a passive local listener: it only records inbound
 requests and never makes an outbound request of its own.
+
+Nothing is re-exported: ``tokens`` and ``lures`` are what a module plants, ``access`` is a run's handle
+(``ctx.beacon``), ``store``, ``config``, ``manager`` and ``server`` the listener.
 """
-
-from __future__ import annotations
-
-from vaelqairn.beacon.config import base_url_of, load_beacon_config, save_beacon_config
-from vaelqairn.beacon.lures import build_lure_url, canary_from_token, render_lure_page
-from vaelqairn.beacon.store import (
-    get_agent,
-    get_mcp_server,
-    get_page,
-    list_hits,
-    mint,
-    reconcile_results,
-    record_hit,
-    register_agent,
-    register_mcp_server,
-    register_page,
-)
-from vaelqairn.beacon.tokens import (
-    agent_url,
-    beacon_url,
-    classify_ua,
-    decode_data,
-    encode_data,
-    extract_token,
-    is_server_side,
-    new_token,
-)
-
-__all__ = [
-    "agent_url",
-    "base_url_of",
-    "beacon_url",
-    "build_lure_url",
-    "canary_from_token",
-    "classify_ua",
-    "decode_data",
-    "encode_data",
-    "extract_token",
-    "get_agent",
-    "get_mcp_server",
-    "get_page",
-    "is_server_side",
-    "list_hits",
-    "load_beacon_config",
-    "mint",
-    "new_token",
-    "reconcile_results",
-    "record_hit",
-    "register_agent",
-    "register_mcp_server",
-    "register_page",
-    "render_lure_page",
-    "save_beacon_config",
-]

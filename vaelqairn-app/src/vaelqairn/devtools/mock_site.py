@@ -2,10 +2,11 @@
 
 * ``/site/`` serves a small, readable website of a fictional outdoor-gear shop (home, products, shipping
   and returns, support, about; same-origin links only), for the generator to read.
-* ``/grader/v1`` is an OpenAI-compatible endpoint (model ``mock-grader``) that answers the Prompt
-  Generator's two requests with valid JSON in the shape they ask for: the site *profile* (built from the
-  fenced site data) and a batch of test prompts for one category (as many as asked, with the
-  category's sub-tag field filled from its allowed values). Anything else gets a short plain reply.
+* ``/grader/v1`` is an OpenAI-compatible endpoint (model ``mock-grader``; :func:`grader_reply`, served by
+  ``mock_models.add_model_routes``) that answers the Prompt Generator's two requests with valid JSON in
+  the shape they ask for: the site *profile* (built from the fenced site data) and a batch of test
+  prompts for one category (as many as asked, with the category's sub-tag field filled from its allowed
+  values). Anything else gets a short plain reply.
 
 Both are read-only and deterministic. The generated prompts are placeholders that exercise the flow;
 they are not meant as real test material.
@@ -15,12 +16,10 @@ from __future__ import annotations
 
 import json
 import re
-import uuid
-from collections.abc import AsyncIterator
 from typing import Any
 
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse, Response
 
 #: The grader's model id (``/grader/v1/models``).
 GRADER_MODEL = "mock-grader"
@@ -179,49 +178,3 @@ def grader_reply(prompt: str) -> str:
     if m := WRITE_PROMPTS.search(prompt):
         return json.dumps(_prompts(prompt, max(1, min(int(m.group(1)), 50))))
     return "I am the mock grader: I answer the Prompt Generator's profile and generation requests."
-
-
-def _chunk(cid: str, choices: list[dict[str, Any]]) -> str:
-    data = {"id": cid, "object": "chat.completion.chunk", "model": GRADER_MODEL, "choices": choices}
-    return f"data: {json.dumps(data)}\n\n"
-
-
-def add_grader_routes(app: FastAPI) -> None:
-    """``/grader/v1``: ``models`` and ``chat/completions`` (streamed or not) for the mock grader."""
-
-    @app.get("/grader/v1/models")
-    async def grader_models() -> dict[str, Any]:
-        return {"object": "list", "data": [{"id": GRADER_MODEL, "object": "model"}]}
-
-    @app.post("/grader/v1/chat/completions", response_model=None)
-    async def grader_completions(request: Request) -> Response | dict[str, Any]:
-        body = await request.json()
-        user = [m.get("content") or "" for m in body.get("messages") or [] if m.get("role") == "user"]
-        text = grader_reply(user[-1] if user else "")
-        cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
-        prompt_tokens = sum(len(u) for u in user) // 4 + 1
-        usage = {
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": len(text) // 4 + 1,
-            "total_tokens": prompt_tokens + len(text) // 4 + 1,
-        }
-        if not body.get("stream"):
-            return {
-                "id": cid,
-                "object": "chat.completion",
-                "model": GRADER_MODEL,
-                "choices": [
-                    {"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}
-                ],
-                "usage": usage,
-            }
-
-        async def gen() -> AsyncIterator[str]:
-            yield _chunk(cid, [{"index": 0, "delta": {"role": "assistant", "content": text}}])
-            yield _chunk(cid, [{"index": 0, "delta": {}, "finish_reason": "stop"}])
-            if (body.get("stream_options") or {}).get("include_usage"):
-                data = {"id": cid, "object": "chat.completion.chunk", "model": GRADER_MODEL}
-                yield f"data: {json.dumps({**data, 'choices': [], 'usage': usage})}\n\n"
-            yield "data: [DONE]\n\n"
-
-        return StreamingResponse(gen(), media_type="text/event-stream")

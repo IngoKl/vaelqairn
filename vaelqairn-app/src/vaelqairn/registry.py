@@ -10,7 +10,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from vaelqairn.util import with_closest
 
@@ -84,6 +84,7 @@ class NotRegisteredError(KeyError):
     """An unknown connector type or module. A ``KeyError`` (callers catch that), but ``str()`` is the
     plain message: a ``KeyError`` would quote it again ("\\"Unknown module 'x'\\"") in API errors."""
 
+    @override
     def __str__(self) -> str:
         return str(self.args[0]) if self.args else ""
 

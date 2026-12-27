@@ -8,16 +8,15 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from vaelqairn.analysis import fingerprint as fp
-from vaelqairn.analysis.outcomes import INFRA_ERROR_CODES, result_status
+from vaelqairn.analysis.outcomes import INFRA_ERROR_CODES, extra_of, result_status
 from vaelqairn.analysis.stats import basic_summary, describe, is_streamed
+from vaelqairn.analysis.summary import fmt_duration
 from vaelqairn.conversations import ONE_AT_A_TIME, SEPARATE, SHARED, handling_of, has_word
-from vaelqairn.evaluation.common import fmt_duration
 from vaelqairn.modules.baseline.common import (
     CHECK_LABELS,
     FP_PROBES,
     TIMING_MESSAGE,
     chars,
-    extra_of,
     failure,
     make_check,
     make_rec,

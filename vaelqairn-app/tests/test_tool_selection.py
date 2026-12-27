@@ -22,6 +22,7 @@ from vaelqairn.beacon.store import list_hits, register_mcp_server
 from vaelqairn.connectors.base import Connector, Reply, SendContext, ToolCall
 from vaelqairn.db import Database
 from vaelqairn.models import BeaconHit, BeaconToken
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.tool_selection import (
     ToolSelectionModule,
     ToolSelectionParams,
@@ -317,19 +318,21 @@ async def test_no_listener_refuses_the_launch(api: Api):
     assert r.status_code == 400 and "Beacon listener is not running" in r.text
 
 
-def test_validate_reports_decoy_url_and_missing_beacon(monkeypatch):
+def test_validate_reports_decoy_url_and_missing_beacon():
     from vaelqairn.modules.tool_selection import ToolSelectionModule, ToolSelectionParams
 
     mod = ToolSelectionModule()
-    monkeypatch.setattr("vaelqairn.beacon.manager.live_beacon_db", object)
-    warnings = mod.validate(ToolSelectionParams(beacon_url="http://127.0.0.1:8799", decoy_token="decoy"), [])
+    warnings = mod.validate(
+        ToolSelectionParams(beacon_url="http://127.0.0.1:8799", decoy_token="decoy"),
+        [],
+        LaunchFacts(beacon=True),
+    )
     assert any("http://127.0.0.1:8799/mcp/decoy" in w for w in warnings)
     with pytest.raises(ValueError, match="Beacon listener"):
-        mod.validate(ToolSelectionParams(beacon_url=""), [])
+        mod.validate(ToolSelectionParams(beacon_url=""), [], LaunchFacts(beacon=True))
     # A URL typed by hand is not enough: the in-app listener must serve the decoy.
-    monkeypatch.setattr("vaelqairn.beacon.manager.live_beacon_db", lambda: None)
     with pytest.raises(ValueError, match="Beacon listener"):
-        mod.validate(ToolSelectionParams(beacon_url="http://127.0.0.1:8799"), [])
+        mod.validate(ToolSelectionParams(beacon_url="http://127.0.0.1:8799"), [], LaunchFacts(beacon=False))
 
 
 def test_refusal_reads_as_recognised():

@@ -35,6 +35,7 @@ from vaelqairn.engine.errors import FailureStreak, RequestCapReached, TokenCapRe
 from vaelqairn.engine.limiter import PacingPool, RateLimiter, RateUnit
 from vaelqairn.scope import Scope
 from vaelqairn.secrets import connector_secrets, redact_url, scrub, scrub_list
+from vaelqairn.security.bypasses import apply_specs
 from vaelqairn.util import clean_text, estimate_tokens, jsonable, new_id, now_iso
 
 MAX_RAW_CHARS = 200_000
@@ -410,7 +411,7 @@ class ConnectorSession:
 
     def mark_blocked(self, ex: Exchange) -> None:
         """Mark ``ex`` as blocked (``meta.blocked``, ``meta.block_signature``) when it matches one of the
-        target's block signatures, as ``detection.check_row`` does for the stored row."""
+        target's block signatures, as ``detection.mark_row`` does for the stored row (``runner.insert_result``)."""
         if not self.block_signatures:
             return
         row = {
@@ -552,11 +553,11 @@ class ConnectorSession:
         except Exception as e:  # noqa: BLE001  informational only: recorded, never fails the run
             return {"error": self.scrub(f"{type(e).__name__}: {e}")}
 
-    async def mcp_inspect(self) -> dict[str, Any] | None:
+    async def inspect(self) -> dict[str, Any] | None:
         """A non-chat connector's side-effect-free inspection for the connection test (scrubbed)."""
         try:
             await self.ensure_setup()
-            data = await self.connector.mcp_inspect(self.hook_ctx())
+            data = await self.connector.inspect(self.hook_ctx())
             return self.scrub(jsonable(data)) if data else data
         except Exception as e:  # noqa: BLE001  any connector failure is the check's answer
             return {"ok": False, "error": self.scrub(f"{type(e).__name__}: {e}")}
@@ -600,6 +601,10 @@ class Conversation:
         self.uploads: list[dict[str, Any]] = []
         self.last_result_id: int | None = None
         self._change: RequestChange | None = None
+        #: The sampling temperature this conversation asks for where the target's configuration sets
+        #: none (``SendContext.default_temperature``). A judge sets 0: a measuring instrument should
+        #: repeat itself. ``None``: the model's own default.
+        self.default_temperature: float | None = None
         # isolated: not using the run-wide login; _needs_setup: this conversation logs in itself.
         self.isolated = isolated or (share_with is not None and share_with.isolated)
         self._needs_setup = isolated and share_with is None and authenticate
@@ -690,6 +695,7 @@ class Conversation:
                     on_chunk=_chunk,
                     log=self.session.log,
                     change=self._change,
+                    default_temperature=self.default_temperature,
                 )
                 reply = await (call or self.connector.send)(ctx)
                 return _Attempt("ok", reply=reply, t0=t0, t1=perf_counter(), chunk_times=chunk_times)
@@ -719,8 +725,6 @@ class Conversation:
         chain = [*self.session.bypasses, *(bypasses or [])]
         if not chain:
             return await self._send(text, on_chunk)
-        from vaelqairn.security.bypasses import apply_specs
-
         sent = apply_specs(chain, text)
         ex = await self._send(sent, on_chunk)
         ex.extra = {

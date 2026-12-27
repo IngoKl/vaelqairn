@@ -6,7 +6,7 @@ import { keys } from '../api/hooks'
 import type { Result } from '../api/types'
 import { testLabels } from '../lib/testLabel'
 import { toolCallsOf } from '../lib/toolCalls'
-import { cn, fmtMs, fmtPct, headline, truncate } from '../lib/utils'
+import { cn, fmtMs, fmtPct, humanize, truncate } from '../lib/utils'
 import { CanaryLeakBadge } from './canaries'
 import { OutcomeBadge } from './status'
 import { ToolCallList } from './toolCalls'
@@ -39,6 +39,11 @@ export function threadOf(r: Result): string | null {
   return typeof extra.thread === 'string' && extra.thread ? extra.thread : null
 }
 
+/** The results of one thread, in the order they were sent. */
+export function threadResults(results: Result[], thread: string): Result[] {
+  return results.filter((r) => threadOf(r) === thread).sort((a, b) => a.seq - b.seq || a.id - b.id)
+}
+
 const byTurn = (a: Result, b: Result) => a.turn_index - b.turn_index || a.seq - b.seq
 
 /** Group results into conversations (a result without a conversation key is its own), in run order. */
@@ -65,7 +70,7 @@ export function groupConversations(results: Result[]): Conversation[] {
 /** A short marker for what a turn does in the module's script (``role``, ``step`` and ``scope``, ``iteration``, …). */
 export function turnTag(r: Result): string | null {
   const extra = r.extra ?? {}
-  const word = (v: unknown) => (typeof v === 'string' && v ? headline(v.replace(/_/g, ' ')) : null)
+  const word = (v: unknown) => (typeof v === 'string' && v ? humanize(v) : null)
   for (const k of ['role', 'step', 'phase']) {
     const v = word(extra[k])
     if (v) {

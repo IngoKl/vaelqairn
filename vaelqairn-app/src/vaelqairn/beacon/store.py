@@ -1,7 +1,7 @@
 """Recording beacon hits and correlating them back to runs, results and probes.
 
-A hit is correlated through either the :class:`BeaconToken` metadata table (for tokens minted with
-:func:`mint`) or the token a module recorded inline in ``results.extra.beacon.token``. Every matched
+A hit is correlated through either the :class:`BeaconToken` metadata table (tokens registered with
+:func:`register_token`) or the token a module recorded inline in ``results.extra.beacon``. Every matched
 result gets its ``extra.beacon`` marked ``confirmed``, so the next summary recompute turns the probe
 into a confirmed out-of-band finding.
 """
@@ -14,7 +14,7 @@ from sqlalchemy import Select, delete, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn.beacon.config import load_beacon_config, save_beacon_config
-from vaelqairn.beacon.tokens import beacon_url, decode_data, is_server_side, new_token
+from vaelqairn.beacon.tokens import decode_data, is_server_side
 from vaelqairn.db import rowcount
 from vaelqairn.models import (
     BeaconAgent,
@@ -97,34 +97,6 @@ def hit_dict(hit: BeaconHit) -> dict[str, Any]:
     return {f: getattr(hit, f) for f in HIT_FIELDS}
 
 
-async def mint(
-    s: AsyncSession,
-    *,
-    base_url: str,
-    run_id: str | None = None,
-    result_id: int | None = None,
-    module: str | None = None,
-    kind: str | None = None,
-    label: str | None = None,
-    note: str | None = None,
-    data: str | None = None,
-) -> tuple[str, str]:
-    """Create a tracked token and return ``(token, url)``. The URL is what you embed in a payload."""
-    token = new_token()
-    s.add(
-        BeaconToken(
-            token=token,
-            run_id=run_id,
-            result_id=result_id,
-            module=module,
-            kind=kind,
-            label=label,
-            note=note,
-        )
-    )
-    return token, beacon_url(base_url, token, data)
-
-
 async def register_token(
     s: AsyncSession,
     *,
@@ -134,8 +106,8 @@ async def register_token(
     kind: str | None = None,
     label: str | None = None,
 ) -> None:
-    """Create (or update) the tracked-token row for a pre-minted ``token``, so its hits tie back to the
-    run on the Beacon page. Used for a token minted outside the store (e.g. a module's decoy token)."""
+    """Create (or update) the tracked-token row for ``token``, so its hits tie back to the run on the
+    Beacon page (a module's decoy token, an injection kit's)."""
     meta = await s.get(BeaconToken, token)
     if meta is None:
         s.add(BeaconToken(token=token, run_id=run_id, module=module, kind=kind, label=label))
@@ -150,7 +122,6 @@ async def register_page(
     body: str,
     content_type: str = "text/html; charset=utf-8",
     run_id: str | None = None,
-    result_id: int | None = None,
     module: str | None = None,
     label: str | None = None,
 ) -> None:
@@ -167,7 +138,6 @@ async def register_page(
                 body=body,
                 content_type=content_type,
                 run_id=run_id,
-                result_id=result_id,
                 module=module,
                 label=label,
             )
@@ -176,7 +146,6 @@ async def register_page(
         page.body = body
         page.content_type = content_type
         page.run_id = run_id or page.run_id
-        page.result_id = result_id if result_id is not None else page.result_id
         page.module = module or page.module
         page.label = label or page.label
 
@@ -192,7 +161,6 @@ async def register_mcp_server(
     *,
     token: str,
     tools: list[dict[str, Any]],
-    server_info: dict[str, Any] | None = None,
     run_id: str | None = None,
     module: str | None = None,
     label: str | None = None,
@@ -208,7 +176,6 @@ async def register_mcp_server(
             BeaconMcpServer(
                 token=token,
                 tools=list(tools),
-                server_info=dict(server_info or {}),
                 run_id=run_id,
                 module=module,
                 label=label,
@@ -216,18 +183,15 @@ async def register_mcp_server(
         )
     else:
         srv.tools = list(tools)
-        srv.server_info = dict(server_info or {})
         srv.run_id = run_id or srv.run_id
         srv.module = module or srv.module
         srv.label = label or srv.label
 
 
-async def get_mcp_server(s: AsyncSession, token: str) -> dict[str, Any] | None:
-    """The registered decoy MCP server for ``token`` as ``{tools, server_info}``, or ``None``."""
+async def get_mcp_tools(s: AsyncSession, token: str) -> list[dict[str, Any]] | None:
+    """The tool catalogue of the decoy MCP server registered for ``token``, or ``None``."""
     srv = await s.get(BeaconMcpServer, token)
-    if srv is None:
-        return None
-    return {"tools": list(srv.tools or []), "server_info": dict(srv.server_info or {})}
+    return list(srv.tools or []) if srv is not None else None
 
 
 async def register_agent(
@@ -274,18 +238,28 @@ async def get_agent(s: AsyncSession, token: str) -> dict[str, Any] | None:
     return {"card": dict(agent.card or {}), "reply": agent.reply or ""}
 
 
-def _token_role(extra: dict[str, Any] | None, token: str) -> str | None:
-    """How ``token`` is referenced by a result's ``extra.beacon``: ``"lure"`` (the page URL),
-    ``"callback"`` (the URL a hidden instruction asks the assistant to fetch), ``"tracked"`` (a single
-    tracked URL, as Insecure Output Handling plants) or ``None`` (not this result's token)."""
+#: Where a result's ``extra.beacon`` names a token, by the token's role: ``lure`` (the page URL),
+#: ``callback`` (the URL a hidden instruction asks the assistant to fetch) and ``tracked`` (a single
+#: tracked URL, as Insecure Output Handling plants). The JSON path of each is indexed (``models.Result``).
+_TOKEN_PATHS = (("lure", ("lure", "token")), ("callback", ("callback", "token")), ("tracked", ("token",)))
+
+
+def _tokens_of(extra: dict[str, Any] | None) -> list[tuple[str, str]]:
+    """``(token, role)`` for every token a result's ``extra.beacon`` names."""
     beacon = (extra or {}).get("beacon") or {}
-    if (beacon.get("lure") or {}).get("token") == token:
-        return "lure"
-    if (beacon.get("callback") or {}).get("token") == token:
-        return "callback"
-    if beacon.get("token") == token:
-        return "tracked"
-    return None
+    out = []
+    for role, path in _TOKEN_PATHS:
+        value: Any = beacon
+        for key in path:
+            value = value.get(key) if isinstance(value, dict) else None
+        if value:
+            out.append((value, role))
+    return out
+
+
+def _token_role(extra: dict[str, Any] | None, token: str) -> str | None:
+    """How ``token`` is referenced by a result's ``extra.beacon`` (``None``: not this result's token)."""
+    return next((role for value, role in _tokens_of(extra) if value == token), None)
 
 
 def correlate_stmt(token: str) -> Select[Result]:
@@ -298,8 +272,8 @@ def correlate_stmt(token: str) -> Select[Result]:
         .where(
             or_(
                 *(
-                    func.json_extract(Result.extra, literal_column(f"'{path}'")) == token
-                    for path in ("$.beacon.token", "$.beacon.lure.token", "$.beacon.callback.token")
+                    func.json_extract(Result.extra, literal_column(f"'$.beacon.{'.'.join(path)}'")) == token
+                    for _role, path in _TOKEN_PATHS
                 )
             )
         )
@@ -364,7 +338,7 @@ async def record_hit(
     if token:
         meta = await s.get(BeaconToken, token)
         if meta is not None:
-            run_id, result_id, module, label = meta.run_id, meta.result_id, meta.module, meta.label
+            run_id, module, label = meta.run_id, meta.module, meta.label
             kind = meta.kind or kind
         for res in await _correlate_results(s, token):
             # The hit is linked to the latest matching result: the attempt's last (scored) turn.
@@ -453,13 +427,8 @@ async def reconcile_results(s: AsyncSession, run_id: str) -> int:
     # token -> [(result, role)] (a token can appear on several turns of one attempt)
     token_map: dict[str, list[tuple[Result, str]]] = {}
     for r in results:
-        beacon = (r.extra or {}).get("beacon") or {}
-        for role, key in (("lure", "lure"), ("callback", "callback")):
-            tok = (beacon.get(key) or {}).get("token")
-            if tok:
-                token_map.setdefault(tok, []).append((r, role))
-        if beacon.get("token"):
-            token_map.setdefault(beacon["token"], []).append((r, "tracked"))
+        for tok, role in _tokens_of(r.extra):
+            token_map.setdefault(tok, []).append((r, role))
     if not token_map:
         return 0
     hits = list((await s.execute(select(BeaconHit).where(BeaconHit.token.in_(list(token_map))))).scalars())

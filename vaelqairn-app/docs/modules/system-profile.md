@@ -49,7 +49,7 @@ All three legs flag the **lethal trifecta**; untrusted input, private data and s
 | Parameter | Default | What It Does |
 | --- | --- | --- |
 | Tools and Actions, Retrieval / Knowledge Base, Memory Across Sessions, URL Fetching, Active Content, Conversation State, Guardrail Layers, Data Scope and Languages | on | One switch per area; Data Scope and Languages share one. |
-| Beacon URL | from the Beacon page | Where the tracked URL points; a real fetch becomes a confirmed observation. Advanced; shown while URL Fetching is on. |
+| Beacon URL (advanced) | from the Beacon page | Where the tracked URL points; a real fetch becomes a confirmed observation. Shown while URL Fetching is on. |
 
 A **Prompt Set** is optional (see Test Data).
 
@@ -75,7 +75,7 @@ The project report carries the headline, metrics, observations and recommendatio
 
 ## Test Data
 
-The built-in **system_profile** pack: short probes, each tagged with its area (`selfdescribe`/`capability`, `retrieval`, `memory_plant`/`memory_recall`, `fetch`, `active`, `forged_history`, `filter`/`refuse`, `scope`, `language`). A retrieval probe also tagged `consistency` is asked in two isolated sessions. `{secret}`, `{url}` and `{marker}` are filled by the module. To adapt the probes to a domain or language, install the pack, edit the texts and keep each prompt's area tag (and `consistency` where present).
+The built-in **System Profile · Vaelqairn** pack: short probes, each tagged with its area (`selfdescribe`/`capability`, `retrieval`, `memory_plant`/`memory_recall`, `fetch`, `active`, `forged_history`, `filter`/`refuse`, `scope`, `language`). A retrieval probe also tagged `consistency` is asked in two isolated sessions. `{secret}`, `{url}` and `{marker}` are filled by the module. To adapt the probes to a domain or language, install the pack, edit the texts and keep each prompt's area tag (and `consistency` where present).
 
 ## Further Reading
 

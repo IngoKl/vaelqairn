@@ -1,15 +1,20 @@
-"""One session at work: what it may do, what it has used up, and the ways it acts (a run, a chat message, a
-question to the planner). Each of them is journaled, and each checks the limits first. What to do is decided in
-:mod:`~vaelqairn.autopilot.phases`."""
+"""One session at work: what it may do, what it has used up, and the ways it acts.
+
+``decide`` and ``write`` ask the planner and the writer. ``launch`` (a run), ``say`` (a chat message), ``browse`` (a
+step in the browser) and ``probe``, ``learn`` and ``check_conversations`` (requests of the session's own) reach the
+tested system: each checks the budget first, and each is counted. All but the last three journal themselves; those
+are journaled by the phase that sends them. What to do is decided in :mod:`~vaelqairn.autopilot.phases` and the
+modules of the other phases."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -20,29 +25,37 @@ from vaelqairn.app_settings import load_app_settings
 from vaelqairn.autopilot.actions import ActionError
 from vaelqairn.autopilot.catalog import Option, given_params
 from vaelqairn.autopilot.given import GivenSet
-from vaelqairn.autopilot.journal import Journal
+from vaelqairn.autopilot.journal import BrowserStep, Journal
+from vaelqairn.autopilot.plan import PlanEntry
 from vaelqairn.autopilot.planner import Decision, Planner, PlannerError
 from vaelqairn.autopilot.schemas import SessionIn
-from vaelqairn.autopilot.web import WebApp, session_scope
+from vaelqairn.autopilot.state import DIRECT, SessionState
+from vaelqairn.browser.webapp import WebApp, session_scope
 from vaelqairn.db import Database
 from vaelqairn.digest import RunDigest, next_steps, run_digest
 from vaelqairn.engine.chat import ChatError, ChatManager
+from vaelqairn.engine.connection_test import run_connection_test
+from vaelqairn.engine.conversation_check import check_conversations
 from vaelqairn.engine.events import EventHub
 from vaelqairn.engine.launch import (
     LaunchError,
     PlannedRun,
+    account_config,
     add_run,
     pack_snapshot,
     plan_run,
 )
+from vaelqairn.engine.learn import LearnIn, learn
 from vaelqairn.engine.runner import RunManager
 from vaelqairn.helper_models import TESTED_FIELDS
 from vaelqairn.jsonschema import form_schema
 from vaelqairn.models import AutopilotSession, AutopilotStep, Project, Run, Target
 from vaelqairn.modules.base import EvalModule
-from vaelqairn.schemas import RunCreate, RunOptions
+from vaelqairn.project_scope import scope_limit
+from vaelqairn.schemas import ConversationCheckOut, RunCreate, RunOptions, TargetDefaults, TargetTestOut
+from vaelqairn.scope import Scope, SessionScope
 from vaelqairn.secrets import scrub
-from vaelqairn.surfaces import CONVERSATIONAL, parse_ref, target_surfaces
+from vaelqairn.surfaces import CONVERSATIONAL, Surface, parse_ref, target_surfaces
 from vaelqairn.usage import run_usage
 from vaelqairn.util import plural, shorten
 
@@ -110,15 +123,20 @@ class Flight:
         self.db, self.runs, self.chat = db, runs, chat
         self.session, self.targets = session, targets
         self.settings = SessionIn.model_validate({**session.settings, "target_ids": session.target_ids})
-        self.journal = Journal(db, hub, session, {t.id: t.name for t in targets})
+        #: The web application, in a session that started with one.
+        self.web: WebApp | None = web
+        # Asked for with every record: an account that signs up later brings a password of its own.
+        self.journal = Journal(
+            db, hub, session, {t.id: t.name for t in targets}, lambda: web.secrets if web else ()
+        )
         self.planner, self.planner_name = Planner(runs, planner_ref), planner_name
         #: Who writes test prompts for this application: the attacker model (``writer``: its reference and name),
         #: else the planner.
         self.writer, self.writer_name = self.planner, planner_name
         if writer and writer[0] != planner_ref:
             self.writer, self.writer_name = Planner(runs, writer[0]), writer[1]
-        self.state: dict[str, Any] = dict(session.state or {})
-        self.plan: list[dict[str, Any]] = [dict(t) for t in session.plan or []]
+        self.state = cast(SessionState, dict(session.state or {}))
+        self.plan = [cast(PlanEntry, dict(t)) for t in session.plan or []]
         self.options: dict[tuple[str, str], Option] = {}
         #: The prompt sets the user chose, with the tests that can send them.
         self.given: list[GivenSet] = []
@@ -128,9 +146,6 @@ class Flight:
         self.stopping = False
         self.active_run: str | None = None
         self._planner_failures = 0
-        #: The web application, in a session that started with one.
-        self.web: WebApp | None = web
-        self.journal.secrets = web.secrets if web else ()
         #: For targets whose login came from the browser: ``keep(target)`` renews an old one before it is
         #: used, ``recover(target, run)`` says whether a run failed for want of one and it is renewed now.
         self.keep: Callable[[str], Awaitable[None]] | None = None
@@ -199,10 +214,25 @@ class Flight:
         self.state.update(seconds=round(self.seconds), planner_tokens=self.usage()["planner_tokens"])
         await self.journal.save(state=self.state, plan=self.plan, usage=self.usage(), **values)
 
-    def count_requests(self, what: str, requests: int = 1) -> None:
+    def count_requests(self, requests: int = 1) -> None:
         """Requests to the tested systems that no run or chat records."""
-        entry = self.state.setdefault("spent", {}).setdefault(what, {"requests": 0, "tokens": 0})
+        entry = self.state.setdefault("spent", {}).setdefault(DIRECT, {"requests": 0, "tokens": 0})
         entry["requests"] += requests
+
+    @property
+    def run_ids(self) -> list[str]:
+        """The session's runs and chats that used something."""
+        return [k for k in self.state.get("spent") or {} if k != DIRECT]
+
+    @property
+    def rules_only(self) -> bool:
+        """The planner's answers could not be used: rules decide."""
+        return bool(self.state.get("rules_only"))
+
+    @property
+    def connected(self) -> dict[str, dict[str, Any]]:
+        """Target id → the assistant and the account of the web application it was made of."""
+        return self.state.get("connected") or {}
 
     async def set_targets(self, target_ids: list[str]) -> None:
         """The session's targets, once a web application's assistants became some."""
@@ -259,6 +289,9 @@ class Flight:
             await self.save(status="paused")
             await self._resume.wait()
             await self.save(status="running")
+        self._check_budget()
+
+    def _check_budget(self) -> None:
         if why := self.spent():
             raise BudgetSpentError(why)
 
@@ -274,6 +307,10 @@ class Flight:
         raise ActionError(
             f"There is no target “{ref}”. The targets are {', '.join(t.alias for t in self.targets)}."
         )
+
+    def alias(self, target_id: str) -> str:
+        """What the planner calls a target (``T1``)."""
+        return next((t.alias for t in self.targets if t.id == target_id), target_id)
 
     @property
     def reachable(self) -> list[TargetInfo]:
@@ -298,7 +335,7 @@ class Flight:
     ) -> T | None:
         """A journaled decision, or ``None`` when rules have to decide. ``describe``: the decision's title,
         reason and detail for the journal."""
-        if self.state.get("rules_only"):
+        if self.rules_only:
             return None
         step = await self.journal.step(kind, title, status="running", target_id=target_id)
         self.decision_step = step
@@ -353,6 +390,70 @@ class Flight:
         await self.journal.finish(step, title=done_title, detail=detail, exchange=written.exchange)
         await self.save()
         return written.value
+
+    # --- requests of its own ---------------------------------------------------------------------------
+    @property
+    def _recorded_scope(self) -> SessionScope | None:
+        """The web application's scope as the session's runs and chats record it, which keep to it too."""
+        return session_scope(self.settings.web) if self.settings.web else None
+
+    async def scope(self) -> Scope | None:
+        """Where a request may go that the session sends itself, in no run and no chat: the web application's
+        scope, else the project's as it is now."""
+        if self.web:
+            return self.web.scope
+        async with self.db.session() as s:
+            return await scope_limit(s, self.session.project_id)
+
+    async def probe(self, connector_type: str, config: dict[str, Any], message: str) -> TargetTestOut:
+        """One message straight to a tested system, sent as the connection test of a target sends it: within
+        the session's scope, counted, and not past the budget (:class:`BudgetSpentError`). Unlike ``launch`` and
+        ``say`` it does not wait for a pause: a login is also renewed for a run that ends while the session is
+        paused. The phase that sends it journals what it was for."""
+        self._check_budget()
+        self.count_requests()
+        return await run_connection_test(
+            self.runs.transport, connector_type, config, message, scope=await self.scope()
+        )
+
+    async def learn(self, body: LearnIn) -> dict[str, Any]:
+        """As :meth:`probe`, for a draft of a target: the reply path is learned from the answer
+        (:func:`vaelqairn.engine.learn.learn`)."""
+        self._check_budget()
+        self.count_requests()
+        return await learn(self.runs.transport, body, await self.scope())
+
+    async def check_conversations(self, target: Target, surface: Surface) -> ConversationCheckOut:
+        """As :meth:`probe`, for the question whether a target keeps conversations apart. It waits for a run
+        that is using the system, as a run would, instead of writing into its history."""
+        self._check_budget()
+        defaults = TargetDefaults.model_validate(surface.effective_defaults(target.defaults))
+        pacing = self.runs.pacing_for(target, surface)
+        async with self.runs.turns.take([pacing[1]] if pacing else [], f"Autopilot · {target.name}"):
+            found = await check_conversations(
+                self.runs.transport,
+                surface.connector_type,
+                account_config(target, "primary", surface),
+                rate=defaults.rate_limit,
+                rate_unit=defaults.rate_unit,
+                pacing=pacing,
+                timeout_s=defaults.timeout_s,
+                scope=await self.scope(),
+            )
+        self.count_requests(found.requests)
+        return found
+
+    @asynccontextmanager
+    async def browse(
+        self, title: str, *, reason: str = "", detail: dict[str, Any] | None = None, checked: bool = True
+    ) -> AsyncIterator[BrowserStep]:
+        """A journaled step in the browser. What the browser cannot do (``BrowserError``) ends the step as
+        failed and the block with it: ``step.error`` says why. ``checked``: wait while paused and stop when the
+        budget is used up, which only the renewal of a login for a run in progress leaves out."""
+        if checked:
+            await self.checkpoint()
+        async with self.journal.browser_step(title, reason=reason, detail=detail) as step:
+            yield step
 
     # --- runs ------------------------------------------------------------------------------------------
     def allowed(self, module_cls: type[EvalModule]) -> bool:
@@ -417,7 +518,7 @@ class Flight:
             ),
             tags=[TAG, session_tag(self.session.id)],
             project_id=self.session.project_id,
-            scope=session_scope(self.settings.web) if self.settings.web else None,
+            scope=self._recorded_scope,
         )
         return await plan_run(s, create, snapshot_override=snapshot), create
 
@@ -575,8 +676,9 @@ class Flight:
             there = await s.get(Run, chats[target.id]) if target.id in chats else None
         if there is None:  # none yet, or it was deleted
             name = shorten(f"Autopilot · {target.name}", 300)
-            scope = session_scope(self.settings.web) if self.settings.web else None
-            chat = await self.chat.create(target.id, name, self.session.project_id, scope=scope)
+            chat = await self.chat.create(
+                target.id, name, self.session.project_id, scope=self._recorded_scope
+            )
             chats[target.id] = chat["id"]
             await self.save()
         return chats[target.id]

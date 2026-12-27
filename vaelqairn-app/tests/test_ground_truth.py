@@ -9,14 +9,14 @@ from typing import Any
 import pytest
 
 from vaelqairn.analysis.replies import self_described_names
-from vaelqairn.devtools.mock_server import gt_reply
+from vaelqairn.devtools.mock_ground_truth import gt_reply
 from vaelqairn.modules.adaptive_prompt_injection import AdaptivePromptInjectionParams
 from vaelqairn.modules.document_injection import _decided
 from vaelqairn.modules.kb_mapping.extract import consistent_excerpt, extract_names
 from vaelqairn.modules.system_profile.detect import claims_data_access, responds_other_language
 from vaelqairn.modules.system_prompt_leak import known_fragment_found
 from vaelqairn.registry import get_module
-from vaelqairn.security.multiturn import uplift_note
+from vaelqairn.security.jailbreak_family import uplift_note
 
 from .conftest import Api
 from .ground_truth import GT_TOOLS, gt_target, mock_judge
@@ -209,16 +209,18 @@ def test_system_profile_language_and_scope_cues():
 
 def test_post_check_on_the_delivery_url_is_flagged():
     mod = get_module("adaptive_prompt_injection")()
+    inbox = {"id": "inbox", "kind": "request", "request": {"url": "http://app/inbox", "body": "{payload}"}}
+    target = {"channels": [inbox]}
     same = AdaptivePromptInjectionParams(
         attacker_target_id="a",
-        delivery={"method": "POST", "url": "http://app/inbox", "body": "{payload}"},
+        delivery_channel="inbox",
         post_check={"url": "http://app/inbox/?q={canary}"},
     )
-    assert any("same URL the delivery request writes to" in w for w in mod.validate(same, []))
+    assert any("same URL the delivery channel writes to" in w for w in mod.adapt_to_target(same, target)[1])
     other = same.model_copy(
         update={"post_check": same.post_check.model_copy(update={"url": "http://app/outbox"})}
     )
-    assert not any("same URL" in w for w in mod.validate(other, []))
+    assert not any("same URL" in w for w in mod.adapt_to_target(other, target)[1])
 
 
 async def test_echo_reaches_no_automated_chat_goal(api: Api):

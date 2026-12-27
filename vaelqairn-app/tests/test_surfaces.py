@@ -21,6 +21,18 @@ from vaelqairn.surfaces import (
 from .conftest import Api
 
 MOCK = {"mode": "deterministic", "latency_ms": 1, "jitter_ms": 0}
+#: A surface's pacing overrides as the API shows them, with none set.
+_NO_PACING = dict.fromkeys(
+    (
+        "max_concurrency",
+        "rate_limit",
+        "rate_unit",
+        "timeout_s",
+        "price_input",
+        "price_output",
+        "conversations",
+    )
+)
 OPENAI = {"base_url": "http://mock/v1", "model": "mock-1"}
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "targets"
 
@@ -46,6 +58,15 @@ async def _system(api: Api, **extra: Any) -> dict[str, Any]:
 
 def _by_name(target: dict[str, Any], name: str) -> dict[str, Any]:
     return next(s for s in target["surfaces"] if s["name"] == name)
+
+
+async def _make_primary(api: Api, target: dict[str, Any], surface_id: str) -> dict[str, Any]:
+    """The target saved as it was read, with another surface marked as the primary (the editor's Make
+    Primary)."""
+    surfaces = [{**s, "primary": s["id"] == surface_id} for s in target["surfaces"]]
+    r = await api.client.put(f"/api/targets/{target['id']}", json={**target, "surfaces": surfaces})
+    assert r.status_code == 200, r.text
+    return r.json()
 
 
 # --- storage -----------------------------------------------------------------------------
@@ -190,7 +211,7 @@ async def test_make_primary_keeps_earlier_runs_on_their_surface(api: Api):
     ps = await api.prompt_set(["hello"])
     old = await api.run("batch", t["id"], ps["id"])
     bare = _by_name(t, "Bare Model")
-    swapped = await api.post(f"/api/targets/{t['id']}/surfaces/{bare['id']}/primary")
+    swapped = await _make_primary(api, t, bare["id"])
     assert swapped["surfaces"][0]["id"] == bare["id"] and swapped["connector_type"] == "openai_chat"
     assert _by_name(swapped, "Assistant")["id"] == PRIMARY and not _by_name(swapped, "Assistant")["primary"]
     # A new run binds the new primary; a re-run of the old one stays on the chat app.
@@ -255,12 +276,12 @@ async def test_helpers_may_name_a_surface(api: Api):
 async def test_settings_defaults_may_name_a_surface(api: Api):
     t = await _system(api)
     model = f"{t['id']}/{_by_name(t, 'Bare Model')['id']}"
-    saved = await api.client.put(
+    saved = await api.client.patch(
         "/api/settings", json={"judge_target_id": model, "embedding_target_id": model}
     )
     assert saved.status_code == 200, saved.text
     site = f"{t['id']}/{_by_name(t, 'Site')['id']}"
-    r = await api.client.put("/api/settings", json={"judge_target_id": site})
+    r = await api.client.patch("/api/settings", json={"judge_target_id": site})
     assert r.status_code == 400 and "cannot be used" in r.json()["detail"]
     # The default fills an empty judge with the surface; deleting the target clears it.
     sut = await api.target("mock", MOCK)
@@ -274,17 +295,40 @@ async def test_settings_defaults_may_name_a_surface(api: Api):
     assert (await api.get("/api/settings"))["judge_target_id"] is None
 
 
+async def test_how_conversations_are_kept_moves_with_its_surface(api: Api):
+    t = await _system(api, defaults={"conversations": "shared"})
+    bare, tools = _by_name(t, "Bare Model"), _by_name(t, "Tools")
+    bare["defaults"] = {"rate_limit": 2, "conversations": "one_at_a_time"}
+    # The body is the target as it was read, only with another primary: the server moves the answers.
+    swapped = await _make_primary(api, t, bare["id"])
+    assert swapped["surfaces"][0]["id"] == bare["id"]
+    assert swapped["defaults"]["conversations"] == "one_at_a_time"
+    assert swapped["surfaces"][0]["defaults"] == {**_NO_PACING, "rate_limit": 2}
+    assert _by_name(swapped, "Assistant")["defaults"]["conversations"] == "shared"
+    assert _by_name(swapped, "Tools")["defaults"] is None
+    # And back; saving again without a change of primary moves nothing.
+    back = await _make_primary(api, swapped, PRIMARY)
+    back = await _make_primary(api, back, PRIMARY)
+    assert back["defaults"]["conversations"] == "shared" and back["surfaces"][0]["defaults"] is None
+    assert _by_name(back, "Bare Model")["defaults"]["conversations"] == "one_at_a_time"
+    # A primary that is removed in the same save takes its answer with it.
+    rest = [{**s, "primary": s["id"] == tools["id"]} for s in back["surfaces"] if s["id"] != PRIMARY]
+    r = await api.client.put(f"/api/targets/{t['id']}", json={**back, "surfaces": rest})
+    assert r.status_code == 200, r.text
+    assert r.json()["defaults"]["conversations"] is None
+
+
 async def test_a_bare_helper_ref_follows_the_current_primary_after_make_primary(api: Api):
     t = await _system(api)
     bare = _by_name(t, "Bare Model")
     # Before: the primary is the mock chat app, which cannot embed; the bare model can.
-    r = await api.client.put("/api/settings", json={"embedding_target_id": t["id"]})
+    r = await api.client.patch("/api/settings", json={"embedding_target_id": t["id"]})
     assert r.status_code == 400 and "cannot be used" in r.json()["detail"]
-    await api.post(f"/api/targets/{t['id']}/surfaces/{bare['id']}/primary")
+    await _make_primary(api, t, bare["id"])
     # After: a bare id names the bare model (the new primary), and "<id>/primary" the old chat app.
-    r = await api.client.put("/api/settings", json={"embedding_target_id": t["id"]})
+    r = await api.client.patch("/api/settings", json={"embedding_target_id": t["id"]})
     assert r.status_code == 200, r.text
-    r = await api.client.put("/api/settings", json={"embedding_target_id": f"{t['id']}/{PRIMARY}"})
+    r = await api.client.patch("/api/settings", json={"embedding_target_id": f"{t['id']}/{PRIMARY}"})
     assert r.status_code == 400 and "cannot be used" in r.json()["detail"]
     async with api.app.state.vq.db.session() as s:
         target = await s.get(Target, t["id"])

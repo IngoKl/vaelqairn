@@ -7,7 +7,7 @@ import { isActive, keys } from '../../api/hooks'
 import type { AutopilotSessionDetail, AutopilotSite, AutopilotStep, WrittenPrompts } from '../../api/types'
 import { digestOf, filterSteps, PHASES, sessionActive, STEP_FILTERS, textOf, type StepFilter } from '../../lib/autopilot'
 import { DEPTH_LABEL, isDepth } from '../../lib/depth'
-import { chatPath, notePath, runDetailPath } from '../../lib/paths'
+import { chatPath, notePath, promptSetPath, runDetailPath } from '../../lib/paths'
 import { cn, display, fmtDate, fmtDuration, fmtInt, fmtTime, humanize, plural } from '../../lib/utils'
 import { ProgressBar } from '../status'
 import { Badge, Button, Card, ErrorBox, Select, Spinner } from '../ui'
@@ -131,7 +131,7 @@ function Step({ step, session }: { step: AutopilotStep; session: AutopilotSessio
             </Link>
           )}
           {written && (
-            <Link to={`/prompt-sets/${encodeURIComponent(written.id)}`} className="text-accent hover:underline">
+            <Link to={promptSetPath(written.id)} className="text-accent hover:underline">
               {step.kind === 'run' ? `Prompts: ${written.name}` : 'Open Prompt Set'}
             </Link>
           )}

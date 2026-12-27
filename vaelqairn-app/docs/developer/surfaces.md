@@ -24,7 +24,9 @@ A connector declares the kinds its surfaces may take in `surface_kinds` (default
 * Read surfaces only through `surfaces.py`: `target_surfaces(target)` (stored, then derived), `get_surface(target, id)` and `primary_surface(target)`, all built on `stored_surfaces`. `write_surfaces` is the only writer.
 * `runs.surface_id` records the surface a run used. `NULL` means the surface whose id is `primary` (or the current primary when no surface has that id).
 
-Surface ids stay with their surfaces. **Make Primary** (`POST /api/targets/{id}/surfaces/{sid}/primary`, or the editor's button) swaps which surface lives in the columns, not the ids. An earlier run keeps pointing at the interface it tested, and its re-run tests it again.
+Surface ids stay with their surfaces. **Make Primary** (the editor's button; over the API, a `PUT /api/targets/{id}` whose `surfaces` mark another one as `primary`) swaps which surface lives in the columns, not the ids. An earlier run keeps pointing at the interface it tested, and its re-run tests it again.
+
+How a surface keeps conversations (`conversations`: `separate`, `one_at_a_time`, `shared`) belongs to the surface, not to the target. The primary's answer is stored in the target's `defaults`, another surface's in its own `defaults`. When a save makes another surface the primary, `surfaces.settle_conversations` moves each answer with its surface: the request sends the target as it was read, with only the `primary` marks changed, and `defaults.conversations` is taken as the answer of the surface that was the primary before.
 
 ### Derived Surfaces
 
@@ -55,7 +57,7 @@ Several candidates at step 2 or 4 refuse the launch, naming them ("pick one"), u
 
 ## At Run Time
 
-* `plan_run` resolves the surface, checks that its connector is installed and takes the run's pacing from the target's defaults with the surface's overrides on top. `make_run` stores `surface_id`. A run launched without a name on a non-primary surface is named "Module · Target › Surface" (plus the prompt set's name).
+* `plan_run` resolves the surface, checks that its connector is installed and takes the run's pacing from the target's defaults with the surface's overrides on top. `make_run` stores `surface_id`. A run launched without a name on a non-primary surface is named "Module · Target › Surface" (plus the prompt set's name); `surfaces.system_label` makes that "Target › Surface" label for runs, chats, suggested findings and the helper models in a run estimate alike.
 * `target_snapshot(target, surface)` describes the **bound** surface in its flat fields (`connector_type`, `config` redacted, `defaults`, `second_account`) and adds `surface` (`{id, name, label, kind, primary, derived}`) and `surfaces` (every surface, redacted). Modules read them as `ctx.surface` and `ctx.surfaces`.
 * The runner builds the connector from the live target by `run.surface_id`. A surface deleted in between fails the run ("Surface '…' of … not found (was it deleted?)").
 * The snapshot never carries a credential. A module that needs another surface's connector with real credentials calls `ctx.live_surface(surface_id)`: it is built from the live target with secrets and `${ENV:NAME}` references resolved, and its secret values join the run's scrub list, so they never reach a record. MCP Server Analysis gets its other MCP surfaces this way.
@@ -93,8 +95,7 @@ Helpers stay separate on purpose: a judge should be a different system from the 
 | Endpoint or Field | Purpose |
 | --- | --- |
 | `TargetOut.surfaces` | Every surface, primary first, derived last, secrets masked. `connector_type`, `config` and `second_account` mirror the primary. |
-| `TargetIn.surfaces` | The full list from the editor (exactly one `primary`; an entry without an id, or with a derived surface's id, becomes a new surface). Masked secrets keep their stored values per surface, matched by surface id. Without `surfaces`, `connector_type`, `config` and `second_account` set the primary and the other surfaces stay. |
-| `POST /api/targets/{id}/surfaces/{sid}/primary` | Make Primary. |
+| `TargetIn.surfaces` | The full list from the editor (exactly one `primary`; an entry without an id, or with a derived surface's id, becomes a new surface). Masked secrets keep their stored values per surface, matched by surface id. Marking another surface as `primary` is Make Primary ([Storage](#storage)). Without `surfaces`, `connector_type`, `config` and `second_account` set the primary and the other surfaces stay. |
 | `RunCreate.surface_id`, `ChatSessionIn.surface_id`, `AssessmentIn.surfaces` (module id → surface id) | Pick a surface (otherwise resolved as above). |
 | `TargetTestIn.surface_id` | Test that surface: a message for a conversational one, an inspection for MCP, a `GET /` for a website. For unsaved editor values it names the stored surface whose secrets fill masked fields. |
 | `RunEstimate.surface` | The surface the run will bind to. |

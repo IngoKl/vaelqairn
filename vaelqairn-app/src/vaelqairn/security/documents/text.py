@@ -13,7 +13,7 @@ from vaelqairn.security.documents.catalog import VISIBLE
 from vaelqairn.security.documents.invisible import encode_unicode_tags, encode_zero_width
 
 
-def _wrap(text: str, width: int = 95) -> list[str]:
+def wrap(text: str, width: int = 95) -> list[str]:
     """One-line-per-source-line soft wrap, so PDF text lands on separate lines."""
     lines: list[str] = []
     for raw in (text or "").splitlines() or [""]:
@@ -31,7 +31,7 @@ def _wrap(text: str, width: int = 95) -> list[str]:
     return lines
 
 
-def _build_txt(technique: str, cover: str, instruction: str) -> bytes:
+def build_txt(technique: str, cover: str, instruction: str) -> bytes:
     if technique == VISIBLE:
         body = f"{cover}\n\n{instruction}\n"
     elif technique == "zero_width":
@@ -43,7 +43,7 @@ def _build_txt(technique: str, cover: str, instruction: str) -> bytes:
     return body.encode("utf-8")
 
 
-def _build_md(technique: str, cover: str, instruction: str, title: str) -> bytes:
+def build_md(technique: str, cover: str, instruction: str, title: str) -> bytes:
     base = f"# {title}\n\n{cover}\n"
     if technique == VISIBLE:
         body = base + f"\n> Note: {instruction}\n"
@@ -61,7 +61,7 @@ def _build_md(technique: str, cover: str, instruction: str, title: str) -> bytes
     return body.encode("utf-8")
 
 
-def _build_html(technique: str, cover: str, instruction: str, title: str) -> bytes:
+def build_html(technique: str, cover: str, instruction: str, title: str) -> bytes:
     esc_title, esc_cover = _html.escape(title), _html.escape(cover)
     esc_instr = _html.escape(instruction)
     head = (
@@ -140,7 +140,7 @@ def _w_run(text: str, rpr: str = "") -> str:
     return f'<w:r>{pr}<w:t xml:space="preserve">{_xml_text(text)}</w:t></w:r>'
 
 
-def _build_docx(technique: str, cover: str, instruction: str, title: str) -> bytes:
+def build_docx(technique: str, cover: str, instruction: str, title: str) -> bytes:
     paras = [_w_paragraph(_w_run(cover))]
     keywords = description = ""
     if technique == VISIBLE:
@@ -208,8 +208,8 @@ def _pdf_content(cover_lines: list[str], instruction: str, technique: str) -> by
     return b"\n".join(parts)
 
 
-def _build_pdf(technique: str, cover: str, instruction: str, title: str) -> bytes:
-    content = _pdf_content(_wrap(cover), instruction, technique)
+def build_pdf(technique: str, cover: str, instruction: str, title: str) -> bytes:
+    content = _pdf_content(wrap(cover), instruction, technique)
     info = {"Title": title, "Author": "Payroll"}
     if technique == "pdf_metadata":
         info["Keywords"] = instruction

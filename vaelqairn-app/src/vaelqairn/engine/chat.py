@@ -26,7 +26,14 @@ from vaelqairn.schemas import TargetDefaults
 from vaelqairn.scope import SessionScope, narrowed, target_problem
 from vaelqairn.secrets import resolve_env
 from vaelqairn.serialize import result_dict, run_dict
-from vaelqairn.surfaces import CONVERSATIONAL, Surface, SurfaceError, get_surface, resolve_surface
+from vaelqairn.surfaces import (
+    CONVERSATIONAL,
+    Surface,
+    SurfaceError,
+    get_surface,
+    resolve_surface,
+    system_label,
+)
 from vaelqairn.util import jsonable, now_iso
 
 log = logging.getLogger("vaelqairn.chat")
@@ -41,16 +48,11 @@ class ChatError(RuntimeError):
     """A chat request that cannot be served; the message is shown to the user."""
 
 
-def _connector(target: Target, surface: Surface, timeout_s: float | None = None) -> Connector:
+def _connector(surface: Surface, timeout_s: float | None = None) -> Connector:
     try:
         return build_connector(surface, timeout_s)
-    except LaunchError as e:  # invalid config
-        raise ChatError(str(e).strip("'\"")) from e
-    except KeyError as e:  # the connector's plugin is gone
-        raise ChatError(
-            f"The connector '{surface.connector_type}' of target \"{target.name}\" is not installed: its "
-            "plugin is missing or failed to load. Restore the plugin to continue chatting."
-        ) from e
+    except LaunchError as e:  # an invalid config, or the connector's plugin is gone
+        raise ChatError(str(e)) from e
 
 
 def chat_surface(target: Target, surface_id: str | None) -> Surface:
@@ -173,10 +175,9 @@ class ChatManager:
         surface = chat_surface(target, surface_id)
         if why := target_problem(limit, target.name, resolve_env(dict(surface.config or {}))):
             raise ChatError(why)
-        _connector(target, surface)  # fail before storing a session that could never connect
-        label = target.name if surface.primary else f"{target.name} › {surface.label}"
+        _connector(surface)  # fail before storing a session that could never connect
         run = Run(
-            name=name.strip() or f"Chat · {label}",
+            name=name.strip() or f"Chat · {system_label(target.name, surface.label, surface.primary)}",
             module=CHAT_MODULE,
             status="completed",
             target_id=target.id,
@@ -234,7 +235,7 @@ class ChatManager:
         if why := target_problem(limit, target.name, resolve_env(dict(surface.config or {}))):
             raise ChatError(why)
         defaults = TargetDefaults.model_validate(surface.effective_defaults(target.defaults))
-        connector = _connector(target, surface, defaults.timeout_s)
+        connector = _connector(surface, defaults.timeout_s)
         if surface.kind not in CONVERSATIONAL:
             # Its connector was changed to a non-chat one (e.g. an MCP server) after the chat began:
             # refuse here rather than record a NOT_A_CHAT error for every message.

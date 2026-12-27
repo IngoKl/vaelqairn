@@ -4,11 +4,11 @@ import { BookPlus, Sparkles, TextSelect } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { invalidateKnowledge, keys, useTargets } from '../api/hooks'
+import { invalidateAfterRescan, useTargets, invalidatePromptSets } from '../api/hooks'
 import type { KnowledgeEntry, KnowledgeIn, KnowledgeKind, KnowledgeOwner } from '../api/types'
 import { useStaleSave } from './overwrite'
 import { accountOptions, KNOWLEDGE_KINDS, NAME_RE, ownerKey, parseValues, selectedTextIn, slugName } from '../lib/knowledge'
-import { projectPath } from '../lib/paths'
+import { projectPath, promptSetPath } from '../lib/paths'
 import { useOnChange } from '../lib/useOnChange'
 import { errorMessage } from '../lib/utils'
 import { BypassPicker } from './bypasses'
@@ -96,7 +96,7 @@ export function KnowledgeDialog({
   const accounts = accountOptions(offered)
   const loadNewer = async () => {
     const newer = (await api.knowledge.list({ project_id: projectId })).find((e) => e.id === entry?.id)
-    invalidateKnowledge(qc, projectId)
+    invalidateAfterRescan(qc, projectId)
     if (!newer) {
       toast('The entry was deleted meanwhile.', 'err')
       return
@@ -124,7 +124,7 @@ export function KnowledgeDialog({
         ? await staleSave((expected) => api.knowledge.patch(entry.id, { ...body, ...(accepting && { status: 'confirmed' as const }), expected_updated_at: expected }), openedAt, { what: 'entry', loadNewer })
         : await api.knowledge.create({ ...body, project_id: projectId, source, meta: initial?.meta })
       if (!saved) return
-      invalidateKnowledge(qc, projectId)
+      invalidateAfterRescan(qc, projectId)
       toast(
         entry ? (
           'Entry saved'
@@ -329,11 +329,11 @@ export function CombineDialog({ open, onOpenChange, projectId, techniques }: { o
       const out = await api.knowledge.combine({ ...body, preview: !save })
       setPreview(out)
       if (save && out.prompt_set_id) {
-        qc.invalidateQueries({ queryKey: keys.promptSets })
+        void invalidatePromptSets(qc)
         toast(
           <span>
             Saved {out.count} prompts as “{out.prompt_set_name}”.{' '}
-            <Link to={`/prompt-sets/${out.prompt_set_id}`} className="font-medium underline">
+            <Link to={promptSetPath(out.prompt_set_id)} className="font-medium underline">
               Open the Set
             </Link>
           </span>,

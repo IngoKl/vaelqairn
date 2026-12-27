@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from vaelqairn.connectors.curl_import.assess import RequestSummary, assess, ws_kind
 from vaelqairn.connectors.curl_import.drafts import (
@@ -19,7 +19,7 @@ from vaelqairn.connectors.curl_import.drafts import (
 )
 from vaelqairn.connectors.curl_import.headers import HeaderRow, header_rows
 from vaelqairn.connectors.curl_import.request import CurlImportError, CurlRequest, env_reference, parse_curl
-from vaelqairn.connectors.curl_import.ws_draft import ws_chat_draft
+from vaelqairn.connectors.curl_import.ws_draft import query_credential, ws_chat_draft
 
 #: What a documentation page leaves to the reader: ``<token>``, ``{API_KEY}``, ``YOUR_API_KEY``, ``sk-...``.
 _PLACEHOLDER = re.compile(
@@ -174,6 +174,13 @@ def analyze_requests(
         config, analysis = http_chat_draft(req, info, rows, warnings)
         connector_type = "http_chat"
         name = target_name(req.url)
+    if connector_type == "http_chat":  # ws_chat moves a URL credential into the secret Auth Token
+        for k, v in parse_qsl(urlsplit(req.url).query, keep_blank_values=True):
+            if query_credential(k, v):
+                warnings.append(
+                    f"'?{k}=' in the URL looks like a credential and stays in the URL, outside the secret "
+                    "fields: replace it with ${ENV:NAME}."
+                )
 
     for key in ("auth_username", "auth_password"):  # -u "$USER:$PASS"
         if value := config.get(key):
@@ -215,7 +222,8 @@ def analyze_requests(
             " Uses a browser session cookie, which expires: copy a fresh cURL or add a login setup request."
         )
     defaults = {
-        "max_concurrency": 1 if cookie is not None else 4,
+        # One request at a time: a pasted request is usually a browser session (the pacing step can raise it).
+        "max_concurrency": 1,
         "rate_limit": None,
         "rate_unit": "second",
         "timeout_s": None,

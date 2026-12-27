@@ -9,6 +9,7 @@ import type { ConversationCheck, ConversationHandling, Surface, Target } from '.
 import { HANDLING_EFFECT, HANDLING_LABEL, handlingOf } from '../lib/separateConversations'
 import { errorMessage, plural } from '../lib/utils'
 import { Badge, Button, Card, Field, Select, useFeedback } from './ui'
+import { targetEditPath } from '../lib/paths'
 
 const HANDLINGS = Object.keys(HANDLING_LABEL) as ConversationHandling[]
 
@@ -151,7 +152,7 @@ export function ConversationsNotice({ target, surface }: { target: Target; surfa
         </div>
       )}
       {(handling === 'shared' || found?.new_session_helps) && (
-        <Link to={`/targets?edit=${encodeURIComponent(target.id)}`} className="w-fit text-accent hover:underline">
+        <Link to={targetEditPath(target.id)} className="w-fit text-accent hover:underline">
           {found?.new_session_helps ? 'Use a session per conversation' : 'Set up a Clear Conversation request'}
         </Link>
       )}

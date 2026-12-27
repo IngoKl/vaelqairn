@@ -1,8 +1,8 @@
 """The declarative connectors' machinery: ``http_chat`` and ``ws_chat`` are configured, not coded.
 
 * :mod:`.config` – the shared config pieces (setup, upload and follow-up requests) and
-  :class:`DeclarativeConfig`, the fields both connectors have;
-  :mod:`.http_config` / :mod:`.ws_config` – the two target forms.
+  :class:`DeclarativeConfig`, the base config with the fields both connectors have;
+  :mod:`.http_config` / :mod:`.ws_config` – the two target forms built on it.
 * :mod:`.templating` – ``{{placeholder}}`` rendering of URLs, headers and bodies.
 * :mod:`.cookies` – the cookie jar for browser-session targets.
 * :mod:`.connector` – :class:`DeclarativeConnector`: auth, cookies, setup and session-init requests,

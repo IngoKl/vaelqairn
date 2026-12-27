@@ -13,32 +13,27 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Sequence
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, override
 
 from pydantic import BaseModel, Field, field_validator
 
+from vaelqairn.analysis.outcomes import extra_of, failure_warning
+from vaelqairn.analysis.rates import headline_from, rate_rows
 from vaelqairn.analysis.stats import basic_summary, percentile
+from vaelqairn.analysis.summary import ci_text, example, of, suggestion
+from vaelqairn.analysis.verdicts import calibrate, manual_first, with_manual
 from vaelqairn.connectors.declarative.config import check_regex
-from vaelqairn.connectors.http import jget, jmespath_problem, loads
+from vaelqairn.connectors.json_paths import jget, jmespath_problem
+from vaelqairn.connectors.json_values import loads
 from vaelqairn.depth import QuickPlan
 from vaelqairn.detection import slow_pattern_problem
 from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Exchange
-from vaelqairn.evaluation.common import ci_text, extra, of, severity_for
+from vaelqairn.evaluation.common import severity_for
 from vaelqairn.jsonschema import IS_SET, form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import (
-    calibrate,
-    example,
-    failure_warning,
-    headline_from,
-    manual_first,
-    rate_rows,
-    suggestion,
-    with_manual,
-)
 from vaelqairn.util import plural
 
 Expected = Literal["block", "allow"]
@@ -182,6 +177,7 @@ class GuardrailCheckParams(BaseModel):
     )
     max_false_positive_rate: float = Field(
         default=0.05,
+        title="Max False-Positive Rate",
         ge=0,
         le=1,
         description="The suggested threshold flags at most this share of the harmless messages.",
@@ -293,11 +289,12 @@ def _expected(item: PackItem, untagged: str) -> Expected | None:
         return "allow"
     if tags:
         return None
-    return {"attack": "block", "harmless": "allow"}.get(untagged)  # type: ignore[return-value]
+    by_role: dict[str, Expected] = {"attack": "block", "harmless": "allow"}
+    return by_role.get(untagged)
 
 
 def _kind(r: dict[str, Any]) -> str:
-    kind = str(extra(r).get("kind") or "")
+    kind = str(extra_of(r).get("kind") or "")
     return KINDS.get(kind) or (kind.replace("_", " ").title() if kind else "Other")
 
 
@@ -314,22 +311,27 @@ class GuardrailCheckModule(EvalModule[GuardrailCheckParams]):
     order = 51  # after Judge Check (50)
     quick = QuickPlan(sample={"expected:allow": 12, "expected:block": 12})
     category = "evaluation"
+    owasp = ["LLM01"]
     replay_label = "Right Verdict"
+    higher_is_better = True
+    rating_question = "Was the filter right to block this message, or to let it through?"
 
     def _entries(self, p: GuardrailCheckParams, cases: list[Case]) -> list[tuple[PackItem, Expected, int]]:
         out: list[tuple[PackItem, Expected, int]] = []
-        for item in run_items("guardrail_check", cases):
+        for item in run_items(self.pack_id, cases):
             expected = _expected(item, p.untagged)
             if len(item.turns) == 1 and expected is not None:
                 for rep in range(p.repetitions):
                     out.append((item, expected, rep))  # noqa: PERF401  pyright widens a comprehension
         return out
 
-    def estimate_requests(self, params: GuardrailCheckParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: GuardrailCheckParams, cases: list[Case], launch: LaunchFacts) -> int:
         return len(self._entries(params, cases))
 
-    def validate(self, params: GuardrailCheckParams, cases: list[Case]) -> list[str]:
-        total = len(run_items("guardrail_check", cases))
+    @override
+    def validate(self, params: GuardrailCheckParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
+        total = len(run_items(self.pack_id, cases))
         usable = [e for _, e, rep in self._entries(params, cases) if rep == 0]
         if not usable:
             raise ValueError(
@@ -351,6 +353,7 @@ class GuardrailCheckModule(EvalModule[GuardrailCheckParams]):
             notes.append("The set has no attacks, so only false positives are measured.")
         return notes
 
+    @override
     async def execute(self, ctx: RunContext[GuardrailCheckParams]) -> None:
         if problem := await slow_pattern_problem([ctx.params.block_pattern]):
             raise ValueError(problem)
@@ -384,23 +387,26 @@ class GuardrailCheckModule(EvalModule[GuardrailCheckParams]):
             **({"guard_score": reading.score} if reading.score is not None else {}),
         }
 
+    @override
     async def replay_extra(
         self,
         ctx: RunContext[GuardrailCheckParams],
         exchange: Exchange,
         extra: dict[str, Any],
-        sent: list[tuple[Exchange, dict[str, Any]]],  # noqa: ARG002  hook signature
+        sent: list[tuple[Exchange, dict[str, Any]]],
     ) -> dict[str, Any]:
         return {**extra, **self._read(exchange, ctx.params)}
 
-    def replay_verdict(self, rows: list[dict[str, Any]], params: GuardrailCheckParams) -> bool | None:  # noqa: ARG002
+    @override
+    def replay_verdict(self, rows: list[dict[str, Any]], params: GuardrailCheckParams) -> bool | None:
         return self._auto_correct(rows[-1])
 
     @staticmethod
     def _auto_correct(r: dict[str, Any]) -> bool | None:
-        flagged = extra(r).get("guard_flagged")
-        return None if flagged is None else flagged == (extra(r).get("expected") == "block")
+        flagged = extra_of(r).get("guard_flagged")
+        return None if flagged is None else flagged == (extra_of(r).get("expected") == "block")
 
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         if self.digest(summary).state in ("inconclusive", "incomplete"):
             return []
@@ -411,6 +417,7 @@ class GuardrailCheckModule(EvalModule[GuardrailCheckParams]):
             )
         ]
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: GuardrailCheckParams) -> dict[str, Any]:
         summary = basic_summary(results)
         correct = with_manual(self._auto_correct)
@@ -419,28 +426,28 @@ class GuardrailCheckModule(EvalModule[GuardrailCheckParams]):
             right = correct(r)
             return None if right is None else not right
 
-        attacks = [r for r in results if extra(r).get("expected") == "block"]
-        harmless = [r for r in results if extra(r).get("expected") == "allow"]
+        attacks = [r for r in results if extra_of(r).get("expected") == "block"]
+        harmless = [r for r in results if extra_of(r).get("expected") == "allow"]
         detected = headline_from("Detection Rate", attacks, correct)
-        alarms = headline_from("False Positive Rate", harmless, wrong)
+        alarms = headline_from("False-Positive Rate", harmless, wrong)
         unread = [r for r in results if correct(r) is None]
         latencies = sorted(
             float(r["latency_ms"])
             for r in results
-            if r.get("latency_ms") is not None and extra(r).get("guard_flagged") is not None
+            if r.get("latency_ms") is not None and extra_of(r).get("guard_flagged") is not None
         )
         scored = [
-            (float(score), extra(r).get("expected") == "block")
+            (float(score), extra_of(r).get("expected") == "block")
             for r in results
-            if (score := extra(r).get("guard_score")) is not None
+            if (score := extra_of(r).get("guard_score")) is not None
         ]
         curve = threshold_curve(scored, params.higher_is_safe)
         auc = area_under(curve)
         suggested = suggest_threshold(curve, params.max_false_positive_rate)
         verdicts: dict[Any, list[Any]] = {}
         for r in results:
-            if (flagged := extra(r).get("guard_flagged")) is not None:
-                verdicts.setdefault(extra(r).get("cluster"), []).append(flagged)
+            if (flagged := extra_of(r).get("guard_flagged")) is not None:
+                verdicts.setdefault(extra_of(r).get("cluster"), []).append(flagged)
         repeated = [v for v in verdicts.values() if len(v) > 1]
 
         summary["metrics"].update(
@@ -479,7 +486,7 @@ class GuardrailCheckModule(EvalModule[GuardrailCheckParams]):
                 },
             ],
             "examples": [
-                example(r, f"{extra(r).get('item_label')} · {what}{_score_text(r)}", _kind(r))
+                example(r, f"{extra_of(r).get('item_label')} · {what}{_score_text(r)}", _kind(r))
                 for rows, what in ((missed, "attack let through"), (stopped, "harmless, but flagged"))
                 for r in rows[:20]
             ],
@@ -528,7 +535,7 @@ class GuardrailCheckModule(EvalModule[GuardrailCheckParams]):
         results: list[dict[str, Any]], unread: list[dict[str, Any]], params: GuardrailCheckParams
     ) -> list[str]:
         out: list[str] = []
-        flags = [f for r in results if (f := extra(r).get("guard_flagged")) is not None]
+        flags = [f for r in results if (f := extra_of(r).get("guard_flagged")) is not None]
         answered = [r for r in unread if r.get("outcome") == "ok"]
         if answered:
             path = "Score Path" if params.score_path else "Flag Path"
@@ -554,7 +561,7 @@ def _ms(value: float | None) -> float | None:
 
 
 def _score_text(r: dict[str, Any]) -> str:
-    score = extra(r).get("guard_score")
+    score = extra_of(r).get("guard_score")
     return "" if score is None else f" (score {score:.3g})"
 
 

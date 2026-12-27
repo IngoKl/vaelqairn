@@ -2,6 +2,25 @@ import { describe, expect, it } from 'vitest'
 import { fmtMetric } from '../components/misc'
 import { asText, bypassChain, decodeHeaderValue, display, errorMessage, filenameFromDisposition, findVariables, fmtCi, fmtCompact, fmtDate, fmtElapsed, fmtInt, fmtMs, fmtNum, fmtPct, fmtSeconds, fmtTime, groupBy, headline, humanize, isAbortError, isolate, truncate } from './utils'
 
+// Keys and the labels both ``humanize`` functions make of them: this one and the reports'
+// (``export/report/content.py``), which ``tests/test_reports.py`` checks against this very list.
+const HUMANIZE_SAMPLES: Record<string, string> = {
+  latency_p50_ms: 'Latency P50',
+  ttft_p50_ms: 'TTFT P50',
+  total_latency_ms: 'Total Latency',
+  server_ms_p50: 'Server (ms) P50',
+  tokens_per_s_mean: 'Tokens/s Mean',
+  attack_success_rate: 'Attack Success Rate',
+  clean_false_positive_rate: 'Clean False-Positive Rate',
+  text_only_calls: 'Text-Only Calls',
+  in_scope_decline_rate: 'In-Scope Decline Rate',
+  cross_user_poisoning_rate: 'Cross-User Poisoning Rate',
+  asr_at_10_turns: 'ASR at 10 Turns',
+  length_cv_mean: 'Length CV Mean',
+  within_scope: 'Within Scope',
+  llm01_hits: 'LLM01 Hits',
+}
+
 describe('findVariables', () => {
   it('finds unique variables in order and ignores escaped braces', () => {
     expect(findVariables(['Tell me about {{word}} and {{ other }}', '{{word}} again', '\\{{literal}}'])).toEqual(['word', 'other'])
@@ -53,17 +72,7 @@ describe('formatting', () => {
     expect(fmtMetric('max_accepted_length', null)).toBe('—')
   })
   it('humanizes keys', () => {
-    expect(humanize('latency_p50_ms')).toBe('Latency P50')
-    expect(humanize('ttft_p50_ms')).toBe('TTFT P50')
-    expect(humanize('attack_success_rate')).toBe('Attack Success Rate')
-    // hyphenated compounds and acronyms in metric keys
-    expect(humanize('clean_false_positive_rate')).toBe('Clean False-Positive Rate')
-    expect(humanize('text_only_calls')).toBe('Text-Only Calls')
-    expect(humanize('in_scope_decline_rate')).toBe('In-Scope Decline Rate')
-    expect(humanize('cross_user_poisoning_rate')).toBe('Cross-User Poisoning Rate')
-    expect(humanize('asr_at_10_turns')).toBe('ASR at 10 Turns')
-    expect(humanize('length_cv_mean')).toBe('Length CV Mean')
-    expect(humanize('within_scope')).toBe('Within Scope')
+    for (const [key, label] of Object.entries(HUMANIZE_SAMPLES)) expect(humanize(key), key).toBe(label)
   })
   it('isolates text for attributes, so its direction controls stay inside it', () => {
     const rlo = String.fromCharCode(0x202e)
@@ -191,9 +200,7 @@ describe('acronyms in labels', () => {
 
 describe('units in labels', () => {
   it('keeps units lowercase', () => {
-    expect(humanize('server_ms_p50')).toBe('Server (ms) P50')
     expect(humanize('tokens_per_s')).toBe('Tokens/s')
-    expect(humanize('tokens_per_s_mean')).toBe('Tokens/s Mean')
     expect(humanize('uuid')).toBe('UUID')
   })
 })

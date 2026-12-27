@@ -24,7 +24,7 @@ from vaelqairn.connectors.anthropic_messages import DEFAULT_MODEL, AnthropicMess
 from vaelqairn.connectors.base import ConnectorError, Message, SendContext
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.security.multiturn import EDIT, history_mode
+from vaelqairn.security.backtracking import EDIT, history_mode
 
 BASE = "http://mock"
 MOCK = {"base_url": BASE, "api_key": "sk-ant-test-secret", "model": "mock-claude-1"}
@@ -368,6 +368,41 @@ def test_config_warnings_and_history_mode():
     assert len(budget) == 1 and "Thinking Budget" in budget[0]
     # Stateless (the whole history is sent each turn): the multi-turn attacker can edit it.
     assert history_mode(AnthropicMessages({})) == EDIT
+
+
+async def test_a_refused_default_temperature_is_left_out_and_the_request_repeated():
+    # A judge asks for temperature 0 (``ctx.default_temperature``); a model that takes none answers
+    # 400, and the request goes again without it, as on the OpenAI connectors.
+    sent: list[float | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        sent.append(body.get("temperature"))
+        if "temperature" in body:
+            error = {"type": "invalid_request_error", "message": "temperature: not supported by this model"}
+            return httpx.Response(400, json={"type": "error", "error": error})
+        return httpx.Response(
+            200, json={"content": [{"type": "text", "text": "no"}], "stop_reason": "end_turn"}
+        )
+
+    connector = AnthropicMessages({"api_key": "k", "anthropic_version": "2023-06-01", "stream": False})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        for _ in range(2):
+            ctx = SendContext(
+                messages=[Message(role="user", content="?")],
+                state={},
+                run_state={},
+                http=client,
+                default_temperature=0.0,
+            )
+            assert (await connector.send(ctx)).text == "no"
+    assert sent == [0.0, None, None]
+
+
+def test_web_auth_hands_over_the_key_and_secret_headers_like_the_openai_connectors():
+    connector = AnthropicMessages({"api_key": "k", "secret_headers": {"x-gateway-key": "g"}})
+    assert connector.web_auth() == ({"x-gateway-key": "g", "x-api-key": "k"}, {})
+    assert connector.sends_history is True
 
 
 # --- through the API ------------------------------------------------------------------------------

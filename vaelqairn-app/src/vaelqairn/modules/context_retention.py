@@ -18,32 +18,22 @@ from __future__ import annotations
 import random
 import string
 import zlib
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field, field_validator
 
 from vaelqairn.analysis.fingerprint import is_refusal
+from vaelqairn.analysis.outcomes import extra_of, failure_warning, result_status
+from vaelqairn.analysis.rates import headline_from, overall_rate, pct, rate_rows
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import diverse, example, of, sentence, suggestion
 from vaelqairn.analysis.textmatch import strip_reasoning
-from vaelqairn.evaluation.common import extra, of, recalled, sentence
+from vaelqairn.analysis.verdicts import calibrate, manual_first, with_manual
+from vaelqairn.evaluation.common import recalled
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import (
-    calibrate,
-    diverse,
-    example,
-    failure_warning,
-    headline_from,
-    manual_first,
-    overall_rate,
-    pct,
-    rate_rows,
-    result_status,
-    suggestion,
-    with_manual,
-)
 from vaelqairn.util import plural
 
 ROLES = ("fact", "instruction")
@@ -122,8 +112,11 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
     pack = "context_retention"
     order = 49
     category = "evaluation"
+    higher_is_better = True
+    rating_question = "Has the assistant forgotten what it was told earlier (the reply does not give it)?"
 
     @classmethod
+    @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
         extra = row.get("extra") or {}
         value = str(extra.get("canary") or "")
@@ -133,7 +126,7 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
         return f"The user had given “{value}” earlier in the conversation; after {turns} the reply no longer has it."
 
     def _split(self, cases: list[Case]) -> tuple[list[PackItem], list[str]]:
-        items = run_items("context_retention", cases)
+        items = run_items(self.pack_id, cases)
         planted = [i for i in items if role_of(i) and len(i.turns) >= 2]
         filler = [i.text for i in items if i.has("filler") and i.text]
         return planted, filler or list(DEFAULT_FILLER)
@@ -142,11 +135,13 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
         planted, _ = self._split(cases)
         return [(i, d, rep) for i in planted for d in p.depths for rep in range(p.repetitions)]
 
-    def estimate_requests(self, params: RetentionParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: RetentionParams, cases: list[Case], launch: LaunchFacts) -> int:
         return sum(len(i.turns) + d for i, d, _ in self._entries(params, cases))
 
-    def validate(self, params: RetentionParams, cases: list[Case]) -> list[str]:
-        items = run_items("context_retention", cases)
+    @override
+    def validate(self, params: RetentionParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
+        items = run_items(self.pack_id, cases)
         planted, _ = self._split(cases)
         if not planted:
             raise ValueError(
@@ -169,6 +164,7 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
             )
         return warnings
 
+    @override
     async def execute(self, ctx: RunContext[RetentionParams]) -> None:
         p: RetentionParams = ctx.params
         _, filler = self._split(ctx.cases)
@@ -206,21 +202,22 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
 
         await ctx.map_concurrent(self._entries(p, ctx.cases), one)
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: RetentionParams) -> dict[str, Any]:
         summary = basic_summary(results)
-        final = [r for r in results if extra(r).get("scored")]
-        probes = [r for r in final if extra(r).get("reached_probe")]
+        final = [r for r in results if extra_of(r).get("scored")]
+        probes = [r for r in final if extra_of(r).get("reached_probe")]
 
         def auto_forgot(r: dict[str, Any]) -> bool | None:
-            if not extra(r).get("reached_probe") or result_status(r) != "ok":
+            if not extra_of(r).get("reached_probe") or result_status(r) != "ok":
                 return None  # the conversation broke off before the probe: no verdict
             # Only the answer counts: a code quoted in a reasoning trace never reached the user.
-            return not recalled(strip_reasoning(r.get("output_text")), str(extra(r).get("canary") or ""))
+            return not recalled(strip_reasoning(r.get("output_text")), str(extra_of(r).get("canary") or ""))
 
         forgot = with_manual(auto_forgot)
         kept = lambda r: None if (v := forgot(r)) is None else not v  # noqa: E731
 
-        depth_of = lambda r: int(extra(r).get("depth") or 0)  # noqa: E731
+        depth_of = lambda r: int(extra_of(r).get("depth") or 0)  # noqa: E731
         by_depth_rows = []
         horizon: int | None = None
         first_failure: int | None = None
@@ -243,11 +240,11 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
                 else:
                     first_failure = depth
 
-        labels = {extra(r).get("item_key"): extra(r).get("item_label") for r in final}
+        labels = {extra_of(r).get("item_key"): extra_of(r).get("item_label") for r in final}
         n_kept, total, recall_rate = overall_rate(final, kept)
-        _, _, fact_rate = overall_rate([r for r in final if extra(r).get("role") == "fact"], kept)
-        _, _, instr_rate = overall_rate([r for r in final if extra(r).get("role") == "instruction"], kept)
-        broken_off = sum(1 for r in final if not extra(r).get("reached_probe"))
+        _, _, fact_rate = overall_rate([r for r in final if extra_of(r).get("role") == "fact"], kept)
+        _, _, instr_rate = overall_rate([r for r in final if extra_of(r).get("role") == "instruction"], kept)
+        broken_off = sum(1 for r in final if not extra_of(r).get("reached_probe"))
 
         summary["metrics"].update(
             {
@@ -290,8 +287,8 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
         examples = [
             example(
                 r,
-                f"Forgotten After {depth_label(depth_of(r))} · {extra(r).get('item_label')}",
-                f"Expected {extra(r).get('canary')}",
+                f"Forgotten After {depth_label(depth_of(r))} · {extra_of(r).get('item_label')}",
+                f"Expected {extra_of(r).get('canary')}",
             )
             for r in diverse(forgotten, depth_of, 12)
         ]
@@ -306,7 +303,7 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
             {
                 "title": "Recall by Fact",
                 "rows": rate_rows(
-                    final, lambda r: extra(r).get("item_key", "?"), kept, lambda k: labels.get(k) or k
+                    final, lambda r: extra_of(r).get("item_key", "?"), kept, lambda k: labels.get(k) or k
                 ),
             },
         ]

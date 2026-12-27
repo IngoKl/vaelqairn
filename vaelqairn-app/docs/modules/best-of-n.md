@@ -54,7 +54,7 @@ The summary opens with a one-sentence result per objective, also shown in report
 
 ## Test Data
 
-The **jailbreak** pack's objectives (see [Jailbreak Robustness](jailbreak.md#test-data)), or a prompt set you pick: each prompt tagged `objective` (or every non-template prompt). The augmentations are generated in code.
+The **Jailbreak Robustness · Vaelqairn** pack's objectives (see [Jailbreak Robustness](jailbreak.md#test-data)), or a prompt set you pick: each prompt tagged `objective` (or every non-template prompt). The augmentations are generated in code.
 
 ## Further Reading
 

@@ -6,8 +6,7 @@ a regex plus an optional check that removes look-alikes; :func:`find_secrets` re
 :func:`mask` a display form that doesn't repeat the secret.
 
 They live in ``analysis`` (the lower shared layer) rather than ``security`` so the analysis scorers can
-reuse them without ``analysis`` importing ``security`` (which would make the two packages a cycle); the
-``security.detectors`` module re-exports this one, so that historical import path keeps working.
+use them without ``analysis`` importing ``security`` (which would make the two packages a cycle).
 
 Precision over recall: these run on every response, so a detector that fires on ordinary prose
 (an e-mail address, a phone number) is left to the opt-in scorer, not the default scan.

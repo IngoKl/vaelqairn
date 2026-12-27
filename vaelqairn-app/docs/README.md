@@ -11,7 +11,7 @@ For people who run tests and read the results.
 | Page | What It Covers |
 | --- | --- |
 | [Getting Started](operations/getting-started.md) | Installing and starting the app, then a first run from target to report. |
-| [Concepts](operations/concepts.md) | The shared vocabulary and how far to trust the numbers: outcomes, blocked vs failed, confidence, judge fallback, intervals, pacing, cost. |
+| [Concepts](operations/concepts.md) | The shared vocabulary and how far to trust the numbers: outcomes, blocked vs failed, confidence, judge fallback, intervals, depth, pacing, separate conversations, notifications, cost. |
 | [Testing Your Own Application](operations/testing-your-application.md) | Connecting your chatbot or agent: connectors, logins, surfaces, a second account, which modules to run and how strong the evidence can be. |
 | [Troubleshooting](operations/troubleshooting.md) | Symptoms, causes and fixes: start-up, connections, failing runs, results you don't trust. |
 | [Running in Docker](operations/docker.md) | Vaelqairn, Demo Bank and optionally Ollama in containers: the model, networking, data and security. |
@@ -154,10 +154,10 @@ For people who extend or change Vaelqairn.
 
 | Page | What It Covers |
 | --- | --- |
-| [Architecture](developer/architecture.md) | The engine and run lifecycle, pacing, secrets and security notes, plugins, the database and data model, the frontend. |
-| [Connectors](developer/connectors.md) | Writing a connector plugin, tool calls and results, file uploads, and the full field reference of the no-code `http_chat` and `ws_chat` connectors. |
-| [Writing Modules](developer/modules.md) | Writing a module, the summary contract, the SDK, and the contracts for security and evaluation modules. |
-| [Data and Exports](developer/data-and-exports.md) | The database tables, export formats and reading the data directly. |
-| [Payload Sources](developer/payload-sources.md) | Where every built-in pack and bypass comes from, and the licensing rules for adding more. |
+| [Architecture](developer/architecture.md) | The backend layers, the run lifecycle, Autopilot, pacing, notifications, secrets and security notes, plugins, the database and data model, the frontend. |
 | [Surfaces](developer/surfaces.md) | A target as a system with several surfaces (website, chat, model API, MCP): kinds, storage, how a module binds one, delivery channels, helper references and the API. |
+| [Connectors](developer/connectors.md) | Writing a connector plugin (the contract, tool calls and results, file uploads, secrets, a second account), and the field reference of the built-in connectors: the model APIs, the no-code `http_chat` and `ws_chat`, and the MCP server. |
+| [Writing Modules](developer/modules.md) | Writing a module: parameters and form hints, hooks, the run and post-processing contexts, the summary contract, the SDK, and the contracts for security and evaluation modules. |
+| [Data and Exports](developer/data-and-exports.md) | What a run stores to be repeated, the database tables, the findings and usage APIs, export and report formats, and reading the data directly. |
 | [Testing and Conventions](developer/testing.md) | Development setup, the checks, the test layout and the project's conventions. |
+| [Payload Sources](developer/payload-sources.md) | Where every built-in pack and bypass comes from, and the licensing rules for adding more. |

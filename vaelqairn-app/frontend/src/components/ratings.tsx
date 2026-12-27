@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Trash2, Upload, Users } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { keys } from '../api/hooks'
+import { keys, invalidateRunSummaries } from '../api/hooks'
 import { ratingsApi, type ImportResult, type SampleSettings } from '../api/ratings'
 import type { Result, Run } from '../api/types'
 import { agreementOf, ciText, importText, ratingsOf, type AgreementPair } from '../lib/ratings'
@@ -13,7 +13,8 @@ import { Badge, Button, Card, Checkbox, Dialog, ErrorBox, Field, Input, Textarea
 function useRefresh(runId: string) {
   const qc = useQueryClient()
   return () => {
-    for (const queryKey of [keys.run(runId), keys.results(runId), keys.anyRuns, keys.anyRatings, keys.anyResult]) void qc.invalidateQueries({ queryKey })
+    void invalidateRunSummaries(qc) // imported ratings change verdicts
+    for (const queryKey of [keys.run(runId), keys.anyRatings]) void qc.invalidateQueries({ queryKey })
   }
 }
 

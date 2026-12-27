@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Download, FileText, Pencil, Plus, Trash, Upload } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { api } from '../api/client'
-import { keys, useDownload } from '../api/hooks'
+import { useDownload, invalidateFindings } from '../api/hooks'
 import type { Attachment, Finding, ManualEvidence, ManualFields } from '../api/types'
 import { useResetOnOpen } from '../lib/useOnChange'
 import { fmtBytes } from '../lib/chatUpload'
@@ -17,7 +17,7 @@ const MAX_FILE_BYTES = 10_000_000
 /** Refresh what shows findings after one changed. */
 function useChanged() {
   const qc = useQueryClient()
-  return useCallback(() => qc.invalidateQueries({ queryKey: keys.findings }), [qc])
+  return useCallback(() => invalidateFindings(qc), [qc])
 }
 
 export function AttachmentsSection({ finding }: { finding: Finding }) {

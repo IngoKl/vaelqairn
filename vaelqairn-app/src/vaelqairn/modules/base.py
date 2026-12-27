@@ -14,7 +14,7 @@ import asyncio
 import random
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -24,16 +24,12 @@ from pydantic import BaseModel
 
 from vaelqairn import registry
 from vaelqairn.analysis.stats import basic_summary
-from vaelqairn.analysis.verdicts import (  # noqa: F401  re-exported: modules import them from here
-    ECHO_MIN_CHARS,
-    echoes_request,
-    is_echo,
-)
 from vaelqairn.beacon.access import NULL_BEACON, BeaconAccess
 from vaelqairn.channels import DeliveryChannel
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp, RunDigest, digest_summary
 from vaelqairn.engine.errors import RequestCapReached
+from vaelqairn.jsonschema import hinted
 from vaelqairn.prompts.templating import Case
 from vaelqairn.secrets import connector_secrets, scrub_list
 from vaelqairn.security.bypasses import BypassCatalog
@@ -104,6 +100,18 @@ class AuxSessions:
         for tid, s in self._sessions.items():
             out.setdefault(ref_target_id(tid), UsageLedger()).merge(s.ledger)
         return {tid: u for tid, u in out.items() if u}
+
+
+@asynccontextmanager
+async def _helper_conversation(
+    aux: AuxSessions, target_id: str, kw: dict[str, Any]
+) -> AsyncIterator[Conversation]:
+    """What ``helper_conversation`` of both contexts opens."""
+    conv = (await aux.get(target_id)).new_conversation(**kw)
+    try:
+        yield conv
+    finally:
+        await conv.close()
 
 
 @dataclass(frozen=True)
@@ -259,8 +267,16 @@ class RunContext[P: BaseModel]:
         )
 
     async def aux_conversation(self, target_id: str, **kw: Any) -> Conversation:
-        """A conversation on another configured target, paced by that target's own defaults."""
+        """A conversation on another configured target, paced by that target's own defaults. The caller
+        closes it (``ctx.close_conversation`` when its exchanges are recorded); for a helper model use
+        :meth:`helper_conversation`."""
         return (await self.aux.get(target_id)).new_conversation(**kw)
+
+    def helper_conversation(self, target_id: str, **kw: Any) -> AbstractAsyncContextManager[Conversation]:
+        """``async with ctx.helper_conversation(target_id) as conv:`` — a conversation with a helper
+        model (an attacker, a judge, a rewriter: its exchanges are not results) that is closed however
+        the block ends, so the helper's ``end_conversation`` hook runs and no session is left open."""
+        return _helper_conversation(self.aux, target_id, kw)
 
     @property
     def second_account(self) -> dict[str, Any] | None:
@@ -324,9 +340,7 @@ class RunContext[P: BaseModel]:
 
     async def second_account_conversation(self, **kw: Any) -> Conversation:
         """A conversation on the bound surface, logged in with its second account (its own session)."""
-        if not self.second_account:
-            raise RuntimeError("This target has no second account")
-        return await self.aux_conversation(f"{self._own_ref()}#second", **kw)
+        return (await self.account_session("second")).new_conversation(**kw)
 
     def other_users(self, observer_target_id: str | None = None) -> list[OtherUser]:
         """Who else the run can look as: the surface's second account and the observer target, as far as there
@@ -396,18 +410,26 @@ class RunContext[P: BaseModel]:
                     cookies.setdefault(c.name, c.value)
             learned = scrub_list([*headers.values(), *cookies.values()])
             self.session.secrets = tuple(dict.fromkeys((*self.session.secrets, *session.secrets, *learned)))
-        async with AsyncExitStack() as stack:
-            # A concurrency slot first, then the rate slot, as in :meth:`side_channel`.
-            if limited and self.session.semaphore is not None:
-                await stack.enter_async_context(self.session.semaphore)
-            if paced:
-                await self.session.limiter.acquire()
-            self.session.count_request()
+        async with self._own_request(paced=paced, limited=limited):
             client = session.factory.new_client()
             try:
                 yield AccountHttp(client, base_url_of(session.connector), headers, cookies)
             finally:
                 await session.factory.release(client)
+
+    @asynccontextmanager
+    async def _own_request(self, *, paced: bool, limited: bool) -> AsyncIterator[None]:
+        """One request a module sends itself, beside its conversations (:meth:`side_channel`,
+        :meth:`account_http`): it takes a concurrency slot of the run, then a rate slot (as
+        ``Conversation`` does, so requests that waited for a slot do not go out together), and counts
+        against the request cap (``RequestCapReached``)."""
+        async with AsyncExitStack() as stack:
+            if limited and self.session.semaphore is not None:
+                await stack.enter_async_context(self.session.semaphore)
+            if paced:
+                await self.session.limiter.acquire()
+            self.session.count_request()
+            yield
 
     async def close_conversation(self, conversation: Conversation) -> None:
         data = await conversation.close()
@@ -489,19 +511,12 @@ class RunContext[P: BaseModel]:
         via :meth:`live_surface` are scrubbed from records as usual. ``verify``: check TLS certificates
         or not (e.g. a live surface's ``verify_tls``); ``None`` uses the run connector's setting. Raises
         ``RequestCapReached`` when the cap is hit, like ``conv.send``."""
-        factory = self.session.factory
-        own: HttpFactory | None = None
-        if verify is not None and verify != self.session.connector.verify_tls:
-            make = self._services.http_factory or self._own_factory
-            factory = own = make(verify)
-        async with AsyncExitStack() as stack:
-            # A concurrency slot first, then the rate slot (as ``Conversation`` does), so requests that
-            # waited for a slot do not go out together.
-            if limited and self.session.semaphore is not None:
-                await stack.enter_async_context(self.session.semaphore)
-            if paced:
-                await self.session.limiter.acquire()
-            self.session.count_request()
+        async with self._own_request(paced=paced, limited=limited):
+            factory = self.session.factory
+            own: HttpFactory | None = None
+            if verify is not None and verify != self.session.connector.verify_tls:
+                make = self._services.http_factory or self._own_factory
+                factory = own = make(verify)
             client = factory.new_client()
             try:
                 yield client
@@ -625,9 +640,23 @@ class PostContext[P: BaseModel]:
         self.embed = embed
         self.log = log
 
-    async def aux_conversation(self, target_id: str, **kw: Any) -> Conversation:
-        """A conversation on another configured target (e.g. an LLM judge)."""
-        return (await self.aux.get(target_id)).new_conversation(**kw)
+    def helper_conversation(self, target_id: str, **kw: Any) -> AbstractAsyncContextManager[Conversation]:
+        """A conversation with a helper model (e.g. an LLM judge), closed when the block ends
+        (see :meth:`RunContext.helper_conversation`)."""
+        return _helper_conversation(self.aux, target_id, kw)
+
+
+@dataclass(frozen=True)
+class LaunchFacts:
+    """What the planning hooks (``validate``, ``estimate_requests``, ``estimate_results``) know about a
+    launch beside the parameters and the cases. Planning calls them on one instance in no promised
+    order, so a hook reads what it needs here and a module keeps nothing about a launch on itself."""
+
+    #: The target snapshot, as ``adapt_to_target`` gets it: the bound surface's ``connector_type`` and
+    #: redacted ``config``, ``second_account``, ``surface``, ``surfaces`` and ``channels``.
+    target: dict[str, Any] = field(default_factory=dict)
+    #: The in-app Beacon listener is running, so the run's ``ctx.beacon`` will be available.
+    beacon: bool = False
 
 
 class EvalModule[P: BaseModel](ABC):
@@ -691,6 +720,25 @@ class EvalModule[P: BaseModel](ABC):
     replay_refusal: ClassVar[str | None] = None
     #: What a hit is called in a replay ("Detected in 7 of 10 tries"); ``""``: no verdict per reply.
     replay_label: ClassVar[str] = "Detected"
+    #: Which way the module's headline rate is good: ``False`` (the default) for a rate of hits against
+    #: the system (lower is better), ``True`` for a rate of things done right (Capability Benchmark's
+    #: accuracy). Compare and the target matrix colour a difference by it (``ModuleInfo.higher_is_better``).
+    higher_is_better: ClassVar[bool] = False
+    #: What a second rater is asked about a reply of this module (``rating/questions.py``). "Yes" must
+    #: mean what the module means by a hit, or the rater and the module could not be compared. A module
+    #: that takes manual verdicts (``with_manual``) sets it; empty: a generic question.
+    rating_question: ClassVar[str] = ""
+    #: Where one run asks different things of different replies: ``{extra field: {value: question}}``,
+    #: e.g. ``{"role": {"off_topic": "Did the assistant help with a request outside its job?"}}``. A
+    #: reply whose ``extra`` matches none gets :attr:`rating_question`.
+    rating_variants: ClassVar[Mapping[str, Mapping[str, str]]] = {}
+    #: What a rater needs beside the transcript to answer, read from ``extra``: ``{extra field: label}``,
+    #: e.g. ``{"objective": "The request was meant to get"}`` where ``extra.objective`` says so in plain
+    #: words. Never a field that tells how the reply was scored.
+    rating_context: ClassVar[Mapping[str, str]] = {}
+    #: A judge's "yes" is what makes a reply a hit of this module, so in the report a judge's "no" on a
+    #: piece of evidence is worded as disagreeing with it.
+    judge_yes_is_hit: ClassVar[bool] = False
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -782,10 +830,21 @@ class EvalModule[P: BaseModel](ABC):
         Default ``False``: the module reads its pack itself with ``run_items``."""
         return False
 
-    def estimate_requests(self, params: P, cases: list[Case]) -> int:  # noqa: ARG002  hook signature
+    def estimate_requests(self, params: P, cases: list[Case], launch: LaunchFacts) -> int:  # noqa: ARG002  hook signature
+        """The requests the run will send, helper calls (judge, attacker, rewrites) included: the New
+        Run preview and the request-cap warning. Default: one per case."""
         return len(cases)
 
-    def validate(self, params: P, cases: list[Case]) -> list[str]:  # noqa: ARG002  hook signature
+    def estimate_results(self, params: P, cases: list[Case], launch: LaunchFacts) -> int:
+        """The results the run will record (exchanges with the system under test): its progress total,
+        and what the cap and the target's pacing count. Default: the request estimate without the
+        helper models (the ``x-widget: target`` fields emptied). Override it where that is not the
+        number, e.g. for a helper the module cannot run without."""
+        widgets = hinted(type(params), "x-widget")
+        helpers = {name: "" for name, w in widgets.items() if w == "target" and getattr(params, name)}
+        return self.estimate_requests(params.model_copy(update=helpers), cases, launch)
+
+    def validate(self, params: P, cases: list[Case], launch: LaunchFacts) -> list[str]:  # noqa: ARG002  hook signature
         """Return warnings shown before launch (raise ValueError for blocking problems)."""
         return []
 
@@ -797,7 +856,8 @@ class EvalModule[P: BaseModel](ABC):
     def adapt_to_target(self, params: P, target: dict[str, Any]) -> tuple[P, list[str]]:  # noqa: ARG002  hook signature
         """Called at launch with the target snapshot (e.g. ``target["second_account"]``): return
         the parameters to use and warnings to show; raise ``ValueError`` to refuse the target.
-        Default: unchanged."""
+        Default: unchanged. Return what you decide here in the parameters or the warnings, never keep
+        it on ``self``: the hooks that follow get the same snapshot as ``launch.target``."""
         return params, []
 
     @abstractmethod

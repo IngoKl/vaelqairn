@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
-from vaelqairn.security.detectors import find_secrets, line_around, mask
+from vaelqairn.analysis.detectors import find_secrets, line_around, mask
 
 # --- origin / scope ------------------------------------------------------------------------------
 #: Config keys that carry a target's base URL, scanned (top level and inside nested request objects)

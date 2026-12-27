@@ -11,7 +11,8 @@ import re
 from typing import Any
 
 from vaelqairn import __version__
-from vaelqairn.security.owasp import OWASP_LLM_2025, SEVERITY_RANK, report_label
+from vaelqairn.taxonomy.owasp import OWASP_LLM_2025, report_label
+from vaelqairn.taxonomy.severity import SEVERITY_RANK
 
 SARIF_SCHEMA = (
     "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json"

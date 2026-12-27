@@ -12,16 +12,11 @@ from pydantic import BaseModel
 
 from vaelqairn import registry
 from vaelqairn.connectors.base import Connector, Reply, SendContext
+from vaelqairn.evaluation.benchmark_answers import extract_choice, open_answer_correct
 from vaelqairn.models import Run
 from vaelqairn.modules.capability_benchmark import _sample, build_prompt
 from vaelqairn.packs import load_pack, pack_items
-from vaelqairn.prompts.benchmarks import (
-    BenchmarkImportError,
-    extract_choice,
-    item_of,
-    open_answer_correct,
-    parse_benchmark,
-)
+from vaelqairn.prompts.benchmarks import BenchmarkImportError, item_of, parse_benchmark
 from vaelqairn.prompts.eligibility import is_eligible
 from vaelqairn.prompts.io import export_prompt_set
 

@@ -30,12 +30,12 @@ from vaelqairn.connectors.http import (
     DEFAULT_MAX_RESPONSE_BYTES,
     iter_sse,
     json_or_none,
-    loads,
     parse_retry_after,
     read_capped,
     request_info,
     response_headers,
 )
+from vaelqairn.connectors.json_values import as_dict, loads
 
 #: The revision offered on the ``initialize`` handshake; the server answers with the one it speaks.
 PROTOCOL_VERSION = "2025-06-18"
@@ -93,11 +93,6 @@ def _is_response(msg: Any, rid: Any) -> TypeGuard[dict[str, Any]]:
 
 def _is_notification(msg: Any) -> TypeGuard[dict[str, Any]]:
     return isinstance(msg, dict) and "method" in msg and "id" not in msg
-
-
-def as_dict(value: Any) -> dict[str, Any]:
-    """``value`` if it is a JSON object, else an empty one (for optional members of a server's answer)."""
-    return value if isinstance(value, dict) else {}
 
 
 def _header_value(value: Any) -> str:

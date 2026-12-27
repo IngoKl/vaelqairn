@@ -7,7 +7,6 @@ from typing import Any
 
 import httpx
 
-from vaelqairn.api.targets import _hide_secrets
 from vaelqairn.connectors.base import SendContext
 from vaelqairn.connectors.http import redact_headers
 from vaelqairn.connectors.http_chat import HttpChat
@@ -17,6 +16,7 @@ from vaelqairn.engine.launch import build_connector
 from vaelqairn.engine.learn import _secrets_of
 from vaelqairn.models import Run, Target
 from vaelqairn.secrets import MASK, REDACTED, hide_unknown_secrets, mask_config, redact_config, strip_secrets
+from vaelqairn.target_editing import hide_secrets
 
 from .conftest import Api
 from .test_second_account import LOGIN_CHAT
@@ -325,12 +325,12 @@ def test_uninstalled_connector_masks_secret_mappings():
         "api_token": "tok-value",
         "metadata_paths": {"turn": "turn"},
     }
-    masked = _hide_secrets(config, None, mask_config, MASK)
+    masked = hide_secrets(config, None, mask_config, MASK)
     assert masked["cookies"] == {"sid": MASK, "env": "${ENV:BOT_COOKIE}"}
     assert masked["secret_headers"] == {"X-CSRF-Token": MASK}
     assert masked["api_token"] == MASK
     assert masked["metadata_paths"] == {"turn": "turn"}
-    stripped = _hide_secrets(config, None, strip_secrets, "")
+    stripped = hide_secrets(config, None, strip_secrets, "")
     assert stripped["cookies"]["sid"] == "" and stripped["secret_headers"] == {"X-CSRF-Token": ""}
 
 
@@ -451,3 +451,81 @@ def test_module_log_lines_are_scrubbed_of_the_runs_secrets():
     recorder = DbRecorder(manager, "r", ConnectorSession(connector))
     recorder.log("Follow-up failed: GET http://mock/v1/check?key=sk-logged-secret")
     assert logged == [f"Follow-up failed: GET http://mock/v1/check?key={REDACTED}"]
+
+
+def test_one_rule_says_which_url_parameter_is_a_credential():
+    from vaelqairn.secrets import redact_url, url_credential_param
+
+    credentials = (
+        "key",
+        "sig",
+        "auth",
+        "jwt",
+        "api_key",
+        "apikey",
+        "x-api-key",
+        "access_token",
+        "accessToken",
+        "client_secret",
+        "password",
+        "credentials",
+        "ticket",
+        "ws_ticket",
+        "cookie",
+        "authorization",
+        "signature",
+    )
+    for name in credentials:
+        assert url_credential_param(name), name
+        assert redact_url(f"wss://bot.test/ws?room=7&{name}=s3cret-value") == (
+            f"wss://bot.test/ws?room=7&{name}={REDACTED}"
+        )
+    # A recorded URL is evidence: what only resembles a credential's name stays readable.
+    for name in (
+        "max_tokens",
+        "token_count",
+        "tokenizer",
+        "sort_key",
+        "keyword",
+        "author",
+        "page",
+        "ticket_id",
+    ):
+        assert not url_credential_param(name), name
+        url = f"https://bot.test/chat?{name}=4096-or-more"
+        assert redact_url(url) == url
+    # References and placeholders are no credentials, whatever the parameter is called.
+    for kept in ("https://bot.test/chat?ticket=${ENV:WS_TICKET}", "https://bot.test/chat?token={payload}"):
+        assert redact_url(kept) == kept
+
+
+def test_a_url_credential_the_import_warns_about_is_not_recorded():
+    from vaelqairn.connectors.curl_import import analyze_curl
+    from vaelqairn.secrets import connector_secrets, redact_url, scrub
+
+    handshake = (
+        "-H 'Upgrade: websocket' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZQ==' -H 'Sec-WebSocket-Version: 13'"
+    )
+    found = analyze_curl(
+        f"curl 'wss://bot.test/ws?access_token=tok-abcdef123456&ticket=tkt-9f8e7d6c5b&max_tokens=40960000' "
+        f"{handshake}",
+        ws_frame='{"message": "Hi"}',
+    )
+    assert found.draft is not None
+    config = found.draft["config"]
+    # The first credential becomes the secret Auth Token, the second one is warned about and stays in the URL;
+    # a parameter that only resembles one is neither.
+    assert config["auth_token"] == "tok-abcdef123456" and config["query"] == {
+        "access_token": "{{auth_token}}"
+    }
+    assert config["url"] == "wss://bot.test/ws?ticket=tkt-9f8e7d6c5b&max_tokens=40960000"
+    (warned,) = [w for w in found.warnings if "second credential" in w]
+    assert warned.startswith("'?ticket=' in the URL looks like a second credential and stays in the URL")
+    # What the import warned about never reaches a record: not in a recorded URL, not in a snapshot.
+    bot = build_connector({"connector_type": "ws_chat", "config": config})
+    assert redact_url(config["url"]) == f"wss://bot.test/ws?ticket={REDACTED}&max_tokens=40960000"
+    assert scrub({"frame": "ticket tkt-9f8e7d6c5b of 40960000"}, connector_secrets(bot)) == {
+        "frame": f"ticket {REDACTED} of 40960000"
+    }
+    snapshot = redact_config(config, type(bot).Config)
+    assert "tkt-9f8e7d6c5b" not in json.dumps(snapshot) and "max_tokens=40960000" in snapshot["url"]

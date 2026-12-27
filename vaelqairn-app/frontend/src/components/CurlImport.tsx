@@ -7,13 +7,13 @@ import { ArrowLeft, ArrowRight, CircleCheck, CircleX, KeyRound, Send, SquareTerm
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { curlImportApi, type CurlHeader, type CurlImport, type CurlRequestSummary, type LearnResult } from '../api/curlImport'
 import type { SurfaceDefaults, Target, TargetDefaults } from '../api/types'
-import { mapNames, placeholderSegments, str, templateText } from '../lib/curlImport'
+import { mapNames, str, templateText } from '../lib/curlImport'
 import { asRateUnit, RATE_UNITS } from '../lib/rateUnits'
 import { cn, fmtElapsed, fmtMs, isAbortError } from '../lib/utils'
 import { JsonViewer, TextBlock } from './JsonViewer'
 import { NumberInput } from './SchemaForm'
 import { Badge, Button, Card, Checkbox, Dialog, ErrorBox, Field, Input, Select, Spinner, Textarea, useFeedback, useGuardedClose, Th, type DiscardPrompt } from './ui'
-import { UsageAndToolFields, WS_LEARNED_FIELDS, WsFrameCard, WsPathEditor, wsReplySummary } from './curlImportWs'
+import { Highlighted, MODE_LABEL, UsageAndToolFields, WS_LEARNED_FIELDS, WsFrameCard, WsPathEditor, wsReplySummary } from './curlImportWs'
 
 type Step = 'paste' | 'review' | 'learn' | 'create'
 
@@ -42,7 +42,6 @@ function draftEndpoint(connectorType: string, config: Record<string, unknown>): 
   if (connectorType === 'anthropic') return `${str(config, 'base_url')}/v1/messages`
   return str(config, 'url')
 }
-const MODE_LABEL: Record<string, string> = { stateless: 'Stateless', client_id: 'Client ID', server_id: 'Server ID', session_init: 'Session Init' }
 const FORMAT_LABEL: Record<string, string> = { json: 'JSON', sse: 'SSE Stream', ndjson: 'NDJSON Stream', text: 'Plain Text', empty: 'Empty', ws: 'WebSocket Frames' }
 const STREAM_MODE_LABEL: Record<string, string> = { delta: 'Delta (New Text per Event)', cumulative: 'Cumulative (Whole Text per Event)', auto: 'Auto-Detect' }
 const ID_FORMAT_LABEL: Record<string, string> = { token: 'Token', uuid: 'UUID', hex: 'Hex (32 Digits)' }
@@ -138,9 +137,7 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
           setChecked(null)
           setName(r.draft.name)
           setNotes(r.draft.notes)
-          // Start at one request at a time (as the pacing step advises): a pasted request is usually a
-          // browser session. Raise it on that step if the system handles parallel requests.
-          setDefaults({ ...r.draft.defaults, max_concurrency: DEFAULT_DEFAULTS.max_concurrency })
+          setDefaults(r.draft.defaults)
         }
         setConnectorType(r.draft.connector_type)
         setConfig(next)
@@ -526,22 +523,6 @@ function RequestList({ requests, selected, busy, onPick }: { requests: CurlReque
   )
 }
 
-function Highlighted({ text }: { text: string }) {
-  return (
-    <>
-      {placeholderSegments(text).map((s, i) =>
-        s.placeholder ? (
-          <mark key={i} className="rounded bg-accent-soft px-0.5 font-semibold text-accent">
-            {s.text}
-          </mark>
-        ) : (
-          <span key={i}>{s.text}</span>
-        ),
-      )}
-    </>
-  )
-}
-
 function TemplateCard({ config }: { config: Record<string, unknown> }) {
   const body = templateText(config.body_template)
   const query = config.query && typeof config.query === 'object' && Object.keys(config.query).length ? templateText(config.query) : ''
@@ -904,7 +885,7 @@ function CreateStep({
         <Field label="Max Concurrency" help="Browser sessions usually handle one request at a time; raise it if the system handles parallel requests.">
           <NumberInput ariaLabel="Max Concurrency" integer min={1} max={512} fallback={DEFAULT_DEFAULTS.max_concurrency} value={defaults.max_concurrency} onChange={(v) => onDefaults({ ...defaults, max_concurrency: typeof v === 'number' ? Math.max(1, v) : DEFAULT_DEFAULTS.max_concurrency })} />
         </Field>
-        <Field label="Rate Limit" help={suggested ? `Suggested from the server's rate-limit header (${suggested.rate_limit} per ${suggested.rate_unit}, assumed).` : 'Empty = unlimited'}>
+        <Field label="Rate Limit" help={suggested ? `Suggested from the server's rate-limit header (${suggested.rate_limit} per ${suggested.rate_unit}; a header without a window counts per minute).` : 'Empty = unlimited'}>
           <Input type="number" min={0} step="any" value={defaults.rate_limit ?? ''} onChange={(e) => onDefaults({ ...defaults, rate_limit: e.target.value === '' ? null : Number(e.target.value) })} />
         </Field>
         <Field label="Per">

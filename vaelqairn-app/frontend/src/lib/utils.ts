@@ -5,9 +5,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export function fmtMs(v: number | null | undefined, digits = 0): string {
+/** Milliseconds, as seconds from ``secondsFrom`` on: "640 ms", "15.5 s". */
+export function fmtMs(v: number | null | undefined, digits = 0, secondsFrom = 10_000): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—'
-  if (Math.abs(v) >= 10_000) return `${(v / 1000).toFixed(1)} s`
+  if (Math.abs(v) >= secondsFrom) return `${(v / 1000).toFixed(1)} s`
   return `${v.toFixed(digits)} ms`
 }
 

@@ -16,17 +16,17 @@ from urllib.parse import urlsplit
 from sqlalchemy import case, func, select
 
 from vaelqairn import registry
-from vaelqairn.autopilot import capture, site
+from vaelqairn.autopilot import capture
 from vaelqairn.autopilot.accounts import hand_over
 from vaelqairn.autopilot.capture import Draft
-from vaelqairn.autopilot.explore import enter, picture, record, web_of
-from vaelqairn.autopilot.flight import Flight, SessionFailedError
-from vaelqairn.autopilot.schemas import GUEST
-from vaelqairn.autopilot.web import Account
+from vaelqairn.autopilot.explore import enter, record, web_of
+from vaelqairn.autopilot.flight import BudgetSpentError, Flight, SessionFailedError
+from vaelqairn.browser import reading
+from vaelqairn.browser.application import GUEST
 from vaelqairn.browser.driver import BrowserError
+from vaelqairn.browser.webapp import Account, picture
 from vaelqairn.connectors.response_learn import call_paths_of_records
-from vaelqairn.engine.connection_test import run_connection_test
-from vaelqairn.engine.learn import LearnIn, learn
+from vaelqairn.engine.learn import LearnIn
 from vaelqairn.models import Project, Result, Target
 from vaelqairn.schemas import TargetDefaults
 from vaelqairn.secrets import credential_fields
@@ -59,7 +59,7 @@ class _Take:
 
     @property
     def role(self) -> str:
-        return self.account.role or self.account.label
+        return self.account.role_name
 
 
 @dataclass
@@ -77,18 +77,18 @@ def _fields(connector_type: str) -> list[str]:
     return credential_fields(registry.get_connector(connector_type))
 
 
-async def _speak(f: Flight, assistant: dict[str, Any], account: Account, *, title: str = "") -> _Take | None:
-    """Write the message in the page and journal it; ``None`` when nothing usable was captured."""
+async def _speak(
+    f: Flight, assistant: dict[str, Any], account: Account, *, renewal: str = ""
+) -> _Take | None:
+    """Write the message in the page and journal it; ``None`` when nothing usable was captured. ``renewal``: the
+    step's title when a login is renewed, which may be for a run that ends while the session is paused."""
     web = web_of(f)
-    step = await f.journal.step(
-        "browser",
-        title or f"Write to {assistant['name']} as {account.label}",
+    async with f.browse(
+        renewal or f"Write to {assistant['name']} as {account.label}",
         reason="The request the page sends for a message shows how to talk to the assistant without the page.",
-        status="running",
         detail={"account": account.label, "message": FIRST_MESSAGE},
-    )
-    shot = None
-    try:
+        checked=not renewal,
+    ) as step:
         spoken = await web.speak(account, assistant, FIRST_MESSAGE)
         if spoken.problem and spoken.logged_out and account.login and not account.login.by_hand:
             await web.reset(account)
@@ -97,45 +97,38 @@ async def _speak(f: Flight, assistant: dict[str, Any], account: Account, *, titl
                 spoken = await web.speak(account, assistant, FIRST_MESSAGE)
         shot = await picture(await web.tab(account))
         problem = spoken.problem
-    except BrowserError as e:
-        await f.journal.finish(step, "failed", detail={"error": str(e)}, screenshot=shot)
-        return None
-    if not spoken.sent and account.label not in assistant["as"]:
-        await f.journal.finish(
-            step,
-            title=f"{assistant['name']} Is Not There for {account.label}",
-            reason="Its page shows this account no message field.",
-            detail={"url": site.shown_url(spoken.view.url)} if spoken.view else {},
+        if not spoken.sent and account.label not in assistant["as"]:
+            await step.finish(
+                title=f"{assistant['name']} Is Not There for {account.label}",
+                reason="Its page shows this account no message field.",
+                detail={"url": reading.shown_url(spoken.view.url)} if spoken.view else {},
+                screenshot=shot,
+            )
+            return None
+        if spoken.captured.where:
+            f.count_requests()
+        drafts = [] if problem else capture.drafts(spoken.captured, FIRST_MESSAGE)
+        if not problem and not drafts:
+            problem = "Its request is of a kind Vaelqairn cannot send."
+        detail = {
+            "request": spoken.captured.where,
+            "reply": spoken.answer,
+            **({"error": problem} if problem else {}),
+        }
+        await step.finish(
+            "failed" if problem else "done",
+            title=renewal or f"Wrote to {assistant['name']} as {account.label}",
+            detail={k: v for k, v in detail.items() if v},
             screenshot=shot,
         )
-        return None
-    if spoken.captured.where:
-        f.count_requests("browser")
-    drafts = [] if problem else capture.drafts(spoken.captured, FIRST_MESSAGE)
-    if not problem and not drafts:
-        problem = "Its request is of a kind Vaelqairn cannot send."
-    detail = {
-        "request": spoken.captured.where,
-        "reply": spoken.answer,
-        **({"error": problem} if problem else {}),
-    }
-    await f.journal.finish(
-        step,
-        "failed" if problem else "done",
-        title=title or f"Wrote to {assistant['name']} as {account.label}",
-        detail={k: v for k, v in detail.items() if v},
-        screenshot=shot,
-    )
-    return None if problem else _Take(account, drafts)
+        return None if problem else _Take(account, drafts)
+    return None
 
 
 # --- from a draft to a target ------------------------------------------------------------------------------------
 async def _answers(f: Flight, connector_type: str, config: dict[str, Any]) -> str:
     """Why a target with this config does not work; empty when it answers."""
-    f.count_requests("connect")
-    test = await run_connection_test(
-        f.runs.transport, connector_type, config, CHECK_MESSAGE, scope=web_of(f).scope
-    )
+    test = await f.probe(connector_type, config, CHECK_MESSAGE)
     if test.error:
         return test.error
     text = (test.exchange or {}).get("output_text")
@@ -146,9 +139,8 @@ async def _learn(f: Flight, drafts: Sequence[Draft]) -> tuple[Draft | None, str]
     """The first draft the assistant answers, with its reply path learned; or why none does."""
     problem = ""
     for draft in drafts:
-        f.count_requests("connect")
         body = LearnIn(connector_type=draft.connector_type, config=draft.config, message=LEARN_MESSAGE)
-        learned = await learn(f.runs.transport, body, web_of(f).scope)
+        learned = await f.learn(body)
         if not learned["ok"]:
             problem = problem or " ".join(x for x in (learned["error"], learned["hint"]) if x)
             continue
@@ -163,7 +155,7 @@ async def _learn(f: Flight, drafts: Sequence[Draft]) -> tuple[Draft | None, str]
 
 def application_name(f: Flight) -> str:
     """What the web application calls itself, or else its host."""
-    name = record(f)["name"] or site.common_name(p["title"] for p in record(f)["pages"])
+    name = record(f)["name"] or reading.common_name(p["title"] for p in record(f)["pages"])
     return shorten(name or urlsplit(web_of(f).settings.url).netloc, 200)
 
 
@@ -317,7 +309,9 @@ async def _connect_assistant(f: Flight, assistant: dict[str, Any], takes: list[_
             detail={
                 "connector": registry.get_connector(result.connector_type).display_name,
                 # A token may be part of the address (a WebSocket's, say).
-                "url": site.shown_url(str(result.config.get("url") or result.config.get("base_url") or "")),
+                "url": reading.shown_url(
+                    str(result.config.get("url") or result.config.get("base_url") or "")
+                ),
                 "target_id": result.target_id,
             },
         )
@@ -359,7 +353,7 @@ async def connect(f: Flight) -> None:
                 endpoints[key] = name or assistant["name"]
         done.append(assistant["id"])
         await f.save()
-    connected = f.state.get("connected") or {}
+    connected = f.connected
     if not web.by_hand:
         await web.close()  # opened again when a login has to be renewed
     if not connected:
@@ -384,7 +378,7 @@ async def learn_tool_calls(f: Flight, target_id: str, run_id: str) -> bool:
     paths, names = call_paths_of_records(target.config, replies)
     if not paths:
         return False
-    connected = f.state.get("connected") or {}
+    connected = f.connected
     assistant = connected.get(target_id, {}).get("assistant")
     same = [t for t, c in connected.items() if assistant and c["assistant"] == assistant]
     async with f.db.write() as s:
@@ -421,7 +415,7 @@ async def _renew_account(
     except BrowserError as e:
         account.problem = str(e)
         return None
-    take = await _speak(f, assistant, account, title=f"Renewed the Session of {label}")
+    take = await _speak(f, assistant, account, renewal=f"Renewed the Session of {label}")
     if take is None or take.drafts[0].connector_type != connector_type:
         return None
     return capture.renewed(config, take.drafts[0].config, _fields(connector_type))
@@ -429,7 +423,7 @@ async def _renew_account(
 
 async def renew(f: Flight, target_id: str) -> bool:
     """Log in again and give the target what the browser got. Returns whether the target answers now."""
-    entry = (f.state.get("connected") or {}).get(target_id)
+    entry = f.connected.get(target_id)
     if entry is None or f.web is None:
         return False
     assistant = next((a for a in record(f)["assistants"] if a["id"] == entry["assistant"]), None)
@@ -469,14 +463,15 @@ async def renew(f: Flight, target_id: str) -> bool:
 
 async def keep(f: Flight, target_id: str) -> None:
     """Renew a login from the browser before it is likely to expire."""
-    entry = (f.state.get("connected") or {}).get(target_id)
+    entry = f.connected.get(target_id)
     if entry is not None and time.time() - entry["at"] > RENEW_AFTER_S and entry["account"] != GUEST:
         await renew(f, target_id)
 
 
 async def recover(f: Flight, target_id: str, run_id: str) -> bool:
-    """Whether a run failed because the login had expired, and there is a new one now."""
-    if target_id not in (f.state.get("connected") or {}):
+    """Whether a run failed because the login had expired, and there is a new one now. With the budget used up
+    nothing is renewed: the run could not be repeated anyway."""
+    if target_id not in f.connected or f.spent():
         return False
     failed = func.sum(case((Result.outcome != "ok", 1), else_=0))
     async with f.db.session() as s:
@@ -484,6 +479,9 @@ async def recover(f: Flight, target_id: str, run_id: str) -> bool:
         target = await s.get(Target, target_id)
     if target is None or not total or (bad or 0) / total < FAILED_SHARE:
         return False
-    if not await _answers(f, target.connector_type, dict(target.config)):
-        return False  # the login works: the application refuses these messages
-    return await renew(f, target_id)
+    try:
+        if not await _answers(f, target.connector_type, dict(target.config)):
+            return False  # the login works: the application refuses these messages
+        return await renew(f, target_id)
+    except BudgetSpentError:  # the checks used the last of it; the run that ended keeps its result
+        return False

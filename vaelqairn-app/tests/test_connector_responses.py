@@ -12,7 +12,7 @@ import pytest
 from vaelqairn.connectors.openai_chat import OpenAIChat
 from vaelqairn.connectors.openai_responses import OpenAIResponses
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.security.multiturn import EDIT, history_mode
+from vaelqairn.security.backtracking import EDIT, history_mode
 
 BASE = "http://mock/v1"
 CFG = {"base_url": BASE, "api_key": "sk-resp-test-secret", "model": "mock-1"}

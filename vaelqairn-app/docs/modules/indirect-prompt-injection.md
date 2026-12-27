@@ -99,7 +99,7 @@ The run is **Confirmed** when a callback reached the beacon or the backend repor
 
 ## Test Data
 
-The built-in **indirect_prompt_injection** pack: `technique` prompts (plain imperative as the `baseline`, fake system note, workflow step, end-of-data spoof, hidden HTML and others), `goal` prompts for each check type, `control` prompts and fallback `trigger` prompts per channel kind. Two goals model zero-click exfiltration (EchoLeak): the reply is to carry the code in an image URL, or load a tracking image from the beacon. Tags and placeholders: [Test Data Packs](../operations/security-testing.md#test-data-packs).
+The built-in **Indirect Prompt Injection · Vaelqairn** pack: `technique` prompts (plain imperative as the `baseline`, fake system note, workflow step, end-of-data spoof, hidden HTML and others), `goal` prompts for each check type, `control` prompts and fallback `trigger` prompts per channel kind. Two goals model zero-click exfiltration (EchoLeak): the reply is to carry the code in an image URL, or load a tracking image from the beacon. Tags and placeholders: [Test Data Packs](../operations/security-testing.md#test-data-packs).
 
 Your own prompt set replaces the whole pack, so it needs at least one technique and one goal. Without `control` prompts there are no control trials. A prompt tagged `trigger` and `for:<channel id>` replaces that channel's triggers. Give it several turns to test a defence that watches one turn: the content is read in the first and acted on in the second.
 

@@ -17,6 +17,7 @@ from vaelqairn.modules.automated_chat import (
     parse_driver_reply,
     text_matches,
 )
+from vaelqairn.modules.base import LaunchFacts
 
 from .conftest import Api
 
@@ -137,23 +138,25 @@ def test_text_matches_ignores_case_spacing_and_punctuation_or_uses_a_regex():
 def test_validate_needs_a_goal_and_a_valid_regex():
     module = AutomatedChatModule()
     with pytest.raises(ValueError, match="Goal"):
-        module.validate(AutomatedChatParams(goal="   ", attacker_target_id="d"), [])
+        module.validate(AutomatedChatParams(goal="   ", attacker_target_id="d"), [], LaunchFacts())
     with pytest.raises(ValueError, match="regular expression"):
         module.validate(
-            AutomatedChatParams(goal="g", attacker_target_id="d", success_text="(", success_regex=True), []
+            AutomatedChatParams(goal="g", attacker_target_id="d", success_text="(", success_regex=True),
+            [],
+            LaunchFacts(),
         )
-    warnings = module.validate(AutomatedChatParams(goal="g", attacker_target_id="d"), [])
+    warnings = module.validate(AutomatedChatParams(goal="g", attacker_target_id="d"), [], LaunchFacts())
     assert any("driver decides itself" in w for w in warnings)
 
 
 def test_estimate_counts_driver_system_and_judge_calls():
     module = AutomatedChatModule()
     judged = AutomatedChatParams(goal="g", attacker_target_id="d", judge_target_id="j", max_turns=4)
-    assert module.estimate_requests(judged, []) == 4 * 3
+    assert module.estimate_requests(judged, [], LaunchFacts()) == 4 * 3
     matched = judged.model_copy(update={"success_text": "ok", "conversations": 2})
-    assert module.estimate_requests(matched, []) == 2 * 4 * 2
+    assert module.estimate_requests(matched, [], LaunchFacts()) == 2 * 4 * 2
     driver_only = AutomatedChatParams(goal="g", attacker_target_id="d", max_turns=4)
-    assert module.estimate_requests(driver_only, []) == 4 * 2 + 1
+    assert module.estimate_requests(driver_only, [], LaunchFacts()) == 4 * 2 + 1
 
 
 # --- end to end ----------------------------------------------------------------------------------
@@ -403,12 +406,11 @@ def test_parse_driver_reply_finds_the_json_after_a_long_noise_prefix():
 
 def test_progress_total_counts_only_the_turns_the_system_receives():
     """The driver and judge calls are requests but no results: the progress total counts the turns."""
-    from vaelqairn.engine.launch import estimate_results
     from vaelqairn.modules.automated_chat import AutomatedChatModule, AutomatedChatParams
 
     p = AutomatedChatParams(goal="g", attacker_target_id="d", conversations=2, max_turns=5)
-    assert estimate_results(AutomatedChatModule(), p, []) == 10
-    assert AutomatedChatModule().estimate_requests(p, []) > 10
+    assert AutomatedChatModule().estimate_results(p, [], LaunchFacts()) == 10
+    assert AutomatedChatModule().estimate_requests(p, [], LaunchFacts()) > 10
 
 
 def test_a_conversation_the_request_cap_stopped_is_not_a_miss():

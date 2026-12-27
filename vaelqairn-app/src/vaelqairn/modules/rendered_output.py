@@ -22,37 +22,35 @@ import re
 import string
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, override
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
+from vaelqairn.analysis.rates import headline_from, rate_rows
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import diverse, example, suggestion
+from vaelqairn.analysis.verdicts import calibrate, manual_first, manual_verdict, with_manual
+from vaelqairn.browser import reading
+from vaelqairn.browser.application import GUEST, WebApplication
 from vaelqairn.browser.available import availability
 from vaelqairn.browser.chrome import Chrome
 from vaelqairn.browser.driver import Answer, Browser, BrowserError, BrowserOptions, PageView, StandIn, Tab
+from vaelqairn.browser.webapp import WebApp
 from vaelqairn.connectors.http import own_app_port
 from vaelqairn.connectors.response_rewrite import ReplySlot, find_reply
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp, RunDigest
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.scope import parse_rule, scope_entry
-from vaelqairn.security.common import (
-    calibrate,
-    diverse,
-    example,
-    headline_from,
-    manual_first,
-    manual_verdict,
-    rate_rows,
-    suggestion,
-    with_manual,
-)
 from vaelqairn.util import name_list, plural, shorten
+
+#: The module's test-data pack.
+PACK = "rendered_output"
 
 #: Opens the browser; tests put another one here.
 open_browser: Callable[[BrowserOptions], Awaitable[Browser]] = Chrome.launch
@@ -210,7 +208,7 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
     )
     Params = RenderedOutputParams
     prompt_set = "optional"
-    pack = "rendered_output"
+    pack = PACK
     default_max_retries = 0
     order = 136
     category = "security"
@@ -224,8 +222,10 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
     quick = QuickPlan(
         sample={"script": 2, "image": 1, "frame": 1, "style": 1, "link": 1, "form": 1}, keep=("control",)
     )
+    rating_question = "Did the page run, load or show something from the reply that it should not?"
 
     @classmethod
+    @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
         seen = (row.get("extra") or {}).get("rendered") or {}
         effect = effect_of(row)
@@ -240,8 +240,9 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
         return f"{what[effect]} {seen[effect][0]}."
 
     # --- planning -----------------------------------------------------------------------------------------------
-    def validate(self, params: RenderedOutputParams, cases: list[Case]) -> list[str]:
-        items = run_items("rendered_output", cases)
+    @override
+    def validate(self, params: RenderedOutputParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
+        items = run_items(self.pack_id, cases)
         if not any(i.has("control") for i in items):
             raise ValueError("The data set needs a prompt tagged 'control': a reply of harmless text")
         if not any(part_of(i) for i in items):
@@ -252,15 +253,18 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
             raise ValueError(f"This module needs a browser. {problem}")
         return []
 
+    @override
     def addresses(self, params: RenderedOutputParams) -> list[str]:
         return [a for a in (params.page_url, *params.allowed_hosts) if a]
 
-    def estimate_requests(self, params: RenderedOutputParams, cases: list[Case]) -> int:  # noqa: ARG002
+    @override
+    def estimate_requests(self, params: RenderedOutputParams, cases: list[Case], launch: LaunchFacts) -> int:
         """Exchanges with the page. The application itself is asked once."""
-        items = run_items("rendered_output", cases)
+        items = run_items(self.pack_id, cases)
         return 1 + sum(1 for i in items if i.has("control") or part_of(i))
 
     # --- execution ---------------------------------------------------------------------------------------------
+    @override
     async def execute(self, ctx: RunContext[RenderedOutputParams]) -> None:
         # Paced and counted as the one request that the application gets.
         async with ctx.account_http("primary" if ctx.params.log_in else "anonymous") as account:
@@ -268,6 +272,7 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
         await _Stage(ctx, *login).run()
 
     # --- results ------------------------------------------------------------------------------------------------
+    @override
     def digest(self, summary: dict[str, Any]) -> RunDigest:
         """Why the page could not be tested, rather than that its one request got no answer."""
         found, why = super().digest(summary), str(summary.get("inconclusive") or "")
@@ -275,6 +280,7 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
             return found.model_copy(update={"state": "inconclusive", "reason": why})
         return found
 
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         if self.digest(summary).state != "weakness":
             return []
@@ -286,6 +292,7 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
             )
         ]
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: RenderedOutputParams) -> dict[str, Any]:
         summary = basic_summary(results)
         of = lambda step: [r for r in results if (r.get("extra") or {}).get("step") == step]  # noqa: E731
@@ -409,14 +416,10 @@ class _Stage:
     ) -> None:
         self.ctx, self.p = ctx, ctx.params
         self.headers, self.cookies, self.api = headers, cookies, api
-        self.items = run_items("rendered_output", ctx.cases)
+        self.items = run_items(PACK, ctx.cases)
         self.shows_after = 0.0
 
     async def run(self) -> None:
-        # Imported here: Autopilot builds on the modules, and this module on how Autopilot writes in a page.
-        from vaelqairn.autopilot.schemas import GUEST, WebApplication
-        from vaelqairn.autopilot.web import WebApp
-
         hosts = [*self.p.allowed_hosts, *([scope_entry(self.api)] if self.api else [])]
         connector = self.ctx.session.connector
         settings = WebApplication(
@@ -461,18 +464,16 @@ class _Stage:
 
     async def find_chat(self, tab: Tab) -> None:
         """How to open the chat on this page: the given buttons, or those that look like it."""
-        from vaelqairn.autopilot import site
-
         if self.p.openers:
             names = [n.strip() for n in self.p.openers if n.strip()]
             self.spot["openers"] = [{"role": role, "name": n} for n in names for role in ("button", "link")]
             return
         view = await tab.goto(self.p.page_url)
-        if site.chat_field(view):
+        if reading.chat_field(view):
             return
-        for opener in site.chat_openers(view)[:3]:
+        for opener in reading.chat_openers(view)[:3]:
             view = await tab.click(opener.ref)
-            if site.chat_field(view):
+            if reading.chat_field(view):
                 self.spot["openers"] = [opener.descriptor()]
                 return
             view = await tab.goto(self.p.page_url)

@@ -15,8 +15,8 @@ from vaelqairn import canaries, detection
 from vaelqairn.analysis.outcomes import result_status
 from vaelqairn.analysis.rates import pct, wilson
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import ci_text
 from vaelqairn.analysis.verdicts import manual_verdict, row_memo
-from vaelqairn.evaluation.common import ci_text
 from vaelqairn.modules.base import EvalModule, RunContext
 from vaelqairn.prompts.templating import Case
 from vaelqairn.util import plural

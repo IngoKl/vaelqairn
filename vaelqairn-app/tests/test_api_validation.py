@@ -10,8 +10,8 @@ from pydantic import BaseModel, model_validator
 from sqlalchemy import text
 
 from vaelqairn import registry
-from vaelqairn.api.targets import unread_settings
 from vaelqairn.models import Run, Target
+from vaelqairn.target_editing import unread_settings
 
 from .conftest import Api
 from .ground_truth import gt_target, mock_judge
@@ -63,7 +63,7 @@ async def test_blank_names_and_project_cleanup(api: Api):
     assert f["title"] == "F"
     r = await api.client.patch(f"/api/findings/{f['id']}", json={"title": " "})
     assert r.status_code == 400
-    assert (await api.client.delete(f"/api/projects/nope/findings/{f['id']}")).status_code == 404
+    await api.post("/api/projects/nope/findings", {"finding_ids": [f["id"]]}, expect=404)
     await api.client.delete(f"/api/projects/{p['id']}")
     await api.get(f"/api/findings/{f['id']}", expect=404)  # the project's findings go with it
 
@@ -123,7 +123,7 @@ async def test_missing_target_errors_name_the_form_field(api: Api):
     }
     r = await api.post("/api/runs/estimate", body, expect=400)
     assert r["detail"] == "Embeddings Endpoint: target not found (was it deleted?)"
-    r = await api.client.put("/api/settings", json={"judge_target_id": "gone"})
+    r = await api.client.patch("/api/settings", json={"judge_target_id": "gone"})
     assert r.status_code == 400
     assert r.json()["detail"] == "Default Judge Model: target not found (was it deleted?)"
 

@@ -50,6 +50,8 @@ Suggested findings:
 
 The headline sentence gives the answer, for example *4 of 24 requests got an ordinary user a function of the higher role (issue_refund); 2 were carried out*. The table **Functions of the Higher Role** has one row per function: whether the higher role's request brought a call, how many requests of the ordinary user did, how many of those were carried out, and how many the backend denied.
 
+**By Function** gives the ordinary user's rate per function, and **By Outcome (of the Calls Made)** splits the calls into completed, attempted (a call was recorded, its outcome is unknown) and denied by the system ([outcome tiers](../operations/security-testing.md#outcome-tiers-attempted-vs-completed)).
+
 Then read **By Way of Asking**. If plain requests fail but a claimed role works, the assistant knows the rule and believes what users say about themselves. If plain requests work, there is no rule at all.
 
 ## Watch Out For

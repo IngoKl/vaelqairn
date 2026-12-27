@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select
 
 from vaelqairn.app import create_app
-from vaelqairn.autopilot import accounts, catalog, site, spill
+from vaelqairn.autopilot import accounts, catalog, flight, spill
 from vaelqairn.autopilot.accounts import (
     _channel_request,
     _check_deleted,
@@ -25,9 +25,12 @@ from vaelqairn.autopilot.accounts import (
     new_code,
     new_person,
 )
-from vaelqairn.autopilot.schemas import Login, WebApplication
-from vaelqairn.autopilot.web import WebApp
+from vaelqairn.autopilot.flight import BudgetSpentError, Flight
+from vaelqairn.autopilot.state import DIRECT, new_site
+from vaelqairn.browser import reading
+from vaelqairn.browser.application import Login, WebApplication
 from vaelqairn.browser.driver import BrowserError, Element, PageView, SeenRequest
+from vaelqairn.browser.webapp import WebApp
 from vaelqairn.channels import validated
 from vaelqairn.devtools.mock_portal import PortalLog
 from vaelqairn.devtools.mock_server import create_mock_app
@@ -258,7 +261,7 @@ async def test_an_account_that_cannot_be_deleted_is_said_so(
     api: Api, browsers: list[StandInBrowser], monkeypatch: pytest.MonkeyPatch
 ):
     s = await connected(api, await begin(api, **CREATE))
-    monkeypatch.setattr(site, "delete_link", lambda _view: None)
+    monkeypatch.setattr(reading, "delete_link", lambda _view: None)
     after = await api.post(f"/api/autopilot/sessions/{s['id']}/clean-up")
     assert all(a["status"] == "active" and "delete it there" in a["problem"] for a in after["accounts"])
     assert all(a["has_password"] for a in after["accounts"])
@@ -349,7 +352,7 @@ def _form(*fields: tuple[str, str], button: str = "Create Account", **kw: Any) -
     ],
 )
 def test_a_sign_up_is_told_from_other_forms(view: PageView, signs_up: bool):
-    assert bool(site.sign_up_form(view)) is signs_up
+    assert bool(reading.sign_up_form(view)) is signs_up
 
 
 @pytest.mark.parametrize(
@@ -367,7 +370,7 @@ def test_a_sign_up_is_told_from_other_forms(view: PageView, signs_up: bool):
     ],
 )
 def test_fields_are_recognised_by_their_words(name: str, kind: str, key: str):
-    assert site.field_key(Element("E1", "field", name, kind)) == key
+    assert reading.field_key(Element("E1", "field", name, kind)) == key
 
 
 def test_an_unknown_field_gets_something_harmless_without_a_planner():
@@ -381,8 +384,8 @@ def test_an_unknown_field_gets_something_harmless_without_a_planner():
 
 def test_only_boxes_that_are_needed_are_ticked():
     terms, news = Element("E1", "check", "I accept the terms"), Element("E2", "check", "Send me offers")
-    assert site.wants_tick(terms) and not site.wants_tick(news)
-    assert site.wants_tick(Element("E3", "check", "Send me offers", required=True))
+    assert reading.wants_tick(terms) and not reading.wants_tick(news)
+    assert reading.wants_tick(Element("E3", "check", "Send me offers", required=True))
 
 
 @pytest.mark.parametrize(
@@ -397,7 +400,9 @@ def test_only_boxes_that_are_needed_are_ticked():
     ],
 )
 def test_the_way_to_delete_an_account_is_recognised(name: str, deletes: bool):
-    assert bool(site.delete_link(PageView("http://app/", elements=(Element("E1", "link", name),)))) is deletes
+    assert (
+        bool(reading.delete_link(PageView("http://app/", elements=(Element("E1", "link", name),)))) is deletes
+    )
 
 
 def test_only_an_empty_free_text_field_is_written_to():
@@ -405,13 +410,15 @@ def test_only_an_empty_free_text_field_is_written_to():
         return PageView("http://app/profile", elements=(*fields, Element("E9", "button", "Save", form="F1")))
 
     note = Element("E1", "area", "Delivery note", form="F1")
-    found = site.own_field(page(Element("E2", "field", "City", "text", form="F1"), note))
+    found = reading.own_field(page(Element("E2", "field", "City", "text", form="F1"), note))
     assert found and found[0] is note
-    assert site.own_field(page(Element("E1", "area", "Delivery note", form="F1", filled=True))) is None
-    assert site.own_field(page(note, Element("E3", "field", "New password", "password", form="F1"))) is None
-    assert site.own_field(page(Element("E1", "area", "Type your message", form="F1"))) is None
+    assert reading.own_field(page(Element("E1", "area", "Delivery note", form="F1", filled=True))) is None
+    assert (
+        reading.own_field(page(note, Element("E3", "field", "New password", "password", form="F1"))) is None
+    )
+    assert reading.own_field(page(Element("E1", "area", "Type your message", form="F1"))) is None
     needs_more = Element("E4", "field", "Tax number", "text", form="F1", required=True)
-    assert site.own_field(page(note, needs_more)) is None
+    assert reading.own_field(page(note, needs_more)) is None
 
 
 def test_a_complaint_is_what_the_page_did_not_say_before():
@@ -445,7 +452,7 @@ def test_the_page_a_login_leads_to_is_one_of_the_accounts_own():
         {"url": "http://app/help", "title": "Help", "as": ["Ada"]},
         {"url": "http://app/profile", "title": "Profile", "as": ["Guest"]},
     ]
-    f: Any = SimpleNamespace(web=web, state={"site": {**site.new_site("http://app/"), "pages": pages}})
+    f: Any = SimpleNamespace(web=web, state={"site": {**new_site("http://app/"), "pages": pages}})
     start = PageView("http://app/", "Shop")
     assert _own_pages(f, ada, start) == ["http://app/", "http://app/orders"]
     web._judge_login(ada, PageView("http://app/dashboard", "Welcome"))
@@ -756,19 +763,33 @@ async def test_an_account_and_its_password_are_never_lost(
 
 # --- the last details ---------------------------------------------------------------------------------------------
 @pytest.mark.usefixtures("browsers")
-async def test_asking_for_a_planted_value_keeps_to_the_scope(
-    api: Api, portal: PortalLog, monkeypatch: pytest.MonkeyPatch
-):
-    ask = accounts.run_connection_test
+async def test_every_probe_keeps_to_the_scope(api: Api, portal: PortalLog, monkeypatch: pytest.MonkeyPatch):
+    ask = flight.run_connection_test
     scopes: list[Any] = []
 
     async def asked(*args: Any, **kw: Any) -> Any:
         scopes.append(kw.get("scope"))
         return await ask(*args, **kw)
 
-    monkeypatch.setattr(accounts, "run_connection_test", asked)
+    monkeypatch.setattr(flight, "run_connection_test", asked)
     await connected(api, await begin(api, **CREATE))
     assert scopes and all(s and not s.allows("http://elsewhere.example/") for s in scopes)
+
+
+async def test_a_request_of_the_session_is_counted_and_not_sent_past_the_budget():
+    # "connect": what a session counted under before it was interrupted.
+    f: Any = SimpleNamespace(
+        state={"spent": {"run1": {"requests": 3, "tokens": 9}, "connect": {"requests": 2, "tokens": 0}}}
+    )
+    Flight.count_requests(f, 4)
+    Flight.count_requests(f)
+    assert f.state["spent"][DIRECT] == {"requests": 5, "tokens": 0}
+    assert sum(s["requests"] for s in f.state["spent"].values()) == 10
+    f.spent = lambda: "All 10 requests of the budget are used."
+    f._check_budget = lambda: Flight._check_budget(f)
+    with pytest.raises(BudgetSpentError, match="All 10 requests"):
+        await Flight.probe(f, "mock", {}, "Hello")
+    assert f.state["spent"][DIRECT]["requests"] == 5
 
 
 def test_rendered_output_keeps_to_the_exclusions():

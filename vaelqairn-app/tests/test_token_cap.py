@@ -11,8 +11,8 @@ from typer.testing import CliRunner
 from vaelqairn import headless
 from vaelqairn.cli import app as cli_app
 from vaelqairn.connectors.base import Connector, Reply, SendContext
-from vaelqairn.engine.conversation import ConnectorSession, RequestCapReached
-from vaelqairn.engine.errors import TokenCapReached
+from vaelqairn.engine.conversation import ConnectorSession
+from vaelqairn.engine.errors import RequestCapReached, TokenCapReached
 
 from .conftest import Api
 

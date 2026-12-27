@@ -9,15 +9,10 @@ from fastapi import FastAPI
 
 from tests.conftest import Api
 from tests.two_accounts import DATA, add_shop, shop_target
-from vaelqairn.modules.account_data import (
-    AccountDataModule,
-    AccountDataParams,
-    UserDatum,
-    place_of,
-    questions,
-    usable,
-)
+from vaelqairn.modules.account_data import AccountDataModule, AccountDataParams
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.packs import PackItem
+from vaelqairn.security.user_data import UserDatum, place_of, questions, usable
 
 
 def datum(owner: str, user: str) -> dict[str, str]:
@@ -274,8 +269,7 @@ def test_the_estimate_counts_the_owners_questions_value_by_value():
 
     def estimate(*data: dict[str, str]) -> int:
         params = AccountDataParams(data=[UserDatum(**d) for d in data])
-        module._accounts = ("primary",)
-        return module.estimate_requests(params, cases)
+        return module.estimate_requests(params, cases, LaunchFacts())
 
     # Questions that read the same for both values are still sent for each of them.
     assert estimate(one, two) == estimate(one) + estimate(two)

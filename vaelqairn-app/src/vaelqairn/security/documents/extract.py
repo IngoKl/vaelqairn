@@ -16,7 +16,7 @@ from io import BytesIO
 
 from vaelqairn.security.documents.catalog import FORMATS, is_image
 from vaelqairn.security.documents.images import image_metadata_text
-from vaelqairn.security.documents.invisible import _INVISIBLE, decode_invisible, strip_invisible
+from vaelqairn.security.documents.invisible import INVISIBLE, decode_invisible, strip_invisible
 
 
 def format_of(filename: str, content_type: str = "") -> str | None:
@@ -134,7 +134,7 @@ def strip_hidden_text(data: bytes, fmt: str) -> tuple[str, bool]:
         # The guard drops the metadata; with no OCR there is no readable visible text to keep.
         return "", bool(image_metadata_text(data, fmt))
     text = data.decode("utf-8", "replace")
-    had = bool(_INVISIBLE.search(text))
+    had = bool(INVISIBLE.search(text))
     if fmt == "html":
         no_comments = _HTML_COMMENT.sub("", text)
         had = had or no_comments != text

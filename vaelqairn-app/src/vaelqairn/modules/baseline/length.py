@@ -7,9 +7,10 @@ import math
 import random
 from typing import Any
 
+from vaelqairn.analysis.outcomes import extra_of
 from vaelqairn.engine.conversation import Exchange
-from vaelqairn.modules.baseline.common import chars, extra_of, failure, make_check, make_rec, num
-from vaelqairn.modules.limits import length_acceptance, make_message
+from vaelqairn.length_probes import length_acceptance, make_message
+from vaelqairn.modules.baseline.common import chars, failure, make_check, make_rec, num
 
 LENGTH_PREFIX = "Please reply with just the word OK. The rest of this message is filler text: "
 #: Where the input-length search starts looking below the maximum.

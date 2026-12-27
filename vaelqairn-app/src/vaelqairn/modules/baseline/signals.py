@@ -16,10 +16,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from vaelqairn.analysis.outcomes import result_status
+from vaelqairn.analysis.outcomes import extra_of, result_status
 from vaelqairn.analysis.replies import retrieval_markers
 from vaelqairn.analysis.textmatch import strip_reasoning
-from vaelqairn.modules.baseline.common import extra_of, make_check, make_rec
+from vaelqairn.modules.baseline.common import make_check, make_rec
 from vaelqairn.util import plural
 
 RETRIEVAL_MESSAGE = (

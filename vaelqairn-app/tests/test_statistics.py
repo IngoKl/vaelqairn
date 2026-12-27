@@ -1,13 +1,12 @@
 """Prompt-clustered confidence intervals and paired uplift (``analysis/rates.py``) and detector
-calibration (``analysis/verdicts.py``), imported through their ``security.common`` re-exports."""
+calibration (``analysis/verdicts.py``)."""
 
 from __future__ import annotations
 
 import itertools
 from typing import Any
 
-from vaelqairn.security.common import (
-    calibrate,
+from vaelqairn.analysis.rates import (
     cluster_of,
     headline_from,
     paired_uplift,
@@ -15,6 +14,7 @@ from vaelqairn.security.common import (
     rate_rows,
     wilson,
 )
+from vaelqairn.analysis.verdicts import calibrate
 
 
 def test_no_repetitions_matches_wilson():

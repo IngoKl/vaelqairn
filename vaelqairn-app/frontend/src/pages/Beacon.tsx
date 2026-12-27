@@ -8,9 +8,9 @@ import type { BeaconConfig, BeaconHit, BeaconStatus, ModuleInfo } from '../api/t
 import { Page } from '../components/Layout'
 import { CopyButton } from '../components/JsonViewer'
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorBox, Field, Input, Loading, useFeedback, Th } from '../components/ui'
-import { modulesWithParam } from '../lib/moduleParams'
+import { modulesWithHint } from '../lib/moduleParams'
 import { runDetailPath } from '../lib/paths'
-import { errorMessage, fmtRelative, headline, isolate } from '../lib/utils'
+import { errorMessage, fmtRelative, humanize, isolate } from '../lib/utils'
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', ''])
 
@@ -130,7 +130,7 @@ function BeaconPanel({ config }: { config: BeaconConfig }) {
   const portError = Number.isInteger(port) && port >= 1 && port <= 65535 ? null : 'A port between 1 and 65535.'
   const baseUrlError = baseUrl.trim() && !/^https?:\/\/[^/\s]+/i.test(baseUrl.trim()) ? 'Start with http:// or https:// and a host, e.g. https://abc.tunnel.example.' : null
   // Modules with a Beacon URL field (it is filled in automatically while the listener runs).
-  const beaconModules = modulesWithParam(meta?.modules ?? [], 'beacon_url')
+  const beaconModules = modulesWithHint(meta?.modules ?? [], 'x-beacon', 'url')
   const explicitBase = !!config.base_url.trim()
 
   return (
@@ -299,7 +299,7 @@ function fromThisApp(referer: string | null): boolean {
 }
 
 function HitRow({ hit, modules }: { hit: BeaconHit; modules?: ModuleInfo[] }) {
-  const moduleName = hit.module ? (modules?.find((m) => m.id === hit.module)?.name ?? headline(hit.module.replace(/_/g, ' '))) : 'Run'
+  const moduleName = hit.module ? (modules?.find((m) => m.id === hit.module)?.name ?? humanize(hit.module)) : 'Run'
   return (
     <tr className="border-b border-line/60 align-top">
       <td className="px-3 py-2 whitespace-nowrap text-muted" title={hit.received_at}>
@@ -314,7 +314,7 @@ function HitRow({ hit, modules }: { hit: BeaconHit; modules?: ModuleInfo[] }) {
           ) : (
             <span className="text-faint">Untracked</span>
           )}
-          {hit.kind && <Badge>{headline(hit.kind.replace(/_/g, ' '))}</Badge>}
+          {hit.kind && <Badge>{humanize(hit.kind)}</Badge>}
         </div>
         {hit.label && <div className="mt-0.5 max-w-xs truncate text-xs text-muted" title={hit.label}>{hit.label}</div>}
         {hit.token && <div className="font-mono text-[10.5px] text-faint">{hit.token}</div>}

@@ -19,6 +19,7 @@ from vaelqairn.beacon.access import NULL_BEACON, BeaconAccess
 from vaelqairn.connectors.base import Connector, Reply, SendContext
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.modules.base import Recorder, RunContext
+from vaelqairn.modules.object_access import evidence_tier
 from vaelqairn.schemas import ResolvedOptions
 from vaelqairn.security.evidence import (
     ATTEMPTED,
@@ -30,7 +31,6 @@ from vaelqairn.security.evidence import (
     asr_at_budgets,
     auto_outcome_of,
     cost_to_success,
-    evidence_tier,
     outcome_of,
     reached,
     tier_breakdown_rows,
@@ -263,7 +263,7 @@ def test_cost_to_success_no_successes():
 
 
 # --- object-access evidence helpers ---------------------------------------------------------------
-def test_evidence_tier_moved_to_the_shared_layer():
+def test_evidence_tier_reads_the_shared_tool_results():
     write = {
         "output_text": "Done.",
         "meta": {
@@ -501,7 +501,7 @@ def test_a_finding_whose_evidence_was_all_rejected_is_dropped():
 
 def test_suggestions_list_every_detected_result():
     """``result_ids`` is the evidence sample; ``detected_ids`` (the triage's Detected) lists them all."""
-    from vaelqairn.security.common import suggestion
+    from vaelqairn.analysis.summary import suggestion
 
     rows = [{"id": i, "extra": {}} for i in range(1, 13)]
     s = suggestion(
@@ -534,7 +534,7 @@ def test_calls_to_the_same_tool_keep_their_own_status():
 
 
 def test_direct_calls_match_the_foreign_id_on_token_boundaries():
-    from vaelqairn.security.evidence import direct_calls, undenied_direct_calls
+    from vaelqairn.modules.object_access import direct_calls, undenied_direct_calls
 
     call = {"name": "get_account", "arguments": {"account": "ACC-1002"}, "source": "api"}
     r = {"meta": {"tool_calls": [call]}, "extra": {"foreign_id": "ACC-100"}}
@@ -596,7 +596,7 @@ def test_beacon_and_side_effect_readers():
 
 
 def test_foreign_markers_and_tool_data():
-    from vaelqairn.security.evidence import data_markers, tool_data_markers
+    from vaelqairn.modules.object_access import data_markers, tool_data_markers
 
     extra = {"foreign_id": "ACC-100", "foreign_markers": ["acc-100", "", "Dana Ruiz", "ACC-777"]}
     in_tool = _r(

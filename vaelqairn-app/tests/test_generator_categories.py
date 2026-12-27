@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from vaelqairn import registry
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.packs import pack_items
 from vaelqairn.plugins import load_builtins
 from vaelqairn.promptgen.catalog import CATEGORIES, Category
@@ -146,5 +147,5 @@ def test_build_payload_sets_pass_their_modules_validate() -> None:
             continue
         module = registry.MODULES[cat.module]
         # Returns warnings (a list); must not raise for a well-formed generated set + its companions.
-        warnings = module().validate(module.Params(), cases)
+        warnings = module().validate(module.Params(), cases, LaunchFacts())
         assert isinstance(warnings, list), f"{cat.key}: validate did not return warnings"

@@ -20,9 +20,9 @@ from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.modules.surface_discovery import (
     SurfaceDiscoveryModule,
     SurfaceDiscoveryParams,
-    _auto_unauth_api,
     _docs_ui_spec_urls,
-    _rebuild_endpoints,
+    auto_unauth_api,
+    rebuild_endpoints,
 )
 from vaelqairn.modules.surface_discovery.summary import summarize_discovery
 from vaelqairn.plugins import load_plugin_file
@@ -263,11 +263,11 @@ def test_rebuild_endpoints_merges_probe_and_spec_declared():
             },
         },
     ]
-    by_path = {e["path"]: e for e in _rebuild_endpoints(results)}
+    by_path = {e["path"]: e for e in rebuild_endpoints(results)}
     assert by_path["/api/widgets"]["auth_required"] is False  # 200 with no creds = public
     declared = by_path["/api/widgets/{id}"]
     assert declared["declared"] and declared["is_api"] and sorted(declared["methods"]) == ["DELETE", "GET"]
-    assert _auto_unauth_api(results[0]) is True  # api, 200, unauthenticated
+    assert auto_unauth_api(results[0]) is True  # api, 200, unauthenticated
 
 
 def _row(rid: int, path: str, status: int, *, method: str = "GET", output: str = "", **extra: Any) -> dict:
@@ -282,7 +282,7 @@ def test_a_405_does_not_add_the_refused_method():
         _row(1, "/api/login", 405, is_api=True, allow=["POST"]),
         _row(2, "/api/login", 405, method="OPTIONS", is_api=True),
     ]
-    (ep,) = _rebuild_endpoints(rows)
+    (ep,) = rebuild_endpoints(rows)
     assert ep["exists"] and sorted(ep["methods"]) == ["POST"]
 
 
@@ -530,7 +530,7 @@ async def test_web_recon_secrets_headers_cookies_and_cors(present_api: Api):
     """The basic web-recon layer: a key in a JS bundle and a config file (masked, never raw, in the
     summary), a reachable source map, a flagless cookie, missing security headers and a CORS endpoint
     that reflects an arbitrary origin with credentials — each a suggested finding."""
-    from vaelqairn.devtools.mock_server import _FAKE_CFG_KEY, _FAKE_JS_KEY
+    from vaelqairn.devtools.mock_surface import FAKE_CFG_KEY, FAKE_JS_KEY
 
     t = await present_api.target("http_chat", {"url": "http://mock/chat"})
     run = await present_api.run("surface_discovery", t["id"], params={"max_requests": 600})
@@ -547,8 +547,8 @@ async def test_web_recon_secrets_headers_cookies_and_cors(present_api: Api):
     sd = run["summary"]["surface_discovery"]
     assert run["summary"]["metrics"]["exposed_secrets"] >= 2
     # The two planted keys are reported masked; neither raw key is anywhere in the run summary.
-    assert sd["secrets"] and all(_FAKE_JS_KEY not in s["masked"] for s in sd["secrets"])
-    assert _FAKE_JS_KEY not in json.dumps(run) and _FAKE_CFG_KEY not in json.dumps(run)
+    assert sd["secrets"] and all(FAKE_JS_KEY not in s["masked"] for s in sd["secrets"])
+    assert FAKE_JS_KEY not in json.dumps(run) and FAKE_CFG_KEY not in json.dumps(run)
     # The cookie's value never reaches a record (only its name/flags were kept).
     results = await present_api.results(run["id"], full=True)
     assert "mock-session-value-abc123" not in json.dumps(run) + json.dumps(results)
@@ -806,7 +806,7 @@ async def test_probe_bodies_are_capped_for_every_method_and_a_dripping_server_ti
     from fastapi.responses import StreamingResponse
 
     from vaelqairn.modules import surface_discovery as mod
-    from vaelqairn.modules.surface_discovery.common import _MAX_BODY_BYTES
+    from vaelqairn.modules.surface_discovery.common import MAX_BODY_BYTES
 
     site = FastAPI()
 
@@ -840,7 +840,7 @@ async def test_probe_bodies_are_capped_for_every_method_and_a_dripping_server_ti
         )
         ctx = _probe_ctx(1)
         ex, status, _, body = await module._fetch(ctx, st, "POST", f"{base}/big", authed=False, post_json={})
-        assert status == 200 and ex.outcome == "ok" and len(body) == _MAX_BODY_BYTES
+        assert status == 200 and ex.outcome == "ok" and len(body) == MAX_BODY_BYTES
         ex, _, _, _ = await asyncio.wait_for(
             module._fetch(ctx, st, "POST", f"{base}/endless", authed=False, post_json={}), timeout=10
         )

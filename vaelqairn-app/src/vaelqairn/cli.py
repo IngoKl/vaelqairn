@@ -342,7 +342,8 @@ def mock_server(
     mock-grader) for trying the Prompt Generator without a real LLM, and a deterministic LLM judge
     (/judge/v1, model mock-judge) for practising judged evaluations offline, a scripted planner
     (/planner/v1, model mock-planner) and a web application with a login (/portal/) for trying Autopilot, and a practice filter (/guard/check) for Guardrail Check."""
-    from vaelqairn.devtools.mock_server import MockConfig, create_mock_app
+    from vaelqairn.devtools.mock_common import MockConfig
+    from vaelqairn.devtools.mock_server import create_mock_app
 
     cfg = MockConfig(
         latency_ms=latency_ms,

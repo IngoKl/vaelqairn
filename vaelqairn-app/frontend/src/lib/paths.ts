@@ -66,6 +66,16 @@ export function targetEditPath(targetId: string): string {
   return `/targets?edit=${encodeURIComponent(targetId)}`
 }
 
+/** A prompt set's editor (a benchmark set redirects to ``benchmarkPath``). */
+export function promptSetPath(setId: string): string {
+  return `/prompt-sets/${encodeURIComponent(setId)}`
+}
+
+/** A benchmark set's editor. */
+export function benchmarkPath(setId: string): string {
+  return `/benchmarks/${encodeURIComponent(setId)}`
+}
+
 /** An Autopilot session's dashboard. */
 export function autopilotPath(session: { id: string; project_id: string }): string {
   return projectPath(session.project_id, `autopilot/${encodeURIComponent(session.id)}`)

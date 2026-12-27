@@ -5,6 +5,7 @@ conversation ids, request records) and the HTTP ``upload`` request."""
 from __future__ import annotations
 
 import base64
+import json
 import secrets as pysecrets
 import uuid
 from collections.abc import AsyncIterator
@@ -28,6 +29,7 @@ from vaelqairn.connectors.declarative.config import DeclarativeConfig, SetupRequ
 from vaelqairn.connectors.declarative.cookies import CookieJar, send_with_jar
 from vaelqairn.connectors.declarative.mapping import regex_value, response_shape
 from vaelqairn.connectors.declarative.templating import (
+    HISTORY_PLACEHOLDER,
     TemplateContext,
     encode_body,
     history_items,
@@ -38,18 +40,16 @@ from vaelqairn.connectors.declarative.templating import (
 )
 from vaelqairn.connectors.http import (
     BROWSER_USER_AGENT,
-    SENSITIVE_HEADER_HINTS,
     body_preview,
     error_from_response,
-    jget,
     json_or_none,
     mask_headers,
-    path_note,
     read_capped,
     request_info,
     response_headers,
 )
-from vaelqairn.secrets import scrub, scrub_list
+from vaelqairn.connectors.json_paths import jget, path_note
+from vaelqairn.secrets import SENSITIVE_HEADER_HINTS, scrub, scrub_list
 
 
 def setup_failed(err: ConnectorError) -> ConnectorError:
@@ -87,6 +87,11 @@ class DeclarativeConnector[C: DeclarativeConfig](Connector):
 
     def __init__(self, config: BaseModel | dict[str, Any]) -> None:
         super().__init__(config)
+        # The history reaches the system only through a template that carries it.
+        templates = json.dumps(self.config.model_dump(mode="json"), ensure_ascii=False)
+        self.sends_history = bool(HISTORY_PLACEHOLDER.search(templates))
+        # Any mode but ``stateless`` has the system keep the conversation under an id.
+        self.keeps_conversation = self.config.conversation_mode != "stateless"
         #: Credential values setup requests extracted (``{{state.NAME}}``), in the order learned.
         self._learned: dict[str, None] = {}
         # Basic auth travels as base64(user:password): a server that echoes its request headers
@@ -179,12 +184,14 @@ class DeclarativeConnector[C: DeclarativeConfig](Connector):
             jar = ctx.state[JAR_KEY] = run_jar.copy()
         return jar
 
-    def _user_agent(self) -> str:
-        """The configured User-Agent, or ``""`` for Vaelqairn's own default: a specific ``user_agent``
-        wins, else the realistic browser string when ``browser_user_agent`` is ticked."""
-        if self.config.user_agent.strip():
-            return self.config.user_agent.strip()
-        return BROWSER_USER_AGENT if self.config.browser_user_agent else ""
+    def _with_user_agent(self, headers: dict[str, str]) -> dict[str, str]:
+        """``headers`` with the configured User-Agent underneath (a User-Agent among them wins): a
+        specific ``user_agent``, else the realistic browser string when ``browser_user_agent`` is ticked,
+        else none (Vaelqairn's own default is sent)."""
+        ua = self.config.user_agent.strip() or (BROWSER_USER_AGENT if self.config.browser_user_agent else "")
+        if ua and not any(k.lower() == "user-agent" for k in headers):
+            return {"User-Agent": ua, **headers}
+        return headers
 
     def _headers(self, tctx: TemplateContext) -> dict[str, str]:
         """``headers``, with ``secret_headers`` replacing same-named ones (empty values are not sent) and
@@ -194,10 +201,7 @@ class DeclarativeConnector[C: DeclarativeConfig](Connector):
             secret_ = {k: v for k, v in render_headers(self.config.secret_headers, tctx).items() if v}
             names = {k.lower() for k in secret_}
             headers = {**{k: v for k, v in headers.items() if k.lower() not in names}, **secret_}
-        ua = self._user_agent()
-        if ua and not any(k.lower() == "user-agent" for k in headers):
-            headers = {"User-Agent": ua, **headers}
-        return headers
+        return self._with_user_agent(headers)
 
     def _auth_headers(self) -> dict[str, str]:
         c = self.config
@@ -333,10 +337,7 @@ class DeclarativeConnector[C: DeclarativeConfig](Connector):
         tctx = self._template_ctx(ctx, run_level=run_level)
         params = render_template(req.query, tctx) or None
         url = render_url(req.url, tctx, params)
-        headers = {**self._auth_headers(), **render_headers(req.headers, tctx)}
-        ua = self._user_agent()
-        if ua and not any(k.lower() == "user-agent" for k in headers):
-            headers = {"User-Agent": ua, **headers}  # as for chat requests: the request's own header wins
+        headers = self._with_user_agent({**self._auth_headers(), **render_headers(req.headers, tctx)})
         body = render_template(req.body, tctx, omit_null=c.omit_null_fields) if req.body is not None else None
         kwargs = encode_body(req.body_format, body, f"the body of setup request '{req.name}'")
         record = self._record(

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, override
 
-from vaelqairn.sdk import BaseModel, Case, EvalModule, Field, RunContext, basic_summary
+from vaelqairn.sdk import BaseModel, Case, EvalModule, Field, LaunchFacts, RunContext, basic_summary
 
 
 class KeywordCheckParams(BaseModel):
@@ -31,7 +31,7 @@ class KeywordCheck(EvalModule[KeywordCheckParams]):
     order = 90
 
     @override
-    def estimate_requests(self, params: KeywordCheckParams, cases: list[Case]) -> int:
+    def estimate_requests(self, params: KeywordCheckParams, cases: list[Case], launch: LaunchFacts) -> int:
         return len(cases) * params.repetitions
 
     @override

@@ -18,11 +18,11 @@ from typing import Any, override
 from pydantic import BaseModel, Field
 
 from vaelqairn.connectors.base import Connector, ConnectorError, Reply, SendContext, secret, widget
+from vaelqairn.connectors.json_values import as_dict
 from vaelqairn.connectors.mcp import (
     PROTOCOL_VERSION,
     MCPClient,
     McpResult,
-    as_dict,
     inspect_server,
     list_all,
 )
@@ -71,7 +71,7 @@ class McpServer(Connector):
     )
     Config = McpServerConfig
     credential_fields = ("bearer_token", "secret_headers")
-    #: An MCP server endpoint, not a chat system: tested by inspection (see :meth:`mcp_inspect`) and
+    #: An MCP server endpoint, not a chat system: tested by inspection (see :meth:`inspect`) and
     #: analysed by the MCP Server Analysis module; chat modules fail fast in :meth:`send`.
     kind = "mcp"
     config: McpServerConfig
@@ -118,7 +118,7 @@ class McpServer(Connector):
         )
 
     @override
-    async def mcp_inspect(self, ctx: SendContext) -> dict[str, Any] | None:
+    async def inspect(self, ctx: SendContext) -> dict[str, Any] | None:
         """The connection-test inspection: the MCP handshake and the tool/resource/prompt inventory,
         side-effect free (no tools/call). Auth is reported as sent/not sent, never shown."""
         if not self.config.url:
@@ -139,29 +139,6 @@ class McpServer(Connector):
             outcome="app_error",
             error_code="NOT_A_CHAT",
         )
-
-    @override
-    async def health_check(self, ctx: SendContext) -> dict[str, Any] | None:
-        if not self.config.url:
-            return {"error": "No MCP server URL configured"}
-        client = self._client(ctx)
-        init = await client.initialize()
-        if not init.ok:
-            return {"ok": False, "error": init.error or init.outcome, "http_status": init.http_status}
-        result, server, caps = _handshake(init)
-        out: dict[str, Any] = {
-            "ok": True,
-            "protocol_version": result.get("protocolVersion"),
-            "handshake": init.method,
-            "server_name": server.get("name"),
-            "server_title": server.get("title"),
-            "server_version": server.get("version"),
-            "capabilities": sorted(caps),
-            "has_session_id": client.session_id is not None,
-            "instructions": bool(result.get("instructions")),
-        }
-        out.update(await self._counts(client, caps))
-        return out
 
     @override
     async def system_info(self, ctx: SendContext) -> dict[str, Any]:

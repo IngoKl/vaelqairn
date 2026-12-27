@@ -23,11 +23,15 @@ from vaelqairn.autopilot.actions import (
     passage,
 )
 from vaelqairn.autopilot.catalog import Option
-from vaelqairn.autopilot.journal import Journal, _left_out, coverage
+from vaelqairn.autopilot.journal import FIXED, Journal, _left_out, coverage
 from vaelqairn.autopilot.phases import gentler, map_limit
+from vaelqairn.autopilot.plan import FIXED_KEYS as PLAN_FIXED
+from vaelqairn.autopilot.plan import PlanEntry
 from vaelqairn.autopilot.planner import Planner, PlannerError
 from vaelqairn.autopilot.prompts import next_prompt
 from vaelqairn.autopilot.schemas import SessionIn
+from vaelqairn.autopilot.state import FIXED_KEYS as STATE_FIXED
+from vaelqairn.autopilot.state import SessionState
 from vaelqairn.connectors.response_learn import call_paths_of_records
 from vaelqairn.devtools.mock_planner import planner_reply
 from vaelqairn.devtools.mock_server import create_mock_app
@@ -412,13 +416,18 @@ async def test_a_session_waits_while_a_run_has_the_system_to_itself(api: Api):
 
 
 def test_a_weak_password_does_not_break_the_stored_session():
-    journal = Journal(None, None, None, {})  # type: ignore[arg-type]
-    journal.secrets = ("test",)
+    journal = Journal(None, None, None, {}, lambda: ("test",))  # type: ignore[arg-type]
     state = {"done": ["test"], "plan": [{"module": "test_module", "reason": "a test"}], "note": "test"}
     kept = journal._clean({"phase": "test", "state": state})
     assert kept["phase"] == "test" and kept["state"]["done"] == ["test"]
     assert kept["state"]["plan"][0]["module"] == "test_module"
     assert "test" not in kept["state"]["plan"][0]["reason"] and kept["state"]["note"] != "test"
+
+
+def test_what_is_never_scrubbed_names_keys_that_exist():
+    assert PlanEntry.__annotations__.keys() >= PLAN_FIXED
+    assert SessionState.__annotations__.keys() >= STATE_FIXED
+    assert PLAN_FIXED | STATE_FIXED < FIXED
 
 
 def test_the_planner_cannot_vouch_for_a_host_or_change_the_judge():

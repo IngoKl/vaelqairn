@@ -1,14 +1,12 @@
 """The one beacon access point a running module is given as ``ctx.beacon``.
 
-Modules used to reach the out-of-band beacon by calling the process-global ``live_beacon_db()`` and the
-``beacon.store`` functions directly (minting their own sessions, and in one case writing ``BeaconToken``
-rows by hand). This small service holds that in one place: the engine builds it from ``live_beacon_db``
-for the run and lends it through :class:`vaelqairn.modules.base.RunServices`, so a module just calls
-``await ctx.beacon.seen(token)`` / ``register_page(...)`` / ``reconcile()`` and never touches the
-database or the global listener.
+The engine builds it for the run from ``beacon.manager.live_beacon_db`` and lends it through
+:class:`vaelqairn.modules.base.RunServices`. A module calls ``await ctx.beacon.seen(token)`` /
+``register_page(...)`` / ``reconcile()`` and never touches the database, the ``beacon.store`` functions or
+the process-wide listener itself.
 
-Every method is a no-op when the in-app listener is not running (``seen`` → ``None``, ``hits`` → ``[]``,
-the registers → nothing, ``reconcile`` → 0), mirroring the old ``live_beacon_db() is None`` guards.
+Every method does nothing when the in-app listener is not running (``seen`` → ``None``, ``hits`` → ``[]``,
+the registers → nothing, ``reconcile`` → 0).
 """
 
 from __future__ import annotations
@@ -123,14 +121,21 @@ class BeaconAccess:
                 s, token=token, run_id=self._run_id, module=self._module, kind=None, label=label or None
             )
 
-    async def reconcile(self) -> int:
-        """Link beacon hits that arrived out of band to this run's results (idempotent). Returns the
-        number of results updated; 0 without a listener."""
+    async def reconcile(self, log: Callable[[str], None] | None = None) -> int:
+        """Link beacon hits that arrived out of band to this run's results (idempotent): a server-side
+        fetch can land while its request is still in flight, before the result row exists. Returns the
+        number of results updated; 0 without a listener. Called from post-processing, which it must
+        never fail: an error is reported to ``log`` and 0 returned."""
         db = self._db()
         if db is None:
             return 0
-        async with db.write() as s:
-            return await reconcile_results(s, self._run_id)
+        try:
+            async with db.write() as s:
+                return await reconcile_results(s, self._run_id)
+        except Exception as e:  # noqa: BLE001 - never fail post-processing over reconciliation
+            if log is not None:
+                log(f"Beacon reconcile skipped: {type(e).__name__}: {e}")
+            return 0
 
 
 #: A beacon handle with no listener — every method degrades to its "nothing recorded" result. Used as

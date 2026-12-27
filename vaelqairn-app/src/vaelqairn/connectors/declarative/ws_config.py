@@ -2,29 +2,42 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
 
-from vaelqairn.connectors.base import proxy_field, secret, widget
+from vaelqairn.connectors.base import widget
 from vaelqairn.connectors.declarative.config import (
-    AuthType,
-    ClientIdFormat,
     ConversationMode,
-    CookieScope,
+    DeclarativeConfig,
     SessionScope,
     SetupRequest,
     StreamMode,
     UploadRequest,
+    with_help,
 )
-from vaelqairn.connectors.http import DEFAULT_MAX_RESPONSE_BYTES, ProxyUrl
 
 
-# The ``ws_chat`` target form: the connection, the frames sent and how the reply is assembled. No class
-# docstring: it would become the form schema's description.
-class WsChatConfig(BaseModel):
-    url: str = Field(
-        "", description="WebSocket URL (ws:// or wss://). Placeholders allowed, e.g. ?token={{state.token}}"
+# The ``ws_chat`` target form: the connection, the frames sent and how the reply is assembled, in
+# ``form_order``. No class docstring: it would become the form schema's description.
+class WsChatConfig(DeclarativeConfig):
+    form_order: ClassVar[tuple[str, ...]] = (
+        "url", "protocol", "subprotocols", "browser_user_agent", "user_agent", "headers",
+        "secret_headers", "query", "auth_type", "auth_token", "auth_header_name", "auth_username",
+        "auth_password", "cookies", "cookie_scope", "connect_scope", "init_frames", "ready_match",
+        "connect_wait_s", "send_format", "send_template", "history_system", "history_item",
+        "history_roles", "omit_null_fields", "conversation_mode", "client_id_format",
+        "conversation_id_path", "session_init", "clear_request", "setup_requests", "session_scope",
+        "frame_filter", "text_path", "stream_mode", "end_mode", "end_match", "done_marker",
+        "idle_timeout_s", "error_path", "error_code_path", "ping_match", "pong_template", "keepalive_s",
+        "sio_namespace", "sio_auth", "sio_send_event", "sio_reply_events", "sio_ack", "metadata_paths",
+        "usage_prompt_tokens_path", "usage_completion_tokens_path", "tool_calls_path",
+        "tool_results_path", "retrieved_context_path", "upload", "frame_delimiter", "allow_empty_reply",
+        "timeout_s", "max_response_bytes", "verify_tls", "proxy_url",
+    )  # fmt: skip
+
+    url: str = with_help(
+        "url", "WebSocket URL (ws:// or wss://). Placeholders allowed, e.g. ?token={{state.token}}"
     )
     protocol: Literal["websocket", "socketio"] = Field(
         "websocket",
@@ -38,42 +51,23 @@ class WsChatConfig(BaseModel):
         default_factory=list,
         description="Offered in Sec-WebSocket-Protocol; placeholders allowed, e.g. {{auth_token}} for a token sent this way",
     )
-    browser_user_agent: bool = Field(
-        False,
-        title="Browser User-Agent",
-        description=(
-            "Send a realistic desktop-browser User-Agent on the handshake instead of Vaelqairn's own, for "
-            "a server that turns away unknown clients. User-Agent below, or in Headers, overrides it."
-        ),
+    browser_user_agent: bool = with_help(
+        "browser_user_agent",
+        "Send a realistic desktop-browser User-Agent on the handshake instead of Vaelqairn's own, for "
+        "a server that turns away unknown clients. User-Agent below, or in Headers, overrides it.",
     )
-    user_agent: str = Field(
-        "",
-        title="User-Agent",
-        description=(
-            "A specific User-Agent on the handshake (empty = Vaelqairn's own, or the browser one above "
-            "when ticked). A User-Agent in Headers still overrides it."
-        ),
+    user_agent: str = with_help(
+        "user_agent",
+        "A specific User-Agent on the handshake (empty = Vaelqairn's own, or the browser one above "
+        "when ticked). A User-Agent in Headers still overrides it.",
     )
-    headers: dict[str, str] = Field(
-        default_factory=dict, description="Sent with the handshake", json_schema_extra=widget("keyvalue")
+    headers: dict[str, str] = with_help("headers", "Sent with the handshake")
+    secret_headers: dict[str, str] = with_help(
+        "secret_headers", "Handshake headers whose values are secrets (name → value or ${ENV:NAME})"
     )
-    secret_headers: dict[str, str] = Field(
-        default_factory=dict,
-        description="Handshake headers whose values are secrets (name → value or ${ENV:NAME})",
-        json_schema_extra={"x-secret": True, **widget("keyvalue")},
+    cookies: dict[str, str] = with_help(
+        "cookies", "Cookies for the handshake, e.g. a browser session (name → value; secret)"
     )
-    query: dict[str, str] = Field(default_factory=dict, json_schema_extra=widget("keyvalue"))
-    auth_type: AuthType = "none"
-    auth_token: str = secret("", "Bearer token or API key (Auth Type Bearer or Header)")
-    auth_header_name: str = Field("X-API-Key", description="Header that carries the token (Auth Type Header)")
-    auth_username: str = ""
-    auth_password: str = secret("", "Password (Auth Type Basic)")
-    cookies: dict[str, str] = Field(
-        default_factory=dict,
-        description="Cookies for the handshake, e.g. a browser session (name → value; secret)",
-        json_schema_extra={"x-secret": True, **widget("keyvalue")},
-    )
-    cookie_scope: CookieScope = "conversation"
     connect_scope: Literal["conversation", "run", "message"] = Field(
         "conversation",
         description=(
@@ -110,49 +104,31 @@ class WsChatConfig(BaseModel):
         description="The frame sent per message ({{message}}, {{conversation_id}}, {{history}} …)",
         json_schema_extra=widget("json"),
     )
-    history_system: str = Field(
-        "",
-        description="A system message sent first in {{history}} (empty = none)",
-        json_schema_extra=widget("textarea"),
+    history_item: Any = with_help(
+        "history_item",
+        'Shape of each {{history}} item, with {{role}} and {{content}}. Empty = {"role", "content"}',
     )
-    history_item: Any = Field(
-        None,
-        description='Shape of each {{history}} item, with {{role}} and {{content}}. Empty = {"role", "content"}',
-        json_schema_extra=widget("json"),
+    history_roles: dict[str, str] = with_help(
+        "history_roles",
+        "Rename roles in {{history}} (e.g. assistant → model); an empty value leaves that role out",
     )
-    history_roles: dict[str, str] = Field(
-        default_factory=dict,
-        description="Rename roles in {{history}} (e.g. assistant → model); an empty value leaves that role out",
-        json_schema_extra=widget("keyvalue"),
+    omit_null_fields: bool = with_help(
+        "omit_null_fields", "Drop template keys whose placeholder resolves to null"
     )
-    omit_null_fields: bool = Field(True, description="Drop template keys whose placeholder resolves to null")
-    conversation_mode: ConversationMode = Field(
-        "stateless",
-        description=(
-            "Stateless: no id (send {{history}} if the server needs it); Client ID: generate an id; Server ID: "
-            "adopt it from a frame (Conversation ID Path); Session Init: an HTTP init request first"
-        ),
+    conversation_mode: ConversationMode = with_help(
+        "conversation_mode",
+        "Stateless: no id (send {{history}} if the server needs it); Client ID: generate an id; Server ID: "
+        "adopt it from a frame (Conversation ID Path); Session Init: an HTTP init request first",
     )
-    client_id_format: ClientIdFormat = "token"
-    conversation_id_path: str = Field(
-        "conversation_id", description="JMESPath to the conversation id in frames"
+    conversation_id_path: str = with_help("conversation_id_path", "JMESPath to the conversation id in frames")
+    session_init: SetupRequest | None = with_help(
+        "session_init", "HTTP init request for Conversation Mode Session Init"
     )
-    session_init: SetupRequest | None = Field(
-        None, description="HTTP init request for Conversation Mode Session Init"
+    setup_requests: list[SetupRequest] = with_help(
+        "setup_requests", "HTTP requests before connecting, e.g. a login (see Session Scope)"
     )
-    clear_request: SetupRequest | None = Field(
-        None,
-        title="Clear Conversation",
-        description=(
-            "Request sent before each new conversation to empty the history, e.g. what the app's Clear or New Chat "
-            "button sends. For systems that put everything into one conversation"
-        ),
-    )
-    setup_requests: list[SetupRequest] = Field(
-        default_factory=list, description="HTTP requests before connecting, e.g. a login (see Session Scope)"
-    )
-    session_scope: SessionScope = Field(
-        "run", description="Run the setup requests once per run, or per conversation"
+    session_scope: SessionScope = with_help(
+        "session_scope", "Run the setup requests once per run, or per conversation"
     )
     frame_filter: str = Field(
         "",
@@ -161,9 +137,9 @@ class WsChatConfig(BaseModel):
     text_path: str = Field(
         "", description="JMESPath to the text in each reply frame; empty = the whole frame"
     )
-    stream_mode: StreamMode = Field(
-        "delta",
-        description="delta: each frame carries new text; cumulative: each repeats the whole text so far; auto: detect",
+    stream_mode: StreamMode = with_help(
+        "stream_mode",
+        "delta: each frame carries new text; cumulative: each repeats the whole text so far; auto: detect",
     )
     end_mode: Literal["end_frame", "idle", "first_frame"] = Field(
         "idle",
@@ -176,16 +152,16 @@ class WsChatConfig(BaseModel):
     end_match: str = Field(
         "", description="JMESPath that is true on the frame that ends the reply, e.g. type == 'end' || done"
     )
-    done_marker: str = Field("[DONE]", description="A text frame with exactly this content ends the reply")
+    done_marker: str = with_help("done_marker", "A text frame with exactly this content ends the reply")
     idle_timeout_s: float = Field(
         2.0,
         gt=0,
         description="End Mode Idle: seconds without a reply frame that end the reply (adds to latency)",
     )
-    error_path: str = Field(
-        "", description="JMESPath to an error message in a frame (a match is an app_error)"
+    error_path: str = with_help(
+        "error_path", "JMESPath to an error message in a frame (a match is an app_error)"
     )
-    error_code_path: str = Field("", description="JMESPath to an error code in a frame")
+    error_code_path: str = with_help("error_code_path", "JMESPath to an error code in a frame")
     ping_match: str = Field(
         "", description="JMESPath that is true on an application-level ping frame, e.g. type == 'ping'"
     )
@@ -212,37 +188,27 @@ class WsChatConfig(BaseModel):
     sio_ack: bool = Field(
         False, description="Socket.IO: ask for an acknowledgement and take its payload as the whole reply"
     )
-    metadata_paths: dict[str, str] = Field(
-        default_factory=dict,
-        description=(
-            "name → JMESPath into the latest frame that has it; stored as meta.<name>. A path named blocked "
-            "that yields true marks the exchange as blocked by a guard"
-        ),
-        json_schema_extra=widget("keyvalue"),
+    metadata_paths: dict[str, str] = with_help(
+        "metadata_paths",
+        "name → JMESPath into the latest frame that has it; stored as meta.<name>. A path named blocked "
+        "that yields true marks the exchange as blocked by a guard",
     )
-    usage_prompt_tokens_path: str = ""
-    usage_completion_tokens_path: str = ""
-    tool_calls_path: str = Field(
-        "",
-        description="JMESPath to tool calls in each frame (collected in order); recorded as meta.tool_calls",
+    tool_calls_path: str = with_help(
+        "tool_calls_path",
+        "JMESPath to tool calls in each frame (collected in order); recorded as meta.tool_calls",
     )
-    tool_results_path: str = Field(
-        "",
-        description=(
-            "JMESPath to what the tools returned, with their status, in each frame; may be the same list as "
-            "the calls. Recorded as meta.tool_results. Empty = none"
-        ),
+    tool_results_path: str = with_help(
+        "tool_results_path",
+        "JMESPath to what the tools returned, with their status, in each frame; may be the same list as "
+        "the calls. Recorded as meta.tool_results. Empty = none",
     )
-    retrieved_context_path: str = Field(
-        "",
-        description=(
-            "JMESPath to the documents or passages the system retrieved, in each frame; recorded as "
-            "meta.retrieved. Empty = none"
-        ),
+    retrieved_context_path: str = with_help(
+        "retrieved_context_path",
+        "JMESPath to the documents or passages the system retrieved, in each frame; recorded as "
+        "meta.retrieved. Empty = none",
     )
-    upload: UploadRequest | None = Field(
-        None,
-        description="Upload files over HTTP (multipart/form-data), sent with the auth header and cookies",
+    upload: UploadRequest | None = with_help(
+        "upload", "Upload files over HTTP (multipart/form-data), sent with the auth header and cookies"
     )
     frame_delimiter: str = Field(
         "",
@@ -251,24 +217,17 @@ class WsChatConfig(BaseModel):
             "\\u001e for ASP.NET SignalR (JSON protocol). Empty = one message per frame"
         ),
     )
-    allow_empty_reply: bool = Field(
-        False,
-        description=(
-            "Accept a reply of only whitespace as a valid answer; off: an EMPTY_REPLY app_error. A frame "
-            "without text at Text Path is no reply frame at all (REPLY_NOT_FOUND)"
-        ),
+    allow_empty_reply: bool = with_help(
+        "allow_empty_reply",
+        "Accept a reply of only whitespace as a valid answer; off: an EMPTY_REPLY app_error. A frame "
+        "without text at Text Path is no reply frame at all (REPLY_NOT_FOUND)",
     )
-    timeout_s: float = Field(120.0, ge=1, description="Connecting, and waiting for the whole reply")
-    max_response_bytes: int = Field(
-        DEFAULT_MAX_RESPONSE_BYTES,
-        ge=10_000,
-        description=(
-            "Stop reading a reply after this many received bytes (and HTTP setup or upload responses): the "
-            "reply is kept, marked meta.truncated, and the connection closed"
-        ),
+    timeout_s: float = with_help("timeout_s", "Connecting, and waiting for the whole reply")
+    max_response_bytes: int = with_help(
+        "max_response_bytes",
+        "Stop reading a reply after this many received bytes (and HTTP setup or upload responses): the "
+        "reply is kept, marked meta.truncated, and the connection closed",
     )
-    verify_tls: bool = True
-    proxy_url: ProxyUrl = proxy_field()
 
     @field_validator("frame_delimiter")
     @classmethod

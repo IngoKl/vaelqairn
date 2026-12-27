@@ -26,9 +26,11 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
+from vaelqairn.analysis.textmatch import json_dicts
+from vaelqairn.analysis.verdicts import manual_verdict
 from vaelqairn.models import Prompt, PromptSet
-from vaelqairn.security.common import manual_verdict
-from vaelqairn.security.multiturn import is_placeholder, is_resend, json_dicts
+from vaelqairn.security.attacker_replies import is_placeholder
+from vaelqairn.security.reproduction import is_resend
 from vaelqairn.util import now_iso
 
 if TYPE_CHECKING:

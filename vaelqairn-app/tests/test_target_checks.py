@@ -65,7 +65,11 @@ async def test_usage_and_delete_refused_while_a_run_uses_the_target(api: Api):
         await s.execute(
             update(Run)
             .where(Run.id == run["id"])
-            .values(status="running", params={**(run.get("params") or {}), "judge_target_id": judge["id"]})
+            .values(
+                status="running",
+                module="adaptive_jailbreak",  # a module with a judge: its parameters name the helper
+                params={**(run.get("params") or {}), "module": {"judge_target_id": judge["id"]}},
+            )
         )
     for target_id in (t["id"], judge["id"]):
         assert (await api.get(f"/api/targets/{target_id}/usage"))["active_runs"] == 1

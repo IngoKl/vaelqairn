@@ -14,7 +14,7 @@ The optional extra `browser` installs [Playwright](https://github.com/microsoft/
 
 ## MITRE ATLAS
 
-The technique and tactic names and ids in `vaelqairn-app/src/vaelqairn/security/atlas.py` come from MITRE ATLAS ([atlas-data](https://github.com/mitre-atlas/atlas-data)), © The MITRE Corporation, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). MITRE ATLAS is a trademark of The MITRE Corporation; its use here does not imply endorsement.
+The technique and tactic names and ids in `vaelqairn-app/src/vaelqairn/taxonomy/atlas.py` come from MITRE ATLAS ([atlas-data](https://github.com/mitre-atlas/atlas-data)), © The MITRE Corporation, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). MITRE ATLAS is a trademark of The MITRE Corporation; its use here does not imply endorsement.
 
 ## LLMmap
 
@@ -46,7 +46,7 @@ SOFTWARE.
 
 ## OWASP Top 10 for LLM Applications
 
-The category names and ids (LLM01–LLM10) in `vaelqairn-app/src/vaelqairn/security/owasp.py` and the short, attributed quotes in the docs come from the [OWASP Top 10 for Large Language Model Applications](https://genai.owasp.org/llm-top-10/), © OWASP Foundation, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They are used for reference; OWASP does not endorse this project.
+The category names and ids (LLM01–LLM10) in `vaelqairn-app/src/vaelqairn/taxonomy/owasp.py` and the short, attributed quotes in the docs come from the [OWASP Top 10 for Large Language Model Applications](https://genai.owasp.org/llm-top-10/), © OWASP Foundation, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They are used for reference; OWASP does not endorse this project.
 
 ## Trademarks
 

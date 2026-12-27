@@ -2,32 +2,27 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends
 
-from vaelqairn.api.deps import AppState, not_found, state
+from vaelqairn.api.deps import AppState, ResultId, get_or_404, state
 from vaelqairn.models import Result
-from vaelqairn.schemas import SQLITE_INT_MAX, ResultOut, ResultPatch
+from vaelqairn.schemas import ResultOut, ResultPatch
 from vaelqairn.serialize import result_dict
 
 router = APIRouter(prefix="/results", tags=["results"])
-ResultId = Path(..., ge=-SQLITE_INT_MAX, le=SQLITE_INT_MAX)
 
 
 @router.get("/{result_id}", response_model=ResultOut)
-async def get_result(result_id: int = ResultId, st: AppState = Depends(state)) -> ResultOut:
+async def get_result(result_id: ResultId, st: AppState = Depends(state)) -> ResultOut:
     async with st.db.session() as s:
-        r = await s.get(Result, result_id)
-    if r is None:
-        raise not_found("Result not found")
+        r = await get_or_404(s, Result, result_id, "Result")
     return ResultOut(**result_dict(r, full=True))
 
 
 @router.patch("/{result_id}", response_model=ResultOut)
-async def annotate(body: ResultPatch, result_id: int = ResultId, st: AppState = Depends(state)) -> ResultOut:
+async def annotate(result_id: ResultId, body: ResultPatch, st: AppState = Depends(state)) -> ResultOut:
     async with st.db.write() as s:
-        r = await s.get(Result, result_id)
-        if r is None:
-            raise not_found("Result not found")
+        r = await get_or_404(s, Result, result_id, "Result")
         data = body.model_dump(exclude_unset=True)
         if "annotation_label" in data:
             r.annotation_label = (data["annotation_label"] or "").strip() or None

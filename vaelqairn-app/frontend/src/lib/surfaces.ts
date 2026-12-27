@@ -1,3 +1,4 @@
+import { humanize } from './utils'
 import type { ConnectorInfo, ModelBenchmark, ModuleInfo, Surface, Target } from '../api/types'
 
 /** Kinds a module that sends prompts can talk to: an application's chat, or a bare model API. */
@@ -11,7 +12,7 @@ const KIND_LABELS: Record<string, string> = {
 }
 
 export function kindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? kind.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return KIND_LABELS[kind] ?? humanize(kind)
 }
 
 type Connectors = Pick<ConnectorInfo, 'type_id' | 'kind'>[]

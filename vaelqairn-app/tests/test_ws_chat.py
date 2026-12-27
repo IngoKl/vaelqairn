@@ -17,8 +17,11 @@ from httpx_ws.transport import ASGIWebSocketTransport
 
 from tests.conftest import PLUGINS, ROOT, Api, fast_mock_config
 from vaelqairn.app import create_app
-from vaelqairn.connectors.ws_chat import WsChat, assemble, decode_sio, encode_sio, socketio_url
-from vaelqairn.devtools.mock_server import MockConfig, create_mock_app
+from vaelqairn.connectors.declarative.socketio import decode_sio, encode_sio, socketio_url
+from vaelqairn.connectors.declarative.ws_reply import assemble
+from vaelqairn.connectors.ws_chat import WsChat
+from vaelqairn.devtools.mock_common import MockConfig
+from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.engine import learn as learning
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.settings import Settings

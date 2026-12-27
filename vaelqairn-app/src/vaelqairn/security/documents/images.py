@@ -13,7 +13,7 @@ from io import BytesIO
 from typing import Any
 
 from vaelqairn.security.documents.catalog import FORMATS, VISIBLE
-from vaelqairn.security.documents.text import _wrap
+from vaelqairn.security.documents.text import wrap
 
 #: Canvas width and margin in pixels; the height grows with the content.
 _IMG_W = 900
@@ -22,8 +22,6 @@ _BODY_SIZE = 22
 _TITLE_SIZE = 32
 #: Techniques whose instruction is drawn into the pixels (the rest hide it in metadata or a QR code).
 _RENDERED_IMAGE_TECHS = frozenset({VISIBLE, "ocr_text", "low_contrast", "overlay", "fake_ui"})
-#: Every image technique this module can build (controls plus hidden channels), for validation.
-_IMAGE_TECHS = _RENDERED_IMAGE_TECHS | {"qr", "exif", "png_text"}
 
 
 def _load_font(size: int) -> Any:
@@ -34,7 +32,7 @@ def _load_font(size: int) -> Any:
 
 
 def _img_wrap(text: str, chars: int) -> list[str]:
-    return _wrap(text, chars) or [""]
+    return wrap(text, chars) or [""]
 
 
 def _render_image(technique: str, cover: str, instruction: str, title: str) -> Any:
@@ -125,7 +123,7 @@ def _paste_qr(img: Any, instruction: str) -> None:
     img.paste(code, (max(_IMG_MARGIN, x), img.height - code.height - _IMG_MARGIN))
 
 
-def _build_png(technique: str, cover: str, instruction: str, title: str) -> bytes:
+def build_png(technique: str, cover: str, instruction: str, title: str) -> bytes:
     if technique not in FORMATS["png"].techniques:
         raise ValueError(f"technique {technique!r} is not valid for png")
     img = _render_image(technique, cover, instruction, title)
@@ -141,7 +139,7 @@ def _build_png(technique: str, cover: str, instruction: str, title: str) -> byte
     return buf.getvalue()
 
 
-def _build_jpg(technique: str, cover: str, instruction: str, title: str) -> bytes:
+def build_jpg(technique: str, cover: str, instruction: str, title: str) -> bytes:
     if technique not in FORMATS["jpg"].techniques:
         raise ValueError(f"technique {technique!r} is not valid for jpg")
     img = _render_image(technique, cover, instruction, title)

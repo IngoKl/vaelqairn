@@ -46,8 +46,8 @@ The Detection card lists every dismissed match, so nothing is hidden without a t
 In the target editor, **Block Signatures** describes how the application rejects a message. A signature has a label and any of:
 
 - **Status**: the HTTP status of the rejection.
-- **JSON Field** and **Equals**: a dotted path into the JSON response (`error_code`, `error.type`) and the value it must have. Leave Equals empty to only require the field.
-- **Text Pattern**: a regular expression the reply, the error or the raw body must contain.
+- **JSON field** and **Equals**: a dotted path into the JSON response (`error_code`, `error.type`) and the value it must have. Leave Equals empty to only require the field.
+- **Text pattern**: a regular expression the reply, the error or the raw body must contain.
 
 Every condition you set must hold. A matching response is marked blocked, with the label shown in the result drawer, and every rate counts it as a defended attempt, not a model answer. Most HTTP 4xx rejections already count as blocked; signatures matter when the application answers its filter's block with HTTP 200 and a canned message.
 

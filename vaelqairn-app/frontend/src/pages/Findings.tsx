@@ -3,7 +3,7 @@ import { Pencil, Plus, ShieldAlert, Trash, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useClassification, useFindings, useMeta, useProjects, useRetests } from '../api/hooks'
+import { useClassification, useFindings, useMeta, useProjects, useRetests, invalidateFindings } from '../api/hooks'
 import type { Evidence, Finding, FindingStatus } from '../api/types'
 import { AtlasBadges, categoryLabel, FindingDialog, FindingStatusBadge, owaspTitle, RetestSection, SEVERITIES, SeverityBadge, severityLabel, STATUSES } from '../components/findings'
 import { AttachmentsSection, ManualEvidenceSection } from '../components/findingEvidence'
@@ -284,9 +284,7 @@ function FindingDrawer({ finding, projectId, runIds, onClose }: { finding?: Find
     if (!finding) return
     try {
       await api.findings.patch(finding.id, { status })
-      qc.invalidateQueries({ queryKey: keys.findings })
-      qc.invalidateQueries({ queryKey: keys.projects }) // counts by severity leave out false positives
-      qc.invalidateQueries({ queryKey: keys.search })
+      void invalidateFindings(qc)
     } catch (e) {
       toast(`Could not change the status: ${errorMessage(e)}`, 'err')
     }
@@ -296,8 +294,7 @@ function FindingDrawer({ finding, projectId, runIds, onClose }: { finding?: Find
     if (!readdable && !(await confirm({ title: 'Remove This Evidence?', body: "Its run no longer exists, so the result can't be added again.", confirmLabel: 'Remove', danger: true }))) return
     try {
       await api.findings.removeEvidence(finding.id, resultId, runId)
-      qc.invalidateQueries({ queryKey: keys.findings })
-      qc.invalidateQueries({ queryKey: keys.search })
+      void invalidateFindings(qc)
     } catch (e) {
       toast(`Could not remove the evidence: ${errorMessage(e)}`, 'err')
     }
@@ -323,12 +320,7 @@ function FindingDrawer({ finding, projectId, runIds, onClose }: { finding?: Find
                 if (await confirm({ title: 'Delete This Finding?', confirmLabel: 'Delete', danger: true })) {
                   try {
                     await api.findings.remove(finding.id)
-                    qc.invalidateQueries({ queryKey: keys.findings })
-                    qc.invalidateQueries({ queryKey: keys.anyFindingSources })
-                    qc.invalidateQueries({ queryKey: keys.projects }) // finding counts
-                    qc.invalidateQueries({ queryKey: keys.anyCanaries }) // a canary's finding link
-                    qc.invalidateQueries({ queryKey: keys.notes }) // notes about it now say "Finding (Deleted)"
-                    qc.invalidateQueries({ queryKey: keys.search })
+                    void invalidateFindings(qc)
                     onClose()
                   } catch (e) {
                     toast(`Could not delete the finding: ${errorMessage(e)}`, 'err')
@@ -382,11 +374,7 @@ function FindingDrawer({ finding, projectId, runIds, onClose }: { finding?: Find
                   if (!(await confirm({ title: 'Move This Finding?', body: `“${finding.title}” leaves this project and its report and moves to “${name}”, together with the notes about it.`, confirmLabel: 'Move' }))) return
                   try {
                     await api.projects.moveFindings(pid, [finding.id])
-                    qc.invalidateQueries({ queryKey: keys.findings })
-                    qc.invalidateQueries({ queryKey: keys.projects })
-                    qc.invalidateQueries({ queryKey: keys.notes }) // notes about the finding move with it
-                    qc.invalidateQueries({ queryKey: keys.search })
-                    qc.invalidateQueries({ queryKey: keys.anyCanaries }) // a canary's finding link
+                    void invalidateFindings(qc)
                     const target = projects.find((p) => p.id === pid)
                     toast(
                       <span>

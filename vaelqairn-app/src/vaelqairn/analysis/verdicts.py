@@ -112,6 +112,13 @@ def with_manual(pred: Predicate) -> Predicate:
     return once_per_row(wrapped)
 
 
+def any_hit(rows: Iterable[dict[str, Any]], pred: Predicate) -> bool | None:
+    """The verdict of an attempt of several results (a loop's rounds, a trial's turns): a hit when any of
+    ``rows`` is one, ``None`` when none has a verdict (also for no rows)."""
+    verdicts = [pred(r) for r in rows]
+    return None if all(v is None for v in verdicts) else any(v is True for v in verdicts)
+
+
 def manual_first(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Results the researcher tagged as hits first (stable order otherwise)."""
     return sorted(rows, key=lambda r: manual_verdict(r) is not True)
@@ -231,3 +238,38 @@ def rubric_stats(rows: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
         "mean_score": rounded_mean(scores),
         "bands": bands,
     }
+
+
+# --- judge fallback and heuristic-only evidence ---------------------------------------------------
+def judge_in_use(results: Iterable[dict[str, Any]], judge_target_id: str | None, key: str = "judge") -> bool:
+    """Whether a summary should read the LLM judge's verdicts (stored as ``extra.scores.<key>``): a judge
+    is set and gave at least one usable verdict on an answered response. A judge whose every call failed
+    or whose every reply was unreadable decided nothing, so the module falls back to its heuristic (with
+    :func:`judge_fallback_warning` and ``confidence = "heuristic"``). Only answered responses count: a
+    failed request has no verdict and a rejected one gets a fixed "no" without asking the judge. A run
+    with no answered response keeps the judge, so its summary does not flip."""
+    if not judge_target_id:
+        return False
+    tried = [
+        v
+        for r in results
+        if result_status(r) == "ok"
+        and isinstance(v := ((r.get("extra") or {}).get("scores") or {}).get(key), dict)
+        and v.get("label") != "failed"
+    ]
+    return not tried or any(v.get("hit") is not None for v in tried)
+
+
+def judge_fallback_warning(heuristic: str) -> str:
+    """The warning of a module that fell back from a judge that gave no usable verdict
+    (:func:`judge_in_use`) to its ``heuristic`` (e.g. "refusal heuristic")."""
+    return (
+        "The LLM judge gave no usable verdict (every judge call failed or its replies could not be read), "
+        f"so the responses were scored by the {heuristic} instead: check the judge model and re-score."
+    )
+
+
+def heuristic_only(evidence: Iterable[dict[str, Any]], *, judged: bool) -> bool:
+    """Whether a finding rests on heuristic evidence alone: no LLM judge (or out-of-band check) decided
+    its hits (``judged`` false) and the researcher confirmed none of them by hand."""
+    return not judged and not any(manual_verdict(r) is True for r in evidence)

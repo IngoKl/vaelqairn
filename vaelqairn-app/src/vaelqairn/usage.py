@@ -85,9 +85,9 @@ async def reprice(db: Database, project_id: str) -> bool:
     async with db.write() as s:
         if await s.get(Project, project_id) is None:
             return False
-        usage = await _usage_in(s, Run.project_id == project_id, [])
+        _, stored = await _usage_in(s, Run.project_id == project_id, [])
         changes: dict[str, list[_Stored]] = {}
-        for c in usage["stored"]:
+        for c in stored:
             changes.setdefault(c.run_id, []).append(c)
         for run_id, own in changes.items():
             run = await s.get_one(Run, run_id)
@@ -140,12 +140,15 @@ async def run_usage(db: Database, run_id: str) -> dict[str, Any] | None:
 
 async def _usage(db: Database, which: Any, tested_ids: list[str]) -> dict[str, Any]:
     async with db.session() as s:
-        out = await _usage_in(s, which, tested_ids)
-    del out["stored"]
-    return out
+        usage, _ = await _usage_in(s, which, tested_ids)
+    return usage
 
 
-async def _usage_in(s: AsyncSession, which: Any, tested_ids: list[str]) -> dict[str, Any]:
+async def _usage_in(
+    s: AsyncSession, which: Any, tested_ids: list[str]
+) -> tuple[dict[str, Any], list[_Stored]]:
+    """The usage of the runs ``which`` selects, and the prices stored with them that differ from their
+    targets' now (what :func:`reprice` replaces)."""
     recorded = (
         await s.execute(
             select(
@@ -258,14 +261,14 @@ async def _usage_in(s: AsyncSession, which: Any, tested_ids: list[str]) -> dict[
             into["estimated"] = into["estimated"] or cost["estimated"]
         out_rows.append(r)
     out_rows.sort(key=lambda r: (r["role"] != "tested", -r["total"]["requests"], r["name"]))
-    return {
+    usage = {
         **totals,
         "targets": out_rows,
         "currency": currency,
         "cost": costs,
         "price_changes": _price_changes(stored, targets),
-        "stored": stored,
     }
+    return usage, stored
 
 
 #: Earlier runs an estimate averages over, newest first.

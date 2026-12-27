@@ -8,7 +8,8 @@ from typing import Any
 from vaelqairn import registry
 from vaelqairn.assessment_sets import holds_secret, module_properties, target_bound
 from vaelqairn.autopilot.actions import ActionError
-from vaelqairn.autopilot.schemas import WebApplication
+from vaelqairn.autopilot.state import SessionState
+from vaelqairn.browser.application import WebApplication
 from vaelqairn.modules.base import EvalModule
 from vaelqairn.scope import Scope
 from vaelqairn.util import name_list
@@ -30,9 +31,10 @@ CATEGORIES = ("security", "evaluation")
 #: Widgets whose value names something of this installation (a target, a prompt set), not a test setting.
 OWN_WIDGETS = ("target", "prompt-set", "model")
 #: What the user answers for or sets for the whole project, although it only shapes the test.
-OWN_PARAMS = ("confirm_scope", "judge_criteria")
-#: Form hints with the same meaning, or of settings that act on the system.
-OWN_HINTS = ("x-danger", "x-channels", "x-secret", "x-into")
+OWN_PARAMS = ("confirm_scope",)
+#: Form hints with the same meaning (``x-detection``: the project's judge criteria), or of settings that
+#: act on the system.
+OWN_HINTS = ("x-danger", "x-channels", "x-secret", "x-into", "x-detection")
 
 
 @dataclass(frozen=True)
@@ -93,7 +95,7 @@ def settable_params(module_id: str) -> dict[str, dict[str, Any]]:
 def given_params(
     module_id: str,
     target_id: str,
-    state: dict[str, Any],
+    state: SessionState,
     web: WebApplication | None,
     app_model: dict[str, Any] | None = None,
 ) -> dict[str, Any]:

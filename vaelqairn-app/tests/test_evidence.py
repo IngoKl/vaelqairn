@@ -16,8 +16,8 @@ import pytest
 from vaelqairn import attachments
 from vaelqairn.api import attachments as attachments_api
 from vaelqairn.db import Database
-from vaelqairn.security import cvss
-from vaelqairn.security.owasp import asi_for
+from vaelqairn.taxonomy import cvss
+from vaelqairn.taxonomy.owasp import asi_for
 
 from .conftest import Api
 

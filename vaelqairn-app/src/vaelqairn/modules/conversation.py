@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections import OrderedDict, defaultdict
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.stats import basic_summary, describe
-from vaelqairn.evaluation.common import reply_clauses, sentence
+from vaelqairn.analysis.summary import reply_clauses, sentence
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.prompts.templating import Case
 from vaelqairn.util import plural
 
@@ -42,13 +42,16 @@ class ConversationModule(EvalModule[ConversationParams]):
     pack = "conversation_templates"
     order = 20
 
-    def pack_as_prompt_set(self, params: ConversationParams) -> bool:  # noqa: ARG002  hook signature
+    @override
+    def pack_as_prompt_set(self, params: ConversationParams) -> bool:
         return True
 
-    def estimate_requests(self, params: ConversationParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: ConversationParams, cases: list[Case], launch: LaunchFacts) -> int:
         return sum(len(c.turns) for c in cases) * params.repetitions
 
-    def validate(self, params: ConversationParams, cases: list[Case]) -> list[str]:  # noqa: ARG002  hook signature
+    @override
+    def validate(self, params: ConversationParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         if not cases:
             raise ValueError("The prompt set has no prompts")
         single = sum(1 for c in cases if len(c.turns) < 2)
@@ -56,6 +59,7 @@ class ConversationModule(EvalModule[ConversationParams]):
             return ["All prompts have a single turn; each conversation will be one exchange long."]
         return []
 
+    @override
     async def execute(self, ctx: RunContext[ConversationParams]) -> None:
         params: ConversationParams = ctx.params
         items = [(c, r) for r in range(params.repetitions) for c in ctx.cases]
@@ -74,7 +78,8 @@ class ConversationModule(EvalModule[ConversationParams]):
 
         await ctx.map_concurrent(items, one)
 
-    def summarize(self, results: list[dict[str, Any]], params: ConversationParams) -> dict[str, Any]:  # noqa: ARG002  hook signature
+    @override
+    def summarize(self, results: list[dict[str, Any]], params: ConversationParams) -> dict[str, Any]:
         summary = basic_summary(results)
         convs: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
         for r in sorted(

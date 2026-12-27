@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,9 +16,11 @@ from vaelqairn.api.deps import (
     AppState,
     attachment,
     bad_request,
+    get_or_404,
     not_found,
     safe_filename,
     sse_event,
+    sse_live,
     sse_response,
     state,
 )
@@ -59,10 +60,7 @@ async def browser() -> BrowserOut:
 
 
 async def _session_or_404(s: AsyncSession, session_id: str) -> AutopilotSession:
-    session = await s.get(AutopilotSession, session_id)
-    if session is None:
-        raise not_found("Autopilot session not found")
-    return session
+    return await get_or_404(s, AutopilotSession, session_id, "Autopilot session")
 
 
 async def _names(s: AsyncSession, sessions: list[AutopilotSession]) -> dict[str, str]:
@@ -151,6 +149,11 @@ async def get_screenshot(session_id: str, step_id: int, st: AppState = Depends(s
     )
 
 
+def _ended(event: dict[str, Any]) -> bool:
+    """Whether the event says that the session is over."""
+    return event["type"] == "session" and event["session"]["status"] not in AUTOPILOT_ACTIVE
+
+
 @router.get("/{session_id}/events")
 async def session_events(
     session_id: str, request: Request, st: AppState = Depends(state)
@@ -170,15 +173,8 @@ async def session_events(
             yield sse_event({"type": "snapshot", "session": snapshot})
             if snapshot["status"] not in AUTOPILOT_ACTIVE:
                 return
-            while not await request.is_disconnected():
-                try:
-                    event = await asyncio.wait_for(queue.get(), timeout=15)
-                except TimeoutError:
-                    yield ": keep-alive\n\n"
-                    continue
-                yield sse_event(event)
-                if event["type"] == "session" and event["session"]["status"] not in AUTOPILOT_ACTIVE:
-                    break
+            async for line in sse_live(request, queue, _ended):
+                yield line
         finally:
             st.autopilot.hub.unsubscribe(session_id, queue)
 
@@ -276,19 +272,19 @@ async def delete_session(session_id: str, st: AppState = Depends(state)) -> dict
         if session.status in AUTOPILOT_ACTIVE or session_id in st.autopilot.cleaning:
             raise HTTPException(status_code=409, detail="Stop the session first")
         await s.delete(session)
-    return {"deleted": True}
+    return {"ok": True}
 
 
 @router.get("/{session_id}/export")
 async def export_session(
     session_id: str,
-    format: Literal["md", "json"] = "md",  # noqa: A002  the query parameter every export has
+    fmt: Literal["md", "json"] = Query("md", alias="format"),
     st: AppState = Depends(state),
 ) -> Response:
     """The complete journal: as Markdown, or as JSON with the planner's prompts and replies."""
-    data = await _detail(st, session_id, full=format == "json")
-    name = f"{safe_filename(data['name'], 'autopilot')}.{format}"
-    if format == "json":
+    data = await _detail(st, session_id, full=fmt == "json")
+    name = f"{safe_filename(data['name'], 'autopilot')}.{fmt}"
+    if fmt == "json":
         text = json.dumps({"vaelqairn_autopilot": 1, **data}, ensure_ascii=False, indent=2)
         return Response(text, media_type="application/json", headers=attachment(name))
     async with st.db.session() as s:

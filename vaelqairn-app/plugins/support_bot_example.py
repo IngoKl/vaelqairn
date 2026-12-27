@@ -98,6 +98,7 @@ class SupportBotExample(Connector):
     Config = SupportBotConfig
     # Threads live on the server (thread_id); only the new message is sent, never the history.
     sends_history = False
+    keeps_conversation = True
     credential_fields = ("username", "password")
     # The server generates one reply at a time; parallel requests only queue up there.
     suggested_defaults = {"rate_limit": 20, "rate_unit": "minute", "max_concurrency": 1, "timeout_s": 120}

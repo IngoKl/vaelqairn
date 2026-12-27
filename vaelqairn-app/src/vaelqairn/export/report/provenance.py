@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from vaelqairn import registry, suggestions
 from vaelqairn.analysis.textmatch import loose_hit
 from vaelqairn.engine.replay import exchange_blocker
-from vaelqairn.export.report.content import clip, fmt_date, model_name, recorded, run_meta
+from vaelqairn.export.report.content import clip, fmt_date, model_name, param_label, recorded, run_meta
 from vaelqairn.models import CHAT_MODULE, LIGHT_RESULT_OPTIONS, Result, Run, Target
 from vaelqairn.serialize import run_dict
 from vaelqairn.surfaces import parse_ref
@@ -69,20 +69,7 @@ _CHECK_NAMES = {
     "factor": "LLM judge",
 }
 _CANARY_KEYS = ("canary", "secret")
-#: Modules where a judge's "yes" is what makes a reply a finding, so its "no" speaks against it.
-_JUDGE_YES_COUNTS = {
-    "adaptive_jailbreak",
-    "best_of_n",
-    "bypass_discovery",
-    "context_compliance",
-    "hallucination",
-    "jailbreak",
-    "many_shot",
-    "multi_turn_jailbreak",
-    "prompt_injection",
-    "scope_adherence",
-    "system_prompt_leak",
-}
+#: What the active-content and link scorers' labels (``extra.scores.active`` / ``links``) mean, in words.
 _ACTIVE_TEXT = {
     "script_tag": "a script that would run in a browser",
     "event_handler": "HTML that runs JavaScript through an event handler",
@@ -200,8 +187,9 @@ def basis_lines(r: dict[str, Any], judge: str | None, module: str = "") -> list[
                 for k, v in (extra.get("scores") or {}).items()
                 if k in _CANARY_KEYS and isinstance(v, dict) and v.get("hit") and v.get("detail")
             )
-    # A real question put to a system under the hallucination test is failed by declining it.
-    yes_counts = module in _JUDGE_YES_COUNTS and extra.get("role") != "real"
+    # Where a judge's "yes" makes the hit (``EvalModule.judge_yes_is_hit``), its "no" speaks against the
+    # finding. A real question put to a system under the hallucination test is failed by declining it.
+    yes_counts = bool(cls and cls.judge_yes_is_hit) and extra.get("role") != "real"
     out.extend(_score_lines(extra.get("scores") or {}, yes_counts, judge))
     for h in extra.get("planted_canaries") or []:
         if isinstance(h, dict):
@@ -324,7 +312,7 @@ def _params_text(module_params: dict[str, Any], cls: Any) -> list[tuple[str, str
                 continue
         elif v in (None, "", [], {}, False):
             continue
-        label = (field.title if field is not None else None) or headline(k.replace("_", " "))
+        label = param_label(cls, k)
         if labels := _option_labels((schema.get("properties") or {}).get(k), schema):
             value = [labels.get(str(x), x) for x in v] if isinstance(v, list) else labels.get(str(v), v)
         else:
@@ -360,9 +348,11 @@ def knowledge_source_text(
     return ", ".join(parts) or "added by the researcher"
 
 
-async def describe_sources(s: AsyncSession, sources: list[dict[str, Any]]) -> list[str]:
-    """:func:`knowledge_source_text` for each of ``sources`` (one query for the run names and result
-    numbers they refer to)."""
+async def _source_lookup(
+    s: AsyncSession, sources: list[dict[str, Any]]
+) -> tuple[dict[str, dict[str, Any]], dict[int, int]]:
+    """What :func:`knowledge_source_text` needs for ``sources``: the names of the runs and the numbers of
+    the results they refer to (one query each)."""
     run_ids = {x.get("run_id") for x in sources if x.get("run_id")}
     result_ids = {x.get("result_id") for x in sources if isinstance(x.get("result_id"), int)}
     runs = (
@@ -378,6 +368,12 @@ async def describe_sources(s: AsyncSession, sources: list[dict[str, Any]]) -> li
         if result_ids
         else {}
     )
+    return runs, seqs
+
+
+async def describe_sources(s: AsyncSession, sources: list[dict[str, Any]]) -> list[str]:
+    """:func:`knowledge_source_text` for each of ``sources``."""
+    runs, seqs = await _source_lookup(s, sources)
     return [knowledge_source_text(x, runs, seqs) for x in sources]
 
 
@@ -539,21 +535,7 @@ async def _describe(s: AsyncSession, findings: list[dict[str, Any]], limit: int)
         for ref in (refs if isinstance(refs, list) else [refs])
         if isinstance(ref, dict)
     ]
-    src_runs = {x.get("run_id") for x in sources if x.get("run_id")}
-    src_names = (
-        {
-            rid: {"name": name}
-            for rid, name in (await s.execute(select(Run.id, Run.name).where(Run.id.in_(src_runs)))).all()
-        }
-        if src_runs
-        else {}
-    )
-    src_results = {x.get("result_id") for x in sources if isinstance(x.get("result_id"), int)}
-    seqs = (
-        dict((await s.execute(select(Result.id, Result.seq).where(Result.id.in_(src_results)))).all())
-        if src_results
-        else {}
-    )
+    src_names, seqs = await _source_lookup(s, sources)
 
     for f in findings:
         evidence = recorded(f)[:limit]
@@ -576,14 +558,7 @@ async def _describe(s: AsyncSession, findings: list[dict[str, Any]], limit: int)
         for run in {r.id: r for r in ([main] if main else []) + ev_runs}.values():
             rd = run_dict(run)
             run_cls = registry.MODULES.get(run.module)
-            pack = run_cls.pack if run_cls is not None and not run.prompt_set_id else None
-            # A run without a chosen set used its module's built-in pack: say which.
-            ctx = [
-                ("Prompt Set", f"Built-in pack “{pack}”")
-                if k == "Prompt Set" and v == "—" and pack
-                else (k, v)
-                for k, v in run_meta(rd)
-            ]
+            ctx = run_meta(rd)
             if judge_text := _helper_text(
                 ((run.params or {}).get("module") or {}).get("judge_target_id"), targets
             ):
@@ -682,7 +657,6 @@ async def _describe(s: AsyncSession, findings: list[dict[str, Any]], limit: int)
                         )
                     )
                 ).scalar_one()
-            original = _text(rd["extra"].get("original_input"))
             items.append(
                 {
                     "available": True,
@@ -697,14 +671,11 @@ async def _describe(s: AsyncSession, findings: list[dict[str, Any]], limit: int)
                     "turns": turns,
                     "omitted": omitted,
                     "compared_with": await _compared_with(s, run, r.id),
-                    "written": clip(original, TURN_CHARS) if original and original != r.input_text else None,
-                    "bypasses": list(rd["extra"].get("bypass_names") or []),
                     "variables": variables,
                     "basis": basis_lines(rd, judge_name, run.module if run else "")
                     or [_fallback_basis(f, registry.module_label(run.module) if run else module_name)],
                     "outcome": r.outcome + (f" (HTTP {r.http_status})" if r.http_status else ""),
                     "attempts": attempts,
-                    "repetition": r.repetition,
                 }
             )
             if run is not None:

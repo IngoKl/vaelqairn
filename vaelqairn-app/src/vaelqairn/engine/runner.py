@@ -9,7 +9,7 @@ import weakref
 from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable
 from itertools import batched
-from typing import Any
+from typing import Any, override
 
 import httpx
 from sqlalchemy import func, select, update
@@ -21,6 +21,9 @@ from vaelqairn.analysis.embeddings import EmbeddingError, embed_texts
 from vaelqairn.analysis.outcomes import answered_requests, result_status
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.verdicts import detector_verdicts, row_memo
+from vaelqairn.beacon import manager as beacon_manager  # looked up when used: the listener comes and goes
+from vaelqairn.beacon.access import BeaconAccess
+from vaelqairn.beacon.store import reconcile_results
 from vaelqairn.channels import target_channels
 from vaelqairn.connectors.base import Connector
 from vaelqairn.connectors.http import HttpFactory
@@ -29,7 +32,9 @@ from vaelqairn.conversations import ONE_BY_ONE, SHARED, SHARED_WARNING
 from vaelqairn.costs import PRICE_FIELDS, price_of
 from vaelqairn.db import SQL_CHUNK, Database, rowcount
 from vaelqairn.detection import signatures_of
-from vaelqairn.engine.conversation import ConnectorSession, RequestCapReached, UsageLedger
+from vaelqairn.digest import partial_note
+from vaelqairn.engine.conversation import ConnectorSession, UsageLedger
+from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.engine.events import EventHub
 from vaelqairn.engine.launch import (
     LaunchError,
@@ -40,13 +45,13 @@ from vaelqairn.engine.launch import (
     check_param_names,
     identity_of,
     load_ref,
+    run_refs,
     tested_refs,
 )
 from vaelqairn.engine.limiter import PacingPool, SurfaceActivity, SurfaceUse, Turns
 from vaelqairn.engine.replay import execute_replay, replay_summary
 from vaelqairn.models import (
     ACTIVE_STATUSES,
-    FINAL_STATUSES,
     INTERRUPTED_ERROR,
     LIGHT_RESULT_OPTIONS,
     UNFINISHED_STATUSES,
@@ -73,22 +78,10 @@ from vaelqairn.secrets import (
 from vaelqairn.security.bypasses import BypassCatalog
 from vaelqairn.security.manual import apply_manual_verdicts
 from vaelqairn.serialize import result_dict, run_dict
-from vaelqairn.surfaces import Surface, get_surface, parse_ref, ref_surface
+from vaelqairn.surfaces import Surface, get_surface, parse_ref
 from vaelqairn.util import jsonable, name_list, now_iso
 
 log = logging.getLogger("vaelqairn.runner")
-
-__all__ = [
-    "ACTIVE_STATUSES",
-    "FINAL_STATUSES",
-    "DbRecorder",
-    "RunManager",
-    "insert_result",
-    "outcome_totals",
-    "partial_note",
-    "shared_summary",
-    "with_partial_note",
-]
 
 #: Modules whose result is a timing or a limit, which other traffic on the same system distorts.
 TIMING_MODULES = ("performance_benchmark", "limits", "consumption")
@@ -111,33 +104,8 @@ def _no_request_succeeded(summary: dict[str, Any] | None) -> bool:
     return int(totals.get("total") or 0) > 0 and not answered_requests(totals)
 
 
-#: Why a run that ended with one of these statuses covers only part of its test.
-_PARTIAL_REASONS = {
-    "stopped": "it stopped early",
-    "cancelled": "it was cancelled",
-    "interrupted": "the app stopped while it ran",
-    "failed": "it failed",
-}
-
-
-def partial_note(status: str | None, done: int | None, planned: int | None) -> str:
-    """One sentence saying that a run ended early and covers part of its test (empty for a run that
-    finished): its rates read like those of a complete run otherwise. ``done``: results recorded;
-    ``planned``: the launch estimate (``progress_total``, already capped at the request cap)."""
-    reason = _PARTIAL_REASONS.get(status or "")
-    if reason is None:
-        return ""
-    done = int(done or 0)
-    planned = int(planned or 0)
-    if planned > done:
-        counts = f"{done:,} of an estimated {planned:,} results were recorded"
-    else:
-        counts = f"{done:,} {'result was' if done == 1 else 'results were'} recorded"
-    return f"Partial run: {reason}; {counts}, so its rates and findings cover only part of the test."
-
-
 def with_partial_note(summary: dict[str, Any], status: str | None, done: int, planned: int) -> dict[str, Any]:
-    """``summary`` with :func:`partial_note` as its first warning and ``summary.partial`` set (for a run
+    """``summary`` with :func:`~vaelqairn.digest.partial_note` as its first warning and ``summary.partial`` set (for a run
     that ended early; a finished run's summary is returned unchanged)."""
     note = partial_note(status, done, planned)
     if not note:
@@ -173,6 +141,24 @@ def with_conversation_note(summary: dict[str, Any], params: dict[str, Any] | Non
         rest = [w for w in summary.get("warnings") or [] if w != SHARED_WARNING]
         summary["warnings"] = [SHARED_WARNING, *rest]
     return summary
+
+
+def with_run_notes(
+    summary: dict[str, Any],
+    *,
+    status: str | None,
+    done: int,
+    planned: int,
+    module: str,
+    params: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """``summary`` with the warnings that come from the run, not from its module: other runs on its system
+    (:func:`with_shared_note`), one history for all its conversations (:func:`with_conversation_note`) and
+    an early end (:func:`with_partial_note`, first). Every place that stores a summary adds them, as a
+    module's ``summarize`` builds the summary anew each time."""
+    summary = with_shared_note(summary, module, params)
+    summary = with_conversation_note(summary, params)
+    return with_partial_note(summary, status, done, planned)
 
 
 def outcome_totals(results: list[dict[str, Any]]) -> dict[str, Any]:
@@ -267,7 +253,7 @@ def build_summary(
 async def insert_result(s: AsyncSession, run_id: str, row: dict[str, Any]) -> Result:
     """Write one result row: the one way results are stored (``DbRecorder.save`` for runs, the chat
     engine for chat sessions). The row is checked for the project's planted canaries
-    (``canaries.mark_row``) and its detection (``detection.mark_row``: the target's block signatures,
+    (``canaries.mark_row``, then ``canaries.drop_typed_earlier``) and its detection (``detection.mark_row``: the target's block signatures,
     secret scan, patterns) first; knowledge suggestions for new detected values follow the insert.
     ``row`` is updated in place (storable values, the checks' additions).
 
@@ -296,6 +282,7 @@ async def insert_result(s: AsyncSession, run_id: str, row: dict[str, Any]) -> Re
     if ctx is not None:
         has_project = bool(ctx.project_id)
         canaries.mark_row(row, canaries.active(ctx.canaries, ctx.target_id) if has_project else [])
+        await canaries.drop_typed_earlier(s, run_id, row)
         settings = detection.settings_of(ctx.detection) if has_project else None
         found = detection.mark_row(row, signatures_of(ctx.defaults), settings)
     r = Result(run_id=run_id, **row)
@@ -378,6 +365,7 @@ class DbRecorder(Recorder):
         self.session = session
         self._progress_at = float("-inf")
 
+    @override
     async def save(self, row: dict[str, Any], *, done: int, total: int) -> int:
         now = time.monotonic()
         async with self.m.db.write() as s:
@@ -393,14 +381,17 @@ class DbRecorder(Recorder):
             self.session.observe_result(row)
         return r.id
 
+    @override
     async def attach_extra(self, result_id: int, data: dict[str, Any]) -> None:
         await self.m.update_extras({result_id: data})
 
+    @override
     async def set_total(self, total: int) -> None:
         async with self.m.db.write() as s:
             await s.execute(update(Run).where(Run.id == self.run_id).values(progress_total=total))
         self.m.hub.publish(self.run_id, {"type": "progress", "total": total})
 
+    @override
     def log(self, message: str) -> None:
         # ``ctx.log``: the run log is stored and exported, and a module may log an exception that quotes
         # a credential (an httpx error names the URL, which may carry a key): scrubbed like a record.
@@ -585,10 +576,8 @@ class RunManager:
     async def embed(
         self, target_id: str, model: str, texts: list[str], *, ledger: UsageLedger | None = None
     ) -> list[list[float]]:
-        tid, sid, _account = parse_ref(target_id)
         async with self.db.session() as s:
-            target = await s.get(Target, tid)
-        surface = ref_surface(target, sid) if target is not None else None
+            target, surface = await load_ref(s, target_id)
         if target is None or surface is None:
             raise RuntimeError("Embeddings endpoint not found")
         config = dict(surface.config or {})
@@ -604,7 +593,7 @@ class RunManager:
             # goes into the run log: scrub it like a recorded exchange.
             try:
                 secrets = connector_secrets(build_connector(surface.spec()))
-            except (LaunchError, KeyError):  # an unusable config: nothing was sent
+            except LaunchError:  # an unusable config: nothing was sent
                 secrets = ()
             raise EmbeddingError(scrub(str(e), secrets)) from None
 
@@ -626,10 +615,9 @@ class RunManager:
         concurrency cap, request cap and failure breaker. ``scope``: the project's, for a system under test."""
         tid, sid, account = parse_ref(target_id)
         async with self.db.session() as s:
-            target = await s.get(Target, tid)
+            target, surface = await load_ref(s, target_id)
         if target is None:
             raise RuntimeError(f"Target {tid} not found")
-        surface = ref_surface(target, sid)
         if surface is None:
             raise RuntimeError(f"Surface {sid} of target {target.name} not found")
         defaults = TargetDefaults.model_validate(surface.effective_defaults(target.defaults))
@@ -715,9 +703,14 @@ class RunManager:
                 log += [{"ts": entries[0]["ts"], "message": "Recomputing the summary"}, *entries]
             if log:
                 summary["log"] = log[-MAX_LOG:]
-            summary = with_partial_note(summary, run.status, run.progress_done, run.progress_total)
-            summary = with_shared_note(summary, run.module, run.params)
-            run.summary = summary
+            run.summary = with_run_notes(
+                summary,
+                status=run.status,
+                done=run.progress_done,
+                planned=run.progress_total,
+                module=run.module,
+                params=run.params,
+            )
             run.params = {**(run.params or {}), "module": params.model_dump(mode="json")}
         self.hub.publish(run_id, {"type": "summary"})
         return summary
@@ -748,16 +741,22 @@ class RunManager:
                             select(func.count()).select_from(Result).where(Result.run_id == run_id)
                         )
                     ).scalar_one()
-                    module_name, module_params = run.module, (run.params or {}).get("module") or {}
-                    planned = run.progress_total
+                    module_name, run_params, planned = run.module, run.params, run.progress_total
                 if not recorded:
                     continue
                 module_cls = registry.get_module(module_name)
-                params = module_cls.Params.model_validate(module_params)
+                params = module_cls.Params.model_validate((run_params or {}).get("module") or {})
                 summary = await self._finalize(run_id, module_cls(), params, cancelled=True, post=False)
                 note = "Summarised at start-up from the recorded results; Recompute Summary runs the post-processing"
                 summary["log"] = [*self.logs.pop(run_id, ()), {"ts": now_iso(), "message": note}]
-                summary = with_partial_note(summary, "interrupted", recorded, planned)
+                summary = with_run_notes(
+                    summary,
+                    status="interrupted",
+                    done=recorded,
+                    planned=planned,
+                    module=module_name,
+                    params=run_params,
+                )
                 async with self.db.write() as s:
                     await s.execute(
                         update(Run)
@@ -811,10 +810,7 @@ class RunManager:
             if run is None or not run.target_id:
                 return "", []
             refs = [f"{run.target_id}/{run.surface_id or ''}"]
-            module_params = (run.params or {}).get("module") or {}
-            refs += [
-                v for k, v in module_params.items() if k.endswith("target_id") and isinstance(v, str) and v
-            ]
+            refs += run_refs(run.module, (run.params or {}).get("module"))
             keys = []
             for ref in refs:
                 target, surface = await load_ref(s, ref)
@@ -867,9 +863,9 @@ class RunManager:
         )
         if log_entries:
             summary["log"] = log_entries
-        summary = with_partial_note(summary, status, done, planned)
-        summary = with_shared_note(summary, module_id, run_params)
-        summary = with_conversation_note(summary, run_params)
+        summary = with_run_notes(
+            summary, status=status, done=done, planned=planned, module=module_id, params=run_params
+        )
         async with self.db.write() as s:
             await s.execute(update(Run).where(Run.id == run_id).values(summary=jsonable(summary)))
         self.hub.publish(run_id, {"type": "summary"})
@@ -949,9 +945,6 @@ class RunManager:
             use_surface(session.surface_key)
             info = await session.system_info()
             await self._set(run_id, system_info=info)
-            from vaelqairn.beacon.access import BeaconAccess
-            from vaelqairn.beacon.manager import live_beacon_db
-
             ctx = RunContext(
                 run_id=run_id,
                 params=params,
@@ -973,7 +966,7 @@ class RunManager:
                         proxy=connector.proxy_url,
                         scope=limit,
                     ),
-                    beacon=BeaconAccess(live_beacon_db, run_id=run_id, module=module.id),
+                    beacon=BeaconAccess(beacon_manager.live_beacon_db, run_id=run_id, module=module.id),
                     live_channels=lambda: _live_channels(target),
                 ),
             )
@@ -1076,11 +1069,10 @@ class RunManager:
             ).one_or_none() or (0, {}, "")
         if shared:
             params = {**(params or {}), "shared_surface": shared}
-            summary = with_shared_note(summary, module_id, params)
-        if summary:
-            summary = with_conversation_note(summary, params)
-        if summary:  # a run that ended early says so: its rates would read like a complete run's
-            summary = with_partial_note(summary, status, done, planned)
+        if summary:  # none: the run failed before its module was known
+            summary = with_run_notes(
+                summary, status=status, done=done, planned=planned, module=module_id, params=params
+            )
         final: dict[str, Any] = {
             **({"params": params} if shared else {}),
             "status": status,
@@ -1132,8 +1124,6 @@ class RunManager:
         a no-op for runs without beacon tokens; the system under test is not contacted."""
         if not any((r.get("extra") or {}).get("beacon") for r in results):
             return results
-        from vaelqairn.beacon.store import reconcile_results
-
         try:
             async with self.db.write() as s:
                 updated = await reconcile_results(s, run_id)
@@ -1164,9 +1154,6 @@ class RunManager:
                 else None
             )
         embedded: dict[str, UsageLedger] = {}
-        from vaelqairn.beacon.access import BeaconAccess
-        from vaelqairn.beacon.manager import live_beacon_db
-
         ctx = PostContext(
             cancelled=cancelled,
             run_id=run_id,
@@ -1180,7 +1167,7 @@ class RunManager:
             aux=AuxSessions(lambda tid: self.open_aux_session(tid, lambda m: self.log(run_id, m))),
             # The run's snapshotted custom bypasses, as in its RunContext (also on a recompute).
             bypasses=BypassCatalog((run_params or {}).get("bypass_catalog") or []),
-            beacon=BeaconAccess(live_beacon_db, run_id=run_id, module=module.id),
+            beacon=BeaconAccess(beacon_manager.live_beacon_db, run_id=run_id, module=module.id),
             scope=limit,
         )
         try:

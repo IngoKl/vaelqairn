@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from vaelqairn.export.report import module_label, render_html, render_markdown
+from vaelqairn.export.report import render_html, render_markdown
 from vaelqairn.export.report.note_html import note_html
+from vaelqairn.registry import module_label
 
 from .conftest import Api
 from .test_security import VULN
@@ -329,6 +330,93 @@ def test_report_labels_match_the_run_page():
     assert [k for k, _ in module_metrics({"metrics": counts})] == ["attempts"]
 
 
+def test_report_label_tables_mirror_the_frontend():
+    """``humanize`` exists twice (reports here, the run page in ``frontend/src/lib/utils.ts``): the word
+    lists both read must stay the same, and both must make the same label of the sample keys the
+    frontend's test asserts, or a metric is named differently in the report."""
+    import re
+    from pathlib import Path
+
+    from vaelqairn.export.report.content import COMPOUNDS, METRIC_LABELS, humanize
+    from vaelqairn.jsonschema import ACRONYMS
+
+    frontend = Path(__file__).parents[1] / "frontend" / "src"
+    utils = (frontend / "lib" / "utils.ts").read_text(encoding="utf-8")
+    security = (frontend / "modules" / "security.tsx").read_text(encoding="utf-8")
+
+    def after(text: str, start: str, end: str) -> str:
+        return text.split(start, 1)[1].split(end, 1)[0]
+
+    quoted = re.compile(r"'([^']*)'")
+    entry = re.compile(r"(\w+): '([^']*)'")
+    assert tuple(quoted.findall(after(utils, "const COMPOUNDS = [", "]"))) == COMPOUNDS
+    assert dict(entry.findall(after(utils, "const ACRONYMS: Record<string, string> = {", "\n}"))) == ACRONYMS
+    assert dict(entry.findall(after(security, "const METRIC_LABELS = {", "}"))) == METRIC_LABELS
+    tests = (frontend / "lib" / "utils.test.ts").read_text(encoding="utf-8")
+    samples = dict(entry.findall(after(tests, "const HUMANIZE_SAMPLES: Record<string, string> = {", "\n}")))
+    assert len(samples) >= 12 and {"latency_p50_ms", "server_ms_p50", "tokens_per_s_mean"} <= samples.keys()
+    assert {key: humanize(key) for key in samples} == samples
+
+
+def test_both_reports_take_their_content_from_one_place():
+    """The Markdown report listed a judge by its id and worded evidence labels differently: what a
+    report says is decided once (``content``), the two formats only render it."""
+    run = {
+        "id": "r1",
+        "name": "Run",
+        "module": "jailbreak",
+        "status": "completed",
+        "target_name": "T",
+        "params": {"module": {"judge_target_id": "t-judge"}},
+    }
+    usage_total = {"requests": 1, "tokens_in": 1, "tokens_out": 1, "estimated": 0, "exchanges": 1}
+    usage = {
+        "total": usage_total,
+        "helper": {"requests": 0},
+        "currency": "USD",
+        "targets": [
+            {
+                "target_id": "t-judge",
+                "name": "Judge One",
+                "role": "helper",
+                "total": usage_total,
+                "cost": {"amount": None, "unpriced_targets": 0, "estimated": False},
+            }
+        ],
+    }
+    item = {
+        "available": True,
+        "seq": 4,
+        "run_name": "Run",
+        "when": "",
+        "expected": "Paris",
+        "attempts": 3,
+        "turns": [{"role": "user", "text": "q"}, {"role": "assistant", "text": "a"}],
+        "compared_with": {"label": "the plain request", "sent": "s", "reply": "r"},
+        "basis": ["because"],
+    }
+    finding = {
+        "title": "F",
+        "severity": "high",
+        "status": "open",
+        "evidence": [{"run_id": "r1", "result_id": 1}],
+        "provenance": {"detected_by": "x", "runs": [], "items": [item], "reproduce": []},
+    }
+    kwargs = {"findings": [finding], "usage": usage}
+    html = render_html({"name": "P"}, [(run, [])], **kwargs)
+    md = render_markdown({"name": "P"}, [(run, [])], **kwargs)
+    for text in (html, md):
+        assert "Judge One" in text and "t-judge" not in text
+        for label in (
+            "Expected Answer",
+            "Attempts of This Prompt in the Run",
+            "Compared With",
+            "Why It Counts",
+        ):
+            assert label in text, label
+        assert "Evidence 1 · result" in text
+
+
 def test_report_numbers_round_like_the_ui_and_differences_read_in_points():
     """Ties round away from zero as the UI's ``toFixed`` does (1 of 8 is 13%, not Python's 12%), and a
     difference of two rates is in percentage points, not a relative "%"."""
@@ -399,7 +487,7 @@ def test_overview_counts_blocked_requests_apart_from_failures():
     md = render_markdown({"name": "P"}, [(run, [])])
     assert "<th>Failed</th><th>Blocked</th>" in html and "Error Rate" not in html
     assert '<td class="num">10.0%</td><td class="num">4</td>' in html
-    assert "| Failed Rate | Blocked |" in md and "| 10.0% | 4 |" in md
+    assert "| Failed | Blocked |" in md and "| 10.0% | 4 |" in md
     assert "50.0%" not in html + md  # the stored error rate counted the blocks too
     # A run stored before outcome totals keeps its error rate; the blocked count is unknown.
     old = {**run, "summary": {"metrics": {"error_rate": 0.25}}}

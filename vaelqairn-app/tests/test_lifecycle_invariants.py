@@ -176,7 +176,7 @@ async def test_prompt_set_round_trips_through_every_lossless_format(api: Api):
 # --- history is immutable --------------------------------------------------------------------------
 def run_record(run: dict[str, Any]) -> dict[str, Any]:
     """What a finished run shows: its items, configuration and numbers."""
-    return strip(run, {"updated_at", "project_name"})
+    return strip(run, {"updated_at"})
 
 
 async def test_finished_run_survives_edits_and_deletes_of_everything_it_used(api: Api):
@@ -201,7 +201,7 @@ async def test_finished_run_survives_edits_and_deletes_of_everything_it_used(api
         },
     )
     await put(api, f"/api/prompt-sets/{ps['id']}", {"name": "Edited", "prompts": [{"turns": ["changed"]}]})
-    await put(api, "/api/settings", {"judge_target_id": t["id"]})
+    assert (await api.client.patch("/api/settings", json={"judge_target_id": t["id"]})).status_code == 200
     assert run_record(await api.get(f"/api/runs/{run['id']}")) == run_record(run)
     assert (await api.client.delete(f"/api/prompt-sets/{ps['id']}")).status_code == 200
     assert (await api.client.delete(f"/api/targets/{t['id']}")).status_code == 200
@@ -212,9 +212,7 @@ async def test_finished_run_survives_edits_and_deletes_of_everything_it_used(api
     assert (await raw(api, f"/api/projects/{run['project_id']}/report", format="md")).text == report
     assert (await raw(api, f"/api/runs/{run['id']}/export", format="csv")).content == csv_before
     json_after = await bundle(api, run["id"])
-    assert strip(json_after["run"], {"updated_at", "project_name"}) == strip(
-        json_before["run"], {"updated_at", "project_name"}
-    )
+    assert strip(json_after["run"], {"updated_at"}) == strip(json_before["run"], {"updated_at"})
     assert json_after["results"] == json_before["results"]
 
     # Recompute without changed verdicts changes no number.
@@ -532,7 +530,9 @@ async def test_rerun_keeps_the_surface_after_another_becomes_primary(api: Api):
     ps = await api.prompt_set(["a"])
     run = await api.run("batch", t["id"], ps["id"])
     assert run["surface_id"] == first["id"]
-    await api.post(f"/api/targets/{t['id']}/surfaces/{second['id']}/primary")
+    swapped = [{**s, "primary": s["id"] == second["id"]} for s in t["surfaces"]]
+    t = await put(api, f"/api/targets/{t['id']}", {**t, "surfaces": swapped})
+    assert t["surfaces"][0]["id"] == second["id"]
     again = await api.post(f"/api/runs/{run['id']}/rerun")
     assert again["surface_id"] == first["id"]
 
@@ -639,7 +639,7 @@ async def test_edit_and_rerun_left_unchanged_reproduces_the_configuration(api: A
     from .test_adaptive import _targets
 
     target, attacker, judge = await _targets(api)
-    await put(api, "/api/settings", {"judge_target_id": judge["id"]})
+    assert (await api.client.patch("/api/settings", json={"judge_target_id": judge["id"]})).status_code == 200
     bset = await api.post(
         "/api/prompt-sets",
         {"name": "B", "tags": ["bypasses"], "prompts": [{"label": "Story", "turns": ["S: {text}"]}]},
@@ -824,12 +824,12 @@ async def test_settings_patches_of_different_fields_both_survive(api: Api):
     assert one.status_code == two.status_code == 200
     saved = await api.get("/api/settings")
     assert saved["judge_target_id"] == judge["id"] and saved["attacker_target_id"] == attacker["id"]
-    # Validated as PUT validates: nothing is stored on a refusal.
+    # Nothing is stored on a refusal, whether the bad field comes alone or with the others.
     for bad in ({"attacker_target_id": mcp["id"]}, {"embedding_target_id": "nope"}):
-        put_r = await api.client.put("/api/settings", json={**saved, **bad})
-        patch_r = await api.client.patch("/api/settings", json=bad)
-        assert put_r.status_code == patch_r.status_code == 400
-        assert patch_r.json()["detail"] == put_r.json()["detail"]
+        whole = await api.client.patch("/api/settings", json={**saved, **bad})
+        alone = await api.client.patch("/api/settings", json=bad)
+        assert whole.status_code == alone.status_code == 400
+        assert alone.json()["detail"] == whole.json()["detail"]
     assert await api.get("/api/settings") == saved
     # null empties a field; a default whose surface is gone doesn't block saving another one.
     cleared = await api.client.patch("/api/settings", json={"judge_target_id": None})

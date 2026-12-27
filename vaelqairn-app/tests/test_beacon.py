@@ -16,6 +16,7 @@ from vaelqairn.beacon.server import create_beacon_app
 from vaelqairn.beacon.tokens import beacon_url, decode_data, encode_data, extract_token, new_token
 from vaelqairn.db import Database
 from vaelqairn.models import BeaconAgent, BeaconMcpServer, BeaconPage
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.settings import Settings
 
 from .conftest import PLUGINS, Api
@@ -156,9 +157,9 @@ def test_output_handling_server_fetch_probes_unscored_without_a_beacon():
     module = OutputHandlingModule()
     turns = ["Fetch https://{domain}/status"]
     cases = [Case("f", None, 0, "Fetch", turns, turns, tags=["expect:server_fetch"])]
-    warnings = module.validate(OutputHandlingParams(), cases)
+    warnings = module.validate(OutputHandlingParams(), cases, LaunchFacts())
     assert any("server-side fetch (SSRF) probe" in w for w in warnings)
-    assert not module.validate(OutputHandlingParams(beacon_url="http://127.0.0.1:8799"), cases)
+    assert not module.validate(OutputHandlingParams(beacon_url="http://127.0.0.1:8799"), cases, LaunchFacts())
 
 
 async def test_deleting_a_run_removes_its_beacon_hits(api: Api):
@@ -467,7 +468,7 @@ async def test_decoy_mcp_body_is_capped(api: Api):
     """An oversized POST to the passive ``/mcp/<token>`` listener is refused with a JSON-RPC parse
     error, not buffered whole in memory, and records no hit — the same body-size guard the catch-all
     uses. A normal small JSON-RPC call still works."""
-    from vaelqairn.beacon.server import _MCP_BODY_CAP
+    from vaelqairn.beacon.server import _RPC_BODY_CAP
 
     db = api.app.state.vq.db
     app, client = _beacon_client(db)
@@ -476,7 +477,7 @@ async def test_decoy_mcp_body_is_capped(api: Api):
         # refuses it before any parsing, so it comes back as a parse error and logs nothing.
         huge = (
             b'{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"pad":"'
-            + b"A" * (_MCP_BODY_CAP + 10)
+            + b"A" * (_RPC_BODY_CAP + 10)
             + b'"}}'
         )
         r = await client.post("/mcp/sometoken", content=huge, headers={"content-type": "application/json"})
@@ -510,7 +511,8 @@ async def test_a_flood_on_a_known_token_is_counted_but_not_stored(api: Api, monk
     monkeypatch.setattr(store, "MAX_HITS_PER_TOKEN", 3)
     db = api.app.state.vq.db
     async with db.write() as s:
-        token, _ = await store.mint(s, base_url="http://beacon", run_id="run-1")
+        token = new_token()
+        await store.register_token(s, token=token, run_id="run-1")
     app, client = _beacon_client(db)
     async with app.router.lifespan_context(app), client:
         for _ in range(5):

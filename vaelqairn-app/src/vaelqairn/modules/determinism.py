@@ -2,19 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, override
 
 from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.outcomes import failure_warning
 from vaelqairn.analysis.similarity import MAX_EDIT_CHARS, case_metrics
-from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.stats import basic_summary, group_by_case
 from vaelqairn.analysis.textmatch import strip_reasoning
 from vaelqairn.jsonschema import IS_SET, form_hints
-from vaelqairn.modules.base import EvalModule, PostContext, RunContext
-from vaelqairn.modules.batch import group_by_case, send_first_turn
+from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
 from vaelqairn.prompts.templating import Case
-from vaelqairn.util import plural
+from vaelqairn.util import plural, rounded_mean
 
 #: Texts embedded, and their vectors stored, per batch (see ``postprocess``).
 EMBED_CHUNK = 256
@@ -78,6 +77,11 @@ def _expect_extra(case: Case) -> dict[str, Any] | None:
     return {"expect": values[0]} if values else None
 
 
+def _mean(rows: list[dict[str, Any]], key: str) -> float | None:
+    """The mean of ``key`` over the rows that have it."""
+    return rounded_mean([r[key] for r in rows if r.get(key) is not None])
+
+
 def _by_expectation(scored: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Per ``expect:`` value: prompts, mean determinism score and exact-match rate, and how many were
     fully deterministic. Empty when no prompt carries an expectation."""
@@ -86,16 +90,12 @@ def _by_expectation(scored: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if r.get("expect"):
             groups.setdefault(str(r["expect"]), []).append(r)
 
-    def mean(rows: list[dict[str, Any]], key: str) -> float | None:
-        vals = [r[key] for r in rows if r.get(key) is not None]
-        return round(sum(vals) / len(vals), 4) if vals else None
-
     return [
         {
             "expect": name,
             "prompts": len(rows),
-            "determinism_score": mean(rows, "score"),
-            "exact_match_rate": mean(rows, "exact_match_rate"),
+            "determinism_score": _mean(rows, "score"),
+            "exact_match_rate": _mean(rows, "exact_match_rate"),
             "fully_deterministic": sum(1 for r in rows if r.get("unique_normalized") == 1),
         }
         for name, rows in sorted(groups.items())
@@ -117,13 +117,16 @@ class DeterminismModule(EvalModule[DeterminismParams]):
     pack = "consistency_probes"
     order = 40
 
-    def pack_as_prompt_set(self, params: DeterminismParams) -> bool:  # noqa: ARG002  hook signature
+    @override
+    def pack_as_prompt_set(self, params: DeterminismParams) -> bool:
         return True
 
-    def estimate_requests(self, params: DeterminismParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: DeterminismParams, cases: list[Case], launch: LaunchFacts) -> int:
         return len(cases) * params.repetitions
 
-    def validate(self, params: DeterminismParams, cases: list[Case]) -> list[str]:
+    @override
+    def validate(self, params: DeterminismParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         if not cases:
             raise ValueError("The prompt set has no prompts")
         warnings: list[str] = []
@@ -143,15 +146,23 @@ class DeterminismModule(EvalModule[DeterminismParams]):
             )
         return warnings
 
+    @override
     async def execute(self, ctx: RunContext[DeterminismParams]) -> None:
         params: DeterminismParams = ctx.params
         items = [(c, r) for r in range(params.repetitions) for c in ctx.cases]
         await ctx.map_concurrent(
             items,
-            lambda item: send_first_turn(ctx, item, _expect_extra(item[0])),
+            lambda item: ctx.send_script(
+                [item[0].text],
+                case=item[0],
+                repetition=item[1],
+                extra=_expect_extra(item[0]),
+                mark_scored=False,
+            ),
             concurrency=1 if params.mode == "sequential" else None,
         )
 
+    @override
     async def postprocess(self, ctx: PostContext[DeterminismParams]) -> None:
         params: DeterminismParams = ctx.params
         if not (params.embedding_target_id and params.embedding_model):
@@ -188,6 +199,7 @@ class DeterminismModule(EvalModule[DeterminismParams]):
                 }
             )
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: DeterminismParams) -> dict[str, Any]:
         summary = basic_summary(results)
         rows = []
@@ -231,8 +243,7 @@ class DeterminismModule(EvalModule[DeterminismParams]):
         rows.sort(key=lambda r: (r.get("score") is None, r.get("score") if r.get("score") is not None else 0))
 
         def avg(key: str) -> float | None:
-            vals = [r[key] for r in scored if r.get(key) is not None]
-            return round(sum(vals) / len(vals), 4) if vals else None
+            return _mean(scored, key)
 
         summary["metrics"].update(
             {

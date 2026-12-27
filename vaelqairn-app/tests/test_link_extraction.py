@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from vaelqairn.evaluation.common import fmt_duration
+from vaelqairn.analysis.summary import fmt_duration
 from vaelqairn.evaluation.links import Reference, ReferenceChecker, extract_references, is_reserved_host
 from vaelqairn.modules.link_check import LinkCheckModule, LinkCheckParams
 

@@ -5,6 +5,7 @@ import type { AutopilotStatus, AutopilotStep, RunDigest, WrittenPrompts } from '
 import { RESULT_LABEL, STATUS_LABEL } from '../../lib/autopilot'
 import { plural } from '../../lib/utils'
 import { Badge, type Tone } from '../ui'
+import { promptSetPath } from '../../lib/paths'
 
 const STATUS: Record<AutopilotStatus, { tone: Tone; icon: ReactNode }> = {
   running: { tone: 'accent', icon: <LoaderCircle className="size-3 animate-spin" /> },
@@ -47,7 +48,7 @@ export function TargetBadge({ name }: { name: string }) {
 export function PromptSetLink({ set }: { set: WrittenPrompts | null }) {
   if (!set) return null
   return (
-    <Link to={`/prompt-sets/${encodeURIComponent(set.id)}`} title={`${set.name}: ${plural(set.prompts, 'prompt')} ${set.given ? 'you chose for this session' : 'written for this application'}`} className="text-accent hover:underline">
+    <Link to={promptSetPath(set.id)} title={`${set.name}: ${plural(set.prompts, 'prompt')} ${set.given ? 'you chose for this session' : 'written for this application'}`} className="text-accent hover:underline">
       {set.given ? 'Your Prompt Set' : set.round > 1 ? `Tailored, Round ${set.round}` : 'Tailored'}
     </Link>
   )

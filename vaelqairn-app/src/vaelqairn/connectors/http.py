@@ -1,4 +1,5 @@
-"""HTTP helpers shared by connectors: client factory, SSE parsing, error mapping, redaction."""
+"""HTTP helpers shared by connectors: client factory, reading a response (size cap, SSE), error mapping,
+redaction. Reading JSON is in :mod:`.json_values`, JMESPath lookups in :mod:`.json_paths`."""
 
 from __future__ import annotations
 
@@ -6,7 +7,6 @@ import asyncio
 import email.utils
 import importlib.util
 import ipaddress
-import json
 import math
 import os
 import re
@@ -16,17 +16,16 @@ import urllib.request
 from collections.abc import AsyncIterator, Callable, Iterable
 from datetime import UTC
 from functools import lru_cache
-from typing import Annotated, Any
+from typing import Annotated, Any, override
 
 import httpx
-import jmespath
-from jmespath.exceptions import JMESPathError
 from pydantic import AfterValidator
 
 from vaelqairn import __version__
-from vaelqairn.connectors.base import MAX_TOKEN_COUNT, ConnectorError, Outcome
+from vaelqairn.connectors.base import ConnectorError, Outcome
+from vaelqairn.connectors.json_values import BOM, loads
 from vaelqairn.scope import Scope, host_port
-from vaelqairn.secrets import SENSITIVE_HEADER_HINTS  # re-exported: defined with the other secret rules
+from vaelqairn.secrets import SENSITIVE_HEADER_HINTS
 
 #: The User-Agent of every connector request (a header in the target's config replaces it).
 USER_AGENT = f"vaelqairn/{__version__}"
@@ -37,9 +36,6 @@ BROWSER_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
 )
-
-#: The byte order mark, which some servers put before a body; it is never part of the content.
-BOM = chr(0xFEFF)
 
 #: A transport that all connector traffic goes through instead of the network: tests set it with
 #: ``monkeypatch.setattr(http, "_transport_override", transport)``. ``None`` in normal use.
@@ -75,6 +71,7 @@ class _DeadlineStream(httpx.AsyncByteStream):
         self.deadline = deadline
         self.budget = budget
 
+    @override
     async def __aiter__(self) -> AsyncIterator[bytes]:
         chunks = aiter(self.inner)
         while True:
@@ -87,6 +84,7 @@ class _DeadlineStream(httpx.AsyncByteStream):
                 raise _deadline_error(self.request, self.budget) from None
             yield chunk
 
+    @override
     async def aclose(self) -> None:
         await self.inner.aclose()
 
@@ -124,6 +122,7 @@ class _NonClosingTransport(httpx.AsyncBaseTransport):
                 raise type(e)(f"{e} ({hint})", request=request) from e
             raise
 
+    @override
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         budget = _total_budget(request)
         if budget is None:
@@ -139,6 +138,7 @@ class _NonClosingTransport(httpx.AsyncBaseTransport):
             resp.stream = _DeadlineStream(resp.stream, request, deadline, budget)
         return resp
 
+    @override
     async def aclose(self) -> None:  # the factory owns the inner transport
         return None
 
@@ -210,9 +210,11 @@ class _ProxyRouter(httpx.AsyncBaseTransport):
             return self.direct
         return self.proxied[proxy]
 
+    @override
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         return await self.pick(request.url).handle_async_request(request)
 
+    @override
     async def aclose(self) -> None:
         await self.direct.aclose()
         for t in self.proxied.values():
@@ -296,6 +298,7 @@ def without_credentials(headers: dict[str, str]) -> dict[str, str]:
 class _Client(httpx.AsyncClient):
     """An ``AsyncClient`` whose redirects never hand credentials to another origin."""
 
+    @override
     def _redirect_headers(self, request: httpx.Request, url: httpx.URL, method: str) -> httpx.Headers:
         headers = super()._redirect_headers(request, url, method)
         if not keeps_credentials(request.url, url):
@@ -416,6 +419,12 @@ def truncated_at(resp: httpx.Response) -> int | None:
     return int(value) if value else None
 
 
+def truncation_meta(limit: int | None) -> dict[str, Any]:
+    """``meta`` for a reply cut at ``max_response_bytes`` (none when it wasn't), e.g.
+    ``truncation_meta(truncated_at(resp))``."""
+    return {"truncated": True, "truncated_at_bytes": limit} if limit else {}
+
+
 def redact_headers(headers: dict[str, Any] | httpx.Headers | None) -> dict[str, str]:
     """``headers`` with the values of credential-looking names (:data:`SENSITIVE_HEADER_HINTS`) as ``***``."""
     out: dict[str, str] = {}
@@ -458,38 +467,6 @@ def parse_retry_after(value: Any) -> float | None:
         return None
 
 
-def as_int(value: Any) -> int | None:
-    """A count from a response (e.g. token usage) as int; None for anything that isn't one (``"n/a"``,
-    ``null``, a bool, a negative number, one too large to be a count)."""
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        count = int(value)
-    except (TypeError, ValueError, OverflowError):  # OverflowError: Infinity, 1e999
-        return None
-    return count if 0 <= count <= MAX_TOKEN_COUNT else None
-
-
-def _int_or_text(digits: str) -> int | str:
-    """A JSON integer; one longer than Python converts (``sys.get_int_max_str_digits``) stays text."""
-    try:
-        return int(digits)
-    except ValueError:
-        return digits
-
-
-def loads(data: str | bytes) -> Any:
-    """``json.loads`` for what a system sent: a leading BOM is skipped, an integer too long for Python
-    stays text, and nesting too deep to parse raises ``ValueError`` like any other bad JSON (instead of
-    ``RecursionError``, which callers that catch ``ValueError`` would let through)."""
-    if isinstance(data, str):
-        data = data.removeprefix(BOM)
-    try:
-        return json.loads(data, parse_int=_int_or_text)
-    except RecursionError:
-        raise ValueError("JSON nested too deeply") from None
-
-
 def json_or_none(resp: httpx.Response) -> Any:
     """The body as JSON, or ``None`` when it isn't JSON."""
     try:
@@ -505,37 +482,6 @@ def body_preview(resp: httpx.Response, limit: int = 4000) -> Any:
         return data
     text = resp.text
     return text[:limit] + ("…" if len(text) > limit else "")
-
-
-def jget(obj: Any, path: str | None) -> Any:
-    """JMESPath lookup that never raises (returns None on bad paths/inputs)."""
-    if not path or obj is None:
-        return None
-    try:
-        return jmespath.search(path, obj)
-    except (ValueError, TypeError, LookupError, AttributeError):  # JMESPathError is a ValueError
-        return None
-
-
-def jmespath_problem(path: str | None) -> str | None:
-    """Why ``path`` is not a valid JMESPath, or None when it is (or is empty). :func:`jget` returns None
-    for a broken path, which looks just like a path that found nothing; "matched nothing" errors add
-    this so a typo (``choices[0.message``, an unquoted ``x-request-id``) is named as such."""
-    if not path:
-        return None
-    try:
-        jmespath.compile(path)
-    except JMESPathError as e:
-        first = str(e).split("\n", 1)[0].removesuffix(", for expression:").rstrip(":")
-        hint = '; quote keys with dashes or spaces, e.g. "x-id"' if "Unknown token '-'" in first else ""
-        return first.removeprefix("Bad jmespath expression: ") + hint
-    return None
-
-
-def path_note(name: str, path: str) -> str:
-    """`` (not a valid JMESPath: …)`` for an error message about the config field ``name``, or ``""``."""
-    problem = jmespath_problem(path)
-    return f" ({name} is not a valid JMESPath: {problem})" if problem else ""
 
 
 #: HTTP statuses that mean the request went to the wrong place (a wrong base URL or model path) on a

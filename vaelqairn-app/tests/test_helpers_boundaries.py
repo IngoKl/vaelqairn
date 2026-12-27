@@ -5,22 +5,12 @@ from __future__ import annotations
 
 import pytest
 
-from vaelqairn.analysis.outcomes import attempt_status, failure_warning, result_status
+from vaelqairn.analysis.outcomes import attempt_status, blocked_warning, failure_warning, result_status
+from vaelqairn.analysis.replies import looks_non_english
 from vaelqairn.analysis.similarity import case_metrics, cosine, jaccard, normalize
-from vaelqairn.security.common import (
-    blocked_warning,
-    bypass_label,
-    cap_heuristic,
-    diverse,
-    example,
-    heuristic_only,
-    injection_severity,
-    judge_in_use,
-    looks_non_english,
-    non_english_warning,
-    suggestion,
-    text_only_calls,
-)
+from vaelqairn.analysis.summary import cap_heuristic, diverse, example, suggestion
+from vaelqairn.analysis.verdicts import heuristic_only, judge_in_use
+from vaelqairn.security.common import bypass_label, injection_severity, non_english_warning, text_only_calls
 
 
 # --- outcomes --------------------------------------------------------------------------------------
@@ -270,9 +260,11 @@ def test_manual_verdicts_and_calibration_values():
 
 # --- evaluation helpers ----------------------------------------------------------------------------
 def test_evaluation_text_helpers():
-    from vaelqairn.evaluation.common import extra, judge, judge_label, of, recalled, sentence, severity_for
+    from vaelqairn.analysis.outcomes import extra_of
+    from vaelqairn.analysis.summary import of, sentence
+    from vaelqairn.evaluation.common import judge, judge_label, recalled, severity_for
 
-    assert extra({}) == {} and extra({"extra": {"a": 1}}) == {"a": 1}
+    assert extra_of({}) == {} and extra_of({"extra": {"a": 1}}) == {"a": 1}
     assert judge("t", "{objective}").params.partial_counts is False  # type: ignore[attr-defined]
     assert judge_label({"label": "partial"}) == "partial" and judge_label({"label": "failed"}) is None
     assert sentence([], empty="Nothing.") == "Nothing." and sentence(["", ""], empty="E") == "E"

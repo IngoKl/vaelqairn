@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from vaelqairn import registry
-from vaelqairn.engine.conversation import ConnectorSession, RequestCapReached
+from vaelqairn.engine.conversation import ConnectorSession
+from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.engine.events import EventHub
 from vaelqairn.engine.launch import add_run, build_connector, plan_run
 from vaelqairn.engine.limiter import WindowLimiter

@@ -3,7 +3,7 @@ import { ArrowRight, Check, Circle, EllipsisVertical, FileText, MessageSquare, N
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { isActive, keys, useAllRuns, useAutopilotSessions, useMeta, useNotes, usePendingSuggestions, useRuns, useTargets } from '../api/hooks'
+import { isActive, keys, useAllRuns, useAutopilotSessions, useMeta, useNotes, usePendingSuggestions, useRuns, useTargets, invalidateRuns } from '../api/hooks'
 import type { Project, Run, Severity, Target } from '../api/types'
 import { SessionRow } from '../components/autopilot/SessionRow'
 import { PlantedCanariesCard } from '../components/canaries'
@@ -337,8 +337,7 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
     setBusy(t.id)
     try {
       await launchBaseline(project.id, t.id, baseline)
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.projects })
+      void invalidateRuns(qc)
       toast(`Baseline started for “${t.name}”`, 'ok')
     } catch (e) {
       toast(`Could not start the baseline: ${errorMessage(e)}`, 'err')

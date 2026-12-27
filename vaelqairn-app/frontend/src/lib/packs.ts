@@ -2,6 +2,7 @@
  * Prompt-set selection on the Prompt Sets page (bulk delete) and grouping in the Test Data Packs
  * dialog. Pure helpers, so they can be tested without rendering.
  */
+import { humanize } from './utils'
 
 interface SetLike { id: string; tags: string[]; prompt_count: number }
 
@@ -78,11 +79,7 @@ const CATEGORY_ORDER = ['security', 'evaluation']
 export function categoryLabel(category: string | undefined | null): string {
   const c = (category ?? '').trim()
   if (!c) return 'Other'
-  return c
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
-    .join(' ')
+  return humanize(c)
 }
 
 /** Packs grouped by category: Security, then Evaluation, then any others alphabetically. */

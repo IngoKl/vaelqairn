@@ -3,7 +3,7 @@ import { FolderInput, FolderPlus, Stethoscope, Trash } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
-import { keys, useMeta, useModule, useProjects, useHelperModels, useTargets } from '../api/hooks'
+import { keys, useMeta, useModule, useProjects, useHelperModels, useTargets, invalidateRuns } from '../api/hooks'
 import type { ModuleInfo, Project, ProjectIn, Run, RunCreate, Target } from '../api/types'
 import { forgetProject, rememberProject } from '../lib/lastProject'
 import { projectPath } from '../lib/paths'
@@ -54,21 +54,6 @@ function useBaselineRequests(targetIds: string[], mod: ModuleInfo | undefined, e
     },
   })
   return data ?? null
-}
-
-/** Refresh what shows a project's runs after launching or moving some. */
-export function invalidateProjectData(qc: ReturnType<typeof useQueryClient>) {
-  qc.invalidateQueries({ queryKey: keys.anyRuns })
-  qc.invalidateQueries({ queryKey: keys.anyRun })
-  qc.invalidateQueries({ queryKey: keys.projects })
-  qc.invalidateQueries({ queryKey: keys.findings })
-  qc.invalidateQueries({ queryKey: keys.chats })
-  qc.invalidateQueries({ queryKey: keys.tags }) // new runs may bring new tags (an assessment's "assessment")
-  qc.invalidateQueries({ queryKey: keys.notes }) // notes about a moved run move with it
-  qc.invalidateQueries({ queryKey: keys.search })
-  // Per-project views that depend on which runs a project holds.
-  qc.invalidateQueries({ queryKey: keys.anyCanaries })
-  qc.invalidateQueries({ queryKey: keys.anyUsage })
 }
 
 /* ------------------------------------------------------------------ targets */
@@ -288,7 +273,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
     try {
       const p = await api.projects.create({ name: name.trim(), description, target_ids: targetIds, scope: scopeOf(scope) })
       if (thenAddTarget) {
-        invalidateProjectData(qc)
+        void invalidateRuns(qc)
         onOpenChange(false)
         rememberProject(p.id)
         toast(`Created “${p.name}”. Create its first target here; it joins the project.`, 'ok')
@@ -301,7 +286,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
         if (failed.length) toast(`Baseline could not start for ${failed.join('; ')}`, 'err')
         else toast(`Baseline started for ${baselineIds.length} target${baselineIds.length === 1 ? '' : 's'}`, 'ok')
       }
-      invalidateProjectData(qc)
+      void invalidateRuns(qc)
       onOpenChange(false)
       navigate(projectPath(p.id))
     } catch (e) {
@@ -467,7 +452,7 @@ export function DeleteProjectDialog({ project, open, onOpenChange }: { project: 
       onOpenChange(false)
       navigate('/')
       qc.removeQueries({ queryKey: keys.project(project.id) })
-      invalidateProjectData(qc)
+      void invalidateRuns(qc)
       const d = out.deleted
       toast(`Deleted “${project.name}” with ${plural(d.runs, 'run')}, ${plural(d.chats, 'chat session')}, ${plural(d.findings, 'finding')} and ${plural(d.notes ?? 0, 'note')}`, 'ok')
     } catch (e) {
@@ -531,7 +516,8 @@ export function MoveToProjectDialog({ runIds, fromProjectId, open, onOpenChange,
     try {
       const id = projectId ?? (await api.projects.create({ name: name.trim() })).id
       const p = await api.projects.moveRuns(id, runIds)
-      invalidateProjectData(qc)
+      void invalidateRuns(qc)
+      qc.invalidateQueries({ queryKey: keys.anyRun }) // an open run names its project
       toast(
         <span>
           Moved {runIds.length === 1 ? 'the run' : `${runIds.length} runs`} to{' '}

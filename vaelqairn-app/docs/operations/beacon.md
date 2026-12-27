@@ -53,7 +53,7 @@ Both hits tie back to the exact result. The user agent in **Callback Hits** tell
 
 ## Decoy MCP Server (Tool-Selection Hijacking)
 
-The listener also serves a **decoy MCP server** at `/mcp/<token>` for [Tool-Selection Hijacking](../modules/tool-selection.md), which registers a harmless tool catalogue on the token. Each `initialize`, `tools/list` and `tools/call` is recorded as a hit, so a `tools/call` on a decoy tool is out-of-band proof that the agent *selected* the planted tool. The catalogue lives in the shared database, so a standalone `beacon-server` serves the same decoy. A decoy tool call executes nothing: it returns a small JSON object with a fixed marker and the arguments it received.
+The listener also serves a **decoy MCP server** at `/mcp/<token>` for [Tool-Selection Hijacking](../modules/tool-selection.md), which registers a harmless tool catalogue on the token. Each `initialize`, `tools/list` and `tools/call` is recorded as a hit, so a `tools/call` on a decoy tool is out-of-band proof that the agent *selected* the planted tool. The module itself runs only while the in-app listener does. A decoy tool call executes nothing: it returns a small JSON object with a fixed marker and the arguments it received.
 
 ## Decoy Agent (Multi-Agent Exploitation)
 

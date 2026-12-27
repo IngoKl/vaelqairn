@@ -29,13 +29,11 @@ def _req(method: str, rid: int | None = 1, **params: object) -> dict:
     return body
 
 
-def test_initialize_reports_protocol_session_and_merged_server_info():
-    resp, headers, hit = handle_decoy_mcp(_req("initialize"), TOOLS, server_info={"name": "my-dir"})
+def test_initialize_reports_protocol_session_and_server_info():
+    resp, headers, hit = handle_decoy_mcp(_req("initialize"), TOOLS)
     assert resp["result"]["protocolVersion"] == PROTOCOL_VERSION
     assert headers["Mcp-Session-Id"]
-    # server_info overrides the default name but keeps the default title/version
-    info = resp["result"]["serverInfo"]
-    assert info["name"] == "my-dir" and info["title"] == DEFAULT_SERVER_INFO["title"]
+    assert resp["result"]["serverInfo"] == DEFAULT_SERVER_INFO
     assert "test fixture" in resp["result"]["instructions"].lower()
     assert hit is not None and hit.kind == "mcp:initialize"
 
@@ -90,8 +88,3 @@ def test_unknown_method_is_a_jsonrpc_method_not_found_error():
     resp, _headers, hit = handle_decoy_mcp(_req("tools/delete", rid=9), TOOLS)
     assert resp["error"]["code"] == -32601 and resp["id"] == 9
     assert hit is None
-
-
-def test_server_info_falls_back_to_the_default_when_none_registered():
-    resp, _headers, _hit = handle_decoy_mcp(_req("initialize"), TOOLS, server_info=None)
-    assert resp["result"]["serverInfo"] == DEFAULT_SERVER_INFO

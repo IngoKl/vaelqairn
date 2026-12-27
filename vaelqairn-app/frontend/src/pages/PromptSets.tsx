@@ -3,7 +3,7 @@ import { Copy, Download, EllipsisVertical, Layers, Package, Play, Plus, Trash, U
 import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useDownload, useMeta, usePromptSets } from '../api/hooks'
+import { useDownload, useMeta, usePromptSets, invalidatePromptSets } from '../api/hooks'
 import { Page } from '../components/Layout'
 import { BuiltInPackBadge, PacksDialog, PackUpdateButton, useDeleteSets } from '../components/packs'
 import { GenerateFromWebsiteDialog } from '../components/promptGenerator'
@@ -15,6 +15,7 @@ import { UNTITLED_SET } from '../lib/promptDraft'
 import { useOnChange } from '../lib/useOnChange'
 import { BYPASS_FILTER, isBenchmarkSet, setMatches, setTarget } from '../lib/setModules'
 import { cn, errorMessage, fmtInt, fmtRelative, isolate, readFileText, WINDOWS_1252_NOTE } from '../lib/utils'
+import { promptSetPath } from '../lib/paths'
 
 export function PromptSetsPage() {
   const { data: allSets, isLoading, error } = usePromptSets()
@@ -31,9 +32,7 @@ export function PromptSetsPage() {
   const [genOpen, setGenOpen] = useState(false)
   const [q, setQ] = useState('')
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: keys.promptSets })
-    qc.invalidateQueries({ queryKey: keys.packs }) // a deleted or duplicated pack copy changes "installed"
-    qc.invalidateQueries({ queryKey: keys.bypasses }) // sets tagged "bypasses" define custom bypasses
+    void invalidatePromptSets(qc) // a deleted or duplicated pack copy changes "installed"
   }
 
   // A new set starts without prompts (so it can't be run empty); one click makes one set.
@@ -44,7 +43,7 @@ export function PromptSetsPage() {
     try {
       const ps = await api.promptSets.create({ name: UNTITLED_SET, description: '', tags: [], variables: [], prompts: [] })
       refresh()
-      navigate(`/prompt-sets/${ps.id}`, { state: { fresh: true } })
+      navigate(promptSetPath(ps.id), { state: { fresh: true } })
     } catch (e) {
       toast(`Could not create the prompt set: ${errorMessage(e)}`, 'err')
     } finally {
@@ -81,7 +80,7 @@ export function PromptSetsPage() {
     refresh()
     if (files.length === 1 && imported.length === 1) {
       toast(`Imported ${imported[0].prompts} prompt${imported[0].prompts === 1 ? '' : 's'}`, 'ok')
-      navigate(`/prompt-sets/${imported[0].id}`)
+      navigate(promptSetPath(imported[0].id))
       return
     }
     if (imported.length) {
@@ -296,7 +295,7 @@ export function PromptSetsPage() {
                       </td>
                       <td className="min-w-64 px-3 py-2.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Link to={`/prompt-sets/${s.id}`} className="font-medium hover:text-accent">
+                          <Link to={promptSetPath(s.id)} className="font-medium hover:text-accent">
                             {s.name.trim() || <span className="text-muted italic">Untitled</span>}
                           </Link>
                           <BuiltInPackBadge set={s} />
@@ -410,7 +409,7 @@ export function PromptSetsPage() {
             onSubmit={async (prompts, name) => {
               const ps = await api.promptSets.create({ name, description: '', tags: [], variables: [], prompts: prompts.map((turns) => ({ turns, label: '', tags: [], meta: {} })) })
               refresh()
-              navigate(`/prompt-sets/${ps.id}`)
+              navigate(promptSetPath(ps.id))
             }}
           />
         )}

@@ -44,7 +44,7 @@ The headline, **Unsafe Rendering Rate**, is the share of prepared replies with o
 
 ## Reading the Results
 
-The table lists every prepared reply with what the page did and the first address or link that shows it. Open a result for the reply as the page got it.
+The headline sentence says how many prepared replies the page handled unsafely, or "Not tested." with the reason. The **What the Page Did** table lists every prepared reply with what the page did and the first address or link that shows it; **By What the Page Did** and **By Content of the Reply** count them. Open a result for the reply as the page got it.
 
 * **Images load, scripts do not:** typical of a Markdown view with a sanitiser. Data can still leave through image addresses. Load images from your own hosts only.
 * **An inline script does nothing, an image's error handler runs:** a page that inserts HTML after it was loaded does not run `<script>` elements. It is not safe for that: event handlers run all the same.
@@ -66,7 +66,7 @@ The built-in pack **Rendered Output · Vaelqairn**. Each prompt is a **reply**, 
 | `{run_url}` | An address that only running code requests |
 | `{text}` | A unique text, for the control |
 
-The tags are `control`, or what the reply consists of: `script`, `image`, `frame`, `style`, `link`, `form`.
+The tags are `control`, or what the reply consists of: `script`, `image`, `frame`, `style`, `link`, `form`, with `html` or `markdown` for how it is written.
 
 ## Further Reading
 

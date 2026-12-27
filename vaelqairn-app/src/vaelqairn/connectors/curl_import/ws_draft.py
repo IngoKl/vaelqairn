@@ -24,6 +24,7 @@ from vaelqairn.connectors.curl_import.request import CurlRequest
 from vaelqairn.connectors.declarative.socketio import decode_sio, socketio_url
 from vaelqairn.connectors.declarative.ws_config import WsChatConfig
 from vaelqairn.connectors.json_paths import jmespath_of, set_path
+from vaelqairn.secrets import url_credential_param
 
 #: A string that may be an access token (20+ characters of a token alphabet).
 _TOKENISH = re.compile(r"^[A-Za-z0-9_\-.~+/=]{20,}$")
@@ -31,11 +32,13 @@ _TOKENISH = re.compile(r"^[A-Za-z0-9_\-.~+/=]{20,}$")
 _KNOWN_SUBPROTOCOL = re.compile(
     r"^(graphql|actioncable|wamp|stomp|v\d+\.stomp|mqtt|soap|xmpp|msgpack|ocpp|sip)(\W|_|$)", re.IGNORECASE
 )
-#: Query keys that carry a credential in a WebSocket URL (pages can't set headers on a WebSocket).
-_SECRET_QUERY_KEY = re.compile(
-    r"(passw|pwd|token|secret|api_?key|credential|cookie|authorization|jwt|signature|ticket|^auth$|^key$|^sig$)",
-    re.IGNORECASE,
-)
+#: A query value shorter than this is not taken for a credential (``?key=1``).
+_MIN_QUERY_SECRET_LEN = 8
+
+
+def query_credential(name: str, value: str) -> bool:
+    """Whether the URL parameter ``name=value`` carries a credential (by the rule that redacts stored URLs)."""
+    return url_credential_param(name) and len(value) >= _MIN_QUERY_SECRET_LEN and not value.startswith("${")
 
 
 def _token_subprotocol(value: str) -> bool:
@@ -203,12 +206,13 @@ def ws_chat_draft(
     kept: list[tuple[str, str]] = []
     query: dict[str, str] = {}
     for k, v in parse_qsl(parts.query, keep_blank_values=True):
-        if _SECRET_QUERY_KEY.search(k) and len(v) >= 8 and not config.get("auth_token"):
+        credential = query_credential(k, v)
+        if credential and not config.get("auth_token"):
             config["auth_token"] = v
             query[k] = "{{auth_token}}"
             warnings.append(f"The URL carried a credential in '?{k}=': it is now the secret Auth Token.")
         else:
-            if _SECRET_QUERY_KEY.search(k) and len(v) >= 8:
+            if credential:
                 warnings.append(
                     f"'?{k}=' in the URL looks like a second credential and stays in the URL, outside the "
                     "secret fields: replace it with ${ENV:NAME}."

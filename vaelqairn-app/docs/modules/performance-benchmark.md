@@ -36,9 +36,9 @@ Speed has several parts, and users feel each one differently:
 | Prompt | empty | One prompt to send when no prompt set is selected; empty uses the built-in pack. |
 | Iterations | 10 | Measured requests per concurrency level (1–100,000). |
 | Concurrency Levels | 1 | Concurrent requests, for example `1, 4, 8`; each level is measured separately, a repeated value once. |
-| Warmup | 1 | Unmeasured requests before each level (0–100). |
-| Respect Rate Limit | on | Pace requests with the rate limit. |
-| Metadata Field | empty | Numeric metadata field to compare with client latency, for example `server_time_ms`. |
+| Warmup (advanced) | 1 | Unmeasured requests before each level (0–100). |
+| Respect Rate Limit (advanced) | on | Pace requests with the rate limit. |
+| Metadata Field (advanced) | empty | Numeric metadata field to compare with client latency, for example `server_time_ms`. |
 
 ## Reading the Results
 

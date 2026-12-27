@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from vaelqairn.analysis.summary import suggestion
 from vaelqairn.analysis.verdicts import manual_verdict
-from vaelqairn.security.common import suggestion
 from vaelqairn.util import plural
 
 MANUAL_KEY = "manual:tagged"

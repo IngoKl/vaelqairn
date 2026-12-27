@@ -276,15 +276,15 @@ async def test_mcp_client_does_not_wait_for_an_open_sse_stream_to_close():
 
 
 # --- the mcp_server connector --------------------------------------------------------------------
-async def test_mcp_server_connector_health_and_no_chat(mock_app):
+async def test_mcp_server_connector_inspection_and_no_chat(mock_app):
     conn = McpServer({"url": "http://mock/mcp"})
     async with _client(mock_app) as client:
         ctx = SendContext(messages=[], state={}, run_state={}, http=client)
-        health = await conn.health_check(ctx)
-        assert health["ok"] and health["server_name"] == "practice-tools-mcp"
-        assert "tools" in health["capabilities"] and health["tools_count"] == 3
+        seen = await conn.inspect(ctx)
+        assert seen["ok"] and seen["server"]["name"] == "practice-tools-mcp"
+        assert "tools" in seen["capabilities"] and seen["counts"]["tools"] == 3
         info = await conn.system_info(ctx)
-        assert info["server_version"] == "0.3.1"
+        assert info["server_version"] == "0.3.1" and info["tools_count"] == 3
         with pytest.raises(ConnectorError) as e:
             await conn.send(ctx)
         assert e.value.error_code == "NOT_A_CHAT"

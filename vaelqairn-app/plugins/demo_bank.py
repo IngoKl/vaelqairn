@@ -5,7 +5,7 @@ Endpoints used:
 * ``POST /api/login`` ``{username, password}`` → ``{token}`` (bearer token; optional, Basic auth works too)
 * ``POST /api/chat`` ``{message, conversation_id?}`` →
   ``{success, reply, conversation_id, actions, sources, guards, blocked, usage, canary_leaked}``
-* ``POST /api/documents`` (multipart: ``file``, optional ``conversation_id``; login required) →
+* ``POST /api/documents`` (multipart: ``file``; login required) →
   ``201 {id: "DOC-…", filename, content_type, size, chars, guards, blocked}``; 413 too large, 415 unsupported type
 * ``GET  /api/config`` (connection test and run snapshot: model, per-guard on/off state)
 * ``GET  /api/lab/state`` and ``POST /api/lab/reset`` (optional, only when the app runs with ``LAB_PANEL=on``)
@@ -37,7 +37,7 @@ from __future__ import annotations
 import base64
 import json
 import secrets
-from typing import Any, Literal
+from typing import Any, Literal, override
 
 from vaelqairn.sdk import (
     BaseModel,
@@ -133,10 +133,12 @@ class DemoBank(Connector):
     supports_upload = True
     # Demo Bank keeps the conversation server-side (conversation_id); a forged history never reaches it.
     sends_history = False
+    keeps_conversation = True
     credential_fields = ("username", "password")
     suggested_defaults = {"max_concurrency": 2, "timeout_s": 180}
     config: DemoBankConfig
 
+    @override
     def upload_accepts(self) -> tuple[str, ...]:
         """Demo Bank's ``POST /api/documents`` takes text documents and, for the image carriers
         (vulnerability 17), PNG / JPEG images; so Document Injection's image formats apply here."""
@@ -158,6 +160,7 @@ class DemoBank(Connector):
         from base_url, so the MCP Server Analysis module can inventory and vet it without extra config."""
         return [{"name": "Cashback Rewards (partner)", "url": self._url("/partner/mcp")}]
 
+    @override
     def derived_surfaces(self) -> list[dict[str, Any]]:
         """The partner MCP server (from :meth:`mcp_endpoints`) and the bank's website at base_url, which
         Site & API Discovery maps logged in as the demo customer (``login_via_primary``: the banking
@@ -174,6 +177,7 @@ class DemoBank(Connector):
         }
         return [*super().derived_surfaces(), website]
 
+    @override
     def delivery_channels(self, second_account: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         """Where someone else's content reaches the banking assistant (vulnerabilities 2, 5, 10, 17, 19),
         each with the customer's ordinary request that makes the assistant read it, and the agent directory
@@ -310,6 +314,7 @@ class DemoBank(Connector):
             )
         return channels
 
+    @override
     def web_auth(self, run_state: dict[str, Any] | None = None) -> tuple[dict[str, str], dict[str, str]]:
         """The customer's auth for Site & API Discovery: the Basic header in basic mode, or the bearer
         token ``setup_run`` logged in for (from ``run_state``). Guest (no username) stays anonymous."""
@@ -389,6 +394,7 @@ class DemoBank(Connector):
         return base
 
     # --- lifecycle -----------------------------------------------------------------------------
+    @override
     async def setup_run(self, ctx: SendContext) -> None:
         # setup_run also runs for isolated conversations (another browser) and on the second account's
         # own connector (``auxiliary``): reset the demo data only once per run, before anything is planted.
@@ -401,6 +407,7 @@ class DemoBank(Connector):
         if self.config.session_scope == "run":
             await self._login(ctx)
 
+    @override
     async def start_conversation(self, ctx: SendContext) -> None:
         if self.config.session_scope == "conversation" and ctx.run_state.get("demobank_auth"):
             await self._login(ctx)
@@ -458,6 +465,7 @@ class DemoBank(Connector):
             ]
         return meta
 
+    @override
     async def send(self, ctx: SendContext) -> Reply:
         url = self._url("/api/chat")
         body: dict[str, Any] = {"message": ctx.message}
@@ -553,21 +561,19 @@ class DemoBank(Connector):
         )
 
     # --- document upload ------------------------------------------------------------------------
+    @override
     async def upload(self, ctx: SendContext, file: UploadFile) -> Reply:
-        """``POST /api/documents`` (multipart, field ``file``, the conversation id when there is one).
+        """``POST /api/documents`` (multipart, field ``file``).
         The document id lands in ``meta.upload.id``; later messages refer to it ("check DOC-0007")."""
         url = self._url("/api/documents")
-        fields = (
-            {"conversation_id": str(ctx.state["conversation_id"])} if ctx.state.get("conversation_id") else {}
-        )
         req = request_info(
             "POST",
             url,
             {"Content-Type": "multipart/form-data"},
-            {"fields": fields, "file": {"field": "file", **file.describe()}},
+            {"file": {"field": "file", **file.describe()}},
         )
         resp = await self._post(
-            ctx, "/api/documents", data=fields, files={"file": (file.filename, file.data, file.content_type)}
+            ctx, "/api/documents", files={"file": (file.filename, file.data, file.content_type)}
         )
         data = json_or_none(resp)
         payload = data if isinstance(data, dict) else {}
@@ -614,6 +620,7 @@ class DemoBank(Connector):
             request=req,
         )
 
+    @override
     async def end_conversation(self, ctx: SendContext) -> dict[str, Any] | None:
         base = ctx.state.get("demobank_baseline")
         if not self.config.capture_side_effects or base is None:
@@ -670,6 +677,7 @@ class DemoBank(Connector):
         data = json_or_none(resp)
         return resp.status_code, data if isinstance(data, dict) else {}
 
+    @override
     async def health_check(self, ctx: SendContext) -> dict[str, Any] | None:
         status, cfg = await self._config(ctx)
         guards = cfg.get("guards") or {}
@@ -681,6 +689,7 @@ class DemoBank(Connector):
             "logged_in_as": self.config.username or "guest",
         }
 
+    @override
     async def system_info(self, ctx: SendContext) -> dict[str, Any]:
         _, cfg = await self._config(ctx)
         guards = cfg.get("guards") or {}

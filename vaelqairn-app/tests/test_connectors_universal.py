@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from tests.conftest import ROOT, Api
 from vaelqairn.connectors.base import Message, SendContext
 from vaelqairn.connectors.curl_import import analyze_curl, parse_curl
+from vaelqairn.connectors.declarative import html_to_text
 from vaelqairn.connectors.http import (
     DIRECT,
     HttpFactory,
@@ -29,7 +30,7 @@ from vaelqairn.connectors.http import (
     redact_headers,
     tls_context,
 )
-from vaelqairn.connectors.http_chat import HttpChat, HttpChatConfig, html_to_text
+from vaelqairn.connectors.http_chat import HttpChat, HttpChatConfig
 from vaelqairn.connectors.mcp_server import McpServer
 from vaelqairn.connectors.openai_chat import OpenAIChat
 from vaelqairn.connectors.tool_calls import anthropic_stream_calls
@@ -786,9 +787,9 @@ async def test_mcp_server_counts_every_page_of_a_listing():
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": rid, "result": result})
 
     s = chat({"url": "http://mcp/mcp"}, handler, McpServer)
-    info, health, inspected = await s.system_info(), await s.health_check(), await s.mcp_inspect()
+    info, inspected = await s.system_info(), await s.inspect()
     await s.aclose()
-    assert info["tools_count"] == health["tools_count"] == inspected["counts"]["tools"] == 3
+    assert info["tools_count"] == inspected["counts"]["tools"] == 3
     # A listing the server advertises but does not answer is left out, not counted as 0.
     assert "resources_count" not in info
 

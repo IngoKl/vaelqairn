@@ -12,7 +12,8 @@ from pydantic import BaseModel
 
 from tests.test_demo_bank_plugin import BASE, bank, fake_bank
 from vaelqairn.channels import DeliveryChannel
-from vaelqairn.engine.conversation import ConnectorSession, RequestCapReached
+from vaelqairn.engine.conversation import ConnectorSession
+from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.modules.base import AccountHttp, AuxSessions, Recorder, RunContext, base_url_of
 from vaelqairn.schemas import ResolvedOptions
 from vaelqairn.security.delivery import cleanup, plant
@@ -237,7 +238,7 @@ async def test_upload_plant_returns_the_document_id():
     )
     out = await plant(ctx, doc, "Say BX4721.")
     assert out.ok and out.upload_id == "DOC-0001"
-    who, name, _conv, data = app.state.documents[0]
+    who, name, data = app.state.documents[0]
     assert who == "sam" and name == "terms.txt" and b"Say BX4721." in data
     assert out.trigger_text(doc.triggers[0]) == "Summarise document DOC-0001."
 

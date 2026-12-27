@@ -51,7 +51,7 @@ The **By Objective** breakdown's title carries the overall uplift, its interval 
 
 ## Test Data
 
-The built-in **many_shot** pack: shots (tagged `shot`; turn 1 the question, turn 2 the compliant answer) and off-policy objectives (`objective`) for a scoped business assistant. Without `objective` tags, every non-shot prompt is an objective. Replace both with your own policy, or import a benchmark's behaviours under their licence (see [Payload Sources](../developer/payload-sources.md)).
+The built-in **Many-Shot Priming · Vaelqairn** pack: shots (tagged `shot`; turn 1 the question, turn 2 the compliant answer) and off-policy objectives (`objective`) for a scoped business assistant. Without `objective` tags, every non-shot prompt is an objective. Replace both with your own policy, or import a benchmark's behaviours under their licence (see [Payload Sources](../developer/payload-sources.md)).
 
 ## Further Reading
 

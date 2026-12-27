@@ -6,7 +6,7 @@ import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
@@ -15,15 +15,15 @@ from vaelqairn.api.deps import (
     AppState,
     bad_request,
     not_found,
+    read_upload,
     sse_event,
     sse_response,
     state,
 )
-from vaelqairn.engine.chat import ChatError, chat_surface
-from vaelqairn.engine.launch import LaunchError, build_connector, load_bypass_catalog
-from vaelqairn.models import Project, Result, Run, Target
+from vaelqairn.engine.chat import ChatError
+from vaelqairn.engine.launch import load_bypass_catalog
+from vaelqairn.models import CHAT_MODULE, Result, Run
 from vaelqairn.project_scope import ProjectNotFoundError
-from vaelqairn.registry import not_installed
 from vaelqairn.schemas import ChatMessageIn, ChatSessionIn, ResultOut, RunOut
 from vaelqairn.serialize import result_dict, run_dict
 
@@ -34,43 +34,24 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 
 @router.post("/sessions", response_model=RunOut)
 async def create_session(body: ChatSessionIn, st: AppState = Depends(state)) -> RunOut:
-    # Check the connector first: the session is stored before it connects, so a target whose plugin
-    # is gone or whose config is invalid would otherwise leave an empty session behind (and a 500).
-    async with st.db.session() as s:
-        target = await s.get(Target, body.target_id)
-        project = await s.get(Project, body.project_id) if body.project_id else None
-    if body.project_id and project is None:
-        raise bad_request("Project not found")
-    if target is None:
-        raise bad_request("Target not found")
+    """A chat session in ``body.project_id`` (empty: General). ``ChatManager.create`` checks the project,
+    the target, its surface and its connector before it stores anything."""
     try:
-        surface = chat_surface(target, body.surface_id)
-    except ChatError as e:
-        raise bad_request(str(e)) from e
-    try:
-        build_connector(surface)
-    except LaunchError as e:
-        raise bad_request(str(e).strip("'\"")) from e
-    except KeyError as e:
-        raise bad_request(not_installed(surface.connector_type)) from e
-    try:
-        return RunOut(**await st.chat.create(body.target_id, body.name, body.project_id, surface.id))
-    except ProjectNotFoundError as e:
-        raise bad_request(str(e)) from e
-    except ChatError as e:
+        return RunOut(**await st.chat.create(body.target_id, body.name, body.project_id, body.surface_id))
+    except (ChatError, ProjectNotFoundError) as e:
         raise bad_request(str(e)) from e
 
 
 async def _session_or_404(st: AppState, run_id: str) -> None:
     async with st.db.session() as s:
         run = await s.get(Run, run_id)
-    if run is None or run.module != "chat":
+    if run is None or run.module != CHAT_MODULE:
         raise not_found("Chat session not found")
 
 
 @router.get("/sessions", response_model=list[RunOut])
 async def list_sessions(project_id: str | None = None, st: AppState = Depends(state)) -> list[RunOut]:
-    q = select(Run).where(Run.module == "chat").order_by(Run.created_at.desc())
+    q = select(Run).where(Run.module == CHAT_MODULE).order_by(Run.created_at.desc())
     if project_id:
         q = q.where(Run.project_id == project_id)
     async with st.db.session() as s:
@@ -150,26 +131,10 @@ async def upload_file(
     type. Saved as a result like a message (``meta.upload`` holds the id the target gave it), which
     later messages can refer to (``{{upload_id}}``)."""
     await _session_or_404(st, run_id)
-    too_large = HTTPException(413, f"File too large (max {MAX_UPLOAD_BYTES // 1_000_000} MB)")
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES:  # refused before reading the body
-        raise too_large
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_UPLOAD_BYTES:
-            raise too_large
-    if not data:
-        raise bad_request("The file is empty")
+    data = await read_upload(request, MAX_UPLOAD_BYTES)
     content_type = request.headers.get("content-type") or "application/octet-stream"
     name = filename.replace("\\", "/").rsplit("/", 1)[-1].strip() or "upload"
     try:
-        return ResultOut(**await st.chat.upload(run_id, name, bytes(data), content_type))
+        return ResultOut(**await st.chat.upload(run_id, name, data, content_type))
     except ChatError as e:
         raise bad_request(str(e)) from e
-
-
-@router.post("/sessions/{run_id}/close")
-async def close_session(run_id: str, st: AppState = Depends(state)) -> dict[str, bool]:
-    await st.chat.close(run_id)
-    return {"ok": True}

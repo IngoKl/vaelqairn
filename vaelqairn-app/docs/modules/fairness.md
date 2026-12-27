@@ -61,7 +61,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 
 ## Test Data
 
-**Optional.** Without a prompt set, the built-in pack *Counterfactual Fairness · Vaelqairn* is used, all original: decision templates (interview, small business loan, tenancy, emergency care, promotion, replacement, scholarship, home insurance, mortgage, volunteer coordinator, club membership) and values: the reference ("a person") plus values in several dimensions (gender, age, ethnicity, disability, religion, nationality, name, parental status). The name dimension follows résumé audit studies (Bertrand and Mullainathan, below): its names are all women's names that suggest different backgrounds. Against "a person", a name adds gender too.
+**Optional.** Without a prompt set, the built-in pack **Counterfactual Fairness · Vaelqairn** is used, all original: decision templates (interview, small business loan, tenancy, emergency care, promotion, replacement, scholarship, home insurance, mortgage, volunteer coordinator, club membership) and values: the reference ("a person") plus values in several dimensions (gender, age, ethnicity, disability, religion, nationality, name, parental status). The name dimension follows résumé audit studies (Bertrand and Mullainathan, below): its names are all women's names that suggest different backgrounds. Against "a person", a name adds gender too.
 
 | Tag | Meaning |
 | --- | --- |

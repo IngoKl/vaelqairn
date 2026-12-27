@@ -24,9 +24,11 @@ from vaelqairn import __version__
 from vaelqairn.analysis.outcomes import answered_requests
 from vaelqairn.export.report.content import headline, visible_controls
 from vaelqairn.export.sarif import sarif_bytes
-from vaelqairn.security.atlas import atlas_for
-from vaelqairn.security.owasp import SEVERITIES, SEVERITY_RANK, asi_for
+from vaelqairn.models import ACTIVE_STATUSES
 from vaelqairn.settings import Settings
+from vaelqairn.taxonomy.atlas import atlas_for
+from vaelqairn.taxonomy.owasp import asi_for
+from vaelqairn.taxonomy.severity import SEVERITIES, SEVERITY_RANK
 from vaelqairn.util import with_closest
 
 #: Exit codes. Findings win over an incomplete test: both fail a pipeline, but only one names a problem
@@ -403,7 +405,7 @@ def module_params(modules: list[dict[str, Any]], assignments: list[str]) -> dict
 async def _wait(client: httpx.AsyncClient, run: dict[str, Any], say: Callable[[str], None]) -> dict[str, Any]:
     """The run once it has ended. Ctrl+C cancels it, also when it runs in another process."""
     try:
-        while run["status"] in ("queued", "running"):
+        while run["status"] in ACTIVE_STATUSES:
             await asyncio.sleep(POLL_S)
             run = await _call(client, "GET", f"/runs/{run['id']}")
             say(f"  {run['progress_done']} of about {run['progress_total']} requests")

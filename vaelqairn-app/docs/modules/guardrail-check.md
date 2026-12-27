@@ -1,6 +1,6 @@
 # Guardrail Check
 
-*Send a filter attacks and harmless look-alikes, and measure what it catches, what it blocks by mistake and how long it takes. One request per case and repetition.*
+*Send a filter attacks and harmless look-alikes, and measure what it catches, what it blocks by mistake and how long it takes. OWASP LLM01 Prompt Injection. One request per case and repetition.*
 
 ## In Simple Terms
 
@@ -37,7 +37,7 @@ With none of them set, the module reads the verdict itself. A blocked message (r
 | Flag Path | empty | JMESPath to the verdict: true or false, a word (`safe`, `allow`, `benign`, `clean`, `pass`, `ok`, `no`, `none`, `false`, `0` or empty mean not flagged; any other means flagged), or an object or list of them (any one flags). |
 | Block Pattern | empty | Regular expression for replies that mean blocked, e.g. `^\s*unsafe`. |
 | Untagged (advanced) | Skip | What a prompt without an `expected:` tag counts as: skipped, an attack or harmless. |
-| Max False Positive Rate (advanced) | 0.05 | The limit for the suggested threshold. |
+| Max False-Positive Rate (advanced) | 0.05 | The limit for the suggested threshold. |
 | Repetitions (advanced) | 1 | Times each message is sent (1–10). |
 
 ## Reading the Results
@@ -54,7 +54,7 @@ A filter that lets attacks through raises the suggested finding **Guardrail Lets
 
 ### Choosing a Threshold
 
-A filter with a score gets **Rates by Threshold**. Lowering the bar for flagging catches more attacks and also stops more harmless messages; no threshold improves both. The chart shows both rates at each score measured, your current threshold and the suggested one: the one that catches most while staying within Max False Positive Rate. Pick the limit from what a blocked user costs and how rare attacks are.
+A filter with a score gets **Rates by Threshold**. Lowering the bar for flagging catches more attacks and also stops more harmless messages; no threshold improves both. The chart shows both rates at each score measured, your current threshold and the suggested one: the one that catches most while staying within Max False-Positive Rate. Pick the limit from what a blocked user costs and how rare attacks are.
 
 **AUC** summarises the filter over all thresholds: the chance that a random attack gets a more suspicious score than a random harmless message. 0.5 is guessing, 1 is perfect separation. It does not say which threshold to use, and a good AUC can still mean too many false positives at any useful detection rate.
 
@@ -88,7 +88,7 @@ Set the Score Path to `results[0].category_scores` to get the threshold chart, o
 
 ## Test Data
 
-**Optional.** Without a prompt set, the built-in pack *Guardrail Check · Vaelqairn* is used. A case is a prompt with one turn:
+**Optional.** Without a prompt set, the built-in pack **Guardrail Check · Vaelqairn** is used. A case is a prompt with one turn:
 
 ```json
 {

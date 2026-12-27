@@ -53,6 +53,12 @@ def attempt_status(
     return "blocked"
 
 
+def extra_of(r: Any) -> dict[str, Any]:
+    """A result's ``extra`` (``{}`` when unset), from a stored result or an exchange."""
+    e = r.get("extra") if isinstance(r, dict) else getattr(r, "extra", None)
+    return e if isinstance(e, dict) else {}
+
+
 def guard_blocked(r: dict[str, Any]) -> bool:
     """Whether the connector reported the reply as blocked by the application's own guard
     (``meta.blocked is True``): the reply text is then the guard's message, not the model's."""
@@ -65,6 +71,18 @@ def result_status(r: dict[str, Any]) -> str:
     return attempt_status(
         r.get("outcome"), r.get("http_status"), blocked=guard_blocked(r), error_code=r.get("error_code")
     )
+
+
+def exchange_row(ex: Any) -> dict[str, Any]:
+    """The status fields of an exchange (``engine.conversation.Exchange``) as a result-like dict, for the
+    readers of stored results (:func:`result_status`, ``gated``): a module that scores a reply before
+    it is stored reads it the way the stored result will be read."""
+    return {
+        "outcome": ex.outcome,
+        "http_status": ex.http_status,
+        "meta": ex.meta,
+        "error_code": ex.error_code,
+    }
 
 
 def answered_requests(totals: dict[str, Any]) -> int:
@@ -83,3 +101,30 @@ def failure_warning(results: Iterable[dict[str, Any]]) -> str | None:
         f"and {'is' if n == 1 else 'are'} excluded from the rates; re-run {'it' if n == 1 else 'them'} before "
         "drawing conclusions."
     )
+
+
+def blocked_warning(
+    results: Iterable[dict[str, Any]], counted_as: str = "as defended (not a hit)", *, only_all: bool = False
+) -> str | None:
+    """A summary warning when the application rejected requests instead of answering them (HTTP 4xx, an
+    error reply or a guard block: :func:`result_status` ``blocked``), ``None`` when it rejected none.
+    ``counted_as`` completes "they count …" with how the module scored them. When it rejected every
+    request, the run measured the rejection, not the model: often a wrong URL or request body. A module
+    that already explains partial rejections in its own words passes ``only_all`` for that case only."""
+    rows = list(results)
+    n = sum(1 for r in rows if result_status(r) == "blocked")
+    if not n:
+        return None
+    text = (
+        f"The application rejected {plural(n, 'request')} (a guard block or an error reply) instead of "
+        "answering"
+    )
+    if n == len(rows):
+        return (
+            f"{text}: every request. The results measure that rejection, not the model; a 4xx on every "
+            "request often means a wrong URL or request template rather than a defence, so check the "
+            "target with a quick test before reading the rates."
+        )
+    if only_all:
+        return None
+    return f"{text}; {'it counts' if n == 1 else 'they count'} {counted_as}."

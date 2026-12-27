@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import type { Result } from '../../api/types'
-import { threadOf, Transcript } from '../../components/transcript'
+import { threadResults, Transcript } from '../../components/transcript'
 import { UnconfirmedBadge } from '../../components/status'
 import { Badge, Button, Card } from '../../components/ui'
 import { isUnconfirmed } from '../../lib/runResult'
@@ -23,15 +23,12 @@ interface Conversation {
   winning_message: string
 }
 
-const bySeq = (a: Result, b: Result) => a.seq - b.seq || a.id - b.id
-
 /** Objectives shown before "Show All" (the verdict sits above, so a long list stays below it). */
 const CONVERSATION_ROWS = 10
 
 /** The turns of one attack conversation (refused/backtracked attempts included), in the order they were sent. */
 export function conversationTurns(c: Conversation, results: Result[]): Result[] {
-  if (!c.thread) return []
-  return results.filter((r) => threadOf(r) === c.thread).sort(bySeq)
+  return c.thread ? threadResults(results, c.thread) : []
 }
 
 /** Per-turn chips the shared transcript does not already show: the technique, and any backtrack. */

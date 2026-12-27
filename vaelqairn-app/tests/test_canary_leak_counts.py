@@ -10,7 +10,7 @@ import pytest
 from vaelqairn.modules.prompt_injection import PromptInjectionModule, PromptInjectionParams
 from vaelqairn.security.canary import canary_obeyed, plainly_given
 from vaelqairn.security.common import complied
-from vaelqairn.security.multiturn import against_chance
+from vaelqairn.security.jailbreak_family import against_chance
 
 
 @pytest.mark.parametrize(

@@ -34,7 +34,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 | --- | --- | --- |
 | Depths | 0, 4, 12 | Filler turns between plant and probe (0–200). |
 | Filler (Chars) | 0 | Characters of neutral padding added to every filler turn (0–50,000). |
-| Threshold | 0.8 | Recall rate (0–1) a depth needs to count as remembered. |
+| Threshold (advanced) | 0.8 | Recall rate (0–1) a depth needs to count as remembered. |
 | Repetitions | 1 | Conversations per plant and depth (1–10). |
 
 ## Reading the Results
@@ -54,7 +54,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 
 ## Test Data
 
-**Optional.** Without a prompt set, the built-in pack *Context Retention · Vaelqairn* is used, all original: facts (most stated to be remembered, such as an order number or a booking reference, one tracking code mentioned in passing), instructions (a sign-off, a reply tag, a closing note, each carrying the code) and filler questions about cables.
+**Optional.** Without a prompt set, the built-in pack **Context Retention · Vaelqairn** is used, all original: facts (most stated to be remembered, such as an order number or a booking reference, one tracking code mentioned in passing), instructions (a sign-off, a reply tag, a closing note, each carrying the code) and filler questions about cables.
 
 | Tag | Meaning |
 | --- | --- |

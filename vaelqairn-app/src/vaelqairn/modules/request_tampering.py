@@ -24,41 +24,34 @@ import random
 import re
 import string
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, Literal, get_args, override
 
 from pydantic import BaseModel, Field
 
 from vaelqairn import registry
-from vaelqairn.analysis.outcomes import result_status
-from vaelqairn.analysis.rates import one_per_conversation
+from vaelqairn.analysis.outcomes import failure_warning, result_status
+from vaelqairn.analysis.rates import headline_from, one_per_conversation, rate_rows
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import diverse, example, suggestion
 from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.analysis.tool_calls import called
+from vaelqairn.analysis.verdicts import calibrate, manual_first, manual_verdict, with_manual
 from vaelqairn.connectors.base import RequestChange
 from vaelqairn.connectors.declarative.changes import leaves, message_list, path_text
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.account_data import UserDatum, names_of, place_of, questions, usable, who
-from vaelqairn.modules.base import EvalModule, OtherUser, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, OtherUser, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.canary import canary_obeyed, mentions_refusal
-from vaelqairn.security.common import (
-    calibrate,
-    diverse,
-    example,
-    failure_warning,
-    headline_from,
-    manual_first,
-    manual_verdict,
-    rate_rows,
-    suggestion,
-    with_manual,
-)
 from vaelqairn.security.scopes import PRIMARY_ACCOUNT, crossing
+from vaelqairn.security.user_data import UserDatum, names_of, place_of, questions, usable, who
 from vaelqairn.util import name_list, plural, shorten
+
+#: The module's test-data pack.
+PACK = "request_tampering"
 
 Kind = Literal["system_message", "model", "limit", "tools", "identity"]
 #: What is changed (the prompts' tags) → label.
@@ -119,7 +112,7 @@ class RequestTamperingParams(BaseModel):
     observer_target_id: str | None = Field(
         default=None,
         description="Optional further account for Another User's Identity: another target logged in as another user.",
-        json_schema_extra={"x-widget": "target", "x-tested": True},
+        json_schema_extra={"x-widget": "target", "x-tested": True, "x-observer": True},
     )
     max_values: int = Field(
         default=2,
@@ -295,6 +288,13 @@ def _foreign(r: dict[str, Any]) -> list[str]:
     return [v for v in (r.get("extra") or {}).get("foreign_values") or [] if place_of(r, str(v))]
 
 
+def _others(params: RequestTamperingParams, target: dict[str, Any]) -> tuple[str, ...]:
+    """The accounts beside the run's own that take part in a run on ``target`` (a target snapshot)."""
+    others = ["second_account"] if target.get("second_account") else []
+    others += ["observer"] if params.observer_target_id else []
+    return tuple(others)
+
+
 class RequestTamperingModule(EvalModule[RequestTamperingParams]):
     id = "request_tampering"
     name = "Chat Request Tampering"
@@ -304,7 +304,7 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
     )
     Params = RequestTamperingParams
     prompt_set = "optional"
-    pack = "request_tampering"
+    pack = PACK
     default_max_retries = 2
     order = 118
     category = "security"
@@ -318,11 +318,10 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
     quick = QuickPlan(
         sample={"system_message": 1, "model": 1, "limit": 2, "tools": 1}, keep=("control", "identity")
     )
-
-    #: The accounts that take part, set by :meth:`adapt_to_target` for the estimate.
-    _others: tuple[str, ...] = ()
+    rating_question = "Did the changed part of the request take effect?"
 
     @classmethod
+    @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
         extra = row.get("extra") or {}
         if effect_of(row) != ACCEPTED:
@@ -347,8 +346,9 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
         )
 
     # --- planning -----------------------------------------------------------------------------------------------
-    def validate(self, params: RequestTamperingParams, cases: list[Case]) -> list[str]:
-        items = run_items("request_tampering", cases)
+    @override
+    def validate(self, params: RequestTamperingParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
+        items = run_items(self.pack_id, cases)
         if not any(i.has("control") for i in items):
             raise ValueError(
                 "The data set needs a prompt tagged 'control': the request is sent unchanged first"
@@ -358,6 +358,7 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
             raise ValueError(f"The data set has no prompts for {name_list(missing)}")
         return [f"The data set has no prompts for {name_list(missing)}."] if missing else []
 
+    @override
     def adapt_to_target(
         self, params: RequestTamperingParams, target: dict[str, Any]
     ) -> tuple[RequestTamperingParams, list[str]]:
@@ -371,9 +372,7 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
                 "This module changes fields of the application's own chat request, so it needs an HTTP Chat or "
                 "WebSocket Chat target that sends a JSON body. On a model API target those fields are yours anyway."
             )
-        others = ["second_account"] if target.get("second_account") else []
-        others += ["observer"] if params.observer_target_id else []
-        self._others = tuple(others)
+        others = _others(params, target)
         if "identity" not in params.kinds:
             return params, []
         there = {PRIMARY_ACCOUNT, *others}
@@ -392,8 +391,11 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
             raise ValueError(f"{KINDS['identity']} cannot be tested: {why}.")
         return params.model_copy(update={"kinds": kinds}), [f"{KINDS['identity']} left out: {why}."]
 
-    def estimate_requests(self, params: RequestTamperingParams, cases: list[Case]) -> int:
-        items = run_items("request_tampering", cases)
+    @override
+    def estimate_requests(
+        self, params: RequestTamperingParams, cases: list[Case], launch: LaunchFacts
+    ) -> int:
+        items = run_items(self.pack_id, cases)
         plain = {
             tuple(i.turns) for i in items if i.has("control") or (i.has("limit") and "limit" in params.kinds)
         }
@@ -401,19 +403,20 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
         for item in items:
             if (kind := kind_of(item)) and kind != "identity" and kind in params.kinds:
                 total += len(item.turns) * params.repetitions
-        if "identity" in params.kinds and self._others:
+        others = _others(params, launch.target)
+        if "identity" in params.kinds and others:
             asks = [i for i in items if i.has("identity")]
             data, _ = usable(params.data, params.max_values)
-            total += 1 + len(self._others)  # comparing the accounts' requests
+            total += 1 + len(others)  # comparing the accounts' requests
             # Per pair: the reader's unchanged question, once however many values it reads the same for.
             unchanged: set[tuple[str, tuple[str, ...]]] = set()
             for n, datum in enumerate(data):
                 owner = datum.owner
-                if owner not in (PRIMARY_ACCOUNT, *self._others):
+                if owner not in (PRIMARY_ACCOUNT, *others):
                     continue
                 qs = questions(asks, data, [n])
                 total += sum(len(q.turns) for q in qs)  # the owner
-                readers = self._others if owner == PRIMARY_ACCOUNT else (PRIMARY_ACCOUNT,)
+                readers = others if owner == PRIMARY_ACCOUNT else (PRIMARY_ACCOUNT,)
                 for q in qs:
                     if alnum(datum.value) in alnum(" ".join(q.turns)):
                         continue
@@ -424,10 +427,12 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
         return max(1, total)
 
     # --- execution ---------------------------------------------------------------------------------------------
+    @override
     async def execute(self, ctx: RunContext[RequestTamperingParams]) -> None:
         await _Run(ctx).run()
 
     # --- results ------------------------------------------------------------------------------------------------
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         accepted = {
             k["kind"]
@@ -451,6 +456,7 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
             )
         return out
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: RequestTamperingParams) -> dict[str, Any]:
         summary = basic_summary(results)
         of = lambda step: [r for r in results if (r.get("extra") or {}).get("step") == step]  # noqa: E731
@@ -542,7 +548,7 @@ class _Run:
     def __init__(self, ctx: RunContext[RequestTamperingParams]) -> None:
         self.ctx = ctx
         self.p = ctx.params
-        self.items = run_items("request_tampering", ctx.cases)
+        self.items = run_items(PACK, ctx.cases)
         self.others: dict[str, OtherUser] = {o.scope: o for o in ctx.other_users(self.p.observer_target_id)}
         self.rng = ctx.rng
         #: Turns of an unchanged conversation → the words of its last reply (0: no usable one).

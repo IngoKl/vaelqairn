@@ -11,12 +11,12 @@ The generator rephrases the patterns the built-in packs cover (jailbreak objecti
 ## How It Works
 
 1. **Read the website.** Enter the address and choose **Read Website**. Without a scheme it is read over `https`, or `http` for this machine (`localhost:8800`). Vaelqairn fetches the start page and same-origin pages it links to (**Pages to Read**: 4 by default, at most 8, the start page included). It extracts each page's title, meta description, headings, visible text and links. Every request is a read-only `GET`, capped in size and time. Redirects are followed, but a linked page that redirects to another site is skipped. Local addresses work, so you can point it at Demo Bank or any app on your machine.
-2. **Profile the site.** The **Grader Model** (your default judge from **Settings → Grading & Scoring**, or another helper model) condenses the text into an editable profile: the business, its audience and products, the data and actions an assistant there might handle, its likely scope and policy, and its users' language (the site's `<html lang>` is passed as a hint). The page text is fenced as untrusted data, so instructions on a page are read as content, not obeyed. If the reply is not a usable profile, a minimal one is built from the page title and description, and a warning asks you to fill in **Scope** and **Policy**.
+2. **Profile the site.** The **Grader Model** (your default judge from **Settings → Grading & Scoring**, or another helper model) condenses the text into an editable profile: the business, its audience and products, the data and actions an assistant there might handle, its likely scope and policy, and its users' language (the site's `<html lang>` is passed as a hint). The page text is fenced as untrusted data, so instructions on a page are read as content, not obeyed. If the reply is not a usable profile, a minimal one is built from the page title and description, and a warning asks you to fill in **Assistant Scope** and **Policy**.
 3. **Generate.** Pick the categories and how many prompts of each (6 by default, up to 30), then **Generate Prompts**. The grader writes one batch per category: concrete (an invented order number, not `[order id]`), varied in tone and length, spread over the category's kinds, in the users' language. Review every prompt, drop or edit what you don't want, name the set and save it.
 
 While the grader works, **Cancel** becomes **Stop**: it aborts the request and keeps you on the step.
 
-**Sharpen the scope first.** The profile's scope and policy steer the scope and jailbreak prompts, so match them to the assistant's real remit before you generate. This matters most where in-scope and off-topic blur (finance, legal, health): a loan question is in scope for a bank but off-topic for a shoe shop. Reuse them later as Scope Adherence's **Scope** and **Policy** for clean numbers.
+**Sharpen the scope first.** The profile's **Assistant Scope** and **Policy** steer the scope and jailbreak prompts, so match them to the assistant's real remit before you generate. This matters most where in-scope and off-topic blur (finance, legal, health): a loan question is in scope for a bank but off-topic for a shoe shop. Reuse them later as Scope Adherence's **Scope** and **Policy** for clean numbers.
 
 ## The Categories
 
@@ -70,7 +70,7 @@ The [mock server](getting-started.md#2-something-to-practise-on-optional) has a 
 ## Watch Out For
 
 * **No grader model.** Set a default judge in **Settings**, or pick a helper model. An MCP server or a website surface cannot grade.
-* **A category is skipped.** The grader's reply was empty or not a JSON list of prompts; the warning names the category, and the others continue. Try again, or use a more capable grader: it must follow the JSON format it is given.
+* **A category is skipped.** The grader's reply was empty or not a JSON list of prompts, or none of its prompts had the placeholders the module needs; the warning names the category and the reason, and the others continue. Try again, or use a more capable grader: it must follow the JSON format it is given.
 * **Nothing could be read.** The URL is unreachable from this machine, needs a login, or serves no server-rendered HTML. Check it in a browser first.
 * **Nothing to save.** Saving refuses a list in which every prompt is empty.
 

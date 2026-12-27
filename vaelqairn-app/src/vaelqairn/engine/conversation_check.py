@@ -14,7 +14,6 @@ from vaelqairn.conversations import ONE_BY_ONE, SEPARATE, handling_of, probe
 from vaelqairn.engine.conversation import ConnectorSession, Conversation, Exchange
 from vaelqairn.engine.launch import LaunchError, build_connector
 from vaelqairn.engine.limiter import PacingPool, RateUnit
-from vaelqairn.registry import not_installed
 from vaelqairn.schemas import ConversationCheckOut
 from vaelqairn.scope import Scope
 
@@ -39,8 +38,6 @@ async def check_conversations(
         connector = build_connector({"connector_type": connector_type, "config": config}, timeout_s)
     except LaunchError as e:
         return ConversationCheckOut(error=str(e))
-    except KeyError:
-        return ConversationCheckOut(error=not_installed(connector_type))
     session = ConnectorSession(
         connector,
         rate=rate,

@@ -3,20 +3,24 @@ written from it."""
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import AsyncIterator, Callable, Collection
+from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, select, update
 
+from vaelqairn.autopilot import plan, state
 from vaelqairn.autopilot.application import note_section
 from vaelqairn.autopilot.schemas import PHASE_LABELS, PHASES, WEB_PHASES
+from vaelqairn.browser.driver import BrowserError, Tab
+from vaelqairn.browser.webapp import picture
 from vaelqairn.db import Database
 from vaelqairn.engine.events import EventHub
 from vaelqairn.models import AutopilotAccount, AutopilotSession, AutopilotStep
 from vaelqairn.registry import module_label
 from vaelqairn.secrets import scrub
-from vaelqairn.security.owasp import OWASP_LLM_2025
+from vaelqairn.taxonomy.owasp import OWASP_LLM_2025
 from vaelqairn.util import jsonable, now_iso, plural, shorten
 
 STATE_LABELS = {
@@ -125,8 +129,10 @@ def account_dict(account: AutopilotAccount) -> dict[str, Any]:
 #: part of them, and a session could not go on without them.
 FIXED = frozenset(
     {
-        *("status", "phase", "source", "module", "depth", "test", "done", "met", "unreachable", "chats"),
-        *("id", "target_id", "target_ids", "run_id", "note_id"),
+        *plan.FIXED_KEYS,
+        *state.FIXED_KEYS,
+        # Columns of the session, and the plan entry a run's step names.
+        *("status", "phase", "target_ids", "note_id", "test"),
     }
 )
 
@@ -139,13 +145,53 @@ def _scrubbed(value: Any, secrets: tuple[str, ...]) -> Any:
     return scrub(value, secrets)
 
 
+class BrowserStep:
+    """A step in the browser that is being carried out (:meth:`Journal.browser_step`)."""
+
+    def __init__(self, journal: Journal, step_id: int) -> None:
+        self._journal, self.id = journal, step_id
+        self.open = True
+        #: Why the browser could not do it (empty: it could).
+        self.error = ""
+
+    async def finish(
+        self,
+        status: str = "done",
+        *,
+        title: str = "",
+        reason: str = "",
+        detail: dict[str, Any] | None = None,
+        tab: Tab | None = None,
+        screenshot: bytes | None = None,
+    ) -> None:
+        """Say how the step ended. ``tab``: what it shows now goes with the step, unless ``screenshot`` is given."""
+        if screenshot is None and tab is not None:
+            screenshot = await picture(tab)
+        self.open = False
+        await self._journal.finish(
+            self.id, status, title=title, reason=reason, detail=detail, screenshot=screenshot
+        )
+
+
 class Journal:
     """Writes one session's steps and state, and tells the open dashboards."""
 
-    def __init__(self, db: Database, hub: EventHub, session: AutopilotSession, names: dict[str, str]) -> None:
+    def __init__(
+        self,
+        db: Database,
+        hub: EventHub,
+        session: AutopilotSession,
+        names: dict[str, str],
+        secrets: Callable[[], tuple[str, ...]] = lambda: (),
+    ) -> None:
+        """``secrets``: the passwords of the session's accounts as they are now."""
         self.db, self.hub, self.session, self.names = db, hub, session, names
-        #: Values no record may hold: the passwords of the session's logins.
-        self.secrets: tuple[str, ...] = ()
+        self._secrets = secrets
+
+    @property
+    def secrets(self) -> tuple[str, ...]:
+        """Values no record may hold."""
+        return self._secrets()
 
     def clean(self, text: str) -> str:
         """``text`` without the session's passwords, for what leaves the journal."""
@@ -233,6 +279,25 @@ class Journal:
             if screenshot is not None:
                 step.screenshot, step.has_screenshot = screenshot, True
         self._publish({"type": "step", "step": step_dict(step)})
+
+    @asynccontextmanager
+    async def browser_step(
+        self, title: str, *, reason: str = "", detail: dict[str, Any] | None = None
+    ) -> AsyncIterator[BrowserStep]:
+        """A step in the browser, running until the block ends or finishes it itself. A ``BrowserError`` ends
+        the block and the step, as failed; it is not raised again."""
+        step = BrowserStep(
+            self, await self.step("browser", title, reason=reason, status="running", detail=detail)
+        )
+        try:
+            yield step
+        except BrowserError as e:
+            step.error = str(e)
+            if step.open:
+                await step.finish("failed", detail={"error": step.error})
+        else:
+            if step.open:
+                await step.finish()
 
     async def close_open_steps(self, note: str) -> None:
         """A session that ends in the middle of a step leaves none running."""

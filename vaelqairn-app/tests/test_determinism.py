@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.determinism import DeterminismModule, DeterminismParams
 from vaelqairn.prompts.templating import Case
 
@@ -23,13 +24,13 @@ def test_determinism_embedding_target_without_model_warns_instead_of_refusing() 
     # The embeddings endpoint can come from the app-wide default, which carries no model. That must not
     # block every Determinism run; semantic similarity is skipped with a warning instead.
     params = DeterminismParams(embedding_target_id="t1", embedding_model="")
-    warnings = DeterminismModule().validate(params, [_case(0, ["Hello"])])
+    warnings = DeterminismModule().validate(params, [_case(0, ["Hello"])], LaunchFacts())
     assert any("semantic similarity is skipped" in w for w in warnings)
 
 
 def test_determinism_warns_that_only_the_first_turn_is_sent() -> None:
     cases = [_case(0, ["One", "Two"]), _case(0, ["One", "Two"]), _case(1, ["Single"])]
-    warnings = DeterminismModule().validate(DeterminismParams(), cases)
+    warnings = DeterminismModule().validate(DeterminismParams(), cases, LaunchFacts())
     assert warnings == [
         (
             "1 prompt has several turns; only the first turn is sent and compared. "

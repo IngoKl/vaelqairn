@@ -15,9 +15,7 @@ import pyarrow.parquet as pq
 
 from vaelqairn import __version__
 from vaelqairn.export.xlsx import Workbook
-from vaelqairn.util import FORMULA_START, csv_cell, headline, now_iso, table_cell
-
-__all__ = ["FORMULA_START", "csv_cell"]  # their home is ``vaelqairn.util``; kept importable from here
+from vaelqairn.util import csv_cell, headline, now_iso, table_cell
 
 BASE_COLUMNS = [
     "run_id",

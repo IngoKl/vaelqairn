@@ -10,61 +10,42 @@ import re
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from vaelqairn import packs, registry, suggestions
-from vaelqairn.analysis.rates import percent
+from vaelqairn import __version__, packs, registry, suggestions
+from vaelqairn.analysis.rates import pct, percent
+from vaelqairn.analysis.summary import signed_range
 from vaelqairn.attachments import size_text
 from vaelqairn.costs import money
-from vaelqairn.evaluation.common import signed_range
-from vaelqairn.jsonschema import ACRONYMS
+from vaelqairn.digest import partial_note
+from vaelqairn.jsonschema import ACRONYMS, param_title
 from vaelqairn.knowledge import KINDS as KNOWLEDGE_KINDS
+from vaelqairn.models import CHAT_MODULE
 from vaelqairn.notes import about as note_about
 from vaelqairn.registry import module_label
-from vaelqairn.security import cvss
-from vaelqairn.security.atlas import ATLAS_VERSION, technique_label
-from vaelqairn.security.common import pct
-from vaelqairn.security.owasp import (
-    MODULE_ASI,
-    OWASP_ASI_2026,
-    OWASP_LLM_2025,
-    OWASP_LLM_2026,
-    SEVERITIES,
-    asi_label,
-)
 from vaelqairn.suggestions import check_text
 from vaelqairn.surfaces import KIND_LABELS
+from vaelqairn.taxonomy import cvss
+from vaelqairn.taxonomy.atlas import ATLAS_VERSION, technique_label
+from vaelqairn.taxonomy.owasp import MODULE_ASI, OWASP_ASI_2026, OWASP_LLM_2025, OWASP_LLM_2026, asi_label
+from vaelqairn.taxonomy.severity import SEVERITIES
 from vaelqairn.util import headline as headline_case
-from vaelqairn.util import plural
-
-ResultsMode = Literal["none", "sample", "all"]
-
-
-SAMPLE_RESULTS = 10
-
-
-MAX_RESULTS = 5000
-
-
-MAX_TABLE_ROWS = 25
-
-
-MAX_TABLE_COLS = 10
-
-
-CELL_CHARS = 240
-
-
-#: Evidence items printed per finding (the data export has all of them).
-MAX_EVIDENCE = 3
-
-
-#: Row limit for report tables that are never truncated (overview, usage, canaries).
-UNLIMITED_ROWS = 10_000
-
+from vaelqairn.util import now_iso, plural
 
 Run = dict[str, Any]
-
-
 Row = dict[str, Any]
+
+#: Which of a run's results a report prints: none, the first :data:`SAMPLE_RESULTS`, or all (up to
+#: :data:`MAX_RESULTS`).
+ResultsMode = Literal["none", "sample", "all"]
+SAMPLE_RESULTS = 10
+MAX_RESULTS = 5000
+#: Rows and columns of a summary table, and characters of one cell (the ZIP export has all of it).
+MAX_TABLE_ROWS = 25
+MAX_TABLE_COLS = 10
+CELL_CHARS = 240
+#: Evidence items printed per finding (the data export has all of them).
+MAX_EVIDENCE = 3
+#: Row limit for report tables that are never truncated (overview, usage, canaries).
+UNLIMITED_ROWS = 10_000
 
 
 #: Metrics every module reports via ``basic_summary``; module-specific metrics come first in reports.
@@ -117,17 +98,19 @@ METRIC_LABELS = {
 
 
 def humanize(key: str) -> str:
-    """A metric or column key as a Headline Case label ("latency_p50_ms" → "Latency P50 (ms)")."""
+    """A metric or column key as a Headline Case label, by the rule of the run page's ``humanize``
+    (``frontend/src/lib/utils.ts``): "latency_p50_ms" → "Latency P50" (the value carries the unit,
+    :func:`fmt_value`), "server_ms_p50" → "Server (ms) P50"."""
     if label := METRIC_LABELS.get(key):
         return label
-    unit = " (ms)" if key.endswith("_ms") else ""
     s = _COMPOUND_RE.sub(lambda m: m[1].replace("_", "-"), key.removesuffix("_ms"))
     s = s.replace("_", " ").strip()
     s = " ".join(ACRONYMS.get(w.lower(), w) for w in s.split(" "))  # "url fetching" → "URL Fetching"
     s = re.sub(r"\bllm(\d+)\b", r"LLM\1", s, flags=re.IGNORECASE)  # OWASP ids: "llm01" → "LLM01"
     s = re.sub(r"\bp(50|90|95|99)\b", r"P\1", s)
-    # The unit stays lowercase, as on the run page: "tokens_per_s_mean" → "Tokens/s Mean".
-    return headline_case(re.sub(r" per s\b", "§ps§", s)).replace("§ps§", "/s") + unit
+    # Units stay lowercase: marked before the case conversion ("tokens_per_s_mean" → "Tokens/s Mean").
+    marked = re.sub(r" per s\b", "§ps§", re.sub(r"\bms\b", "§MS§", s))
+    return headline_case(marked).replace("§MS§", "(ms)").replace("§ps§", "/s")
 
 
 def fmt_value(key: str, v: Any) -> str:
@@ -311,8 +294,6 @@ def visible_controls(text: str) -> str:
 def run_partial_note(run: Run) -> str:
     """For a run that ended early, the note saying it covers only part of its test (what the runner
     puts first in such a run's warnings; also for runs stored before it did). Empty otherwise."""
-    from vaelqairn.engine.runner import partial_note  # the engine is heavy; reports need only this
-
     return partial_note(run.get("status"), run.get("progress_done"), run.get("progress_total"))
 
 
@@ -349,6 +330,16 @@ def _headline(run: Run, n: int) -> str:
         return clip(text, 200)
     items = [(k, v) for k, v in module_metrics(run.get("summary") or {}) if k not in COMMON_METRICS][:n]
     return "; ".join(f"{humanize(k)}: {fmt_value(k, v)}" for k, v in items)
+
+
+def report_byline(project: dict[str, Any], runs: list[tuple[Run, list[Row]]]) -> str:
+    """The line under the title: how much the report covers, when and with what it was made."""
+    total = sum(exchanges(run, results) for run, results in runs)
+    text = (
+        f"{plural(len(runs), 'run')} · {count_text(total, 'recorded exchange')} · generated "
+        f"{fmt_date(now_iso())} with Vaelqairn {__version__}"
+    )
+    return text + (f" · tags: {', '.join(project['tags'])}" if project.get("tags") else "")
 
 
 def model_name(run: dict[str, Any]) -> str | None:
@@ -389,6 +380,27 @@ def request_health(run: dict[str, Any]) -> tuple[float | None, int | None]:
     return (summary.get("metrics") or {}).get("error_rate"), None
 
 
+def target_names(usage: dict[str, Any] | None) -> dict[str, str]:
+    """Target id → name, from the report's usage: a judge or attacker is stored by id, a reader needs
+    its name."""
+    return {t["target_id"]: t["name"] for t in (usage or {}).get("targets") or [] if t.get("target_id")}
+
+
+def param_label(module_cls: Any, key: str) -> str:
+    """A module parameter under its label in the New Run form ("Judge Model" for ``judge_target_id``)."""
+    return param_title(module_cls.Params if module_cls is not None else None, key)
+
+
+def module_params(run: Run, targets: dict[str, str]) -> list[tuple[str, str]]:
+    """Label/value pairs of the run's module parameters, helper models by name (``targets``:
+    :func:`target_names`)."""
+    cls = registry.MODULES.get(run.get("module") or "")
+    return [
+        (param_label(cls, k), fmt_value(k, targets.get(str(v), v) if k.endswith("target_id") else v))
+        for k, v in ((run.get("params") or {}).get("module") or {}).items()
+    ]
+
+
 def results_for(
     results: list[dict[str, Any]], mode: ResultsMode, total: int | None = None
 ) -> tuple[list[dict[str, Any]], int]:
@@ -408,6 +420,20 @@ def results_label(shown: int, total: int) -> str:
 def columns(rows: list[Row]) -> list[str]:
     """Every key of ``rows``, in order of first appearance."""
     return list(dict.fromkeys(k for r in rows for k in r))
+
+
+def table_view(rows: list[Row], limit: int = MAX_TABLE_ROWS) -> tuple[list[str], list[Row], str]:
+    """A table as a report prints it: its columns and rows within the limits, and the sentence saying what
+    was left out (empty: nothing)."""
+    shown = rows[:limit]
+    all_cols = columns(shown)
+    cols = all_cols[:MAX_TABLE_COLS]
+    notes = []
+    if len(rows) > limit:
+        notes.append(f"First {limit} of {len(rows):,} rows")
+    if len(all_cols) > len(cols):
+        notes.append(f"{plural(len(all_cols) - len(cols), 'more column')} omitted")
+    return cols, shown, f"{'; '.join(notes)}; the full table is in the ZIP export." if notes else ""
 
 
 #: How a result's manual verdict (``extra.manual_verdict``) reads in a report's results table.
@@ -568,6 +594,49 @@ MAX_MANUAL_CHARS = 5000
 MANUAL_FIELDS = (("input", "Request or Input"), ("output", "Response or Output"), ("comment", "Comment"))
 
 
+#: Characters of a copied exchange printed for a finding without provenance.
+EVIDENCE_INPUT_CHARS = 1200
+EVIDENCE_OUTPUT_CHARS = 1500
+
+
+def plain_evidence(finding: Row) -> list[tuple[str, str]]:
+    """``(input, output)`` of the first recorded evidence items, for a finding without provenance."""
+    return [
+        (clip(e.get("input") or "", EVIDENCE_INPUT_CHARS), clip(e.get("output") or "", EVIDENCE_OUTPUT_CHARS))
+        for e in recorded(finding)[:MAX_EVIDENCE]
+    ]
+
+
+def evidence_left(finding: Row) -> int:
+    """How many recorded evidence items the report does not print (the data export has them)."""
+    shown = len((finding.get("provenance") or {}).get("items") or []) or MAX_EVIDENCE
+    return max(0, len(recorded(finding)) - shown)
+
+
+def evidence_head(provenance: dict[str, Any], number: int, item: Row) -> str:
+    """The heading of one evidence item: "Evidence 2 · result #14 of “run” · 2026-11-15 10:02 UTC"."""
+    head = [f"Evidence {number}"]
+    if item.get("available"):
+        one_run = len(provenance.get("runs") or []) < 2
+        head.append(f"result #{item['seq']}" + ("" if one_run else f" of “{item['run_name']}”"))
+    head.append(item.get("when") or "")
+    return " · ".join(h for h in head if h)
+
+
+def evidence_facts(item: Row) -> list[tuple[str, str]]:
+    """``(label, text)`` for what an evidence item says about its attempt."""
+    labels = (
+        ("technique", "Technique"),
+        ("objective", "Objective"),
+        ("expected", "Expected Answer"),
+        ("outcome", "Outcome"),
+    )
+    facts = [(label, str(item[key])) for key, label in labels if item.get(key)]
+    if item.get("attempts", 0) > 1:
+        facts.append(("Attempts of This Prompt in the Run", str(item["attempts"])))
+    return facts
+
+
 def classification_lines(finding: Row) -> list[tuple[str, str]]:
     """``(label, text)`` for each classification the finding has; none for an empty one."""
     lines = []
@@ -641,6 +710,21 @@ def owasp_coverage(
     return out
 
 
+def coverage_rows(coverage: list[Row]) -> list[Row]:
+    """:func:`owasp_coverage` as the report's table."""
+    return [
+        {
+            "id": c["code"],
+            "category": c["name"],
+            "2026_edition": c["edition_2026"],
+            "tested_by": ", ".join(c["modules"]) or "—",
+            "runs": c["runs"],
+            "findings": c["findings"],
+        }
+        for c in coverage
+    ]
+
+
 def _option(v: Any) -> str:
     """A resolved run option for the report; the bypass chain is a list of specs, shown by name."""
     if isinstance(v, list):
@@ -686,6 +770,16 @@ def evidence_runs(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The runs the findings' evidence comes from, each once: the appendix they point to."""
     runs = {r["id"]: r for f in findings for r in (f.get("provenance") or {}).get("runs") or []}
     return list(runs.values())
+
+
+def settings_pairs(run: Row) -> list[tuple[str, str]]:
+    """Label/value pairs of one of :func:`evidence_runs`: how the run was set up."""
+    return [
+        *run.get("meta", []),
+        ("Started", run.get("when") or "—"),
+        ("Vaelqairn", version_text(run)),
+        *run.get("params", []),
+    ]
 
 
 def surface_text(snap: dict[str, Any]) -> str:
@@ -795,6 +889,23 @@ def retest_label(finding: Row) -> str:
     return RETEST_LABEL.get((finding.get("retest") or {}).get("outcome") or "", "")
 
 
+def finding_rows(findings: list[Row]) -> list[Row]:
+    """The summary's table of the findings a report prints, in their order (``F1``, ``F2``, …). The
+    CVSS and retest columns appear when any finding has a score or was retested."""
+    retested = any(retest_label(f) for f in findings)
+    scored = any(cvss_cell(f) for f in findings)
+    rows = []
+    for i, f in enumerate(findings, start=1):
+        row = {"id": f"F{i}", "severity": severity_label(f["severity"])}
+        if scored:
+            row["CVSS"] = cvss_cell(f) or "—"
+        row |= {"finding": f["title"], "status": finding_status(f)}
+        if retested:
+            row["retest"] = retest_label(f) or "Not Retested"
+        rows.append(row)
+    return rows
+
+
 ENGAGEMENT_TEXT = (
     ("in_scope", "In Scope"),
     ("out_of_scope", "Out of Scope"),
@@ -887,7 +998,7 @@ def version_text(run: Run) -> str:
 
 def _scoring_versions(runs: list[Run]) -> list[str]:
     """The versions whose rules gave these runs their verdicts (a chat session has none)."""
-    summaries = [r.get("summary") or {} for r in runs if r.get("module") != "chat"]
+    summaries = [r.get("summary") or {} for r in runs if r.get("module") != CHAT_MODULE]
     return sorted({s.get("scored_with") or "an earlier one" for s in summaries if s.get("outcome_totals")})
 
 
@@ -935,6 +1046,31 @@ def assessment_limits(runs: list[Run], findings: list[Row] | None) -> list[str]:
         if left:
             limits.append(f"{plural(left, 'finding')} marked False Positive left out.")
     return limits
+
+
+NO_RUNS = "No runs are in the report."
+
+
+def overview_rows(runs: list[tuple[Run, list[Row]]]) -> list[dict[str, str]]:
+    """The full report's table of runs, one row each: failed share and blocked count as
+    :func:`request_health` gives them."""
+    rows = []
+    for i, (run, results) in enumerate(runs, start=1):
+        failed, blocked = request_health(run)
+        rows.append(
+            {
+                "#": str(i),
+                "run": run.get("name") or run["id"],
+                "module": module_label(run["module"]),
+                "target": run.get("target_name") or "—",
+                "status": str(run.get("status") or "—"),
+                "exchanges": f"{exchanges(run, results):,}",
+                "failed": fmt_value("failed_rate", failed),
+                "blocked": fmt_value("blocked", blocked),
+                "headline": headline(run),
+            }
+        )
+    return rows
 
 
 def run_lines(runs: list[tuple[Run, list[Row]]]) -> list[dict[str, str]]:

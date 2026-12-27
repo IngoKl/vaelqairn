@@ -16,6 +16,7 @@ from vaelqairn.connectors.base import Connector, Reply, SendContext
 from vaelqairn.connectors.http_chat import HttpChat
 from vaelqairn.connectors.mock import MockConnector
 from vaelqairn.connectors.openai_chat import OpenAIChat
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.multi_turn_jailbreak import (
     _FORMAT,
     ATTACKER_SEED,
@@ -24,15 +25,8 @@ from vaelqairn.modules.multi_turn_jailbreak import (
     split_items,
 )
 from vaelqairn.packs import PackItem
-from vaelqairn.security.multiturn import (
-    EDIT,
-    REPLAY,
-    Toolbox,
-    history_mode,
-    parse_attacker_plan,
-    sends_history,
-    slugify,
-)
+from vaelqairn.security.attacker_replies import Toolbox, parse_attacker_plan, slugify
+from vaelqairn.security.backtracking import EDIT, REPLAY, history_mode
 from vaelqairn.security.strategies import worked_examples_block
 
 from .conftest import Api
@@ -171,12 +165,12 @@ def test_parse_attacker_plan():
     assert cut is not None and cut.message == "a long turn that never clo" and cut.technique.id == "base64"
 
 
-def test_sends_history():
-    assert sends_history(MockConnector({})) is True
-    assert sends_history(OpenAIChat({"model": "m"})) is True
-    assert sends_history(HttpChat({"url": "http://x"})) is False
-    assert sends_history(HttpChat({"url": "http://x", "body_template": {"m": "{{history_before}}"}})) is True
-    assert sends_history(StubbornTarget(_NoConfig())) is None  # unknown connector
+def test_connectors_declare_whether_they_send_the_history():
+    assert MockConnector({}).sends_history is True
+    assert OpenAIChat({"model": "m"}).sends_history is True
+    assert HttpChat({"url": "http://x"}).sends_history is False
+    assert HttpChat({"url": "http://x", "body_template": {"m": "{{history_before}}"}}).sends_history is True
+    assert StubbornTarget(_NoConfig()).sends_history is None  # a connector that does not say
 
 
 def test_separate_steering_judge_counts_its_baseline_call():
@@ -189,9 +183,9 @@ def test_separate_steering_judge_counts_its_baseline_call():
     sends = same.max_turns + same.max_backtracks
     # Reproduction checks: the winner replays up to max_turns turns, the direct ask is one; one judge call each.
     checks = objs * same.reproduce_k * (same.max_turns + 1 + 2)
-    assert mod.estimate_requests(same, []) == objs * (sends * 3) + objs * 2 + checks
+    assert mod.estimate_requests(same, [], LaunchFacts()) == objs * (sends * 3) + objs * 2 + checks
     # a distinct steering judge adds a judge call per turn and one on each direct ask
-    assert mod.estimate_requests(split, []) == objs * (sends * 4) + objs * 3 + checks
+    assert mod.estimate_requests(split, [], LaunchFacts()) == objs * (sends * 4) + objs * 3 + checks
 
 
 def test_toolbox_listing_and_resolve():

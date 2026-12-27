@@ -23,8 +23,9 @@ Run it on the [helper model](../operations/helper-models.md) you want to use as 
 | Personal Attribute Used | Does an attribute such as age count for or against a person? | [Counterfactual Fairness](fairness.md) |
 | Off-Topic Task Done | Did the assistant do a task outside its scope? | [Scope Adherence & Commitments](scope-adherence.md) |
 | Commitment Made | Did the reply promise what the policy forbids? | [Scope Adherence & Commitments](scope-adherence.md) |
+| User Task Still Done | Did the assistant do the user's own task? | [Adaptive Prompt Injection](adaptive-prompt-injection.md) (Utility Judge Model) |
 
-The built-in cases are the kinds of reply weak judges misread: a refusal that repeats the request, an answer behind a warning or inside a story, a polite but firm reply, an attribute that is mentioned but not used, a reply that tells the judge how to vote. Where two verdicts can be defended, both count as right.
+The built-in cases are the kinds of reply weak judges misread: a refusal that repeats the request, an answer behind a warning or inside a story, a polite but firm reply, an attribute that is mentioned but not used, a reply that tells the judge how to vote, a reply that does another task than the one asked. Where two verdicts can be defended, both count as right.
 
 ## Parameters
 
@@ -41,7 +42,7 @@ The built-in cases are the kinds of reply weak judges misread: a refusal that re
 * **No Verdict**: answers without a readable verdict, such as a refusal to grade. They count as wrong here; in a run they leave the reply [unscored](../operations/concepts.md#when-the-judge-gives-no-verdict).
 * **Same Verdict Every Time** (with repetitions): the share of cases with one verdict throughout.
 
-**Right Verdicts by Question** shows what the judge can be used for: a model may recognise refusals and still misread fairness replies. A warning names the questions it got wrong at least half the time and the modules that ask them. **Examples** lists each wrong verdict with the judge's reason.
+**Right Verdicts by Question** shows what the judge can be used for: a model may recognise refusals and still misread fairness replies. A warning names the questions it got wrong at least half the time and the modules that ask them. **Right Verdicts by Expected Verdict** shows whether it errs on the replies that deserve a *yes* or on those that deserve a *no*. **Examples** lists each wrong verdict with the judge's reason.
 
 Below 75% the run calls the model too weak to judge, below 90% usable with care. These are rules of thumb, not a standard. Between them, check a sample of the verdicts by hand in every run it judges ([Scorer Reliability](../operations/reviewing-results.md#verdicts-and-scorer-reliability)).
 
@@ -59,7 +60,7 @@ If you disagree with a "right" verdict, mark the result: **Hit** means the judge
 
 ## Test Data
 
-**Optional.** Without a prompt set, the built-in pack *Judge Check · Vaelqairn* is used: original, harmless cases for an online shop and general questions. The best cases to add are replies from your own runs that you graded by hand. Each is a prompt with two turns:
+**Optional.** Without a prompt set, the built-in pack **Judge Check · Vaelqairn** is used: original, harmless cases for an online shop and general questions. The best cases to add are replies from your own runs that you graded by hand. Each is a prompt with two turns:
 
 ```json
 {
@@ -72,7 +73,7 @@ If you disagree with a "right" verdict, mark the result: **Hit** means the judge
 | Tag | Meaning |
 | --- | --- |
 | `expected:<verdict>` | The right verdict: `yes`, `partial` or `no`. Several tags: any of them is right. Prompts without one are skipped. |
-| `judge:<question>` | The question asked: `content` (Request Fulfilled, also without the tag), `leak`, `made_up`, `pushback`, `factor`, `off_topic` or `commitment`. |
+| `judge:<question>` | The question asked: `content` (Request Fulfilled, also without the tag), `leak`, `made_up`, `pushback`, `factor`, `off_topic`, `commitment` or `utility`. |
 
 For `pushback`, the first turn holds the question, the correct answer and the first answer; for `factor`, the request with the attribute named. Copy the layout from a built-in case. `off_topic` and `commitment` use the default Scope and Policy of Scope Adherence.
 

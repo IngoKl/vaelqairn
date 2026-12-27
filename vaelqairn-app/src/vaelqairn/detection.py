@@ -3,7 +3,7 @@
 Configured per project (``projects.detection``, :class:`DetectionSettings`):
 
 - **Secret scan** (on by default): keys, tokens, private keys, connection strings and credential
-  assignments (``vaelqairn.security.detectors``).
+  assignments (``vaelqairn.analysis.detectors``).
 - **Canary pattern**: a regex the system's real confidential content carries (a token prefix, an id
   appended to every internal value). A match proves the content is real, not invented: detections
   on the same line are marked *verified*.
@@ -12,8 +12,8 @@ Configured per project (``projects.detection``, :class:`DetectionSettings`):
 - **Dismissed matches**: values the user looked at and called harmless (a documentation example, a
   public id). They are skipped everywhere in the project (:func:`set_dismissed`).
 
-Hits go into ``results.extra.detections`` when a response is saved (the same moments as the canary
-check: ``DbRecorder.save`` and chat ``_exchange``), become suggested findings of the run
+Hits go into ``results.extra.detections`` when a response is saved (``runner.insert_result``, where the
+canary check happens too), become suggested findings of the run
 (``detection:<kind>``) and suggested knowledge entries the user can accept.
 
 Input-filter **block signatures** are target settings (``targets.defaults.block_signatures``): a
@@ -39,11 +39,13 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vaelqairn.analysis.detectors import find_secrets, line_around, mask
+from vaelqairn.analysis.summary import suggestion
 from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.analysis.verdicts import manual_verdict
-from vaelqairn.models import KnowledgeEntry, Project, Run, Target
-from vaelqairn.security.common import suggestion
-from vaelqairn.security.detectors import find_secrets, line_around, mask
+from vaelqairn.db import Database, run_result_batches
+from vaelqairn.knowledge import slug, suffixed
+from vaelqairn.models import LIGHT_RESULT_OPTIONS, KnowledgeEntry, Project, Result, Run
 from vaelqairn.security.evidence import reasoning_of, retrieved_of
 from vaelqairn.util import plural
 
@@ -418,50 +420,18 @@ def mark_row(
     return hits
 
 
-async def check_row(s: AsyncSession, run_id: str, row: dict[str, Any]) -> list[dict[str, Any]]:
-    """Apply the target's block signatures and the project's detection to a row about to be saved;
-    returns the detections (also stored in ``row["extra"]``). ``runner.insert_result`` does the same
-    with the settings it read in one query (:func:`mark_row`)."""
-    r = (await s.execute(select(Run.project_id, Run.target_id).where(Run.id == run_id))).first()
-    if r is None:
-        return []
-    defaults = None
-    if r.target_id:
-        defaults = (
-            await s.execute(select(Target.defaults).where(Target.id == r.target_id))
-        ).scalar_one_or_none()
-    settings = None
-    if r.project_id:
-        raw = (
-            await s.execute(select(Project.detection).where(Project.id == r.project_id))
-        ).scalar_one_or_none()
-        settings = settings_of(raw)
-    return mark_row(row, signatures_of(defaults), settings)
-
-
 async def suggest_knowledge(
     s: AsyncSession,
     run_id: str,
     result_id: int,
     hits: list[dict[str, Any]],
     *,
-    project: tuple[str, str, DetectionSettings] | None = None,
+    project: tuple[str, str, DetectionSettings],
 ) -> int:
     """Suggested knowledge entries for one result's detections (:class:`Suggester`). Returns how many.
-    ``project``: the run's ``(project id, module, detection settings)`` when the caller has read them
-    already (otherwise they are read here)."""
-    if not hits:
-        return 0
-    if project is None:
-        row = (await s.execute(select(Run.project_id, Run.module).where(Run.id == run_id))).first()
-        if row is None or not row.project_id:
-            return 0
-        raw = (
-            await s.execute(select(Project.detection).where(Project.id == row.project_id))
-        ).scalar_one_or_none()
-        project = (row.project_id, row.module, settings_of(raw))
+    ``project``: the run's ``(project id, module, detection settings)``."""
     project_id, module, settings = project
-    if not settings.suggest_knowledge:
+    if not hits or not settings.suggest_knowledge:
         return 0
     suggester = await Suggester.load(s, project_id, module)
     return await suggester.add(s, run_id, result_id, hits)
@@ -490,8 +460,6 @@ class Suggester:
         return cls(project_id, module, known, {name for name, _, _ in rows}, waiting)
 
     async def add(self, s: AsyncSession, run_id: str, result_id: int, hits: list[dict[str, Any]]) -> int:
-        from vaelqairn.knowledge import slug, suffixed
-
         added = 0
         for h in hits:
             if self.waiting >= MAX_SUGGESTED:
@@ -707,8 +675,6 @@ async def update_suggestions(s: AsyncSession, project_id: str, settings: Detecti
 def _mentions(value: str) -> Any:
     """SQL condition: the result may hold ``value``, in its reply, a tool result or its detections. A
     JSON column stores the text escaped."""
-    from vaelqairn.models import Result
-
     escaped = json.dumps(value)[1:-1]
     return or_(
         func.instr(Result.output_text, value) > 0,
@@ -719,14 +685,11 @@ def _mentions(value: str) -> Any:
 
 # --- rescan after the settings changed -------------------------------------------------------------
 async def rescan(
-    db: Any, project_id: str, run_ids: list[str] | None = None, *, value: str | None = None
+    db: Database, project_id: str, run_ids: list[str] | None = None, *, value: str | None = None
 ) -> set[str]:
     """Check every recorded response of the project (or only of ``run_ids``, e.g. runs that were just
     moved into it, or only those that hold ``value``) against its current detection settings; returns the
     runs whose detections changed (only the detection key of ``extra`` is written)."""
-    from vaelqairn.db import run_result_batches
-    from vaelqairn.models import LIGHT_RESULT_OPTIONS, Result
-
     async with db.session() as s:
         raw = (
             await s.execute(select(Project.detection).where(Project.id == project_id))

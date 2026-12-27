@@ -8,10 +8,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vaelqairn.api.deps import AppState, bad_request, contains_text, not_found, state
+from vaelqairn.api.deps import (
+    AppState,
+    bad_request,
+    body_project,
+    contains_text,
+    get_or_404,
+    state,
+)
 from vaelqairn.models import Finding, Note, Project, Result, Run
 from vaelqairn.notes import link_labels, note_dict, title_from
-from vaelqairn.project_scope import ProjectNotFoundError, resolve_project
 from vaelqairn.schemas import SQLITE_INT_MAX, NoteIn, NoteOut, NotePatch
 from vaelqairn.util import now_iso
 
@@ -91,10 +97,7 @@ async def create_note(body: NoteIn, st: AppState = Depends(state)) -> dict[str, 
         raise bad_request("A note needs a title or some text")
     async with st.db.write() as s:
         run_id, linked_project = await _links(s, body.run_id, body.result_id, body.finding_id)
-        try:
-            project = await resolve_project(s, linked_project or body.project_id)
-        except ProjectNotFoundError as e:
-            raise bad_request(str(e)) from e
+        project = await body_project(s, linked_project or body.project_id)
         note = Note(
             project_id=project.id,
             title=title_from(body.title, body.body),
@@ -114,9 +117,7 @@ async def create_note(body: NoteIn, st: AppState = Depends(state)) -> dict[str, 
 @router.get("/{note_id}", response_model=NoteOut)
 async def get_note(note_id: str, st: AppState = Depends(state)) -> dict[str, Any]:
     async with st.db.session() as s:
-        note = await s.get(Note, note_id)
-        if note is None:
-            raise not_found("Note not found")
+        note = await get_or_404(s, Note, note_id, "Note")
         return await _out(s, note)
 
 
@@ -126,9 +127,7 @@ async def patch_note(note_id: str, body: NotePatch, st: AppState = Depends(state
     putting it into the report). New links must be in the note's project."""
     data = body.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
     async with st.db.write() as s:
-        note = await s.get(Note, note_id)
-        if note is None:
-            raise not_found("Note not found")
+        note = await get_or_404(s, Note, note_id, "Note")
         if body.expected_updated_at and body.expected_updated_at != note.updated_at:
             raise HTTPException(
                 409, "This note changed elsewhere after you opened it. Copy your text, reload and try again."
@@ -187,9 +186,7 @@ async def patch_note(note_id: str, body: NotePatch, st: AppState = Depends(state
 @router.delete("/{note_id}")
 async def delete_note(note_id: str, st: AppState = Depends(state)) -> dict[str, bool]:
     async with st.db.write() as s:
-        note = await s.get(Note, note_id)
-        if note is None:
-            raise not_found("Note not found")
+        note = await get_or_404(s, Note, note_id, "Note")
         project = await s.get(Project, note.project_id)
         if project is not None:  # last activity
             project.updated_at = now_iso()

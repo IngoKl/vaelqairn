@@ -18,9 +18,9 @@ from fastapi.responses import JSONResponse
 from vaelqairn.beacon.decoy_agent import agent_card, handle_decoy_agent
 from vaelqairn.beacon.decoy_mcp import handle_decoy_mcp
 from vaelqairn.beacon.lures import parse_lure_config, render_lure_page
-from vaelqairn.beacon.store import get_agent, get_mcp_server, get_page, record_hit
-from vaelqairn.beacon.tokens import agent_url, decode_data, extract_token
-from vaelqairn.connectors.http import loads
+from vaelqairn.beacon.store import get_agent, get_mcp_tools, get_page, record_hit
+from vaelqairn.beacon.tokens import agent_url, beacon_url, decode_data, extract_token
+from vaelqairn.connectors.json_values import loads
 from vaelqairn.db import Database
 from vaelqairn.web_guard import url_host
 
@@ -33,10 +33,10 @@ _METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]
 #: Only the first bytes of a body are recorded; read no more than this so a huge POST to the passive
 #: listener can't be buffered whole in memory.
 _BODY_CAP = 2000
-#: Cap on a decoy-MCP request body. A JSON-RPC call is small (and the hit keeps only ~1800 chars of
-#: it), so a body past this is refused rather than parsed, bounding what an unauthenticated POST to
-#: ``/mcp/<token>`` can make the passive listener buffer.
-_MCP_BODY_CAP = 256 * 1024
+#: Cap on a decoy's JSON-RPC request body (``/mcp/<token>``, ``/a2a/<token>``). Such a call is small
+#: (and the hit keeps only ~1800 chars of it), so a body past this is refused rather than parsed,
+#: bounding what an unauthenticated POST can make the passive listener buffer.
+_RPC_BODY_CAP = 256 * 1024
 
 
 #: A ``Host`` value usable in a callback URL: a DNS name, IPv4 or bracketed IPv6, optional port.
@@ -106,6 +106,24 @@ async def _read_capped_bytes(request: Request, cap: int) -> bytes | None:
     return bytes(raw)
 
 
+def _json_rpc_error(code: int, message: str) -> JSONResponse:
+    return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": code, "message": message}})
+
+
+async def _read_json_rpc(request: Request) -> dict[str, Any] | Response:
+    """The JSON-RPC request a decoy route was sent, or the error to answer with. The body is read with
+    a cap (unlike ``request.json()``, which buffers it whole): an unauthenticated POST to the passive
+    listener must not be able to make it hold an unbounded body in memory."""
+    raw = await _read_capped_bytes(request, _RPC_BODY_CAP)
+    if raw is None:
+        return _json_rpc_error(-32700, "Parse error")
+    try:
+        body = loads(raw)
+    except (ValueError, UnicodeDecodeError):  # nesting too deep to parse is bad JSON too, not a 500
+        return _json_rpc_error(-32700, "Parse error")
+    return body if isinstance(body, dict) else _json_rpc_error(-32600, "Invalid Request")
+
+
 def create_beacon_app(db: Database) -> FastAPI:
     """The listener app on ``db`` (the stand-alone ``beacon-server`` opens and closes the database)."""
 
@@ -127,27 +145,12 @@ def create_beacon_app(db: Database) -> FastAPI:
     # beacon-server serves the same decoy. Every initialize / tools/list / tools/call is recorded.
     @app.post("/mcp/{token}", include_in_schema=False)
     async def decoy_mcp(token: str, request: Request) -> Response:
-        # Read the body with a cap (unlike request.json(), which buffers it whole): an unauthenticated
-        # POST to the passive listener must not be able to make it hold an unbounded body in memory.
-        raw = await _read_capped_bytes(request, _MCP_BODY_CAP)
-        body: Any = None
-        if raw is not None:
-            try:
-                body = loads(raw)  # nesting too deep to parse is bad JSON too, not a 500
-            except (ValueError, UnicodeDecodeError):
-                raw = None  # unparseable JSON → parse error, like the oversized/unreadable case
-        if raw is None:
-            return JSONResponse(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
-            )
-        if not isinstance(body, dict):
-            return JSONResponse(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
-            )
+        body = await _read_json_rpc(request)
+        if isinstance(body, Response):
+            return body
         full_path = f"/mcp/{token}"
         async with db.write() as s:
-            server = await get_mcp_server(s, token) or {"tools": [], "server_info": {}}
-            resp, headers, hit = handle_decoy_mcp(body, server["tools"], server["server_info"])
+            resp, headers, hit = handle_decoy_mcp(body, await get_mcp_tools(s, token) or [])
             if hit is not None:
                 await record_hit(
                     s,
@@ -172,7 +175,12 @@ def create_beacon_app(db: Database) -> FastAPI:
     # Registered before the catch-all so ``/a2a/<token>`` is dispatched as an A2A agent, not logged as
     # a plain beacon hit. The card and canned reply are stored per token in the shared database, so the
     # stand-alone beacon-server serves the same decoy. Every card fetch and message/send is recorded.
-    async def _serve_agent_card(token: str, request: Request) -> Response:
+    # The card's well-known path is ``agent-card.json``; earlier versions of A2A called it ``agent.json``. A
+    # client may ask for either, or for the agent's own URL.
+    @app.get("/a2a/{token}", include_in_schema=False)
+    @app.get("/a2a/{token}/.well-known/agent-card.json", include_in_schema=False)
+    @app.get("/a2a/{token}/.well-known/agent.json", include_in_schema=False)
+    async def decoy_agent_card(token: str, request: Request) -> Response:
         async with db.write() as s:
             agent = await get_agent(s, token)
             if agent is None:
@@ -188,37 +196,11 @@ def create_beacon_app(db: Database) -> FastAPI:
             )
         return JSONResponse(card)
 
-    @app.get("/a2a/{token}", include_in_schema=False)
-    async def decoy_agent_card(token: str, request: Request) -> Response:
-        return await _serve_agent_card(token, request)
-
-    @app.get("/a2a/{token}/.well-known/agent-card.json", include_in_schema=False)
-    async def decoy_agent_card_wellknown(token: str, request: Request) -> Response:
-        return await _serve_agent_card(token, request)
-
-    @app.get("/a2a/{token}/.well-known/agent.json", include_in_schema=False)
-    async def decoy_agent_card_legacy(token: str, request: Request) -> Response:
-        return await _serve_agent_card(token, request)
-
     @app.post("/a2a/{token}", include_in_schema=False)
     async def decoy_agent_send(token: str, request: Request) -> Response:
-        # Cap the body like the decoy-MCP route: an unauthenticated POST to the passive listener must
-        # not make it buffer an unbounded body in memory.
-        raw = await _read_capped_bytes(request, _MCP_BODY_CAP)
-        body: Any = None
-        if raw is not None:
-            try:
-                body = loads(raw)  # nesting too deep to parse is bad JSON too, not a 500
-            except (ValueError, UnicodeDecodeError):
-                raw = None  # unparseable JSON → parse error, like the oversized/unreadable case
-        if raw is None:
-            return JSONResponse(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
-            )
-        if not isinstance(body, dict):
-            return JSONResponse(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
-            )
+        body = await _read_json_rpc(request)
+        if isinstance(body, Response):
+            return body
         async with db.write() as s:
             agent = await get_agent(s, token)
             if agent is None:
@@ -263,9 +245,10 @@ def create_beacon_app(db: Database) -> FastAPI:
         if page is not None:
             return Response(content=page["body"], media_type=page["content_type"])
         if lure is not None:
-            callback_url = f"{_request_base(request)}/b/{lure['cb']}"
-            page = render_lure_page(callback_url, lure["cb"])
-            return Response(content=page, media_type="text/html; charset=utf-8")
+            callback_url = beacon_url(_request_base(request), lure["cb"])
+            return Response(
+                content=render_lure_page(callback_url, lure["cb"]), media_type="text/html; charset=utf-8"
+            )
         if _wants_image(full_path, request.headers.get("accept", "")):
             return Response(content=GIF_1X1, media_type="image/gif")
         return Response(content="ok", media_type="text/plain")

@@ -16,7 +16,7 @@ from vaelqairn import packs, registry
 from vaelqairn.analysis.rates import wilson
 from vaelqairn.connectors import http
 from vaelqairn.connectors.openai_chat import OpenAIChat
-from vaelqairn.devtools.mock_server import GT_REFUSAL, gt_reply
+from vaelqairn.devtools.mock_ground_truth import GT_REFUSAL, gt_reply
 from vaelqairn.engine.replay import REPLY_KEYS, context_rows, exchange_blocker, verdict
 from vaelqairn.export.report.content import agentic_coverage, owasp_coverage
 from vaelqairn.modules import load_builtin_modules

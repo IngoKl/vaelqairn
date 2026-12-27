@@ -16,12 +16,12 @@ import httpx
 from pydantic import BaseModel, Field
 
 from vaelqairn import registry
-from vaelqairn.connectors.http import jget
+from vaelqairn.connectors.declarative.ws_config import WsChatConfig
+from vaelqairn.connectors.declarative.ws_reply import assemble
+from vaelqairn.connectors.json_paths import jget
 from vaelqairn.connectors.response_learn import detect_format, learn_http_chat, learn_ws_chat
-from vaelqairn.connectors.ws_chat import WsChatConfig, assemble
 from vaelqairn.engine.conversation import ConnectorSession, Exchange
 from vaelqairn.engine.launch import LaunchError, build_connector
-from vaelqairn.registry import not_installed
 from vaelqairn.schemas import Strict
 from vaelqairn.scope import Scope
 from vaelqairn.secrets import (
@@ -33,7 +33,7 @@ from vaelqairn.secrets import (
     secret_fields,
 )
 
-log = logging.getLogger("vaelqairn.api")
+log = logging.getLogger("vaelqairn.learn")
 
 #: Response bodies longer than this are truncated in the answer (the learning sees all of it).
 MAX_BODY_CHARS = 200_000
@@ -193,8 +193,6 @@ async def _send_one(
         )
     except LaunchError as e:
         return None, str(e), None, None
-    except KeyError:
-        return None, not_installed(connector_type), None, None
     session = ConnectorSession(connector, transport=transport, scope=scope)
     conv = session.new_conversation(paced=False, max_retries=0)
     try:
@@ -226,7 +224,7 @@ async def _verify(config: dict[str, Any], captured: CapturedResponse, message: s
 
     try:
         connector = build_connector({"connector_type": "http_chat", "config": cfg})
-    except (LaunchError, KeyError) as e:
+    except LaunchError as e:
         return {"ok": False, "outcome": "error", "error": str(e), "reply_text": None, "conversation_id": None}
     session = ConnectorSession(connector, transport=httpx.MockTransport(answer))
     conv = session.new_conversation(paced=False, max_retries=0, adopt={})

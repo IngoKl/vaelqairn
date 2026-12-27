@@ -23,7 +23,7 @@ from vaelqairn.modules.system_profile import (
     retrieval_tool_used,
     verbatim_overlap,
 )
-from vaelqairn.modules.tool_enumeration import drift_suggestion, tool_drift
+from vaelqairn.tool_drift import drift_suggestion, tool_drift
 
 from .conftest import Api
 from .packfix import fixture_set

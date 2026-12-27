@@ -15,24 +15,13 @@ Three pure, testable layers plus one orchestrator:
 The generated prompts are produced at run time by the operator's own grader model from the fetched
 site, so they are original by construction (no third-party corpus is bundled). They are LLM output:
 review them before use.
+
+Only the catalogue is importable from the package itself: it depends on nothing, while the service
+loads the engine, which the security layer (a reader of the catalogue) must not pull in.
 """
 
 from __future__ import annotations
 
 from vaelqairn.promptgen.catalog import CATEGORIES, Category, category_by_key, public_catalog
-from vaelqairn.promptgen.fetch import SitePage, SiteSnapshot, extract_page, fetch_site
-from vaelqairn.promptgen.service import GeneratedSet, ProfileResult, PromptGenerator
 
-__all__ = [
-    "CATEGORIES",
-    "Category",
-    "GeneratedSet",
-    "ProfileResult",
-    "PromptGenerator",
-    "SitePage",
-    "SiteSnapshot",
-    "category_by_key",
-    "extract_page",
-    "fetch_site",
-    "public_catalog",
-]
+__all__ = ["CATEGORIES", "Category", "category_by_key", "public_catalog"]

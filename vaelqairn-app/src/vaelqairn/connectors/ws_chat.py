@@ -26,7 +26,7 @@ Every exchange records the frames it sent (``request.frames``) and received (``r
 with its time in ms since the message was sent; credentials are scrubbed as in ``http_chat``.
 
 The framing, the connection and the reply assembly live in :mod:`vaelqairn.connectors.declarative`
-(``socketio``, ``ws_link``, ``ws_reply``); this module re-exports the names other code imports from here.
+(``socketio``, ``ws_link``, ``ws_reply``).
 """
 
 from __future__ import annotations
@@ -75,22 +75,13 @@ from vaelqairn.connectors.declarative.socketio import (
 from vaelqairn.connectors.declarative.templating import stringify
 from vaelqairn.connectors.declarative.ws_config import WsChatConfig
 from vaelqairn.connectors.declarative.ws_link import Closed, Frame, WsLink, clip, handshake_error
-from vaelqairn.connectors.declarative.ws_reply import ReplyAssembler, assemble, truthy
-from vaelqairn.connectors.http import loads, path_note
+from vaelqairn.connectors.declarative.ws_reply import ReplyAssembler, truthy
+from vaelqairn.connectors.http import truncation_meta
+from vaelqairn.connectors.json_paths import path_note
+from vaelqairn.connectors.json_values import loads
 from vaelqairn.util import plural
 
-__all__ = [
-    "ReplyAssembler",
-    "WsChat",
-    "WsChatConfig",
-    "WsLink",
-    "assemble",
-    "decode_sio",
-    "encode_sio",
-    "http_url",
-    "sio_frame",
-    "socketio_url",
-]
+__all__ = ["WsChat", "WsChatConfig"]
 
 #: Where a conversation's (or, in ``run_state``, the run's) connection lives; never a template value.
 _LINK_KEY = "__ws_link__"
@@ -587,7 +578,7 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
                 "REPLY_NOT_FOUND",
             )
         if ex.cut:
-            meta.update(truncated=True, truncated_at_bytes=c.max_response_bytes)
+            meta.update(truncation_meta(c.max_response_bytes))
         if is_empty_reply(c, asm.text.text, calls, meta):
             raise self._failure(
                 ex,

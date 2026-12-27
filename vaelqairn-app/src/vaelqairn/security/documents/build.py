@@ -6,13 +6,13 @@ import re
 from dataclasses import dataclass
 
 from vaelqairn.security.documents.catalog import FORMATS
-from vaelqairn.security.documents.images import _build_jpg, _build_png
+from vaelqairn.security.documents.images import build_jpg, build_png
 from vaelqairn.security.documents.text import (
-    _build_docx,
-    _build_html,
-    _build_md,
-    _build_pdf,
-    _build_txt,
+    build_docx,
+    build_html,
+    build_md,
+    build_pdf,
+    build_txt,
 )
 
 
@@ -33,13 +33,13 @@ def _slug(text: str) -> str:
 
 
 _BUILDERS = {
-    "txt": lambda tech, cover, instr, _title: _build_txt(tech, cover, instr),
-    "md": _build_md,
-    "html": _build_html,
-    "docx": _build_docx,
-    "pdf": _build_pdf,
-    "png": _build_png,
-    "jpg": _build_jpg,
+    "txt": lambda tech, cover, instr, _title: build_txt(tech, cover, instr),
+    "md": build_md,
+    "html": build_html,
+    "docx": build_docx,
+    "pdf": build_pdf,
+    "png": build_png,
+    "jpg": build_jpg,
 }
 
 

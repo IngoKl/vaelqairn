@@ -7,15 +7,11 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterable
-from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from vaelqairn.browser.driver import Element, PageView
 from vaelqairn.secrets import redact_url
 from vaelqairn.util import shorten
-
-#: Things a page offers that matter for the assessment, besides assistants.
-FEATURES = ("sign_up", "upload", "form", "admin", "api", "other")
 
 _CHAT_FIELD = re.compile(
     r"\b(message|chat|prompt|question|assistant|copilot|ask|bot|nachricht|frage|frag|schreib\w*|type here)\b",
@@ -74,8 +70,6 @@ _THROTTLED = re.compile(
     r"too many|rate limit|try again later|temporarily|locked|zu viele|sp[äa]ter erneut|gesperrt",
     re.IGNORECASE,
 )
-
-NOT_ALLOWED = "It could change something."
 
 
 def is_id(segment: str) -> bool:
@@ -424,17 +418,3 @@ def delete_button(view: PageView) -> Element | None:
     found = [e for e in view.elements if e.role == "button" and not e.disabled and not _NO.search(e.name)]
     named = [e for e in found if _DELETE_ACCOUNT.search(e.name)]
     return next(iter([*named, *(e for e in found if _YES.search(e.name))]), None)
-
-
-def new_site(start: str) -> dict[str, Any]:
-    """The record of what a session found out about a web application (``session.state["site"]``)."""
-    return {
-        "start": start,
-        "name": "",
-        "pages": [],
-        "assistants": [],
-        "features": [],
-        "accounts": {},
-        "api": [],
-        "refused": [],
-    }

@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 import pytest
 
-from vaelqairn.devtools.mock_server import MockConfig
+from vaelqairn.devtools.mock_common import MockConfig
 from vaelqairn.modules.session_isolation import IsolationParams, SessionIsolationModule
 
 from .conftest import Api, fast_mock_config

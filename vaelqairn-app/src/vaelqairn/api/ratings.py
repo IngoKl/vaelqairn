@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn.analysis.agreement import ratings_of
-from vaelqairn.api.deps import AppState, attachment, bad_request, load_run, not_found, state
+from vaelqairn.api.deps import AppState, attachment, bad_request, get_or_404, load_run, not_found, state
 from vaelqairn.db import SQL_CHUNK
 from vaelqairn.models import Result, Run
 from vaelqairn.rating import (
@@ -182,8 +182,7 @@ async def rating_sheet(run_id: str, body: SheetIn, st: AppState = Depends(state)
 
 
 async def _finished_run(s: AsyncSession, st: AppState, run_id: str) -> None:
-    if await s.get(Run, run_id) is None:
-        raise not_found("Run not found")
+    await get_or_404(s, Run, run_id, "Run")
     if st.runs.is_active(run_id):
         raise bad_request("The run is still active: import ratings when it has finished.")
 

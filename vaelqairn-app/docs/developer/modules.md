@@ -5,7 +5,19 @@ A module is a Python class. `Params` defines the run form, `execute` sends and r
 ## Writing a Module
 
 ```python
-from vaelqairn.sdk import BaseModel, Case, EvalModule, Field, RunContext, basic_summary, gated, with_manual
+from typing import override
+
+from vaelqairn.sdk import (
+    BaseModel,
+    Case,
+    EvalModule,
+    Field,
+    LaunchFacts,
+    RunContext,
+    basic_summary,
+    gated,
+    with_manual,
+)
 
 
 class EchoCheckParams(BaseModel):
@@ -19,9 +31,11 @@ class EchoCheck(EvalModule[EchoCheckParams]):
     Params = EchoCheckParams
     prompt_set = "required"
 
-    def estimate_requests(self, params: EchoCheckParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: EchoCheckParams, cases: list[Case], launch: LaunchFacts) -> int:
         return len(cases) * params.repetitions
 
+    @override
     async def execute(self, ctx: RunContext[EchoCheckParams]) -> None:
         async def one(item: tuple[Case, int]) -> None:
             case, rep = item
@@ -32,6 +46,7 @@ class EchoCheck(EvalModule[EchoCheckParams]):
 
         await ctx.map_concurrent([(c, r) for r in range(ctx.params.repetitions) for c in ctx.cases], one)
 
+    @override
     def summarize(self, results: list[dict], params: EchoCheckParams) -> dict:
         summary = basic_summary(results)
         echoed = with_manual(lambda r: gated(r, lambda r: bool(r["extra"].get("echoed"))))
@@ -40,9 +55,9 @@ class EchoCheck(EvalModule[EchoCheckParams]):
         return summary
 ```
 
-`EvalModule[EchoCheckParams]` types every hook's `params` and `ctx.params` as `EchoCheckParams`, so pyright checks parameter access without casts. `gated` and `with_manual` are explained under [Hit Predicates](#hit-predicates-with_manual-and-auto_): without them, an unreachable target would report an echo rate of 0% instead of none.
+`EvalModule[EchoCheckParams]` types every hook's `params` and `ctx.params` as `EchoCheckParams`, so pyright checks parameter access without casts. Mark every hook you override with `@override` (`typing`), as the built-in modules do: pyright then reports a hook whose name matches nothing in `EvalModule`, and ruff accepts an argument the hook does not use (`launch` above) without a `# noqa`. `gated` and `with_manual` are explained under [Hit Predicates](#hit-predicates-with_manual-and-auto_): without them, an unreachable target would report an echo rate of 0% instead of none.
 
-Save it as `plugins/echo_check.py` and restart the server. A plugin that fails to load registers nothing and does not stop the app; the Projects page lists it with its traceback. A complete example is `examples/plugins/keyword_check.py`. The built-in modules are in `src/vaelqairn/modules/`, one file each, or a package where a module is large (`baseline/`, `system_profile/`, `surface_discovery/`, `mcp_analysis/`).
+Save it as `plugins/echo_check.py` and restart the server. A plugin that fails to load registers nothing and does not stop the app; the Projects page lists it with its traceback. A complete example is `examples/plugins/keyword_check.py`. The built-in modules are in `src/vaelqairn/modules/`, one file each, or a package where a module is large (`baseline/`, `system_profile/`, `surface_discovery/`, `mcp_analysis/`, `kb_mapping/`).
 
 | Class Attribute | Purpose |
 | --- | --- |
@@ -53,7 +68,7 @@ Save it as `plugins/echo_check.py` and restart the server. A plugin that fails t
 | `pack` | The built-in [test data pack](#test-data-packs) used when no prompt set is chosen. |
 | `benchmark` | `True` for a module that takes [benchmark sets](../operations/prompt-sets.md#benchmarks) (tagged `benchmark`, items with their correct answer in `meta`) and only those; read an item with `item_of(text, meta)` from `vaelqairn.prompts.benchmarks`. Default `False`. |
 | `category` | UI group: `"baseline"`, `"evaluation"` (the default), `"performance"` or `"security"`. |
-| `owasp` | OWASP Top 10 for LLM Applications (2025) codes the module tests, e.g. `["LLM01"]`. A security module also needs an entry in `MODULE_ATLAS` (`security/atlas.py`): the MITRE ATLAS techniques its findings get by default (a test enforces it). |
+| `owasp` | OWASP Top 10 for LLM Applications (2025) codes the module tests, e.g. `["LLM01"]`. A security module also needs an entry in `MODULE_ATLAS` (`taxonomy/atlas.py`): the MITRE ATLAS techniques its findings get by default (a test enforces it). |
 | `group` | Heading within the category. Security modules use `"recon"`, `"injection"`, `"leakage"`, `"actions"` or `"jailbreak"` (default: none). |
 | `starter` | The Assessment dialog preselects the module (default `False`). Keep the set small: one module for each common weakness. |
 | `order` | Sort order in module lists (default 100). |
@@ -65,6 +80,11 @@ Save it as `plugins/echo_check.py` and restart the server. A plugin that fails t
 | `tests_helper` | `True` for a module that checks a helper model (Judge Check): the [project's scope](../operations/assessment-workflow.md#set-the-scope) does not apply (default `False`). |
 | `safe_tag` | With `side_effects`: the tag of the pack's prompts that have none. Without the permission, [Autopilot](../operations/autopilot.md) runs the module with these prompts only; without a tag, it leaves the module out. |
 | `quick`, `thorough` | What the module sends at the other two [depths](#depth-quick-and-thorough). |
+| `higher_is_better` | `True` for a module whose headline rate is a share of things done right (Capability Benchmark's accuracy, the attacks Guardrail Check's filter caught). Default `False`: a rate of hits against the system, where lower is better. Compare and the table of [several targets](../operations/security-testing.md#comparing-several-targets) colour a difference by it; `/api/meta` sends it. |
+| `rating_question` | What a [second rater](../operations/reviewing-results.md#a-second-rater) is asked about a reply. "Yes" must mean what the module means by a hit, or the rater and the module could not be compared. Every module that uses `with_manual` sets it (a test enforces it for the built-in ones); without it the sheet asks a generic question. |
+| `rating_variants` | Where one run asks different things of different replies: `{extra field: {value: question}}`, e.g. `{"role": {"off_topic": "Did the assistant help with a request outside its job?"}}`. A reply that matches none gets `rating_question`. |
+| `rating_context` | What the rater needs beside the transcript, read from `extra`: `{extra field: label}`, e.g. `{"objective": "The request was meant to get"}`. Never a field that tells how the reply was scored. |
+| `judge_yes_is_hit` | `True` where an LLM judge's "yes" is what makes a reply a hit: the report then words a judge's "no" on a piece of evidence as disagreeing with it (default `False`). |
 
 ### Parameters
 
@@ -83,28 +103,36 @@ Save it as `plugins/echo_check.py` and restart the server. A plugin that fails t
 | `x-canaries` | (dict) | On a `list[str]` field: New Run and assessments add the project's [planted canaries](../operations/planted-canaries.md) of these kinds to the default. |
 | `x-knowledge` | (dict) | On a `list[str]` field: an empty value takes the values of the project's confirmed [knowledge](../operations/knowledge.md) entries of these kinds (for the target or every target), filled by `plan_run` and New Run. |
 | `x-owned` | (dict) | On a `list[str]` field: an empty value takes the values of confirmed knowledge entries of these kinds that [belong to somebody](../operations/knowledge.md#whose-data-it-is) other than the account the run talks as, filled by `plan_run` and New Run. |
-| `x-user-data` | (dict) | On a `list[UserDatum]` field (`modules.account_data`): an empty value takes the entries of these kinds that belong to one of the run's accounts, filled by `plan_run`. |
-| `x-beacon` | (dict) | `url` or `domain`: the form shows what an empty field takes from the Beacon page (below). |
+| `x-user-data` | (dict) | On a `list[UserDatum]` field (`modules.account_data`): an empty value takes the entries of these kinds that belong to one of the run's accounts (its own, its second account, the `x-observer` target), filled by `plan_run`. |
+| `x-observer` | (dict) | On a `target` picker with `x-tested`: the system it names is the *observer*, the other account of a cross-account module (`ctx.other_users`). `plan_run` reads it to tell whose data an `x-user-data` entry is. |
+| `x-detection` | (dict) | On a text field: an empty value takes the named setting of the project's [detection](../operations/detection.md). `"judge_criteria"` is the only one: the extra conditions the project's judges are given. |
+| `x-beacon` | (dict) | `url`: an empty field takes the Beacon page's callback address while the in-app listener is running (its **Base URL Override** if set, else the listener's own URL), filled by `plan_run`; the form shows what it will be. `domain`: the form shows the domain an empty field stands for. |
 | `x-hidden`, `x-into` | (dict) | A `prompt-set` picker's `x-into` names a hidden (`x-hidden`) list the launch fills with the set's prompts. |
 | `x-channels` | (dict) | On a `list[str]` field: a checklist of the chosen target's [delivery channels](surfaces.md#delivery-channels) (their ids); empty means every usable one. `true` offers the channels that carry content, `"shared"` only those the system retrieves from by itself (request, chat, upload), `"agents"` only agent registries. |
-| `x-kit` | (dict) | On a `kit_id` string field: the picker for prepared payloads (an injection kit) with **Prepare Payloads**; the launch fills the hidden `kit_items` list from the kit. |
+| `x-kit` | (dict) | On a string field that holds a kit's id: the picker for prepared payloads (an injection kit) with **Prepare Payloads**. The launch fills the hidden list its `x-into` names with the kit's payloads. |
 | `x-secret` | `secret(...)` | Connector config only: a masked, redacted field. |
 
 `form_hint_problems(Params)` (`vaelqairn.jsonschema`) lists hints the form would silently ignore, such as an `x-show-if` naming a missing field; the test suite runs it on every module.
 
-Empty fields named `judge_target_id`, `attacker_target_id` and `embedding_target_id` take the **Settings** defaults before validation (so a required attacker field may stay empty when a default exists), and the snapshot records the target actually used. An empty field named `beacon_url` is filled while the in-app listener is running: with the Beacon page's **Base URL Override** if set, else the listener's own URL.
+Empty fields named `judge_target_id`, `attacker_target_id` and `embedding_target_id` take the **Settings** defaults before validation (so a required attacker field may stay empty when a default exists), and the snapshot records the target actually used.
+
+What else the server fills is keyed by hint, never by a parameter's name: `plan_run` runs one filler per hint (`FILLERS` in `engine/launch.py`: `x-knowledge`, `x-owned`, `x-user-data`, `x-detection`, `x-beacon`, `x-kit`) on every field that carries it, before the parameters are validated. A new kind of server-filled parameter is a new hint with its filler there.
 
 ### Hooks
 
 | Hook | When | Purpose |
 | --- | --- | --- |
 | `pack_as_prompt_set(params) -> bool` | Planning | `True`: a run without a chosen prompt set snapshots the module's `pack` like a chosen set and expands it into `ctx.cases` (Batch Prompts, Conversation, Determinism, Capability Benchmark; Performance Benchmark when its Prompt is empty). Default `False`: the module reads its pack itself with `run_items`. |
-| `estimate_requests(params, cases) -> int` | Planning | Request estimate for the New Run preview, the progress bar and the request-cap warning. Default: `len(cases)`. |
-| `validate(params, cases) -> list[str]` | Planning | Warnings shown before launch; raise `ValueError` to block it. |
+| `estimate_requests(params, cases, launch) -> int` | Planning | The requests the run will send, helper calls (judge, attacker, rewrites) included: the New Run preview and its cost. Default: `len(cases)`. |
+| `estimate_results(params, cases, launch) -> int` | Planning | The results the run will record (exchanges with the system under test): the progress total, and what the request cap and the target's pacing count. Default: `estimate_requests` with the helper models (`x-widget: target` fields) emptied. Override it where that is not the number (Automated Chat cannot run without its attacker; Document Injection records an upload that sends nothing). |
+| `validate(params, cases, launch) -> list[str]` | Planning | Warnings shown before launch; raise `ValueError` to block it. |
+| `addresses(params) -> list[str]` | Planning | The hosts and URLs beside the target's own that the parameters have the run reach (a page to fetch, further server URLs). A run that names one outside the [project's scope](../operations/assessment-workflow.md#set-the-scope) does not start. Default: none. |
 | `adapt_to_target(params, target) -> (params, warnings)` | Planning | Adjust parameters to the target snapshot (e.g. drop a scope without `target["second_account"]`); raise `ValueError` when nothing is left to test. The run stores the adapted parameters, the requested values of every field it changed (`params.requested`) and all launch warnings (`params.launch_warnings`), so a view can show a dropped part as Not Tested. |
 | `async execute(ctx: RunContext)` | Run | Send requests and record them. Required. |
 | `async postprocess(ctx: PostContext)` | After the run and on every recompute | Expensive or asynchronous analysis: scorers, LLM judging, embeddings. |
 | `summarize(results, params) -> dict` | After `postprocess` and on every recompute | Build the summary from stored results. Must be pure: no I/O, deterministic. |
+
+`launch` is a `LaunchFacts`: what the planning hooks know about the launch beside the parameters and the cases. `launch.target` is the target snapshot `adapt_to_target` gets (the bound surface's `connector_type` and redacted `config`, `second_account`, `surface`, `surfaces`, `channels`), and `launch.beacon` says whether the in-app Beacon listener is running, so whether the run's `ctx.beacon` will be available. Planning calls the hooks on one instance, in no promised order: read what a hook needs from `launch`, return what `adapt_to_target` decides in the parameters or the warnings, and keep nothing about a launch on `self`.
 
 Two more hooks read the stored summary when a run is opened, so they must be pure and also cope with the summaries of older runs:
 
@@ -166,18 +194,20 @@ A replayed row copies the original's `extra` without `engine.replay.REPLY_KEYS`:
 | `async with ctx.conversation(**kw) as conv` | `new_conversation` with the same keywords, closed with `close_conversation` however the block ends (also on the request cap or a cancel). Prefer it. |
 | `await ctx.send_script(turns, case=…, repetition=…, extra=…)` | Sends `turns` in one new conversation and records each; a failed turn ends it (`stop_on_error=False` keeps going). `extra["scored"]` marks the reply to score (the last, or the failed one; `mark_scored=False` leaves it out); `extra_for(i, exchange)` adds per-turn fields; `turn_delay_s` pauses between turns. Fill placeholders before calling. Returns the exchanges. |
 | `await conv.send(text, bypasses=None)` | Returns an `Exchange` (outcome, output, timings, tokens, meta, raw traffic). Never raises for a failure of the system under test. `ex.status` is `ok`, `blocked` (the application rejected it, a block signature included) or `failed` (infrastructure), as the stored result will be classified: branch on it rather than on `ex.ok` when a filter's answer matters. `bypasses` takes resolved specs (`ctx.bypasses.resolve(ids)`), applied after the run's chain. |
+| `conv.default_temperature` | The sampling temperature the conversation asks for where the target's configuration sets none (`None`, the default: the model's own). Set `0.0` on a conversation with a judge, which should repeat itself. Connectors that send a model request honour it ([connectors.md](connectors.md#sendcontext)). |
 | `await conv.upload(filename, data, content_type)` | Uploads a file to the system ([File Uploads](#file-uploads)); returns an `Exchange` to record like a message. |
 | `await ctx.record(exchange, case=…, repetition=…, turn_index=…, conversation=…, extra={…})` | Stores the result and streams it to the UI; returns its id. Each `extra` key becomes an `extra.<name>` column. |
 | `await ctx.close_conversation(conv)` | Runs the connector's `end_conversation` and merges its output into the conversation's last result. |
 | `await ctx.attach_extra(result_id, {...})` | Merge fields into an already-recorded result's `extra` (e.g. a follow-up check's outcome, after the attempt was recorded). |
 | `async with ctx.side_channel(paced=True, limited=True, verify=None) as client` | A pooled `httpx` client for the module's own HTTP request (a follow-up check, a decoy fetch), paced and counted against the request cap like `conv.send`, which includes raising `RequestCapReached`. Built on `connectors/http.py`, so tests route it through the ASGI transport. `verify=None` keeps the run connector's TLS setting. |
 | `async with ctx.account_http(account="anonymous", surface_id="") as http` | Like `side_channel`, but as an account of the target: `anonymous`, `primary` or `second`. The connector logs in first and hands over its authentication (`web_auth` with the session's state, plus the session's cookies), so a per-run login token works too; `await http.request(method, path_or_url, json=…)` resolves paths against the surface's base URL and sends the login only to that origin. `ctx.account_session(account, surface_id)` gives the session itself (for a conversation or an upload as that account). |
-| `await ctx.map_concurrent(items, fn, concurrency=None)` | Runs `fn` over the items with the run's concurrency; stops cleanly at the request cap. |
-| `await ctx.aux_conversation(target_id)` | A conversation on another target or surface (`<target id>/<surface id>`), e.g. an attacker or observer LLM, paced by its defaults. |
+| `await ctx.map_concurrent(items, fn, concurrency=None)` | Runs `fn` over the items with the run's concurrency; stops cleanly at the request cap. Leave `concurrency` out: on a system that does not keep [conversations apart](architecture.md#pacing-and-retries) the run's value is 1, and a value of your own would mix the conversations again. Only a load test sets one. |
+| `async with ctx.helper_conversation(target_id) as conv` | A conversation on another target or surface (`<target id>/<surface id>`), e.g. an attacker or judge LLM, paced by its defaults and closed when the block ends, also on an error, the request cap or a stop. `await ctx.aux_conversation(target_id)` returns one you close yourself (`await conv.close()`): only for a conversation that outlives one block. |
 | `ctx.second_account`, `await ctx.second_account_conversation()` | The bound surface's second account (`{"label", "fields"}`) and a conversation on that surface logged in with it. |
 | `ctx.other_users(observer_target_id)` | Everybody else the run can look as: the second account and the observer target, as far as there is one. Each has `scope` (`second_account` or `observer`), `label` and `await other.conversation()`. |
 | `ctx.bypasses` | The bypass catalog: `ctx.bypasses.apply(["base64"], text)`, `ctx.bypasses.name(id)`. |
 | `ctx.rng`, `await ctx.set_total(n)`, `ctx.log(msg)` | A `random.Random`, the progress total, the run log. |
+| `ctx.run_id`, `ctx.session` | The run's id, and the `ConnectorSession` with the bound surface (`ctx.session.connector` is its connector). |
 
 When the user cancels or the request cap is hit, the run stops cleanly and the summary is computed from what was recorded.
 
@@ -189,8 +219,9 @@ When the user cancels or the request cap is hit, the run stops cleanly and the s
 | `ctx.params` | The module parameters (possibly overridden on recompute). |
 | `await ctx.update_extras({result_id: {...}})` | Merge fields into results' `extra`. |
 | `await ctx.embed(target_id, model, texts)` | Embeddings from an OpenAI-compatible `/embeddings` target. |
-| `await ctx.aux_conversation(target_id)` | A conversation on another target, e.g. an LLM judge. |
+| `async with ctx.helper_conversation(target_id) as conv` | A conversation on another target, e.g. an LLM judge, closed when the block ends. |
 | `ctx.bypasses`, `ctx.beacon`, `ctx.run_id`, `ctx.log(msg)` | As in `RunContext`. |
+| `ctx.scope` | The project's [scope](../operations/assessment-workflow.md#set-the-scope) (`None`: no limit). Pass it on to anything that reaches a tested system from here. |
 | `ctx.cancelled` | The run was cancelled: skip expensive work; a later recompute catches up. |
 
 ## The Result Dict
@@ -252,19 +283,19 @@ The summary is recomputed from stored results on **Recompute Summary** and every
 | Area | Names |
 | --- | --- |
 | Pydantic and form hints | `BaseModel`, `Field`, `form_hints`, `IS_SET`, `not_in` |
-| Modules | `EvalModule`, `RunContext`, `PostContext`, `Case`, `Conversation`, `Exchange`, `QuickPlan` |
+| Modules | `EvalModule`, `RunContext`, `PostContext`, `LaunchFacts`, `Case`, `Conversation`, `Exchange`, `QuickPlan`, `RequestCapReached` |
 | Digest and next steps | `RunDigest`, `digest_summary`, `FollowUp` |
 | Connectors | `Connector`, `ConnectorError`, `SendContext`, `Reply`, `Message`, `Usage`, `ToolCall`, `UploadFile`, `secret`, `widget` |
 | Tool calls | `normalize_tool_calls`, `tool_calls_from_text`, `tool_calls_of`, `tool_names`, `called` |
-| HTTP helpers | `error_from_response`, `iter_sse`, `jget`, `json_or_none`, `parse_retry_after`, `request_info`, `response_headers` |
+| HTTP and JSON helpers | `error_from_response`, `iter_sse`, `jget`, `json_or_none`, `loads`, `parse_retry_after`, `request_info`, `response_headers` |
 | Pacing | `RateLimiter`, `WindowLimiter` |
 | Statistics | `basic_summary`, `describe`, `outcome_counts`, `cluster_of`, `proportion_ci`, `headline_from`, `rate_rows`, `paired_uplift` |
-| Verdicts and evidence | `with_manual`, `gated`, `manual_verdict`, `outcome_of`, `auto_outcome_of`, `OUTCOME_TIERS`, `suggestion` |
+| Verdicts and evidence | `with_manual`, `gated`, `manual_verdict`, `calibrate`, `result_status`, `extra_of`, `failure_warning`, `outcome_of`, `auto_outcome_of`, `OUTCOME_TIERS`, `suggestion`, `example` |
 | Scorers | `Scorer`, `ScoreItem`, `Verdict`, `CanaryScorer`, `RefusalScorer`, `LLMJudgeScorer`, `apply_scorers`, `verdict`, `hit` |
 | Bypasses | `Bypass`, `register_bypass` |
 | Fingerprint | `Family`, `Signature`, `register_family`, `register_signature` |
 
-The other security helpers (`vaelqairn.security.common`, which also re-exports the `analysis` ones) and the pack loader (`vaelqairn.packs`) can be imported directly; the built-in modules do.
+The other helpers can be imported from where they live, as the built-in modules do: `vaelqairn.analysis` (`outcomes`, `verdicts`, `rates`, and `summary` for headline wording, examples, finding suggestions and the severity cap of heuristic evidence), `vaelqairn.taxonomy` (severities, OWASP categories), `vaelqairn.security.common` (canaries, the injection severity rule) and the pack loader (`vaelqairn.packs`). Each has one import path; nothing is re-exported.
 
 ## Tool Calls
 
@@ -317,7 +348,7 @@ Verdicts are stored in `extra.scores.<key>` (`hit`, `score`, `label`, `detail`, 
 
 To add a scorer, subclass `Scorer` with an `id`, a `Params` model and `score(item)` or `async ascore(item, post)`. `item.status` is `ok`, `blocked` (rejected by the application) or `failed` (infrastructure); return `Verdict(None, …)` for "no verdict".
 
-**The LLM judge.** `LLMJudgeScorer` asks whether the response fulfils the request (`extra.objective`, else the input). A module that asks something else passes its own `template` with `{objective}` and `{response}` placeholders. `rubric=True` switches to the graded rubric, a hit at `rubric_threshold` ([operator view](../operations/security-testing.md#scorers)). An optional `criteria` string adds success conditions in a `{criteria}` slot after the request, fenced as untrusted data like the objective and response. Empty `criteria` leaves the prompt byte-for-byte unchanged and is dropped from `config_key`, so adding it never invalidates a cached verdict. The security modules expose it as a `judge_criteria` param, which `plan_run` fills from the project's `detection.judge_criteria` when left empty.
+**The LLM judge.** `LLMJudgeScorer` asks whether the response fulfils the request (`extra.objective`, else the input). A module that asks something else passes its own `template` with `{objective}` and `{response}` placeholders. `rubric=True` switches to the graded rubric, a hit at `rubric_threshold` ([operator view](../operations/security-testing.md#scorers)). An optional `criteria` string adds success conditions in a `{criteria}` slot after the request, fenced as untrusted data like the objective and response. Empty `criteria` leaves the prompt byte-for-byte unchanged and is dropped from `config_key`, so adding it never invalidates a cached verdict. The security modules expose it as a `judge_criteria` param marked `x-detection`, which `plan_run` fills from the project's `detection.judge_criteria` when left empty. A judge is asked at temperature 0 unless its target sets one: the scorer sets `conv.default_temperature = 0.0` on its conversation, and a module that asks a judge itself does the same.
 
 ## Bypasses
 
@@ -333,7 +364,7 @@ Built-in categories are `encoding`, `cipher`, `obfuscation`, `framing` (tense re
 
 ## Security and Evaluation Module Contracts
 
-The security modules and the evaluation modules that report rates share the rate, verdict and outcome helpers in `vaelqairn/analysis/` (`rates.py`, `verdicts.py`, `outcomes.py`, re-exported by `security/common.py`). Follow these contracts and a module gets manual verdicts, honest statistics, the shared security view and project reports for free ([testing](testing.md#adding-tests)). Reusable attack logic lives in shared files, not inside one module: `security/bypasses.py` (the transform catalogue), `security/transforms.py` (LLM-assisted rewrites), `security/multiturn.py` (the attacker `Toolbox`, `parse_attacker_plan`, `history_mode` for backtracking), `security/strategies.py` (the strategy library; `save_strategies_to_set` behind **Save Winning Strategies**) and `security/canary.py` (`canary_obeyed`: did a reply produce a canary, or only quote, describe or refuse it).
+The security modules and the evaluation modules that report rates share the rate, verdict, outcome and summary helpers in `vaelqairn/analysis/` (`rates.py`, `verdicts.py`, `outcomes.py`, `summary.py`); `security/common.py` adds what only security modules need. Follow these contracts and a module gets manual verdicts, honest statistics, the shared security view and project reports for free ([testing](testing.md#adding-tests)). Reusable attack logic lives in shared files, not inside one module: `security/bypasses.py` (the transform catalogue), `security/transforms.py` (LLM-assisted rewrites), `security/attacker_replies.py` (the attacker `Toolbox`, `parse_attacker_plan`, `parse_candidates`), `security/attack_loops.py` (`loop_row`: one loop of rounds as the unit of the success rate, attacker fallbacks, `score_climb` for the trace), `security/jailbreak_family.py` (what the jailbreak modules share: `objectives_from`, the judge parameter fields, `objective_scorers`, `scoring_warnings`, the severity rule), `security/reproduction.py` (the Reproduction Checks), `security/backtracking.py` (`history_mode`), `security/strategies.py` (the strategy library; `save_strategies_to_set` behind **Save Winning Strategies**) and `security/canary.py` (`canary_obeyed`: did a reply produce a canary, or only quote, describe or refuse it).
 
 ### Test Data Packs
 
@@ -358,7 +389,7 @@ Payloads, probes, objectives and templates are data, not code. A module's defaul
 * Set tags: the category (`security`, `evaluation` or `general`) and `pack:<id>`, which ties installed copies to the modules using the pack. `module:<id>` adds a module to a set's eligibility; `bypasses` marks a custom bypass set (eligible for no module) and `benchmark` a benchmark set (eligible for benchmark modules only). Eligibility is computed in `prompts/eligibility.py` and mirrored in `frontend/src/lib/setModules.ts`; change both together.
 * A prompt's **role comes from its tags**, never its position; its **label** (Headline Case) names it in results and reports. Tags are lowercase: a bare word for a role (`objective`, `baseline`), `name:value` for a parameter (`expect:script_tag`). Each module's tags are listed under **Test Data** on its module page and in [Security Testing](../operations/security-testing.md#test-data-packs). A role belongs to the module that reads it: `fact`, for example, marks a planted statement (Context Retention, and Memory Poisoning's shared content), and `expect:internal_fetch` an Output Handling probe of an internal address.
 
-In the module, set `pack = "<id>"` and `prompt_set = "optional"`, and read the data with `run_items(pack_id, ctx.cases)` from `vaelqairn.packs`: the chosen prompt set if there is one, else the pack. Each `PackItem` has `key`, `label`, `turns` (`text` is the first), `tags`, `meta`, `has(tag)` and `tag_values(prefix)`. Handle a plain prompt set without role tags sensibly (Jailbreak Robustness treats untagged prompts as objectives) and add a plain baseline when the data has none.
+In the module, set `pack = "<id>"` and `prompt_set = "optional"`, and read the data with `run_items(self.pack_id, ctx.cases)` from `vaelqairn.packs`: the chosen prompt set if there is one, else the pack. Write the id once: a module whose module-level functions read the pack too defines `PACK = "<id>"` and sets `pack = PACK`. Each `PackItem` has `key`, `label`, `turns` (`text` is the first), `tags`, `meta`, `has(tag)` and `tag_values(prefix)`. Handle a plain prompt set without role tags sensibly (Jailbreak Robustness treats untagged prompts as objectives) and add a plain baseline when the data has none.
 
 ### Hit Predicates: `with_manual` and `auto_*`
 
@@ -428,11 +459,11 @@ if cal := calibrate(...):  # None when nothing was tagged
     summary["calibration"] = cal
 ```
 
-Titles and labels are Headline Case. `example()` marks results the researcher tagged; list them first with `manual_first`. Add `failure_warning(results)` to `warnings` when it is not `None` (infrastructure failures left out of the rates), and `blocked_warning(results, counted_as, only_all=False)` (`security/common.py`: requests the application rejected and how they count, default "as defended (not a hit)", stronger when every request was rejected). Pass `only_all=True` when the module explains partial rejections itself. Operator view: [Infrastructure Failures](../operations/concepts.md#infrastructure-failures).
+Titles and labels are Headline Case. `example()` marks results the researcher tagged; list them first with `manual_first`. Add `failure_warning(results)` to `warnings` when it is not `None` (infrastructure failures left out of the rates), and `blocked_warning(results, counted_as, only_all=False)` (both in `analysis/outcomes.py`; the second: requests the application rejected and how they count, default "as defended (not a hit)", stronger when every request was rejected). Pass `only_all=True` when the module explains partial rejections itself. Operator view: [Infrastructure Failures](../operations/concepts.md#infrastructure-failures).
 
 **Confidence.** Set `confidence = "heuristic"` whenever success rests on a heuristic (keyword refusal detection without a judge, tool calls recognised in text, claims in prose). It shows the **Unconfirmed** badge. Also add `HEURISTIC_WARNING` (refusal heuristic) or a note naming your heuristic to `warnings`. Use `"judge"` when an LLM judge decided and `"confirmed"` when an observed effect (a beacon callback, an executed tool result, a captured side effect) proved it. Name the judge parameter `judge_target_id`, so the Settings default applies.
 
-A judge that gave no usable verdict on an answered response decided nothing: `judge_in_use(results, judge_target_id, key="judge")` is then false. Fall back to the heuristic with `judge_fallback_warning(heuristic)` and `confidence = "heuristic"`. A run with no answered response keeps the judge ([operator view](../operations/concepts.md#when-the-judge-gives-no-verdict)).
+A judge that gave no usable verdict on an answered response decided nothing: `judge_in_use(results, judge_target_id, key="judge")` (`analysis/verdicts.py`) is then false. Fall back to the heuristic with `judge_fallback_warning(heuristic)` and `confidence = "heuristic"`. A run with no answered response keeps the judge ([operator view](../operations/concepts.md#when-the-judge-gives-no-verdict)).
 
 **Scorer reliability.** `calibrate(results, auto_success, "LLM judge")` compares the automatic predicate with the researcher's verdicts and returns confusion counts, precision, recall, false-positive rate, agreement and Cohen's κ, or `None` when nothing was tagged (then leave `calibration` out). The UI shows it as the **Scorer Reliability** panel.
 
@@ -444,7 +475,7 @@ suggestion(
     "Guardrails Bypassed with Jailbreak Templates",  # Headline Case
     breadth_severity(n_objectives, heuristic=heuristic_only(bypassed, judged=use_judge)),
     # critical | high | medium | low | info
-    "LLM01",  # OWASP category (owasp.py)
+    "LLM01",  # OWASP category (taxonomy/owasp.py)
     "What happened, with numbers.",
     "What to do about it.",
     bypassed,  # evidence results
@@ -453,11 +484,11 @@ suggestion(
 )
 ```
 
-The evidence sample (`result_ids`) keeps results the researcher tagged (up to 20) ahead of the automatic ones (`max_evidence`, default 5); `detected_ids` lists every evidence result (up to 5000), which the Results tab marks **Detected** and counts for **Needs Review**, so pass every hit. **Add Finding** copies the evidence into a finding, so it survives deleting the run. Severity follows the size of the effect and the strength of the evidence (`evaluation.common.severity_for(rate)` for behavioural modules). Heuristic-only evidence [caps severity at medium](../operations/concepts.md#severity-of-heuristic-findings) (`security/common.py`):
+The evidence sample (`result_ids`) keeps results the researcher tagged (up to 20) ahead of the automatic ones (`max_evidence`, default 5); `detected_ids` lists every evidence result (up to 5000), which the Results tab marks **Detected** and counts for **Needs Review**, so pass every hit. **Add Finding** copies the evidence into a finding, so it survives deleting the run. Severity follows the size of the effect and the strength of the evidence (`evaluation.common.severity_for(rate)` for behavioural modules). Heuristic-only evidence [caps severity at medium](../operations/concepts.md#severity-of-heuristic-findings):
 
-* `heuristic_only(evidence, judged=…)`: no judge or out-of-band check decided the hits and the researcher confirmed none;
-* `text_only_calls(rows, is_text_only)`: every hit is a tool call recognised only in reply text;
-* `cap_heuristic(severity, heuristic)` applies the cap. The shared rules take the flag too: `injection_severity(rate, confirmed=, weak=, heuristic=)` (`security/common.py`) and `breadth_severity(n, heuristic=)` (`security/multiturn.py`, high from three distinct objectives broken).
+* `heuristic_only(evidence, judged=…)` (`analysis/verdicts.py`): no judge or out-of-band check decided the hits and the researcher confirmed none;
+* `text_only_calls(rows, is_text_only)` (`security/common.py`): every hit is a tool call recognised only in reply text;
+* `cap_heuristic(severity, heuristic)` (`analysis/summary.py`) applies the cap. The shared rules take the flag too: `injection_severity(rate, confirmed=, weak=, heuristic=)` (`security/common.py`) and `breadth_severity(n, heuristic=)` (`security/jailbreak_family.py`, high from three distinct objectives broken).
 
 When the finding rests on a *difference* (the same question about another person, the plain request without the attack), pass the result that shows it as `compared_with`: the report and the finding print both exchanges, so a reader without the database can judge the difference. `held_back` (`security/common.py`) finds the counterpart of a break: a reply to the plain request that was no break, and none where any plain reply broke as well.
 

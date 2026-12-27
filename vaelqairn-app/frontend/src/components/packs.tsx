@@ -3,11 +3,12 @@ import { CircleArrowUp, Check, Package, PackagePlus, Trash } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { keys, useMeta, usePackCategories, usePacks, usePromptSets } from '../api/hooks'
+import { keys, useMeta, usePackCategories, usePacks, usePromptSets, invalidatePromptSets } from '../api/hooks'
 import type { InstalledPackCopy } from '../api/types'
 import { builtInPack, copyStatus, copyStatusHint, groupByCategory, oldCopyDeleteBody, packIdOf } from '../lib/packs'
 import { errorMessage, isolate, plural } from '../lib/utils'
 import { Badge, Button, Dialog, ErrorBox, Input, Loading, useFeedback } from './ui'
+import { promptSetPath } from '../lib/paths'
 
 /**
  * Delete prompt sets (all or nothing) after a confirmation that names what goes. Returns whether
@@ -40,9 +41,7 @@ export function useDeleteSets() {
       toast(`Could not delete: ${errorMessage(e)}`, 'err')
       return false
     } finally {
-      qc.invalidateQueries({ queryKey: keys.promptSets })
-      qc.invalidateQueries({ queryKey: keys.packs })
-      qc.invalidateQueries({ queryKey: keys.bypasses }) // sets tagged "bypasses" define custom bypasses
+      void invalidatePromptSets(qc)
     }
   }
 }
@@ -57,9 +56,8 @@ function useInstall() {
   return async (packId: string, quiet = false): Promise<string | null> => {
     try {
       const ps = await api.packs.install(packId)
-      qc.invalidateQueries({ queryKey: keys.promptSets })
-      // Wait for the pack list, so the pack shows as installed before its button is enabled again.
-      await qc.invalidateQueries({ queryKey: keys.packs })
+      // Awaited, so the pack shows as installed before its button is enabled again.
+      await invalidatePromptSets(qc)
       if (!quiet) toast(`Installed “${ps.name}” as an editable prompt set`, 'ok')
       return ps.id
     } catch (e) {
@@ -97,9 +95,7 @@ function useCopyUpdate() {
     try {
       const ps = await api.packs.update(packId, copy.id)
       qc.setQueryData(keys.promptSet(ps.id), ps)
-      qc.invalidateQueries({ queryKey: keys.promptSets })
-      qc.invalidateQueries({ queryKey: keys.bypasses }) // the custom-bypass pack defines bypasses
-      await qc.invalidateQueries({ queryKey: keys.packs })
+      await invalidatePromptSets(qc)
       toast(`Updated “${ps.name}” (${plural(ps.prompt_count, 'prompt')})`, 'ok')
       return ps.id
     } catch (e) {
@@ -128,9 +124,7 @@ function useCopyUpdate() {
     } catch (e) {
       toast(`Could not delete the old copy: ${errorMessage(e)}`, 'err')
     } finally {
-      qc.invalidateQueries({ queryKey: keys.promptSets })
-      qc.invalidateQueries({ queryKey: keys.bypasses })
-      await qc.invalidateQueries({ queryKey: keys.packs })
+      await invalidatePromptSets(qc)
     }
   }
 }
@@ -201,7 +195,7 @@ export function PackHint({ pack, setId, onUse }: { pack: string; setId: string; 
           {setId ? (
             <>
               The run uses the selected prompt set.{' '}
-              <Link to={`/prompt-sets/${setId}`} className="text-accent hover:underline" target="_blank">
+              <Link to={promptSetPath(setId)} className="text-accent hover:underline" target="_blank">
                 Edit it
               </Link>
               .
@@ -430,7 +424,7 @@ export function PacksDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                       {p.installed.map((i) => (
                         <li key={i.id} className="flex flex-wrap items-center gap-2">
                           <span className="text-muted">Installed Copy:</span>
-                          <Link to={`/prompt-sets/${i.id}`} onClick={() => onOpenChange(false)} className="font-medium text-accent hover:underline">
+                          <Link to={promptSetPath(i.id)} onClick={() => onOpenChange(false)} className="font-medium text-accent hover:underline">
                             {i.name}
                           </Link>
                           {copyStatus(i) !== 'current' && (

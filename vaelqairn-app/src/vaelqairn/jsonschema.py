@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, Final
+from typing import Any, Final, override
 
 from pydantic import BaseModel, ValidationError
 from pydantic.json_schema import GenerateJsonSchema, NoDefault
@@ -133,10 +133,21 @@ def form_hints(
     return hints
 
 
+def hinted(model: type[BaseModel], hint: str) -> dict[str, Any]:
+    """The fields of ``model`` that carry the hint ``hint`` (``json_schema_extra``), with its value:
+    ``hinted(Params, "x-widget")`` is ``{"judge_target_id": "target", …}``."""
+    return {
+        name: f.json_schema_extra[hint]
+        for name, f in model.model_fields.items()
+        if isinstance(f.json_schema_extra, dict) and hint in f.json_schema_extra
+    }
+
+
 class _FormSchema(GenerateJsonSchema):
     """Include ``default_factory`` defaults, so list/dict fields show their real defaults in forms,
     and give fields Headline Case titles (acronyms and units written properly)."""
 
+    @override
     def get_default_value(self, schema: Any) -> Any:
         factory = schema.get("default_factory")
         if factory is not None and not schema.get("default_factory_takes_data"):
@@ -146,8 +157,16 @@ class _FormSchema(GenerateJsonSchema):
                 return NoDefault
         return super().get_default_value(schema)
 
+    @override
     def get_title_from_name(self, name: str) -> str:
         return field_title(name)
+
+
+def param_title(model: type[BaseModel] | None, name: str) -> str:
+    """The form label of a params field: its ``Field(title=…)`` when set, else :func:`field_title` of the
+    name (also for a name the model doesn't have, and without a model)."""
+    field = model.model_fields.get(name) if model is not None else None
+    return (field.title if field is not None else None) or field_title(name)
 
 
 def validation_summary(error: ValidationError, model: type[BaseModel] | None = None, limit: int = 5) -> str:
@@ -163,8 +182,7 @@ def validation_summary(error: ValidationError, model: type[BaseModel] | None = N
             if name.isdigit():
                 labels.append(f"#{int(name) + 1}")
                 continue
-            field = model.model_fields.get(name) if (model is not None and i == 0) else None
-            labels.append((field.title if field is not None and field.title else "") or field_title(name))
+            labels.append(param_title(model if i == 0 else None, name))
         label = " › ".join(labels)
         msg = str(err.get("msg") or "invalid value")
         parts.append(f"{label}: {msg}" if label else msg)

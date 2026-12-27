@@ -52,23 +52,8 @@ def num(v: Any) -> float | None:
     return f if f is not None and math.isfinite(f) else None
 
 
-def finite(obj: Any) -> Any:
-    """``obj`` with NaN and infinities replaced by ``None`` (JSON has neither)."""
-    if isinstance(obj, float):
-        return obj if math.isfinite(obj) else None
-    if isinstance(obj, dict):
-        return {k: finite(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [finite(v) for v in obj]
-    return obj
-
-
 def chars(n: int) -> str:
     return f"{n:,} characters"
-
-
-def extra_of(r: dict[str, Any]) -> dict[str, Any]:
-    return r.get("extra") or {}
 
 
 def failure(r: dict[str, Any]) -> str:

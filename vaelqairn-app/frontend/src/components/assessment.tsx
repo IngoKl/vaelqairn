@@ -3,7 +3,7 @@ import { ShieldCheck, TriangleExclamationPoint } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { keys, useMeta, useSettings, useTargets, useHelperModels } from '../api/hooks'
+import { keys, useMeta, useSettings, useTargets, useHelperModels, invalidateRuns } from '../api/hooks'
 import type { Depth, ModuleInfo, Project, Target } from '../api/types'
 import { assessmentCostNote, assessmentEstimateNote, targetTotals, type ModuleEstimate } from '../lib/assessment'
 import { DEPTH_HELP, DEPTH_LABEL, isDepth, withDepth } from '../lib/depth'
@@ -16,7 +16,7 @@ import { newestGroupId } from '../lib/targetMatrix'
 import { projectPath } from '../lib/paths'
 import { useResetOnOpen } from '../lib/useOnChange'
 import { errorMessage, fmtInt, fmtMs } from '../lib/utils'
-import { defaultTargetId, invalidateProjectData, ProjectTargetSelect } from './projects'
+import { defaultTargetId, ProjectTargetSelect } from './projects'
 import { SavedSets, type LoadedSet } from './assessmentSets'
 import { OwaspBadge } from './findings'
 import { Button, Checkbox, Dialog, Field, Select, Th, useFeedback } from './ui'
@@ -243,7 +243,7 @@ export function AssessmentDialog({ project, open, onOpenChange, onLaunched, pres
         ...(set ? { prompt_sets: ofChosen(set.prompt_sets), module_options: Object.fromEntries(chosen.flatMap((m) => (set.module_options[m.id] === undefined ? [] : [[m.id, optionsOf(m)]]))) } : {}),
         sequential,
       })
-      invalidateProjectData(qc) // run lists and the projects' run counts
+      void invalidateRuns(qc) // run lists and the projects' run counts
       onLaunched(p)
       const group = several ? newestGroupId((p.runs ?? []).map((r) => r.run)) : null
       toast(`${runCount} run${runCount === 1 ? '' : 's'} started${sequential && !sideBySide && runCount > 1 ? ', one after another' : ''}`, 'ok')

@@ -13,7 +13,8 @@ from tests.conftest import ROOT
 from tests.test_connectors_universal import chat, sse
 from vaelqairn.connectors.anthropic_messages import AnthropicMessages
 from vaelqairn.connectors.curl_import import analyze_curl
-from vaelqairn.connectors.http import connection_hint, error_from_response, jget
+from vaelqairn.connectors.http import connection_hint, error_from_response
+from vaelqairn.connectors.json_paths import jget
 from vaelqairn.connectors.mcp import MCPClient, inspect_server, list_all
 from vaelqairn.connectors.openai_chat import OpenAIChat
 from vaelqairn.connectors.response_learn import learn_http_chat, learn_ws_chat
@@ -186,6 +187,12 @@ def test_curl_import_says_that_a_body_from_a_file_is_missing():
             {"intermediate_steps": [[{"tool": "s", "tool_input": {}}, "seen"]]},
             "intermediate_steps[*][0]",
             ["s"],
+        ),
+        # The Vercel AI SDK's names: what learning finds, the connector must read.
+        (
+            {"toolInvocations": [{"toolCallId": "c1", "toolName": "weather", "toolInput": {"city": "x"}}]},
+            "toolInvocations",
+            ["weather"],
         ),
         ({"tool_calls": []}, "tool_calls", []),
     ],

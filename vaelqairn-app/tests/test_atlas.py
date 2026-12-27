@@ -1,9 +1,9 @@
-"""MITRE ATLAS technique ids on findings (``security/atlas.py``)."""
+"""MITRE ATLAS technique ids on findings (``taxonomy/atlas.py``)."""
 
 from __future__ import annotations
 
 from vaelqairn import registry
-from vaelqairn.security.atlas import (
+from vaelqairn.taxonomy.atlas import (
     MODULE_ATLAS,
     OWASP_ATLAS,
     TACTICS,
@@ -12,7 +12,7 @@ from vaelqairn.security.atlas import (
     technique_label,
     unknown_ids,
 )
-from vaelqairn.security.owasp import OWASP_LLM_2025
+from vaelqairn.taxonomy.owasp import OWASP_LLM_2025
 
 from .conftest import Api
 from .test_security import VULN

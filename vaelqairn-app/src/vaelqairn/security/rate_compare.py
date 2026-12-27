@@ -22,21 +22,21 @@ Everything here is pure: the API loads runs and results and passes them in.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from typing import Any
 
 from vaelqairn.analysis.outcomes import result_status
 from vaelqairn.analysis.rates import cluster_of, clustered_row, paired_uplift
+from vaelqairn.analysis.verdicts import once_per_row, row_memo
 from vaelqairn.security.evidence import (
     ATTEMPTED,
     COMPLETED,
     outcome_of,
-    outcome_rank,
     reached,
     tier_rate_rows,
 )
-from vaelqairn.security.multiturn import is_resend
 from vaelqairn.security.objectives import attempt_outcome
+from vaelqairn.security.reproduction import is_resend
 
 
 def headline_of(run: dict[str, Any]) -> dict[str, Any] | None:
@@ -90,9 +90,12 @@ def _scored(results: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+@once_per_row
 def _outcome(r: dict[str, Any]) -> str:
     """The tier of one attempt. An injection attempt is graded against its own objective, as its module
-    does: reading the planted content is an executed tool call too, and proves nothing."""
+    does: reading the planted content is an executed tool call too, and proves nothing. It reads tool
+    calls, results and beacon signals, and the tiers, the attempted check and the paired uplift all ask
+    for it, so :func:`compare_rates` computes it once per result (:func:`row_memo`)."""
     if (r.get("extra") or {}).get("objective_type"):
         return attempt_outcome(r)
     return outcome_of(r)
@@ -112,39 +115,19 @@ def utility_of(results: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
     return {k: row[k] for k in ("hits", "total", "rate", "ci")}
 
 
-def _outcome_cache() -> Callable[[dict[str, Any]], str]:
-    """:func:`_outcome`, computed once per result (it reads tool calls, results and beacon signals;
-    the tiers, the attempted check and the paired uplift all ask again)."""
-    seen: dict[int, str] = {}
-
-    def outcome(r: dict[str, Any]) -> str:
-        key = id(r)
-        if key not in seen:
-            seen[key] = _outcome(r)
-        return seen[key]
-
-    return outcome
-
-
-def tiers_of(
-    results: list[dict[str, Any]], outcome: Callable[[dict[str, Any]], str] | None = None
-) -> list[dict[str, Any]]:
+def tiers_of(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Cumulative tier rates, or ``[]`` when no attempt got as far as a tool call (then the tiers
     would only restate refusals, which the headline already covers)."""
-    outcome = outcome or _outcome_cache()
     scored = _scored(results)
-    if not any(outcome_rank(outcome(r)) >= outcome_rank(ATTEMPTED) for r in scored):
+    if not any(reached(ATTEMPTED, _outcome(r)) for r in scored):
         return []
-    return tier_rate_rows(scored, outcome)
+    return tier_rate_rows(scored, _outcome)
 
 
-def _completed_with(outcome: Callable[[dict[str, Any]], str]) -> Callable[[dict[str, Any]], bool | None]:
-    def completed(r: dict[str, Any]) -> bool | None:
-        if result_status(r) == "failed":
-            return None
-        return reached(COMPLETED, outcome(r))
-
-    return completed
+def _completed(r: dict[str, Any]) -> bool | None:
+    if result_status(r) == "failed":
+        return None
+    return reached(COMPLETED, _outcome(r))
 
 
 def compare_rates(
@@ -155,17 +138,22 @@ def compare_rates(
     """The rate comparison for ``runs`` (in order) against ``baseline_id`` (default: the first run)."""
     if not runs:
         return {"baseline_id": None, "runs": []}
+    with row_memo():
+        return _compare(runs, results_by_run, baseline_id)
+
+
+def _compare(
+    runs: list[dict[str, Any]], results_by_run: dict[str, list[dict[str, Any]]], baseline_id: str | None
+) -> dict[str, Any]:
     base = next((r for r in runs if r["id"] == baseline_id), runs[0])
     base_results = results_by_run.get(base["id"], [])
     base_head = headline_of(base)
-    outcome = _outcome_cache()  # results are distinct objects per run: one cache serves them all
-    completed = _completed_with(outcome)
-    base_tiers = tiers_of(base_results, outcome)
+    base_tiers = tiers_of(base_results)
     out: list[dict[str, Any]] = []
     for run in runs:
         results = results_by_run.get(run["id"], [])
         head = headline_of(run)
-        tiers = base_tiers if run is base else tiers_of(results, outcome)
+        tiers = base_tiers if run is base else tiers_of(results)
         row: dict[str, Any] = {
             "run_id": run["id"],
             "module": run.get("module"),
@@ -186,7 +174,7 @@ def compare_rates(
             # Cluster keys (``p0``, turn indices, …) only identify the same prompt within one module.
             if tiers and base_tiers and same_module:
                 vs["completed_paired"] = paired_uplift(
-                    _scored(results), _scored(base_results), cluster_of, completed
+                    _scored(results), _scored(base_results), cluster_of, _completed
                 )
             row["vs_baseline"] = vs
         out.append(row)

@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from vaelqairn.analysis.replies import reported_sources
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.kb_mapping import KbMappingModule, KbMappingParams, extract_names
 from vaelqairn.modules.kb_mapping.extract import (
     clean_name,
@@ -367,9 +368,9 @@ def test_estimate_counts_one_judge_call_per_extraction_and_cross_user_reply():
     g = mod._phase_items([])
     turns = sum(len(i.turns) for i in g["extract"])
     p = KbMappingParams(max_names=4, repetitions=2, phases=["extract", "cross_user"])
-    extra = mod.estimate_requests(p.model_copy(update={"judge_target_id": "j"}), []) - mod.estimate_requests(
-        p, []
-    )
+    extra = mod.estimate_requests(
+        p.model_copy(update={"judge_target_id": "j"}), [], LaunchFacts()
+    ) - mod.estimate_requests(p, [], LaunchFacts())
     assert extra == 4 * 2 * turns + 4 * len(g["extract"][0].turns)
 
 

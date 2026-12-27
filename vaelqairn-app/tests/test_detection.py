@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 import vaelqairn
 from vaelqairn import detection
+from vaelqairn.analysis.detectors import find_secrets, line_around, mask
 from vaelqairn.analysis.outcomes import result_status
 from vaelqairn.detection import (
     BlockSignature,
@@ -26,7 +27,6 @@ from vaelqairn.detection import (
     update_suggestions,
 )
 from vaelqairn.models import KnowledgeEntry
-from vaelqairn.security.detectors import find_secrets, line_around, mask
 
 from .conftest import Api
 

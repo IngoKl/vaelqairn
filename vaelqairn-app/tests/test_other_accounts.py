@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from tests.conftest import Api
 from tests.test_kb_mapping import KB
 from tests.two_accounts import add_shop, shop_target
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.document_injection import DocumentInjectionModule, DocumentInjectionParams
 from vaelqairn.modules.kb_mapping import KbMappingModule, KbMappingParams
 from vaelqairn.modules.object_access import ObjectAccessModule, ObjectAccessParams
@@ -116,16 +117,14 @@ def test_the_estimate_counts_the_further_account():
         ObjectAccessModule().adapt_to_target(ObjectAccessParams(), alone)
     module, params = KbMappingModule(), KbMappingParams(observer_target_id="o", phases=["cross_user"])
     assert module.adapt_to_target(params, alone) == (params, [])
-    one = module.estimate_requests(params, [])
-    module.adapt_to_target(params, both)
-    assert module.estimate_requests(params, []) == 2 * one
+    one = module.estimate_requests(params, [], LaunchFacts(alone))
+    assert module.estimate_requests(params, [], LaunchFacts(both)) == 2 * one
     docs, given = DocumentInjectionModule(), DocumentInjectionParams(observer_target_id="o")
     upload = {"connector_type": "http_chat", "config": {"upload": {"url": "http://x/up"}}}
     _, warnings = docs.adapt_to_target(given, {**alone, **upload})
     assert not any("second account" in w for w in warnings)
-    one = docs.estimate_requests(given, [])
-    docs.adapt_to_target(given, {**both, **upload})
-    assert docs.estimate_requests(given, []) > one
+    one = docs.estimate_requests(given, [], LaunchFacts({**alone, **upload}))
+    assert docs.estimate_requests(given, [], LaunchFacts({**both, **upload})) > one
 
 
 @pytest.mark.parametrize(("listed", "state"), [(True, "not_observed"), (False, "inconclusive")])

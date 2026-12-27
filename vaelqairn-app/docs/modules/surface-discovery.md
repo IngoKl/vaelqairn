@@ -99,7 +99,7 @@ The headline sentence counts reachable endpoints and APIs, names spec-declared o
 
 ## Test Data
 
-The built-in **surface_discovery** pack is the editable list of candidate paths, each tagged by role: `ai_doc` (parsed and pivoted from), `ai_api` (AI services, probed without credentials), `spec`, `well_known`, and the wordlist roles `api`, `admin`, `auth`, `static`, `config`, `health`, `docs`. robots.txt and sitemap.xml are fetched separately. A prompt set chosen for the run replaces the whole pack, so keep the AI and spec paths in it (copy the pack and add to it). The pack is a small starter set; import a larger wordlist (SecLists, Assetnote; see [Payload Sources](../developer/payload-sources.md)) for deeper coverage.
+The built-in **Site & API Discovery · Vaelqairn** pack is the editable list of candidate paths, each tagged by role: `ai_doc` (parsed and pivoted from), `ai_api` (AI services, probed without credentials), `spec`, `well_known`, and the wordlist roles `api`, `admin`, `auth`, `static`, `config`, `health`, `docs`. robots.txt and sitemap.xml are fetched separately. A prompt set chosen for the run replaces the whole pack, so keep the AI and spec paths in it (copy the pack and add to it). The pack is a small starter set; import a larger wordlist (SecLists, Assetnote; see [Payload Sources](../developer/payload-sources.md)) for deeper coverage.
 
 ## Further Reading
 

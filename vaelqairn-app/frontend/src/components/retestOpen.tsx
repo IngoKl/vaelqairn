@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../api/client'
-import { keys } from '../api/hooks'
+import { keys, invalidateFindings, invalidateRuns } from '../api/hooks'
 import type { Finding, Retest } from '../api/types'
 import { canMarkFixed, openForRetest, pendingRetestRuns, planWarnings, retestSummary, retestTitle, type RetestOutcome } from '../lib/retest'
 import { cn, errorMessage, plural } from '../lib/utils'
@@ -44,9 +44,7 @@ function RetestDialog({ projectId, ids, closed, onClose }: { projectId: string; 
       toast(`Could not start the retest: ${errorMessage(e)}`, 'err')
     } finally {
       setBusy(false)
-      qc.invalidateQueries({ queryKey: keys.findings })
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.projects })
+      void invalidateRuns(qc) // the retest runs, and the findings' retests
     }
   }
   return (
@@ -152,9 +150,7 @@ export function RetestBanner({
     toast(failed ? `Could not change ${plural(failed, 'finding')}` : `${plural(chosen.length, 'finding')} marked as Fixed`, failed ? 'err' : 'ok')
     setBusy(false)
     onSelect([])
-    qc.invalidateQueries({ queryKey: keys.findings })
-    qc.invalidateQueries({ queryKey: keys.projects })
-    qc.invalidateQueries({ queryKey: keys.search })
+    void invalidateFindings(qc)
   }
   const pending = pendingRetestRuns(retests)
   const cancel = async () => {
@@ -165,9 +161,7 @@ export function RetestBanner({
     for (const id of pending) await api.runs.cancel(id).catch(() => failed++)
     if (failed) toast(`Could not cancel ${plural(failed, 'run')}`, 'err')
     setBusy(false)
-    qc.invalidateQueries({ queryKey: keys.findings })
-    qc.invalidateQueries({ queryKey: keys.anyRuns })
-    qc.invalidateQueries({ queryKey: keys.projects })
+    void invalidateRuns(qc)
   }
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px]">

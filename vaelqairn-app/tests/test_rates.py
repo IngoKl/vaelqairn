@@ -42,9 +42,10 @@ def test_bootstrap_intervals_cover_the_estimate_and_are_seeded():
     assert up["uplift"] == round(0.5 - 0.2, 4)
 
 
-def test_security_common_reexports_the_analysis_helpers():
-    assert common.paired_uplift is rates.paired_uplift and common.headline_from is rates.headline_from
-    assert set(common.__all__) <= set(dir(common))
+def test_security_common_is_no_second_door_to_the_analysis_helpers():
+    """Each helper has one import path: the statistics, verdicts and summary wording are not re-exported."""
+    for name in ("paired_uplift", "headline_from", "with_manual", "failure_warning", "example", "diverse"):
+        assert not hasattr(common, name), name
 
 
 def test_analysis_does_not_import_security():

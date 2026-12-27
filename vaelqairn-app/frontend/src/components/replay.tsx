@@ -4,7 +4,7 @@ import { Pencil, Repeat2, ShieldPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
-import { keys, useFindings, useRun } from '../api/hooks'
+import { keys, useFindings, useRun, invalidateFindings, invalidateRuns } from '../api/hooks'
 import type { Finding, ReplayOf, ReplayRecord, Run } from '../api/types'
 import { runDetailPath } from '../lib/paths'
 import { DEFAULT_TIMES, MAX_TIMES, originalText, parseTimes, replayBlock, requestsText, sentAgainText, verdictText } from '../lib/replay'
@@ -84,9 +84,7 @@ function SendAgainDialog({ runId, resultId, onClose }: { runId: string; resultId
     setFailed(null)
     try {
       const run = await api.replay.start(runId, resultId, { times: count, ...(changed ? { turns: texts } : {}) })
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.projects })
-      qc.invalidateQueries({ queryKey: keys.search })
+      void invalidateRuns(qc)
       toast('Replay started', 'ok')
       navigate(runDetailPath(run))
     } catch (e) {
@@ -223,7 +221,7 @@ function AddHitsToFindings({ run, of, hits }: { run: Run; of: ReplayOf; hits: nu
     setBusy(f.id)
     try {
       await api.findings.addEvidence(f.id, missing(f))
-      await qc.invalidateQueries({ queryKey: keys.findings })
+      await invalidateFindings(qc)
       toast(`Added to “${f.title}”`, 'ok')
     } catch (e) {
       toast(`Could not add the evidence: ${errorMessage(e)}`, 'err')

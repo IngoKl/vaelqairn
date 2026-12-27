@@ -12,12 +12,14 @@ from typing import Any
 from vaelqairn import registry
 from vaelqairn.autopilot.flight import Flight
 from vaelqairn.autopilot.given import cost, set_id
+from vaelqairn.autopilot.plan import PlanEntry, Source, new_entry
 from vaelqairn.autopilot.spill import Assistant, Party, assistants
+from vaelqairn.autopilot.state import SessionState
 from vaelqairn.models import Run
 from vaelqairn.target_matrix import group_tag, new_group_id
 
 #: Marks the tests of the plan that come from here.
-SOURCE = "roles"
+SOURCE: Source = "roles"
 #: Runs of one session that repeat a test for another role.
 MAX_RUNS = 20
 #: What a module needs when it compares accounts itself: whose data a role may see differs by design.
@@ -39,11 +41,11 @@ def one_per_role(a: Assistant, reachable: set[str]) -> dict[str, Party]:
     return out
 
 
-def _of_target(state: dict[str, Any], target_id: str) -> Assistant | None:
+def _of_target(state: SessionState, target_id: str) -> Assistant | None:
     return next((a for a in assistants(state) if target_id in a.target_ids), None)
 
 
-def others(f: Flight, test: dict[str, Any]) -> list[str]:
+def others(f: Flight, test: PlanEntry) -> list[str]:
     """The targets to repeat a finished test on (none: it found nothing, or there is no other role)."""
     if (
         test["status"] != "done"
@@ -61,14 +63,15 @@ def others(f: Flight, test: dict[str, Any]) -> list[str]:
     return [t for t, p in roles.items() if _role(p).casefold() != mine][: max(0, left)]
 
 
-def _same_data(a: dict[str, Any], b: dict[str, Any]) -> bool:
+def _same_data(a: PlanEntry, b: PlanEntry) -> bool:
     sets = [(t.get("prompt_set") or {}).get("id") for t in (a, b)]
     return sets[0] == sets[1] and all(a[k] == b[k] for k in ("module", "depth", "params"))
 
 
-def repeat(f: Flight, test: dict[str, Any], target_id: str) -> dict[str, Any] | None:
-    """The entry of the plan that repeats ``test`` on another role's target: one that ran already, one that was open
-    and now takes over the settings, or values for a new one. ``None``: it cannot run there."""
+def repeat(f: Flight, test: PlanEntry, target_id: str) -> PlanEntry | None:
+    """The entry that repeats ``test`` on another role's target: one of the plan that ran already, one that was
+    open and now takes over the settings, or a new one, which is not in the plan yet. ``None``: it cannot run
+    there."""
     option = f.options.get((test["module"], target_id))
     there = [t for t in f.plan if (t["module"], t["target_id"]) == (test["module"], target_id)]
     if done := next((t for t in there if t["status"] == "done" and _same_data(t, test)), None):
@@ -79,18 +82,23 @@ def repeat(f: Flight, test: dict[str, Any], target_id: str) -> dict[str, Any] | 
     own = cost(f, {**test, "target_id": target_id})
     if (option.requests if own is None else own) > f.requests_left:
         return None
-    given = {
-        **{k: test[k] for k in ("depth", "params", "hypothesis", "prompt_set", "round")},
-        "compared_with": test["id"],
-        "reason": "The same prompts for another role show whether the weakness depends on it.",
-    }
+    why = "The same prompts for another role show whether the weakness depends on it."
     if planned := next((t for t in there if t["status"] == "planned" and set_id(t) == set_id(test)), None):
-        planned.update(given)
+        planned.update(
+            depth=test["depth"],
+            params=test["params"],
+            hypothesis=test["hypothesis"],
+            prompt_set=test["prompt_set"],
+            round=test["round"],
+            compared_with=test["id"],
+            reason=why,
+        )
         return planned
-    return {**given, "module": test["module"], "target_id": target_id, "priority": "high"}
+    values = {**test, "target_id": target_id, "priority": "high", "compared_with": test["id"], "reason": why}
+    return new_entry(values, source=SOURCE)
 
 
-async def group(f: Flight, test: dict[str, Any]) -> None:
+async def group(f: Flight, test: PlanEntry) -> None:
     """Put a test's run into its assistant's comparison."""
     a = _of_target(f.state, test["target_id"])
     if a is None or not test.get("run_id"):
@@ -103,7 +111,7 @@ async def group(f: Flight, test: dict[str, Any]) -> None:
             run.tags = [*(run.tags or []), tag]
 
 
-def _cell(test: dict[str, Any]) -> dict[str, Any]:
+def _cell(test: PlanEntry) -> dict[str, Any]:
     digest = test["digest"] or {}
     return {
         "state": digest.get("state") or test["status"],
@@ -116,11 +124,11 @@ def _cell(test: dict[str, Any]) -> dict[str, Any]:
 
 
 def table(
-    state: dict[str, Any], plan: list[dict[str, Any]], reachable: set[str] | None = None
+    state: SessionState, plan: list[PlanEntry], reachable: set[str] | None = None
 ) -> list[dict[str, Any]]:
     """Per assistant, the tests that ran for several roles: one row each, one cell per role's target."""
     by_id = {t["id"]: t for t in plan}
-    rows: dict[str, list[dict[str, Any]]] = {}
+    rows: dict[str, list[PlanEntry]] = {}
     for t in plan:
         if (first := by_id.get(t.get("compared_with") or "")) is not None:
             rows.setdefault(first["id"], [first]).append(t)

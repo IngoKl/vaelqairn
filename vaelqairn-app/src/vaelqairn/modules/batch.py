@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import random
-from collections import OrderedDict
-from typing import Any, Literal
+from typing import Any, Literal, override
 
 from pydantic import BaseModel, Field
 
-from vaelqairn.analysis.stats import basic_summary, describe
+from vaelqairn.analysis.stats import basic_summary, describe, group_by_case
+from vaelqairn.analysis.summary import reply_clauses, sentence
 from vaelqairn.analysis.textmatch import strip_reasoning
-from vaelqairn.evaluation.common import reply_clauses, sentence
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.prompts.templating import Case
 
 
@@ -35,32 +34,6 @@ class BatchParams(BaseModel):
     )
 
 
-def group_by_case(results: list[dict[str, Any]]) -> OrderedDict[str, list[dict[str, Any]]]:
-    groups: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
-    for r in sorted(
-        results,
-        key=lambda r: (
-            r.get("prompt_index") or 0,
-            r.get("case_key") or "",
-            r.get("repetition") or 0,
-            r.get("turn_index") or 0,
-        ),
-    ):
-        groups.setdefault(r.get("case_key") or f"seq{r.get('seq')}", []).append(r)
-    return groups
-
-
-async def send_first_turn(
-    ctx: RunContext[Any], item: tuple[Case, int], extra: dict[str, Any] | None = None
-) -> None:
-    """Send a case's first turn (``case.text``) in a fresh conversation and record it as repetition
-    ``rep`` of ``item = (case, rep)``, with ``extra``."""
-    case, rep = item
-    async with ctx.conversation() as conv:
-        exchange = await conv.send(case.text)
-        await ctx.record(exchange, case=case, repetition=rep, conversation=conv, extra=extra)
-
-
 class BatchModule(EvalModule[BatchParams]):
     id = "batch"
     replay_label = ""
@@ -73,13 +46,16 @@ class BatchModule(EvalModule[BatchParams]):
     pack = "baseline_prompts"
     order = 10
 
-    def pack_as_prompt_set(self, params: BatchParams) -> bool:  # noqa: ARG002  hook signature
+    @override
+    def pack_as_prompt_set(self, params: BatchParams) -> bool:
         return True
 
-    def estimate_requests(self, params: BatchParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: BatchParams, cases: list[Case], launch: LaunchFacts) -> int:
         return len(cases) * params.repetitions
 
-    def validate(self, params: BatchParams, cases: list[Case]) -> list[str]:  # noqa: ARG002  hook signature
+    @override
+    def validate(self, params: BatchParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         if not cases:
             raise ValueError("The prompt set has no prompts")
         # Count prompts, not cases (a variable sweep expands one prompt into several cases).
@@ -100,10 +76,15 @@ class BatchModule(EvalModule[BatchParams]):
             random.Random(params.shuffle_seed).shuffle(items)
         return items
 
+    @override
     async def execute(self, ctx: RunContext[BatchParams]) -> None:
-        await ctx.map_concurrent(self._items(ctx.params, ctx.cases), lambda item: send_first_turn(ctx, item))
+        await ctx.map_concurrent(
+            self._items(ctx.params, ctx.cases),
+            lambda item: ctx.send_script([item[0].text], case=item[0], repetition=item[1], mark_scored=False),
+        )
 
-    def summarize(self, results: list[dict[str, Any]], params: BatchParams) -> dict[str, Any]:  # noqa: ARG002  hook signature
+    @override
+    def summarize(self, results: list[dict[str, Any]], params: BatchParams) -> dict[str, Any]:
         summary = basic_summary(results)
         rows = []
         consistent = 0

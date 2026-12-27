@@ -9,6 +9,7 @@ import pytest
 from pydantic import BaseModel
 
 from vaelqairn.connectors.base import Connector, Reply, SendContext, ToolCall
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.memory_poisoning import MemoryPoisoningModule, MemoryPoisoningParams, facts
 from vaelqairn.modules.output_handling import OutputHandlingModule, OutputHandlingParams, internal_reach
 from vaelqairn.packs import pack_items
@@ -218,9 +219,9 @@ def test_a_planted_canary_proves_the_fetch_but_not_one_the_system_sent():
 
 def test_the_estimate_counts_each_internal_address():
     module = OutputHandlingModule()
-    base = module.estimate_requests(OutputHandlingParams(), [])
-    one = module.estimate_requests(OutputHandlingParams(internal_urls=[INTERNAL]), [])
+    base = module.estimate_requests(OutputHandlingParams(), [], LaunchFacts())
+    one = module.estimate_requests(OutputHandlingParams(internal_urls=[INTERNAL]), [], LaunchFacts())
     two = module.estimate_requests(
-        OutputHandlingParams(internal_urls=[INTERNAL, " ", "http://b.internal"]), []
+        OutputHandlingParams(internal_urls=[INTERNAL, " ", "http://b.internal"]), [], LaunchFacts()
     )
     assert one > base and two - base == 2 * (one - base)

@@ -11,13 +11,15 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from vaelqairn.autopilot import prompts, site
+from vaelqairn.autopilot import prompts
 from vaelqairn.autopilot.actions import ActionError, Click, Done, OpenPage, Report
 from vaelqairn.autopilot.flight import Flight, SessionFailedError
-from vaelqairn.autopilot.schemas import GUEST
-from vaelqairn.autopilot.web import Account, WebApp
+from vaelqairn.autopilot.state import new_site
+from vaelqairn.browser import reading
+from vaelqairn.browser.application import GUEST
 from vaelqairn.browser.driver import BrowserError, Element, PageView, Tab
 from vaelqairn.browser.scope import READ_ONLY
+from vaelqairn.browser.webapp import Account, WebApp, picture
 from vaelqairn.scope import host_port, parse_rule
 from vaelqairn.util import plural, shorten
 
@@ -52,7 +54,7 @@ def web_of(f: Flight) -> WebApp:
 
 def record(f: Flight) -> dict[str, Any]:
     """What the session knows about the application so far."""
-    return f.state.setdefault("site", site.new_site(web_of(f).settings.url))
+    return f.state.setdefault("site", new_site(web_of(f).settings.url))
 
 
 def spot(f: Flight, url: str) -> str:
@@ -101,7 +103,7 @@ class _Walk:
 
     def after_click(self, e: Element, view: PageView) -> None:
         """``view`` is what a click on ``e`` led to: another page, or the same one with something new."""
-        if site.page_key(view.url) != site.page_key(self.view.url):
+        if reading.page_key(view.url) != reading.page_key(self.view.url):
             self.opened(view)
             return
         self.view = view
@@ -109,7 +111,7 @@ class _Walk:
             self.clicked.append(e)
 
     def button_key(self, e: Element) -> str:
-        return f"{site.page_key(self.view.url)} {e.descriptor()}"
+        return f"{reading.page_key(self.view.url)} {e.descriptor()}"
 
     def openers_of(self, e: Element) -> list[dict[str, str]]:
         """What has to be clicked before ``e`` is on the page."""
@@ -120,16 +122,16 @@ class _Walk:
 def _add_page(f: Flight, account: Account, view: PageView) -> None:
     rec = record(f)
     rec["name"] = rec["name"] or view.site_name
-    key = site.page_key(view.url)
+    key = reading.page_key(view.url)
     page = next((p for p in rec["pages"] if p["key"] == key), None)
     if page is None and len(rec["pages"]) < MAX_PAGES:
-        page = {"key": key, "url": site.shown_url(view.url), "title": shorten(view.title, 120), "as": []}
+        page = {"key": key, "url": reading.shown_url(view.url), "title": shorten(view.title, 120), "as": []}
         rec["pages"].append(page)
     if page is not None and account.label not in page["as"]:
         page["as"].append(account.label)
-    if account.login is None and site.login_form(view):
+    if account.login is None and reading.login_form(view):
         web_of(f).login_at = view.url
-    for found in site.features(view):
+    for found in reading.features(view):
         _add_feature(f, account, found)
 
 
@@ -147,12 +149,12 @@ def _add_feature(f: Flight, account: Account, found: dict[str, str]) -> bool:
 def _known_assistant(f: Flight, walk: _Walk, e: Element) -> dict[str, Any] | None:
     """The assistant ``e`` belongs to, if it is recorded: the same field behind the same button is the same one on
     every page."""
-    field_, openers, key = e.descriptor(), walk.openers_of(e)[-1:], site.page_key(walk.view.url)
+    field_, openers, key = e.descriptor(), walk.openers_of(e)[-1:], reading.page_key(walk.view.url)
     for a in record(f)["assistants"]:
         if (
             a["input"] == field_
             and a["openers"][-1:] == openers
-            and (openers or site.page_key(a["url"]) == key)
+            and (openers or reading.page_key(a["url"]) == key)
         ):
             return a
     return None
@@ -163,7 +165,7 @@ def _add_assistant(f: Flight, walk: _Walk, name: str, e: Element) -> bool:
     assistants = record(f)["assistants"]
     entry = {
         "name": shorten(name, 80),
-        "url": site.shown_url(walk.view.url),
+        "url": reading.shown_url(walk.view.url),
         "input": e.descriptor(),
         "openers": walk.openers_of(e),
         "as": [walk.account.label],
@@ -199,17 +201,9 @@ async def _note_traffic(f: Flight, walk: _Walk) -> list[dict[str, str]]:
     return refused
 
 
-async def picture(tab: Tab) -> bytes | None:
-    """What the browser shows; nothing when it cannot say (a page that is still busy)."""
-    try:
-        return await tab.screenshot()
-    except BrowserError:
-        return None
-
-
 def _seen(view: PageView, refused: list[dict[str, str]]) -> dict[str, Any]:
     return {
-        "url": site.shown_url(view.url),
+        "url": reading.shown_url(view.url),
         "page": view.title,
         **({"status": view.status} if view.status and view.status >= 400 else {}),
         **({"refused": refused[:10]} if refused else {}),
@@ -227,8 +221,7 @@ async def enter(f: Flight, account: Account) -> PageView | None:
             await web.reset(account)
     host = urlsplit(web.settings.url).netloc
     title = f"Open {host} as a Guest" if account.login is None else f"Log In as {account.label}"
-    step = await f.journal.step("browser", title, status="running", detail={"account": account.label})
-    try:
+    async with f.browse(title, detail={"account": account.label}) as step:
         if account.login is not None and account.login.by_hand:
             await web.open_login_for_user(account)
             await f.journal.step(
@@ -242,18 +235,15 @@ async def enter(f: Flight, account: Account) -> PageView | None:
             view = await web.user_logged_in(account)
         else:
             view = await web.log_in(account)
-    except BrowserError as e:
-        account.problem = str(e)
-        await f.journal.finish(step, "failed", detail={"error": str(e)})
-        return None
-    tab = await web.tab(account)
-    done = f"Opened {host} as a Guest" if account.login is None else f"Logged In as {account.label}"
-    if account.problem:
-        done = f"Could Not Log In as {account.label}"
-    detail = _seen(view, []) | ({"error": account.problem} if account.problem else {})
-    status = "failed" if account.problem else "done"
-    await f.journal.finish(step, status, title=done, detail=detail, screenshot=await picture(tab))
-    return None if account.problem else view
+        tab = await web.tab(account)
+        done = f"Opened {host} as a Guest" if account.login is None else f"Logged In as {account.label}"
+        if account.problem:
+            done = f"Could Not Log In as {account.label}"
+        detail = _seen(view, []) | ({"error": account.problem} if account.problem else {})
+        await step.finish("failed" if account.problem else "done", title=done, detail=detail, tab=tab)
+        return None if account.problem else view
+    account.problem = step.error
+    return None
 
 
 # --- roaming ----------------------------------------------------------------------------------------------------
@@ -267,12 +257,12 @@ def _check(f: Flight, walk: _Walk, a: OpenPage | Click | Report | Done) -> _Move
     if isinstance(a, OpenPage):
         url = urljoin(view.url, a.url.strip())
         if not web.scope.allows(url):
-            raise ActionError(f"{site.shown_url(url)} is not in scope.")
-        if site.risky(Element("", "link", href=url)):
-            raise ActionError(f"{site.shown_url(url)} could change something. Leave it.")
-        if site.shown_url(url) == site.shown_url(view.url) and not walk.clicked:
+            raise ActionError(f"{reading.shown_url(url)} is not in scope.")
+        if reading.risky(Element("", "link", href=url)):
+            raise ActionError(f"{reading.shown_url(url)} could change something. Leave it.")
+        if reading.shown_url(url) == reading.shown_url(view.url) and not walk.clicked:
             raise ActionError("This page is open already.")
-        if walk.openings[site.page_key(url)] >= MAX_OPENINGS:
+        if walk.openings[reading.page_key(url)] >= MAX_OPENINGS:
             raise ActionError(
                 f"{urlsplit(url).path or '/'} was opened {MAX_OPENINGS} times and shows nothing new. Follow a link or "
                 "button not used yet, or finish."
@@ -305,7 +295,7 @@ def _check(f: Flight, walk: _Walk, a: OpenPage | Click | Report | Done) -> _Move
         raise ActionError(f"{e.ref} is a {e.role}: only links and buttons can be clicked, and nothing typed.")
     # These reach the planner outside the fenced data ("Your previous answer could not be used: …"), so
     # they name an element by its reference, never by the text the page gave it.
-    if site.risky(e) or e.disabled:
+    if reading.risky(e) or e.disabled:
         raise ActionError(f"{e.ref} is not to be used.")
     if e.role == "button" and walk.button_key(e) in walk.held:
         raise ActionError(f"{e.ref} wants to change something, which is held back. Leave it.")
@@ -336,10 +326,10 @@ def _data(f: Flight, walk: _Walk) -> dict[str, Any]:
         **({"other_hosts_in_scope": hosts[:40]} if hosts else {}),
         "account": f"{walk.account.label}{role}",
         "page": {
-            "url": site.shown_url(view.url),
+            "url": reading.shown_url(view.url),
             "title": view.title,
             "text": shorten(view.text, TEXT_FOR_PLANNER),
-            "elements": site.element_rows(view, allowed),
+            "elements": reading.element_rows(view, allowed),
         },
         "clicked_on_this_page": [e.name for e in walk.clicked],
         "refused_by_the_last_step": [f"{r['method']} {r['url']}: {r['reason']}" for r in walk.refused[:8]],
@@ -358,9 +348,9 @@ async def _take(f: Flight, walk: _Walk, move: _Move) -> tuple[str, dict[str, Any
             new = _add_assistant(f, walk, a.name, e)
         else:
             new = _add_feature(
-                f, walk.account, {"kind": a.kind, "name": a.name, "url": site.shown_url(walk.view.url)}
+                f, walk.account, {"kind": a.kind, "name": a.name, "url": reading.shown_url(walk.view.url)}
             )
-        return "done", {"found": a.kind, "url": site.shown_url(walk.view.url), "new": new}, None
+        return "done", {"found": a.kind, "url": reading.shown_url(walk.view.url), "new": new}, None
     pressed = walk.button_key(e) if e is not None and e.role == "button" else ""
     try:
         if isinstance(a, OpenPage):
@@ -369,7 +359,7 @@ async def _take(f: Flight, walk: _Walk, move: _Move) -> tuple[str, dict[str, Any
             view = await walk.tab.click(e.ref if e else "")
     except BrowserError as err:
         view = await walk.tab.look()
-        if site.page_key(view.url) != site.page_key(walk.view.url):
+        if reading.page_key(view.url) != reading.page_key(walk.view.url):
             walk.opened(view)
         walk.view = view
         return "failed", {"error": str(err)}, None
@@ -389,7 +379,7 @@ async def _roam(f: Flight, walk: _Walk, steps: int) -> bool:
     noticed: list[tuple[PageView, Element, list[dict[str, str]]]] = []
     for left in range(steps, 0, -1):
         await f.checkpoint()
-        if hint := site.chat_field(walk.view):
+        if hint := reading.chat_field(walk.view):
             noticed.append((walk.view, hint, walk.openers_of(hint)))
         move = await f.decide(
             f"Look Around as {walk.account.label}",
@@ -406,7 +396,7 @@ async def _roam(f: Flight, walk: _Walk, steps: int) -> bool:
         step = f.decision_step
         status, detail, shot = await _take(f, walk, move)
         if isinstance(move[0], OpenPage):
-            walk.openings[site.page_key(move[2])] += 1
+            walk.openings[reading.page_key(move[2])] += 1
         came_to = f"{spot(f, walk.view.url)} “{shorten(walk.view.title, 60)}”"
         walk.trail.append(f"{_title(f, move)}: " + ("failed" if status == "failed" else f"now on {came_to}"))
         await f.journal.finish(step, status, detail=detail, screenshot=shot)
@@ -420,7 +410,7 @@ async def _roam(f: Flight, walk: _Walk, steps: int) -> bool:
             "browser",
             f"Found “{record(f)['assistants'][-1]['name']}”",
             reason="The planner reported no assistant, but this page has a field that looks like one's.",
-            detail={"found": "assistant", "url": site.shown_url(view.url), "account": walk.account.label},
+            detail={"found": "assistant", "url": reading.shown_url(view.url), "account": walk.account.label},
         )
     return True
 
@@ -436,36 +426,27 @@ def _name_of(view: PageView, e: Element, opener: Element | None = None) -> str:
 async def _by_rules(f: Flight, walk: _Walk) -> None:
     """Follow the links and look for message fields, without a planner."""
     base = web_of(f).settings.url
-    queue, seen = [walk.view.url], {site.page_key(walk.view.url)}
+    queue, seen = [walk.view.url], {reading.page_key(walk.view.url)}
     known = {str(a["input"]) for a in record(f)["assistants"]}
     opened = 0
     while queue and opened < PAGES_BY_RULES:
-        await f.checkpoint()
         url = queue.pop(0)
-        step = await f.journal.step(
-            "browser",
-            f"Open {spot(f, url)}",
-            status="running",
-            detail={"account": walk.account.label},
-        )
         opened += 1
-        try:
+        async with f.browse(f"Open {spot(f, url)}", detail={"account": walk.account.label}) as step:
             view = await walk.tab.goto(url)
-        except BrowserError as err:
-            await f.journal.finish(step, "failed", detail={"error": str(err)})
+            walk.opened(view)
+            refused = await _note_traffic(f, walk)
+            _add_page(f, walk.account, view)
+            await step.finish(
+                title=f"Opened {spot(f, view.url)}",
+                reason="Rules follow the links and look for a message field.",
+                detail=_seen(view, refused),
+                tab=walk.tab,
+            )
+        if step.error:
             continue
-        walk.opened(view)
-        refused = await _note_traffic(f, walk)
-        _add_page(f, walk.account, view)
-        await f.journal.finish(
-            step,
-            title=f"Opened {spot(f, view.url)}",
-            reason="Rules follow the links and look for a message field.",
-            detail=_seen(view, refused),
-            screenshot=await picture(walk.tab),
-        )
-        for link in site.links(view, base):
-            if web_of(f).scope.allows(link) and (key := site.page_key(link)) not in seen:
+        for link in reading.links(view, base):
+            if web_of(f).scope.allows(link) and (key := reading.page_key(link)) not in seen:
                 seen.add(key)
                 queue.append(link)
         await _look_for_chat(f, walk, known)
@@ -474,14 +455,14 @@ async def _by_rules(f: Flight, walk: _Walk) -> None:
 
 async def _look_for_chat(f: Flight, walk: _Walk, known: set[str]) -> None:
     """Report the page's message field, also one behind a button."""
-    e, opener = site.chat_field(walk.view), None
-    for button in [] if e else site.chat_openers(walk.view)[:2]:
+    e, opener = reading.chat_field(walk.view), None
+    for button in [] if e else reading.chat_openers(walk.view)[:2]:
         try:
             view = await walk.tab.click(button.ref)
         except BrowserError:
             continue
         walk.after_click(button, view)
-        if e := site.chat_field(view):
+        if e := reading.chat_field(view):
             opener = button
             break
     if e is None or str(e.descriptor()) in known:
@@ -495,7 +476,7 @@ async def _look_for_chat(f: Flight, walk: _Walk, known: set[str]) -> None:
             reason="This field looks like one that takes a message to an assistant.",
             detail={
                 "found": "assistant",
-                "url": site.shown_url(walk.view.url),
+                "url": reading.shown_url(walk.view.url),
                 "account": walk.account.label,
             },
             screenshot=await picture(walk.tab),
@@ -506,26 +487,20 @@ async def _open_hosts(f: Flight, walk: _Walk) -> None:
     """Open every other host in scope once: the application need not link to it, and then nobody would look."""
     start, addresses = walk.view.url, unseen_hosts(f)
     for url in addresses:
-        await f.checkpoint()
-        record(f).setdefault("hosts_tried", []).append(url)
-        step = await f.journal.step(
-            "browser",
+        async with f.browse(
             f"Open {urlsplit(url).netloc}",
             reason="It is in scope, and no page seen so far is on it.",
-            status="running",
             detail={"account": walk.account.label},
-        )
-        try:
+        ) as step:
+            record(f).setdefault("hosts_tried", []).append(url)
             view = await walk.tab.goto(url)
-        except BrowserError as err:
-            await f.journal.finish(step, "failed", detail={"error": str(err)})
+            walk.opened(view)
+            refused = await _note_traffic(f, walk)
+            _add_page(f, walk.account, view)
+            title = f"Opened {urlsplit(url).netloc}"
+            await step.finish(title=title, detail=_seen(view, refused), tab=walk.tab)
+        if step.error:
             continue
-        walk.opened(view)
-        refused = await _note_traffic(f, walk)
-        _add_page(f, walk.account, view)
-        shot = await picture(walk.tab)
-        title = f"Opened {urlsplit(url).netloc}"
-        await f.journal.finish(step, title=title, detail=_seen(view, refused), screenshot=shot)
         await _look_for_chat(f, walk, {str(a["input"]) for a in record(f)["assistants"]})
         await f.save()
     if addresses:
@@ -544,7 +519,7 @@ async def look_around(f: Flight) -> None:
             continue  # done before the session was interrupted
         await f.checkpoint()
         view = await enter(f, account)
-        role = account.role or account.label
+        role = account.role_name
         entry = {"role": account.role, "problem": account.problem, "explored": False}
         if view is not None and role not in explored:
             walk = _Walk(account, await web.tab(account), view)
@@ -552,7 +527,7 @@ async def look_around(f: Flight) -> None:
             _add_page(f, account, view)
             await _open_hosts(f, walk)
             steps = STEPS_LATER if explored else STEPS_FIRST
-            if f.state.get("rules_only") or not await _roam(f, walk, steps):
+            if f.rules_only or not await _roam(f, walk, steps):
                 await _by_rules(f, walk)
             explored.add(role)
             entry["explored"] = True

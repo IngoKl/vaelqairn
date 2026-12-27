@@ -107,7 +107,6 @@ export const api = {
   meta: () => get<Meta>('/meta'),
   settings: {
     get: () => get<AppSettings>('/settings'),
-    update: (v: AppSettings) => put<AppSettings>('/settings', v),
     /** Changes only the fields given (``null`` empties one), so pages saving different fields don't collide. */
     patch: (v: Partial<AppSettings>) => patch<AppSettings>('/settings', v),
   },
@@ -131,9 +130,8 @@ export const api = {
     update: (id: string, t: TargetIn) => put<Target>(`/targets/${id}`, t),
     remove: (id: string) => del<{ ok: boolean }>(`/targets/${id}`),
     /** With a ``purpose``, a copy among the targets or the helper models. */
-    duplicate: (id: string, purpose?: Purpose) => post<Target>(`/targets/${id}/duplicate${purpose ? `?purpose=${purpose}` : ''}`),
+    duplicate: (id: string, purpose?: Purpose) => post<Target>(`/targets/${id}/duplicate${qs({ purpose })}`),
     move: (id: string, purpose: Purpose) => post<Target>(`/targets/${id}/move`, { purpose }),
-    test: (id: string, message: string, surface_id?: string) => post<TestResult>(`/targets/${id}/test`, { message, surface_id }),
     /** Test unsaved editor values; `surface_id` names the stored surface whose secrets fill masked values. */
     testConfig: (connector_type: string, config: Record<string, unknown>, message: string, target_id?: string, second?: SecondAccount | null, surface_id?: string | null) =>
       post<TestResult>('/targets/test', { connector_type, config, message, target_id, surface_id, ...(second ? { account: 'second', second_account: second } : {}) }),
@@ -142,8 +140,6 @@ export const api = {
     checkSaved: (id: string, surface_id: string | null) => post<ConversationCheck>(`/targets/${id}/check-conversations`, { surface_id }),
     models: (connector_type: string, config: Record<string, unknown>, target_id?: string, surface_id?: string | null) =>
       post<{ models: string[] | null; error: string | null }>('/targets/models', { connector_type, config, target_id, surface_id }),
-    /** Make another surface the primary (ids stay with their surfaces). */
-    makePrimary: (id: string, surfaceId: string) => post<Target>(`/targets/${id}/surfaces/${surfaceId}/primary`),
     exportUrl: (id: string) => `/api/targets/${id}/export`,
     import: (data: TargetExport) => post<Target>('/targets/import', data),
     /** Runs, chats and projects that use the target; active runs block deleting it. */
@@ -236,13 +232,10 @@ export const api = {
     remove: (id: string) => del<ProjectDeleted>(`/projects/${id}`),
     /** Move runs into the project (runs already in it go back into its report). */
     moveRuns: (id: string, runIds: string[]) => post<Project>(`/projects/${id}/runs`, { run_ids: runIds }),
-    /** Leave a run out of the report (it stays in the project). */
-    removeRun: (id: string, runId: string) => del<Project>(`/projects/${id}/runs/${runId}`),
     reorder: (id: string, runIds: string[]) => put<Project>(`/projects/${id}/runs/order`, { run_ids: runIds }),
     setInReport: (id: string, runId: string, inReport: boolean) => patch<Project>(`/projects/${id}/runs/${runId}`, { in_report: inReport }),
     /** Move findings to the project (a finding belongs to exactly one project). */
     moveFindings: (id: string, findingIds: string[]) => post<Finding[]>(`/projects/${id}/findings`, { finding_ids: findingIds }),
-    removeFinding: (id: string, findingId: string) => del<Finding[]>(`/projects/${id}/findings/${findingId}`),
     assessment: (
       id: string,
       body: {
@@ -357,7 +350,7 @@ export const api = {
     describe: (id: string, body: { application?: AppModel; in_report?: boolean }) => patch<AutopilotSessionDetail>(`/autopilot/sessions/${id}/application`, body),
     step: (id: string, stepId: number) => get<AutopilotStepDetail>(`/autopilot/sessions/${id}/steps/${stepId}`),
     /** Deletes the record; its runs, chats and test log stay. */
-    remove: (id: string) => del<{ deleted: boolean }>(`/autopilot/sessions/${id}`),
+    remove: (id: string) => del<{ ok: boolean }>(`/autopilot/sessions/${id}`),
     exportUrl: (id: string, format: 'md' | 'json') => `/api/autopilot/sessions/${id}/export?format=${format}`,
   },
 
@@ -407,7 +400,7 @@ export const api = {
     import: (data: unknown) => post<AssessmentSetInfo & { notes: string[] }>('/assessment-sets', data),
     resolved: (id: string) => get<ResolvedAssessmentSet>(`/assessment-sets/${id}/resolved`),
     exportUrl: (id: string) => `/api/assessment-sets/${id}`,
-    remove: (id: string) => del<unknown>(`/assessment-sets/${id}`),
+    remove: (id: string) => del<{ ok: boolean }>(`/assessment-sets/${id}`),
   },
 
   compare: (ids: string[], align: string, page: { filter?: CompareFilter; offset?: number; limit?: number } = {}) => get<CompareOut>(`/compare${qs({ run_ids: ids.join(','), align, ...page })}`),

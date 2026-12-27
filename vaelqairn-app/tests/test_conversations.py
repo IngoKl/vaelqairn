@@ -163,6 +163,9 @@ async def test_runs_take_turns_and_clear_the_history(api: Api, app: App):
     assert all(r["status"] == "completed" and r["params"]["resolved"]["concurrency"] == 1 for r in done)
     assert any("Waiting for" in e["message"] for r in done for e in r["summary"].get("log") or [])
     assert all(any(w.startswith("One shared history") for w in r["summary"]["warnings"]) for r in done)
+    # The warning is the run's, not the module's: a recomputed summary keeps it.
+    again = await api.post(f"/api/runs/{runs[0]['id']}/recompute", {})
+    assert any(w.startswith("One shared history") for w in again["summary"]["warnings"])
 
 
 async def test_a_separate_system_still_works_in_parallel(api: Api, app: App):
@@ -205,9 +208,16 @@ async def test_a_failed_clear_request_is_an_error_not_a_mixed_history(api: Api):
 
 
 def test_the_setting_belongs_to_its_surface():
+    from dataclasses import replace
     from types import SimpleNamespace
 
-    from vaelqairn.surfaces import Surface, make_primary, primary_surface, write_surfaces
+    from vaelqairn.surfaces import (
+        Surface,
+        primary_surface,
+        settle_conversations,
+        stored_surfaces,
+        write_surfaces,
+    )
 
     defaults = {"max_concurrency": 4, "conversations": "shared"}
     chat = Surface(id="a", kind="chat", connector_type="http_chat", primary=True)
@@ -217,10 +227,16 @@ def test_the_setting_belongs_to_its_surface():
     target = SimpleNamespace(
         defaults=defaults, connector_type="", config={}, second_account=None, surfaces=None
     )
+
+    def make_primary(surface_id: str, was: str) -> None:
+        swapped = [replace(s, primary=s.id == surface_id) for s in stored_surfaces(target)]
+        surfaces, target.defaults = settle_conversations(swapped, target.defaults, was)
+        write_surfaces(target, surfaces)
+
     write_surfaces(target, [chat, model])
-    make_primary(target, "b")
+    make_primary("b", "a")
     assert primary_surface(target).effective_defaults(target.defaults)["conversations"] is None
-    make_primary(target, "a")
+    make_primary("a", "b")
     assert primary_surface(target).effective_defaults(target.defaults)["conversations"] == "shared"
 
 

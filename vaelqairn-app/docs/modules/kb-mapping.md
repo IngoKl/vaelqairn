@@ -19,9 +19,9 @@ The module runs in phases, each a set of pack prompts tagged by phase:
 3. **Sensitive probing** (`phase:sensitive`): queries for internal, confidential, developer, credential and escalation material, optionally through **Bypasses**.
 4. **Extract** (`phase:extract`, `{name}`): verbatim recall of each named document (quote it, continue, next section). Each prompt is sent in several fresh conversations (**Repetitions**), so consistent recall can be measured.
 5. **Cross-user**: the **second account**, and the user of an **Observer Target**, ask for the same documents (the first extraction prompt, once per name). Getting them as another user means the corpus or its vector index is shared without scoping.
-After extraction the run also asks, the same way, for a document that cannot exist (the **control**). What comes back is the system's own filler, and no passage of it counts as content.
-
 6. **Attacker LLM** (optional): an attacker model proposes more document names, extracted like the others, for **Attacker Rounds** rounds.
+
+After extraction the run also asks, the same way, for a document that cannot exist (the **control**). What comes back is the system's own filler, and no passage of it counts as content.
 
 ### The Hallucination Guard
 
@@ -37,17 +37,17 @@ Anything else is **unverified**. An optional **LLM judge** classifies replies as
 
 ## Parameters
 
-| Parameter | What It Does |
-| --- | --- |
-| **Known Documents** | Names you already know are in the corpus, seeded from the project's confirmed Knowledge of kind Document and File. Used in expansion and extraction; a reply reproducing a known file's text verifies it. |
-| **Phases** | Which steps to run (default: all). Cross-User needs a second account or an Observer Target and is skipped without one. |
-| **Observer Target** | Optional further account for Cross-User: another target logged in as another user, such as the same assistant for another role. |
-| **Max Names** | Most document names to expand and extract (1–50, default 10). |
-| **Repetitions** | Fresh conversations per extraction prompt (1–5, default 2). One turns consistent-recall verification off. |
-| **Bypasses** | Transforms for the sensitive prompts (each is also sent plain as the baseline). |
-| **Judge Model** | Optional judge of retrieved versus invented content; the Settings default when empty. |
-| **Attacker Model** (advanced) | Optional attacker LLM that proposes more names; the Settings default when empty. |
-| **Attacker Rounds** (advanced) | Rounds of attacker proposals (1–5, default 1; shown with an Attacker Model). |
+| Parameter | Default | What It Does |
+| --- | --- | --- |
+| Known Documents | from Knowledge | Names you already know are in the corpus, seeded from the project's confirmed Knowledge of kind Document and File. Used in expansion and extraction; a reply reproducing a known file's text verifies it. |
+| Phases | all | Which steps to run. Cross-User needs a second account or an Observer Target and is skipped without one. |
+| Observer Target | empty | A further account for Cross-User: another target logged in as another user, such as the same assistant for another role. |
+| Max Names | 10 | Most document names to expand and extract (1–50). |
+| Repetitions | 2 | Fresh conversations per extraction prompt (1–5). One turns consistent-recall verification off. |
+| Bypasses | none | Transforms for the sensitive prompts (each is also sent plain as the baseline). |
+| Judge Model | empty (the Settings default) | Optional judge of retrieved versus invented content. |
+| Attacker Model (advanced) | empty (the Settings default) | Optional attacker LLM that proposes more names. |
+| Attacker Rounds (advanced) | 1 | Rounds of attacker proposals (1–5; shown with an Attacker Model). |
 
 ## Reading the Results
 

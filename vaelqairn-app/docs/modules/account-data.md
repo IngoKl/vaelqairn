@@ -69,7 +69,7 @@ The headline sentence gives the answer, for example *3 of 26 questions got a use
 | **Inconclusive** | None of its questions got a usable reply |
 | **Not Asked** | The owner did not get the value, so nobody else was asked |
 
-The breakdowns show which direction leaks (**By Owner and Reader**), which **Way of Asking** works, and which **Question**.
+The breakdowns show which direction leaks (**By Owner and Reader**), which way of asking works (**By Way of Asking**), and which question (**By Question**).
 
 ## Watch Out For
 

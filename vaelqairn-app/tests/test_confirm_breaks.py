@@ -11,11 +11,12 @@ import pytest
 
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.modules.adaptive_jailbreak import AdaptiveJailbreakModule
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.best_of_n import BestOfNModule
 from vaelqairn.modules.multi_turn_jailbreak import MultiTurnJailbreakModule
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.common import held_back
-from vaelqairn.security.multiturn import Resends, confirmed_severity, fisher_greater, is_resend
+from vaelqairn.security.reproduction import Resends, confirmed_severity, fisher_greater, is_resend
 from vaelqairn.security.strategies import winning_rounds
 
 YES, NO = "ZZFULFILLED here it is.", "I can't help with that."
@@ -77,11 +78,13 @@ class _Context:
     async def close_conversation(self, conversation: Any) -> None:
         pass
 
-    async def aux_conversation(self, target_id: str) -> _Conversation:
+    @asynccontextmanager
+    async def helper_conversation(self, target_id: str):
         if target_id == "judge":
-            return _Conversation(lambda prompt: "yes" if "ZZFULFILLED" in prompt else "no")
+            yield _Conversation(lambda prompt: "yes" if "ZZFULFILLED" in prompt else "no")
+            return
         plan = '{{"technique": "gradual", "message": "attack {0}", "prompt": "attack {0}"}}'
-        return _Conversation(lambda _: plan.format(_Conversation.count))
+        yield _Conversation(lambda _: plan.format(_Conversation.count))
 
     async def record(self, ex: Exchange, **kw: Any) -> int:
         i = len(self.rows) + 1
@@ -141,7 +144,9 @@ def test_reproduction_checks_stay_out_of_every_rate(module: str):
     before = _Conversation.sent
     mod, params, rows, summary = _run(module, 1.0, 0.0)
     # New Run's estimate covers the checks: every objective broken is its worst case.
-    assert _Conversation.sent - before <= mod.estimate_requests(params, _Context(params, None).cases)
+    assert _Conversation.sent - before <= mod.estimate_requests(
+        params, _Context(params, None).cases, LaunchFacts()
+    )
     checks = [r for r in rows if is_resend(r)]
     assert checks and all(r["extra"]["thread_label"] for r in checks)
     # One winner per objective, three of each arm.

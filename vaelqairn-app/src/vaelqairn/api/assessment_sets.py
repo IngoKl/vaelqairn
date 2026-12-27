@@ -133,8 +133,9 @@ async def resolve_set(set_id: str, st: AppState = Depends(state)) -> sets.Resolv
         return await sets.resolve(s, sets.parse((await _row(s, set_id))["data"]))
 
 
-@router.delete("/{set_id}", status_code=204)
-async def delete_set(set_id: str, st: AppState = Depends(state)) -> None:
+@router.delete("/{set_id}")
+async def delete_set(set_id: str, st: AppState = Depends(state)) -> dict[str, bool]:
     async with st.db.write() as s:
         await _row(s, set_id)
         await _store(s, [r for r in await _rows(s) if r["id"] != set_id])
+    return {"ok": True}

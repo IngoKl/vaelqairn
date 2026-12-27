@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import unquote
 
 from vaelqairn.connectors.curl_import.request import CurlRequest
-from vaelqairn.connectors.http import SENSITIVE_HEADER_HINTS
+from vaelqairn.secrets import SENSITIVE_HEADER_HINTS
 
 _DROP_EXACT = {
     "accept-language": "Browser language preference. Keep it if the bot answers in the browser's language.",

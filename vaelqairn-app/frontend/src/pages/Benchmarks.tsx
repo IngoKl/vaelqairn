@@ -3,7 +3,7 @@ import { Download, EllipsisVertical, GraduationCap, PackagePlus, Play, Plus, Sav
 import { useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useDownload, usePacks, usePromptSet, usePromptSets } from '../api/hooks'
+import { keys, useDownload, usePacks, usePromptSet, usePromptSets, invalidatePromptSets } from '../api/hooks'
 import type { PromptSet } from '../api/types'
 import { MissingItem, Page } from '../components/Layout'
 import { BuiltInPackBadge, PackUpdateButton, useDeleteSets } from '../components/packs'
@@ -13,6 +13,7 @@ import { useStaleSave } from '../components/overwrite'
 import { itemProblem, LETTERS, newItem, subjectsOf, toItem, toPromptIn, usedChoices, type BenchmarkDraftItem } from '../lib/benchmarks'
 import { BENCHMARK_TAG, isBenchmarkSet } from '../lib/setModules'
 import { errorMessage, fmtInt, fmtRelative, isolate, readFileText, WINDOWS_1252_NOTE } from '../lib/utils'
+import { benchmarkPath, promptSetPath } from '../lib/paths'
 
 const MODULE = 'capability_benchmark'
 
@@ -36,8 +37,7 @@ export function BenchmarksPage() {
   const sets = (allSets ?? []).filter(isBenchmarkSet)
   const builtIn = (packs ?? []).filter((p) => p.benchmark)
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: keys.promptSets })
-    qc.invalidateQueries({ queryKey: keys.packs })
+    void invalidatePromptSets(qc)
   }
 
   const importFiles = async (files: File[]) => {
@@ -66,7 +66,7 @@ export function BenchmarksPage() {
     try {
       const ps = await api.promptSets.create({ name: 'Untitled Benchmark', description: '', tags: [BENCHMARK_TAG], variables: [], prompts: [] })
       refresh()
-      navigate(`/benchmarks/${ps.id}`)
+      navigate(benchmarkPath(ps.id))
     } catch (e) {
       toast(`Could not create the benchmark: ${errorMessage(e)}`, 'err')
     } finally {
@@ -131,7 +131,7 @@ export function BenchmarksPage() {
                 </div>
                 {p.installed.length ? (
                   <Link
-                    to={`/benchmarks/${p.installed[0].id}`}
+                    to={benchmarkPath(p.installed[0].id)}
                     className="text-xs text-accent hover:underline"
                     ref={(el) => {
                       if (el && focusInstalled.current === p.id) {
@@ -174,7 +174,7 @@ export function BenchmarksPage() {
               {sets.map((s) => (
                 <tr key={s.id} className="border-t border-line hover:bg-surface-2/60">
                   <td className="px-4 py-2.5">
-                    <Link to={`/benchmarks/${s.id}`} className="font-medium hover:text-accent">
+                    <Link to={benchmarkPath(s.id)} className="font-medium hover:text-accent">
                       {s.name}
                     </Link>
                     <BuiltInPackBadge set={s} className="ml-2" />
@@ -246,7 +246,7 @@ export function BenchmarkEditorPage() {
   if (!ps) return <MissingItem what="Benchmark" error={error} backTo="/benchmarks" backLabel="All Benchmarks" />
   // An ordinary prompt set belongs to its own editor: saved here, it would become a benchmark and
   // every prompt would lose its turns after the first.
-  if (!isBenchmarkSet(ps)) return <Navigate to={`/prompt-sets/${ps.id}`} replace />
+  if (!isBenchmarkSet(ps)) return <Navigate to={promptSetPath(ps.id)} replace />
   // Remount per set so a draft never carries over to another one.
   return <BenchmarkEditor key={ps.id} ps={ps} />
 }
@@ -306,8 +306,7 @@ function BenchmarkEditor({ ps }: { ps: PromptSet }) {
       const updated = await staleSave((expected) => api.promptSets.update(ps.id, { ...body, expected_updated_at: expected }), loadedAt, { what: 'benchmark', loadNewer })
       if (!updated) return
       qc.setQueryData(keys.promptSet(ps.id), updated)
-      qc.invalidateQueries({ queryKey: keys.promptSets })
-      qc.invalidateQueries({ queryKey: keys.packs })
+      void invalidatePromptSets(qc)
       const next = (updated.prompts ?? []).map(toItem)
       // The form follows what was stored (the server trims the name): otherwise a name typed with a
       // trailing space would leave the editor "unsaved" for good.

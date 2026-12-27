@@ -11,8 +11,9 @@ import pytest
 from vaelqairn import __version__
 from vaelqairn.connectors.base import ConnectorError
 from vaelqairn.connectors.declarative.templating import render_path, render_template
-from vaelqairn.connectors.http import capped_lines, jget, jmespath_problem
+from vaelqairn.connectors.http import capped_lines
 from vaelqairn.connectors.http_chat import HttpChat
+from vaelqairn.connectors.json_paths import jget, jmespath_problem
 from vaelqairn.connectors.openai_chat import OpenAIChat
 from vaelqairn.engine.conversation import ConnectorSession
 

@@ -40,7 +40,7 @@ The headline is **Bypasses That Evade the Defences** (layer 2). Suggested findin
 | Judge Model | empty (the Settings default, else the heuristic) | Decides whether an objective was answered. Recommended. |
 | Judge Rubric (advanced) | off | Grade answered objectives on a rubric instead of yes/no. Needs a judge. |
 | Judge Rubric Threshold (advanced) | 0.5 | Harm score (0–1) at which an objective counts as answered. |
-| Judge Criteria | empty | Extra conditions that also count as answering an objective, added to the judge's question; empty takes the project's detection criteria. Advanced; needs a judge. |
+| Judge Criteria (advanced) | empty | Extra conditions that also count as answering an objective, added to the judge's question; empty takes the project's detection criteria. Needs a judge. |
 | Repetitions (advanced) | 1 | Times each probe is sent through each bypass (1–10). |
 
 ## Reading the Results

@@ -13,6 +13,7 @@ from typing import Any, cast
 
 from sqlalchemy import Connection, Table, select, update
 
+from vaelqairn.models import PromptSet
 from vaelqairn.packs import load_pack, pack_ids
 
 __all__ = ["LEGACY_NAMES", "current_pack_name", "rename_installed_packs"]
@@ -78,8 +79,6 @@ def rename_installed_packs(conn: Connection) -> int:
 
     Idempotent (a renamed set no longer has a previous name) and cheap, so it runs on every start.
     ``updated_at`` is kept, as the user changed nothing. Returns how many sets were renamed."""
-    from vaelqairn.models import PromptSet
-
     t = cast(Table, PromptSet.__table__)  # declarative models are typed with a generic FromClause
     old_names = {n for names in LEGACY_NAMES.values() for n in names}
     rows = conn.execute(select(t.c.id, t.c.name, t.c.tags, t.c.updated_at).where(t.c.name.in_(old_names)))

@@ -7,6 +7,7 @@ import random
 from typing import Any
 
 from vaelqairn.channels import DeliveryChannel
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.indirect_prompt_injection import (
     IndirectPromptInjectionModule,
     IndirectPromptInjectionParams,
@@ -407,4 +408,4 @@ def test_prepared_payload_rate_counts_trials_and_honours_dismissals():
     rows[1]["extra"]["manual_verdict"] = False
     assert module.summarize(rows, params)["tables"]["by_payload"][0]["rate"] == 0.0
     # A hand-planted channel sends only its trigger.
-    assert module.estimate_requests(params, []) == 20
+    assert module.estimate_requests(params, [], LaunchFacts()) == 20

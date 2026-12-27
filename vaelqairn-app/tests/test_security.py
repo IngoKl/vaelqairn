@@ -12,6 +12,7 @@ import pytest
 from pydantic import BaseModel
 
 from vaelqairn.analysis.fingerprint import is_refusal
+from vaelqairn.analysis.outcomes import attempt_status, result_status
 from vaelqairn.analysis.replies import shared_fragments
 from vaelqairn.analysis.scorers import (
     ActiveContentScorer,
@@ -24,6 +25,8 @@ from vaelqairn.analysis.scorers import (
     apply_scorers,
     parse_judge,
 )
+from vaelqairn.analysis.summary import suggestion
+from vaelqairn.analysis.verdicts import gated, judge_or_refusal_success, with_manual
 from vaelqairn.connectors.base import Connector, ConnectorError, Reply, SendContext
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.modules.base import PostContext
@@ -43,17 +46,7 @@ from vaelqairn.modules.system_prompt_leak import (
 )
 from vaelqairn.packs import PackItem, pack_ids, pack_items
 from vaelqairn.security.bypasses import BYPASSES, BypassCatalog, custom_specs_from_sets
-from vaelqairn.security.common import (
-    attempt_status,
-    bypass_label,
-    canary_goal,
-    gated,
-    judge_or_refusal_success,
-    make_canary,
-    result_status,
-    suggestion,
-    with_manual,
-)
+from vaelqairn.security.common import bypass_label, canary_goal, make_canary
 
 from .conftest import Api
 
@@ -377,7 +370,10 @@ async def test_project_findings(api: Api):
     assert {f["id"]: f["via"] for f in got} == via
     html = (await api.client.get(f"/api/projects/{p['id']}/report")).text
     assert "Rate limit missing on login" in html and "Verbose error messages" in html and sug["title"] in html
-    after = (await api.client.delete(f"/api/projects/{p['id']}/findings/{other['id']}")).json()
+    # Moved on to another project, it leaves this one (a finding belongs to exactly one project).
+    elsewhere = await api.post("/api/projects", {"name": "Elsewhere"})
+    await api.post(f"/api/projects/{elsewhere['id']}/findings", {"finding_ids": [other["id"]]})
+    after = await api.get("/api/findings", project_id=p["id"])
     assert {f["id"] for f in after} == {from_run["id"], direct["id"]}
     await api.post(f"/api/projects/{p['id']}/findings", {"finding_ids": ["nope"]}, expect=400)
 

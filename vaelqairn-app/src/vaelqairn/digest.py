@@ -15,7 +15,7 @@ from vaelqairn import registry
 from vaelqairn.analysis.outcomes import answered_requests
 from vaelqairn.depth import Depth, depths_of
 from vaelqairn.models import FINAL_STATUSES
-from vaelqairn.security.owasp import SEVERITIES, SEVERITY_RANK
+from vaelqairn.taxonomy.severity import SEVERITIES, SEVERITY_RANK
 from vaelqairn.util import plural
 
 if TYPE_CHECKING:
@@ -74,13 +74,40 @@ def _dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+#: Why a run that ended with one of these statuses covers only part of its test.
+_PARTIAL_REASONS = {
+    "stopped": "it stopped early",
+    "cancelled": "it was cancelled",
+    "interrupted": "the app stopped while it ran",
+    "failed": "it failed",
+}
+
+
+def _recorded_of_planned(done: int, planned: int) -> str:
+    """How much of a run that ended early was recorded, as a clause (the note and the digest say it alike)."""
+    if planned > done:
+        return f"{done:,} of an estimated {planned:,} results were recorded"
+    return f"{done:,} {'result was' if done == 1 else 'results were'} recorded"
+
+
+def partial_note(status: str | None, done: int | None, planned: int | None) -> str:
+    """One sentence saying that a run ended early and covers part of its test (empty for a run that
+    finished): its rates read like those of a complete run otherwise. ``done``: results recorded;
+    ``planned``: the launch estimate (``progress_total``, already capped at the request cap). The runner
+    puts it first in such a run's warnings (``summary.partial`` beside it), reports print it."""
+    reason = _PARTIAL_REASONS.get(status or "")
+    if reason is None:
+        return ""
+    counts = _recorded_of_planned(int(done or 0), int(planned or 0))
+    return f"Partial run: {reason}; {counts}, so its rates and findings cover only part of the test."
+
+
 def _incomplete_reason(summary: dict[str, Any]) -> str:
     if error := summary.get("summary_error"):
         return f"The run could not be summarised ({error})."
     if isinstance(partial := summary.get("partial"), dict):
-        recorded, planned = int(partial.get("recorded") or 0), int(partial.get("planned") or 0)
-        of = f" of an estimated {planned:,}" if planned > recorded else ""
-        return f"The run ended early, with {recorded:,}{of} results."
+        counts = _recorded_of_planned(int(partial.get("recorded") or 0), int(partial.get("planned") or 0))
+        return f"The run ended early: {counts}."
     totals = summary.get("outcome_totals")
     if not isinstance(totals, dict):
         return "The run has no results."

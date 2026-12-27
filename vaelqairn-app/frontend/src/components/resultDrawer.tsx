@@ -3,7 +3,7 @@ import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bookmark, ChevronLeft, ChevronRight, NotebookPen, ShieldPlus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError } from '../api/client'
-import { keys, useMeta, useRun } from '../api/hooks'
+import { keys, useMeta, useRun, invalidateRunSummaries } from '../api/hooks'
 import type { Result } from '../api/types'
 import { testLabel } from '../lib/testLabel'
 import { plainMeta, sentAs, toolCallsOf } from '../lib/toolCalls'
@@ -53,11 +53,7 @@ export function useSetVerdict(runId: string) {
       qc.setQueryData<Result[]>(keys.chatMessages(runId), (old) => old?.map(patch))
       for (const id of ids) qc.setQueryData<Result>(keys.result(id), (old) => (old ? patch(old) : old))
       // The verdict changes the run's summary: everything that shows it (as Recompute Summary does).
-      qc.invalidateQueries({ queryKey: keys.results(runId) })
-      qc.invalidateQueries({ queryKey: keys.anyRuns })
-      qc.invalidateQueries({ queryKey: keys.projects })
-      qc.invalidateQueries({ queryKey: keys.compare })
-      qc.invalidateQueries({ queryKey: keys.anyCanaries }) // "not a hit" dismisses canary hits
+      void invalidateRunSummaries(qc)
       // A verdict only changes the run's rates; say how to record an actual finding.
       if (verdict === true && !quiet) toast(`Marked ${ids.length === 1 ? 'as a hit' : `${ids.length} results as hits`} (a verdict is not a finding: use ${ids.length === 1 ? 'Add Finding' : 'Add to Finding…'} to record one)`, 'ok')
       return true

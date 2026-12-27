@@ -413,6 +413,8 @@ export interface ModuleInfo {
   side_effects?: boolean
   /** It checks a helper model, not a system under test. */
   tests_helper?: boolean
+  /** Its rate is a share of things done right (or of attacks a filter caught): there, higher is the improvement. */
+  higher_is_better?: boolean
   /** The depths that make a difference for it. */
   depths?: Depth[]
 }
@@ -491,12 +493,10 @@ export interface Meta {
   connectors: ConnectorInfo[]
   modules: ModuleInfo[]
   plugins: PluginStatus[]
-  run_options_schema: JSONSchema
-  target_defaults_schema: JSONSchema
   /** OWASP LLM categories by id (2025 edition), and where each continues in the 2026 edition. */
   owasp: Record<string, string>
   owasp_2026: Record<string, string>
-  /** MITRE ATLAS catalogue (``security/atlas.py``). */
+  /** MITRE ATLAS catalogue (``taxonomy/atlas.py``). */
   atlas?: AtlasCatalog
 }
 
@@ -755,8 +755,6 @@ export interface Run {
   id: string
   /** The project the run belongs to (null only for data the server has not migrated). */
   project_id: string | null
-  /** Only on the run detail. */
-  project_name?: string | null
   name: string
   module: string
   status: RunStatus

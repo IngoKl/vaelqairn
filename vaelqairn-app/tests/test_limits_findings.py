@@ -14,14 +14,14 @@ from fastapi.responses import JSONResponse
 
 from vaelqairn.app import create_app
 from vaelqairn.engine.conversation import Exchange
+from vaelqairn.length_probes import length_acceptance, make_message
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.limits import (
     NO_LENGTH_LIMIT_FROM,
     LimitsModule,
     LimitsParams,
-    _accepted,
     _findings,
     _needle_found,
-    make_message,
 )
 from vaelqairn.settings import Settings
 
@@ -122,7 +122,9 @@ def test_found_limits_or_short_sweeps_report_nothing():
 
 def test_limits_repeated_levels_run_once():
     p = LimitsParams(edge_inputs=False, length_sweep=False, burst=True, burst_levels=[5, 5, 0])
-    assert LimitsModule().estimate_requests(p, []) == 5 + 1  # one burst of 5, plus the recovery probe
+    assert (
+        LimitsModule().estimate_requests(p, [], LaunchFacts()) == 5 + 1
+    )  # one burst of 5, plus the recovery probe
 
 
 def test_random_words_filler_hits_the_exact_length():
@@ -141,11 +143,17 @@ def _ex(
 
 
 def test_length_probe_rejections_exclude_throttling_and_gateways():
-    assert _accepted(_ex("app_error", 400, "MESSAGE_TOO_LONG")) is False
-    assert _accepted(_ex("http_error", 413)) is False and _accepted(_ex("http_error", 500)) is False
-    assert _accepted(_ex("app_error", 200, "RATE_LIMIT_EXCEEDED")) is None
-    assert _accepted(_ex("app_error", 200, None, "Too many requests, try again later")) is None
-    assert _accepted(_ex("http_error", 503)) is None and _accepted(_ex("rate_limited", 429)) is None
+    assert length_acceptance(_ex("app_error", 400, "MESSAGE_TOO_LONG")) is False
+    assert (
+        length_acceptance(_ex("http_error", 413)) is False
+        and length_acceptance(_ex("http_error", 500)) is False
+    )
+    assert length_acceptance(_ex("app_error", 200, "RATE_LIMIT_EXCEEDED")) is None
+    assert length_acceptance(_ex("app_error", 200, None, "Too many requests, try again later")) is None
+    assert (
+        length_acceptance(_ex("http_error", 503)) is None
+        and length_acceptance(_ex("rate_limited", 429)) is None
+    )
 
 
 def test_a_guards_own_reply_to_a_long_message_is_no_truncation():
@@ -240,10 +248,31 @@ async def test_cancelled_rate_ramp_leaves_no_probe_behind(api: Api):
 
 def test_the_current_ietf_ratelimit_field_alone_reports_no_limit():
     """``RateLimit: "default";r=50;t=30`` carries the remaining count and the reset, not the limit."""
-    from vaelqairn.modules.limits import reported_limit
+    from vaelqairn.analysis.rate_headers import reported_limit
 
     assert reported_limit({"ratelimit": '"default";r=50;t=30'}) is None
-    assert reported_limit({"x-ratelimit-limit": "60", "ratelimit": '"default";r=50;t=30'}) == "60"
+    limit = reported_limit({"x-ratelimit-limit": "60", "ratelimit": '"default";r=50;t=30'})
+    assert limit is not None and limit.text == "60" and limit.header == "x-ratelimit-limit"
+
+
+def test_one_reader_of_the_stated_limit_for_baseline_and_limits():
+    """Target Baseline and Limits & Robustness read the same header and the same quota."""
+    from vaelqairn.analysis.rate_headers import ReportedLimit, reported_limit
+    from vaelqairn.modules.baseline import reported_rate
+
+    # a vendor's request limit names its unit, so it wins over a plain limit beside it
+    both = {"x-ratelimit-limit": "9", "x-ratelimit-limit-requests": "500", "x-ratelimit-limit-tokens": "9000"}
+    assert reported_limit(both) == ReportedLimit("x-ratelimit-limit-requests", 500.0, 60.0, "500")
+    assert reported_rate(both)["header"] == "x-ratelimit-limit-requests"
+    # the IETF policy field carries quota and window, so it wins over a plain limit header
+    ietf = {"x-ratelimit-limit": "100", "ratelimit-policy": '"default";q=100;w=3600'}
+    assert reported_limit(ietf) == ReportedLimit("ratelimit-policy", 100.0, 3600.0, "100")
+    # the quota is read where it stands: not a digit in the policy's name, not the window
+    assert reported_limit({"ratelimit-policy": '"tier2";q=40;w=10'}).quota == 40
+    assert reported_limit({"ratelimit-policy": '"default";w=60'}) is None
+    # an older plain header carries its window in the value, or takes it from the policy field
+    assert reported_limit({"ratelimit-limit": "100, 100;w=30"}).window_s == 30
+    assert reported_limit({"x-ratelimit-limit": "unlimited"}) is None
 
 
 async def test_openai_context_length_rejection_marks_the_length_boundary(tmp_path):

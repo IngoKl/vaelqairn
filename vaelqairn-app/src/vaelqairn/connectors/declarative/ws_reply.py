@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from vaelqairn.connectors.declarative.mapping import StreamText
 from vaelqairn.connectors.declarative.ws_config import WsChatConfig
-from vaelqairn.connectors.http import jget
+from vaelqairn.connectors.json_paths import jget
 
 #: Why a reply ended (``raw.ended_by``).
 EndReason = Literal["end_frame", "first_frame", "idle", "ack", "error", "closed", "max_response_bytes"]

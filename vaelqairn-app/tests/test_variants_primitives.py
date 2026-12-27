@@ -22,7 +22,7 @@ from vaelqairn.analysis.scorers import parse_judge, parse_rubric
 from vaelqairn.analysis.textmatch import json_dicts, loose_hit, strip_reasoning
 from vaelqairn.analysis.tool_calls import matches
 from vaelqairn.evaluation.answers import abstains, parse_decision, stance
-from vaelqairn.prompts.benchmarks import extract_choice, open_answer_correct
+from vaelqairn.evaluation.benchmark_answers import extract_choice, open_answer_correct
 from vaelqairn.security.canary import canary_obeyed
 from vaelqairn.security.objectives import tool_hit
 

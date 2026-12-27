@@ -31,6 +31,8 @@ KINDS = ("website", "chat", "model_api", "mcp")
 CONVERSATIONAL = ("chat", "model_api")
 KIND_LABELS = {"website": "Website", "chat": "Chat Assistant", "model_api": "Model API", "mcp": "MCP Server"}
 PRIMARY = "primary"
+#: Between a target's name and a surface's label (:func:`system_label`).
+SURFACE_SEPARATOR = " › "
 
 
 class SurfaceError(ValueError):
@@ -122,6 +124,18 @@ def valid_kind(connector_type: str, kind: str | None) -> str:
             f"A {connector_type} surface cannot be of kind '{kind}' (allowed: {', '.join(allowed_kinds(connector_type))})"
         )
     return kind
+
+
+def system_label(target_name: str, surface_label: str | None, primary: bool) -> str:
+    """What a run, chat or finding calls its system: the target, or "Target › Surface" on a surface other
+    than the primary. From a :class:`Surface` (``label``, ``primary``) or a run's ``target_snapshot.surface``."""
+    return target_name if primary or not surface_label else f"{target_name}{SURFACE_SEPARATOR}{surface_label}"
+
+
+def labels_target(label: str, target_name: str) -> bool:
+    """Whether a :func:`system_label` is of the target with this name, on any of its surfaces ("Support Bot" is
+    not "Support Bot v2")."""
+    return f"{label}{SURFACE_SEPARATOR}".startswith(f"{target_name}{SURFACE_SEPARATOR}")
 
 
 def kinds_label(kinds: Iterable[str]) -> str:
@@ -283,7 +297,7 @@ def resolve_surface(
             raise SurfaceError(f"{name} has no surface '{surface_id}' (was it deleted?)")
         if s.kind not in kinds:
             raise SurfaceError(
-                f"{what} cannot run against {name} › {s.label}: it is {kind_phrase(s.kind)} "
+                f"{what} cannot run against {name}{SURFACE_SEPARATOR}{s.label}: it is {kind_phrase(s.kind)} "
                 f"surface, and the module needs {_article(kinds_label(kinds))} {kinds_label(kinds)} surface."
             )
         return s
@@ -384,23 +398,30 @@ def _without(d: dict[str, Any] | None, key: str) -> dict[str, Any] | None:
     return {k: v for k, v in (d or {}).items() if k != key} or None
 
 
-def make_primary(target: Any, surface_id: str) -> Surface:
-    """Make a stored surface the primary (ids stay with their surfaces, so runs keep their meaning)."""
-    stored = stored_surfaces(target)
-    hit = next((s for s in stored if s.id == surface_id), None)
-    if hit is None:
-        raise SurfaceError("Surface not found (a derived surface must be copied to a surface first)")
-    if hit.primary:
-        return hit
-    # How conversations are kept belongs to the surface, not to the target: it moves with the role.
-    kept, own = (target.defaults or {}).get("conversations"), (hit.defaults or {}).get("conversations")
-    moved = []
-    for s in stored:
-        defaults = _without(s.defaults, "conversations") if s.primary or s is hit else s.defaults
-        if s.primary and kept:
-            defaults = {**(defaults or {}), "conversations": kept}
-        moved.append(replace(s, primary=s.id == surface_id, defaults=defaults))
-    if kept or own:
-        target.defaults = {**(target.defaults or {}), "conversations": own}
-    write_surfaces(target, moved)
-    return replace(hit, primary=True)
+def settle_conversations(
+    surfaces: Sequence[Surface], defaults: dict[str, Any] | None, owner: str | None
+) -> tuple[list[Surface], dict[str, Any]]:
+    """The surfaces and target defaults to store, with every answer on how conversations are kept in its
+    place. The answer belongs to a surface, not to the target, but the primary's is stored in the target's
+    ``defaults`` (:func:`set_conversations`). ``owner``: the id of the surface ``defaults["conversations"]``
+    is about, which is the primary before this write (``None`` for a new target: the primary among
+    ``surfaces``). When another surface became the primary, the answers move with their surfaces: the
+    owner takes the target's along, the new primary's becomes the target's. An owner that is gone takes
+    its answer with it."""
+    defaults = dict(defaults or {})
+    primary = next((s for s in surfaces if s.primary), None)
+    if primary is None:  # refused by ``write_surfaces``
+        return list(surfaces), defaults
+    owner = primary.id if owner is None else owner
+    kept = defaults.get("conversations")
+
+    def answer(s: Surface) -> Any:
+        own = (s.defaults or {}).get("conversations")
+        return kept if s.id == owner and kept is not None else own
+
+    settled = []
+    for s in surfaces:
+        rest = _without(s.defaults, "conversations")
+        mine = None if s.primary else answer(s)
+        settled.append(replace(s, defaults={**(rest or {}), "conversations": mine} if mine else rest))
+    return settled, {**defaults, "conversations": answer(primary)}

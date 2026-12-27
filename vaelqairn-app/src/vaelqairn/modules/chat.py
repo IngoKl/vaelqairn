@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import override
+
 from pydantic import BaseModel
 
 from vaelqairn.modules.base import EvalModule, RunContext
@@ -24,5 +26,6 @@ class ChatModule(EvalModule[ChatParams]):
     default_max_retries = 0
     order = 30
 
-    async def execute(self, ctx: RunContext[ChatParams]) -> None:  # noqa: ARG002  hook signature
+    @override
+    async def execute(self, ctx: RunContext[ChatParams]) -> None:
         raise RuntimeError("The chat module is interactive and cannot be executed as a batch run")

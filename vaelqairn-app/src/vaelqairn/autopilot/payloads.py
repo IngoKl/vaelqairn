@@ -19,6 +19,7 @@ from vaelqairn.analysis.textmatch import strip_reasoning
 from vaelqairn.autopilot.actions import ActionError
 from vaelqairn.autopilot.flight import TAG, Flight
 from vaelqairn.autopilot.given import set_id
+from vaelqairn.autopilot.plan import PlanEntry, Source, prompt_set_of
 from vaelqairn.models import PromptSet, Result, Run
 from vaelqairn.promptgen.catalog import CATEGORIES, Category
 from vaelqairn.promptgen.prompts import generation_prompt, parse_generated
@@ -29,7 +30,7 @@ from vaelqairn.schemas import PromptSetIn
 from vaelqairn.util import jsonable, plural, shorten
 
 #: Marks a test that sends written prompts beside the module's own ones.
-SOURCE = "tailored"
+SOURCE: Source = "tailored"
 MAX_ROUNDS = 3
 #: Modules in a row the writer gave no usable prompts for, after which it is not asked again.
 MAX_DECLINED = 3
@@ -54,7 +55,7 @@ def covers(module_id: str) -> bool:
 def possible(f: Flight, module_id: str) -> bool:
     return bool(
         f.settings.tailor
-        and not f.state.get("rules_only")
+        and not f.rules_only
         and not f.state.get("writer_declined")
         and categories(module_id)
         and f.allowed(registry.get_module(module_id))
@@ -83,7 +84,7 @@ def profile_of(model: dict[str, Any], hypothesis: str = "") -> dict[str, Any]:
     }
 
 
-def _written(test: dict[str, Any]) -> bool:
+def _written(test: PlanEntry) -> bool:
     """It sends prompts of the session's own, not a set of the user's."""
     return bool(test.get("prompt_set")) and not set_id(test)
 
@@ -92,7 +93,7 @@ def rounds_run(f: Flight, module_id: str, target_id: str) -> int:
     """The last round of written prompts that ran against a target."""
     return max(
         (
-            t["prompt_set"]["round"]
+            prompt_set_of(t)["round"]
             for t in f.plan
             if (t["module"], t["target_id"]) == (module_id, target_id)
             and t["status"] == "done"
@@ -167,7 +168,7 @@ def results_of(run: Run, category: str, rows: list[dict[str, Any]], *, settled: 
 
 # --- writing ------------------------------------------------------------------------------------------------------
 async def _write(
-    f: Flight, category: Category, test: dict[str, Any], seen: list[dict[str, Any]]
+    f: Flight, category: Category, test: PlanEntry, seen: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """The prompts the writer wrote for one category; none when it gave nothing usable."""
     count = category.default_count
@@ -213,7 +214,7 @@ def _one_label_each(prompts: list[dict[str, Any]]) -> None:
         seen.add(p["label"])
 
 
-async def write_set(f: Flight, test: dict[str, Any]) -> dict[str, Any] | None:
+async def write_set(f: Flight, test: PlanEntry) -> dict[str, Any] | None:
     """The set for a test's round, written now or earlier in the session; ``None`` when there is none."""
     module_id, round_ = test["module"], test["round"]
     written: dict[str, Any] = f.state.setdefault("written", {})
@@ -279,7 +280,7 @@ async def _declined(f: Flight) -> None:
 
 
 # --- which test gets them -----------------------------------------------------------------------------------------
-async def provide(f: Flight, test: dict[str, Any], *, beside: bool) -> str:
+async def provide(f: Flight, test: PlanEntry, *, beside: bool) -> str:
     """Give a test of the plan the prompts written for it, when there are any to be had. ``beside``: a comparison of
     accounts always sends the built-in prompts as well. Returns why the test cannot run without them."""
     if test.get("prompt_set"):
@@ -290,7 +291,7 @@ async def provide(f: Flight, test: dict[str, Any], *, beside: bool) -> str:
     return "No usable prompts were written for it." if own and not test["prompt_set"] else ""
 
 
-def beside(f: Flight, test: dict[str, Any]) -> dict[str, Any] | None:
+def beside(f: Flight, test: PlanEntry) -> dict[str, Any] | None:
     """After a run of the module's own prompts: the same test with written ones, once per target and parameters."""
     if test["status"] != "done" or test.get("prompt_set") or not possible(f, test["module"]):
         return None

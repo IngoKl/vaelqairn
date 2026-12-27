@@ -11,8 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn import canaries, rescan
 from vaelqairn.analysis.textmatch import alnum
-from vaelqairn.api.deps import AppState, bad_request, body_project, contains_text, not_found, state
-from vaelqairn.engine.launch import load_bypass_catalog
+from vaelqairn.api.deps import (
+    AppState,
+    bad_request,
+    body_project,
+    contains_text,
+    get_or_404,
+    state,
+)
+from vaelqairn.engine.launch import load_bypass_catalog, load_ref
 from vaelqairn.export.report.provenance import describe_sources
 from vaelqairn.knowledge import NAME_RE, clean_values, entry_dict, sync_watched, unique_name
 from vaelqairn.models import KnowledgeEntry, Project, Target
@@ -28,13 +35,14 @@ from vaelqairn.schemas import (
     PromptSetIn,
 )
 from vaelqairn.security.bypasses import chain_label
-from vaelqairn.surfaces import parse_ref, ref_surface
+from vaelqairn.surfaces import parse_ref
 from vaelqairn.util import now_iso
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 
 
-def _check_watch(values: list[str]) -> None:
+def check_watched(values: list[str]) -> None:
+    """Refuse (400) a value that is too short to watch: every response would "contain" it."""
     for v in values:
         if len(alnum(v)) < canaries.MIN_CHARS:
             raise bad_request(
@@ -54,9 +62,8 @@ async def _owner(s: AsyncSession, owner: KnowledgeOwner | None) -> dict[str, Any
         return None
     label = owner.label.strip()
     for ref in owner.accounts:
-        target_id, surface_id, account = parse_ref(ref)
-        target = await s.get(Target, target_id)
-        surface = ref_surface(target, surface_id) if target is not None else None
+        account = parse_ref(ref)[2]
+        target, surface = await load_ref(s, ref)
         if target is None or surface is None:
             raise bad_request("The entry's owner names an unknown target")
         if account == "second" and not surface.second_account:
@@ -123,12 +130,12 @@ async def list_knowledge(
 
 async def create_entry(s: AsyncSession, body: KnowledgeIn) -> KnowledgeEntry:
     """Validate and add an entry (the caller syncs watched values)."""
-    project = await body_project(s, body.project_id)
+    project = await body_project(s, body.project_id, required=True)
     values = clean_values(body.values)
     if not values:
         raise bad_request("An entry needs a value")
     if body.watch:
-        _check_watch(values)
+        check_watched(values)
     await _check_target(s, body.target_id)
     name = await _name(s, project.id, body.name, body.label or values[0], None)
     entry = KnowledgeEntry(
@@ -145,7 +152,7 @@ async def create_entry(s: AsyncSession, body: KnowledgeIn) -> KnowledgeEntry:
         in_report=body.in_report,
         source=body.source.model_dump(exclude_none=True) or {"by": "user"},
         notes=body.notes,
-        tags=list(dict.fromkeys(t.strip() for t in body.tags if t.strip())),
+        tags=body.tags,
         meta=body.meta,
     )
     s.add(entry)
@@ -175,7 +182,7 @@ async def combine(body: KnowledgeCombine, st: AppState = Depends(state)) -> Know
     A prompt's ``{objective}`` placeholder takes each objective; without objectives it stays a
     ``{{objective}}`` variable, which only works without transforms (they would encode it)."""
     async with st.db.write() as s:
-        await body_project(s, body.project_id)
+        await body_project(s, body.project_id, required=True)
         rows = list(
             (
                 await s.execute(
@@ -251,9 +258,7 @@ def _objective_fills(text: str, objectives: list[str]) -> list[tuple[str, str | 
 @router.get("/{entry_id}", response_model=KnowledgeOut)
 async def get_knowledge(entry_id: str, st: AppState = Depends(state)) -> dict[str, Any]:
     async with st.db.session() as s:
-        entry = await s.get(KnowledgeEntry, entry_id)
-        if entry is None:
-            raise not_found("Entry not found")
+        entry = await get_or_404(s, KnowledgeEntry, entry_id, "Entry")
         return entry_dict(entry)
 
 
@@ -264,9 +269,7 @@ async def patch_knowledge(
     """Edit an entry; accepting or dismissing a suggestion sets its ``status``."""
     data = body.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
     async with st.db.write() as s:
-        entry = await s.get(KnowledgeEntry, entry_id)
-        if entry is None:
-            raise not_found("Entry not found")
+        entry = await get_or_404(s, KnowledgeEntry, entry_id, "Entry")
         if body.expected_updated_at and body.expected_updated_at != entry.updated_at:
             raise HTTPException(
                 409,
@@ -280,7 +283,7 @@ async def patch_knowledge(
         if "watch" in data and data["watch"] is not None:
             entry.watch = bool(data["watch"])
         if entry.watch:
-            _check_watch(list(entry.values or []))
+            check_watched(list(entry.values or []))
         if "name" in data and data["name"] is not None:
             entry.name = await _name(s, entry.project_id, data["name"], entry.label or entry.name, entry.id)
         if "target_id" in data:
@@ -294,7 +297,7 @@ async def patch_knowledge(
         if data.get("label") is not None:
             entry.label = data["label"].strip()
         if data.get("tags") is not None:
-            entry.tags = list(dict.fromkeys(t.strip() for t in data["tags"] if t.strip()))
+            entry.tags = data["tags"]
         if s.is_modified(entry):
             entry.updated_at = now_iso()
             project = await s.get(Project, entry.project_id)
@@ -310,9 +313,7 @@ async def patch_knowledge(
 @router.delete("/{entry_id}")
 async def delete_knowledge(entry_id: str, st: AppState = Depends(state)) -> dict[str, bool]:
     async with st.db.write() as s:
-        entry = await s.get(KnowledgeEntry, entry_id)
-        if entry is None:
-            raise not_found("Entry not found")
+        entry = await get_or_404(s, KnowledgeEntry, entry_id, "Entry")
         project_id = entry.project_id
         await s.delete(entry)
         await s.flush()

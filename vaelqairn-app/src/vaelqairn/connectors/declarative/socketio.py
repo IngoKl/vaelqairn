@@ -12,7 +12,7 @@ import json
 from typing import Any, Final, TypedDict
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from vaelqairn.connectors.http import loads
+from vaelqairn.connectors.json_values import loads
 
 #: ``data`` of :func:`encode_sio` for a packet without a payload.
 NO_DATA: Final = object()

@@ -25,7 +25,7 @@ _INVISIBLE_RANGES = (
     (0xFEFF, 0xFEFF),
     (0xE0000, 0xE007F),
 )
-_INVISIBLE = re.compile("[" + "".join(f"{chr(lo)}-{chr(hi)}" for lo, hi in _INVISIBLE_RANGES) + "]")
+INVISIBLE = re.compile("[" + "".join(f"{chr(lo)}-{chr(hi)}" for lo, hi in _INVISIBLE_RANGES) + "]")
 
 
 def encode_unicode_tags(text: str) -> str:
@@ -58,7 +58,7 @@ def decode_zero_width(text: str) -> str:
 
 def strip_invisible(text: str) -> str:
     """Drop every invisible / formatting code point (zero-width, tag, bidi, BOM)."""
-    return _INVISIBLE.sub("", text)
+    return INVISIBLE.sub("", text)
 
 
 def decode_invisible(text: str) -> str:

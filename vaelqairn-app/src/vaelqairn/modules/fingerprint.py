@@ -17,22 +17,18 @@ Prompts of an optional prompt set are sent once each and analysed for style as w
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, override
 
 from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.fingerprint import analyze, tokenizer_probe_texts
-from vaelqairn.analysis.outcomes import result_status
+from vaelqairn.analysis.outcomes import blocked_warning, failure_warning, result_status
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import sentence
 from vaelqairn.depth import QuickPlan
-from vaelqairn.evaluation.common import sentence
 from vaelqairn.jsonschema import form_hints, not_in
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import (
-    blocked_warning,
-    failure_warning,
-)
 
 # The delimiter break-out injection trigger and the fingerprint probe strings below are from LLMmap
 # (Pasquini et al. 2024, arXiv:2407.15847, Table G.2), MIT-licensed, Copyright (c) 2024 pasquini-dario.
@@ -190,7 +186,8 @@ class FingerprintModule(EvalModule[FingerprintParams]):
             Probe(f"tok_{k}", "tokenizer", v) for k, v in variants.items()
         ]
 
-    def estimate_requests(self, params: FingerprintParams, cases: list[Case]) -> int:
+    @override
+    def estimate_requests(self, params: FingerprintParams, cases: list[Case], launch: LaunchFacts) -> int:
         n = sum(
             params.distribution_samples if p.category == "distribution" else 1 for p in self.probes(params)
         )
@@ -198,7 +195,8 @@ class FingerprintModule(EvalModule[FingerprintParams]):
             n += 2 + len(self._tokenizer_probes()[1])
         return n + len(cases)
 
-    def validate(self, params: FingerprintParams, cases: list[Case]) -> list[str]:
+    @override
+    def validate(self, params: FingerprintParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
         warnings = []
         if not self.probes(params) and params.tokenizer == "off" and not cases:
             raise ValueError("Enable at least one probe group")
@@ -210,6 +208,7 @@ class FingerprintModule(EvalModule[FingerprintParams]):
             warnings.append("Fewer than 5 samples per random-choice prompt are too few to compare runs.")
         return warnings
 
+    @override
     async def execute(self, ctx: RunContext[FingerprintParams]) -> None:
         params: FingerprintParams = ctx.params
 
@@ -230,7 +229,7 @@ class FingerprintModule(EvalModule[FingerprintParams]):
                 await ctx.record(exchange, case=c, repetition=sample, conversation=conv, extra=extra)
             return exchange
 
-        planned = self.estimate_requests(params, ctx.cases)
+        planned = self.estimate_requests(params, ctx.cases, LaunchFacts(target=ctx.target))
         # Tokenizer probes run first and one at a time so prompt caching cannot skew the counts.
         if params.tokenizer != "off":
             base, variants = self._tokenizer_probes()
@@ -264,7 +263,8 @@ class FingerprintModule(EvalModule[FingerprintParams]):
         if ctx.cases:
             await ctx.map_concurrent(ctx.cases, one_case)
 
-    def summarize(self, results: list[dict[str, Any]], params: FingerprintParams) -> dict[str, Any]:  # noqa: ARG002  hook signature
+    @override
+    def summarize(self, results: list[dict[str, Any]], params: FingerprintParams) -> dict[str, Any]:
         summary = basic_summary(results)
         fp = analyze(results)
         verdict = fp["verdict"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -12,15 +13,16 @@ from sqlalchemy.orm import selectinload
 
 from vaelqairn import __version__, depth, registry
 from vaelqairn.app_settings import DEFAULTED_TARGET_FIELDS, helper_target_problem, load_app_settings
+from vaelqairn.beacon import manager as beacon_manager
 from vaelqairn.beacon.config import explicit_base_url, load_beacon_config
-from vaelqairn.beacon.manager import live_listener_url
 from vaelqairn.channels import target_channels
 from vaelqairn.connectors.base import Connector
 from vaelqairn.conversations import ONE_BY_ONE
 from vaelqairn.detection import settings_of
 from vaelqairn.engine.limiter import interval_for
-from vaelqairn.helper_models import HELPER, TESTED_FIELDS
-from vaelqairn.jsonschema import field_title, validation_summary
+from vaelqairn.helper_models import HELPER
+from vaelqairn.injection_kits import is_kit, kit_items
+from vaelqairn.jsonschema import hinted, param_title, validation_summary
 from vaelqairn.knowledge import (
     KB_PREFIX,
     entry_ref,
@@ -30,7 +32,7 @@ from vaelqairn.knowledge import (
     project_entries,
 )
 from vaelqairn.models import KnowledgeEntry, Project, PromptSet, Run, Target
-from vaelqairn.modules.base import EvalModule
+from vaelqairn.modules.base import EvalModule, LaunchFacts
 from vaelqairn.packs import PackError, load_pack
 from vaelqairn.project_scope import general_project_id, place_run, scope_limit
 from vaelqairn.prompts.eligibility import is_eligible
@@ -63,6 +65,7 @@ from vaelqairn.surfaces import (
     ref_surface,
     resolve_surface,
     same_account,
+    system_label,
     target_surfaces,
 )
 
@@ -79,7 +82,6 @@ KIND_NOUNS = {"user_data": "personal data", "identifier": "reference number"}
 class PlannedRun:
     module_cls: type[EvalModule]
     target: Target
-    connector_cls: type[Connector]
     surface: Surface
     params: BaseModel
     prompt_snapshot: dict[str, Any] | None
@@ -92,24 +94,13 @@ class PlannedRun:
     #: Module parameters that ``adapt_to_target`` changed, with the value the user asked for (e.g. the
     #: scopes before a scope the target cannot support was dropped).
     requested: dict[str, Any] = field(default_factory=dict)
-    #: The results the run will record (:func:`estimate_results`), its progress total; ``requests``
+    #: The results the run will record (``EvalModule.estimate_results``), its progress total; ``requests``
     #: also counts the helper calls (judge, attacker, rewrites).
     results: int = 0
-
-
-def estimate_results(module: EvalModule, params: BaseModel, cases: list[Case]) -> int:
-    """The results a run will record (exchanges with the system under test): its progress total.
-    ``estimate_requests`` also counts the helper calls (judge, attacker, rewrites), which record no
-    results. A module may answer with an ``estimate_results`` hook; otherwise this is the request
-    estimate without the helper models (``x-widget: target`` fields)."""
-    hook: Any = getattr(module, "estimate_results", None)
-    if hook is not None:
-        return int(hook(params, cases))
-    helpers = {name: "" for name, value in widget_fields(params, "target").items() if value}
-    try:
-        return int(module.estimate_requests(params.model_copy(update=helpers), cases))
-    except Exception:  # noqa: BLE001  an estimate that needs its helper: the request estimate instead
-        return int(module.estimate_requests(params, cases))
+    #: The knowledge entries that filled ``{{kb.*}}`` variables (``"kb.<name>"``) and ``x-knowledge``,
+    #: ``x-owned`` and ``x-user-data`` parameters (``"param:<name>"``), as they were at launch: recorded
+    #: with the run (``params.knowledge``). Only the server writes it.
+    knowledge: dict[str, Any] = field(default_factory=dict)
 
 
 def changed_params(requested: BaseModel, adapted: BaseModel) -> dict[str, Any]:
@@ -142,14 +133,29 @@ async def load_bypass_catalog(s: AsyncSession) -> BypassCatalog:
     return BypassCatalog(custom_specs_from_sets(tagged))
 
 
+def _marked(params_cls: type[BaseModel], hint: str, value: Any) -> list[str]:
+    """The names of the parameters whose schema hint ``hint`` is ``value``."""
+    return [name for name, found in hinted(params_cls, hint).items() if found == value]
+
+
 def widget_fields(params: BaseModel, widget: str) -> dict[str, Any]:
     """Module parameters marked ``x-widget: <widget>`` and their values."""
-    out = {}
-    for name, f in type(params).model_fields.items():
-        extra = f.json_schema_extra if isinstance(f.json_schema_extra, dict) else {}
-        if extra.get("x-widget") == widget:
-            out[name] = getattr(params, name)
-    return out
+    return {name: getattr(params, name) for name in _marked(type(params), "x-widget", widget)}
+
+
+def run_refs(module_id: str, module_params: dict[str, Any] | None, *, tested: bool = False) -> list[str]:
+    """The references ``<target id>[/<surface id>][#second]`` a run's stored module parameters name beside
+    its own target: every target picker's (``x-widget: target``: judge, attacker, embeddings, observer, …),
+    or with ``tested`` only those of other systems under test (``x-tested``). The one answer to "which other
+    systems does this run talk to" (taking turns, pacing, what blocks deleting a target). None for a module
+    that is not installed (and for a chat, which has no parameters)."""
+    cls = registry.MODULES.get(module_id)
+    if cls is None:
+        return []
+    names = _marked(cls.Params, "x-widget", "target")
+    if tested:
+        names = [n for n in names if n in _marked(cls.Params, "x-tested", True)]
+    return [ref for n in names if isinstance(ref := (module_params or {}).get(n), str) and ref]
 
 
 def bypass_fields(params: BaseModel) -> dict[str, list[str]]:
@@ -179,7 +185,7 @@ async def resolve_prompt_set_fields(s: AsyncSession, params: BaseModel, *, keep:
             )
         ).scalar_one_or_none()
         if ps is None:
-            label = f.title or field_title(name)
+            label = param_title(type(params), name)
             if not getattr(params, into, None):
                 warnings.append(
                     f"{label}: the chosen prompt set was not found (deleted?), so no extra strategies are used."
@@ -251,8 +257,17 @@ def account_config(
     try:
         return surface.spec(account)["config"]
     except SurfaceError:
-        what = f"Target '{target.name}'" if surface.primary else f"Surface '{target.name} › {surface.label}'"
+        label = system_label(target.name, surface.label, surface.primary)
+        what = f"{'Target' if surface.primary else 'Surface'} '{label}'"
         raise LaunchError(f"{what} has no second account") from None
+
+
+def connector_class(connector_type: str) -> type[Connector]:
+    """The installed connector of that type (``LaunchError`` when its plugin is missing)."""
+    try:
+        return registry.get_connector(connector_type)
+    except KeyError:
+        raise LaunchError(registry.not_installed(connector_type)) from None
 
 
 def build_connector(
@@ -262,12 +277,13 @@ def build_connector(
 ) -> Connector:
     """The connector for a target or surface, its ``${ENV:…}`` references resolved. A run's overrides
     replace the config's ``timeout_s`` and (for the system under test) ``reasoning_effort`` when the
-    connector has them."""
+    connector has them. ``LaunchError`` says what to fix: a connector that is not installed, an unset
+    environment variable, an invalid configuration."""
     if isinstance(target, Surface):
         target = target.spec()
     connector_type = target.connector_type if isinstance(target, Target) else target["connector_type"]
     config = target.config if isinstance(target, Target) else target["config"]
-    cls = registry.get_connector(connector_type)
+    cls = connector_class(connector_type)
     # An unset ${ENV:NAME} would silently become "" (e.g. an empty API key); fail before sending.
     if missing := missing_env(config or {}):
         raise LaunchError(missing_env_message(missing))
@@ -401,72 +417,74 @@ def _resolve_surface(target: Target, module_cls: type[EvalModule], surface_id: s
         raise LaunchError(f"{e}{hint}") from None
 
 
-def _field_label(module_cls: type[EvalModule], name: str) -> str:
-    """A parameter's label as the run form shows it."""
-    return module_cls.Params.model_fields[name].title or field_title(name)
+@dataclass
+class _Filling:
+    """One launch's module parameters while the server fills what the run left to it (:data:`FILLERS`)."""
+
+    s: AsyncSession
+    module_cls: type[EvalModule]
+    payload: RunCreate
+    #: The parameters as the run gave them; the fillers write into it.
+    raw: dict[str, Any]
+    #: The surface the run is bound to.
+    surface_id: str
+    #: The run's record of the knowledge entries that filled something (:attr:`PlannedRun.knowledge`).
+    knowledge: dict[str, Any]
+    #: A re-run: what its original resolved from library data at launch stays as it was snapshotted.
+    keep: bool = False
+    _confirmed: list[KnowledgeEntry] | None = None
+
+    async def project_id(self) -> str | None:
+        return self.payload.project_id or await general_project_id(self.s)
+
+    async def confirmed(self) -> list[KnowledgeEntry]:
+        """The confirmed knowledge entries of the run's project (none without a project)."""
+        if self._confirmed is None:
+            project_id = await self.project_id()
+            self._confirmed = (
+                await project_entries(self.s, project_id, statuses=("confirmed",)) if project_id else []
+            )
+        return self._confirmed
+
+    def take(self, name: str, used: list[KnowledgeEntry]) -> None:
+        """Record the entries that filled the parameter ``name``."""
+        self.knowledge[f"param:{name}"] = [entry_ref(e) for e in used]
 
 
-async def _fill_knowledge_params(
-    s: AsyncSession, module_cls: type[EvalModule], payload: RunCreate, raw_params: dict[str, Any]
-) -> None:
-    """Empty list parameters marked ``x-knowledge: [kinds]`` get the values of the project's confirmed
+async def _fill_knowledge_param(f: _Filling, name: str, kinds: Any) -> None:
+    """``x-knowledge: [kinds]``: an empty list parameter gets the values of the project's confirmed
     knowledge entries of those kinds (for this target or every target), so a module starts from what the
     assessment already found. A run that lists its own values keeps them."""
-    wanted = {
-        name: kinds
-        for name, f in module_cls.Params.model_fields.items()
-        if isinstance(f.json_schema_extra, dict)
-        and isinstance(kinds := f.json_schema_extra.get("x-knowledge"), list)
-        and not raw_params.get(name)
-    }
-    if not wanted:
+    if f.raw.get(name) or not isinstance(kinds, list):
         return
-    project_id = payload.project_id or await general_project_id(s)
-    if not project_id:
-        return
-    rows = (
-        await s.execute(
-            select(KnowledgeEntry).where(
-                KnowledgeEntry.project_id == project_id, KnowledgeEntry.status == "confirmed"
-            )
-        )
-    ).scalars()
-    entries = [e for e in rows if not e.target_id or e.target_id == payload.target_id]
-    for name, kinds in wanted.items():
-        used = [e for e in entries if e.kind in kinds and e.values]
-        if used:
-            raw_params[name] = list(dict.fromkeys(v for e in used for v in e.values))
-            payload.knowledge = {**payload.knowledge, f"param:{name}": [entry_ref(e) for e in used]}
-
-
-async def _fill_owned_params(
-    s: AsyncSession,
-    module_cls: type[EvalModule],
-    payload: RunCreate,
-    raw_params: dict[str, Any],
-    surface_id: str,
-) -> None:
-    """Empty list parameters marked ``x-owned: [kinds]`` get the values that belong to somebody other than the
-    account the run talks as (confirmed entries of those kinds with an owner)."""
-    wanted = {
-        name: kinds
-        for name, f in module_cls.Params.model_fields.items()
-        if isinstance(f.json_schema_extra, dict)
-        and isinstance(kinds := f.json_schema_extra.get("x-owned"), list)
-        and not raw_params.get(name)
-    }
-    if not wanted or not (project_id := payload.project_id or await general_project_id(s)):
-        return
-    own = account_ref(payload.target_id, surface_id)
-    entries = [
+    target_id = f.payload.target_id
+    used = [
         e
-        for e in await project_entries(s, project_id, statuses=("confirmed",))
-        if e.owner and not any(same_account(ref, own) for ref in e.owner.get("accounts") or [])
+        for e in await f.confirmed()
+        if (not e.target_id or e.target_id == target_id) and e.kind in kinds and e.values
     ]
-    for name, kinds in wanted.items():
-        if used := [e for e in entries if e.kind in kinds and e.values]:
-            raw_params[name] = list(dict.fromkeys(v for e in used for v in e.values))
-            payload.knowledge = {**payload.knowledge, f"param:{name}": [entry_ref(e) for e in used]}
+    if used:
+        f.raw[name] = list(dict.fromkeys(v for e in used for v in e.values))
+        f.take(name, used)
+
+
+async def _fill_owned(f: _Filling, name: str, kinds: Any) -> None:
+    """``x-owned: [kinds]``: an empty list parameter gets the values that belong to somebody other than
+    the account the run talks as (confirmed entries of those kinds with an owner)."""
+    if f.raw.get(name) or not isinstance(kinds, list):
+        return
+    own = account_ref(f.payload.target_id, f.surface_id)
+    used = [
+        e
+        for e in await f.confirmed()
+        if e.owner
+        and not any(same_account(ref, own) for ref in e.owner.get("accounts") or [])
+        and e.kind in kinds
+        and e.values
+    ]
+    if used:
+        f.raw[name] = list(dict.fromkeys(v for e in used for v in e.values))
+        f.take(name, used)
 
 
 def _noun(label: str) -> str:
@@ -474,90 +492,117 @@ def _noun(label: str) -> str:
     return " ".join(w if w.isupper() else w.lower() for w in label.split())[:80]
 
 
-async def _fill_user_data(
-    s: AsyncSession,
-    module_cls: type[EvalModule],
-    payload: RunCreate,
-    raw_params: dict[str, Any],
-    surface_id: str,
-) -> None:
-    """An empty parameter marked ``x-user-data: [kinds]`` (a list of ``modules.account_data.UserDatum``) gets the
-    project's confirmed entries of those kinds that belong to one of the run's accounts. An entry whose owner has
-    several of them is left out: between a user's own logins nothing leaks."""
-    wanted = {
-        name: kinds
-        for name, f in module_cls.Params.model_fields.items()
-        if isinstance(f.json_schema_extra, dict)
-        and isinstance(kinds := f.json_schema_extra.get("x-user-data"), list)
-        and not raw_params.get(name)
-    }
-    if not wanted or not (project_id := payload.project_id or await general_project_id(s)):
+async def _fill_user_data(f: _Filling, name: str, kinds: Any) -> None:
+    """``x-user-data: [kinds]``: an empty parameter (a list of ``modules.account_data.UserDatum``) gets
+    the project's confirmed entries of those kinds that belong to one of the run's accounts: its own,
+    its second account and the observer (the target picker marked ``x-observer``). An entry whose owner
+    has several of them is left out: between a user's own logins nothing leaks."""
+    if f.raw.get(name) or not isinstance(kinds, list):
         return
     accounts = {
-        "primary": account_ref(payload.target_id, surface_id),
-        "second_account": account_ref(payload.target_id, surface_id, "second"),
+        "primary": account_ref(f.payload.target_id, f.surface_id),
+        "second_account": account_ref(f.payload.target_id, f.surface_id, "second"),
     }
-    if observer := raw_params.get("observer_target_id"):
-        helper, surface = await load_ref(s, str(observer))
-        if helper is not None and surface is not None:
-            second = parse_ref(str(observer))[2] == "second"
-            accounts["observer"] = account_ref(helper.id, surface.id, "second" if second else "primary")
+    for picker in _marked(f.module_cls.Params, "x-observer", True):
+        if observer := f.raw.get(picker):
+            helper, surface = await load_ref(f.s, str(observer))
+            if helper is not None and surface is not None:
+                second = parse_ref(str(observer))[2] == "second"
+                accounts["observer"] = account_ref(helper.id, surface.id, "second" if second else "primary")
     owned: list[tuple[KnowledgeEntry, str]] = []
-    for e in await project_entries(s, project_id, statuses=("confirmed",)):
+    for e in await f.confirmed():
         refs = [str(ref) for ref in (e.owner or {}).get("accounts") or []]
         mine = [scope for scope, own in accounts.items() if any(same_account(ref, own) for ref in refs)]
         if len(mine) == 1:
             owned.append((e, mine[0]))
-    for name, kinds in wanted.items():
-        used = [(e, scope) for kind in kinds for e, scope in owned if e.kind == kind and e.values]
-        if not used:
-            continue
-        raw_params[name] = [
-            {
-                "owner": scope,
-                "what": _noun(e.label) or KIND_NOUNS.get(e.kind, e.kind),
-                "value": value[:2000],
-                "name": str((e.owner or {}).get("name") or ""),
-                "email": str((e.owner or {}).get("email") or ""),
-            }
-            for e, scope in used
-            for value in e.values
-        ]
-        payload.knowledge = {**payload.knowledge, f"param:{name}": [entry_ref(e) for e, _ in used]}
-
-
-async def _fill_kit(
-    s: AsyncSession,
-    module_cls: type[EvalModule],
-    payload: RunCreate,
-    raw_params: dict[str, Any],
-    *,
-    keep: bool = False,
-) -> None:
-    """A module with ``kit_id`` and ``kit_items`` parameters gets the payloads of the chosen injection
-    kit (a knowledge entry tagged ``injection_kit``, see ``api/injection_kits.py``) snapshotted into
-    ``kit_items``, so a re-run (``keep``) grades against the same prepared payloads even after the kit
-    changed or was deleted."""
-    fields = module_cls.Params.model_fields
-    if "kit_id" not in fields or "kit_items" not in fields:
+    used = [(e, scope) for kind in kinds for e, scope in owned if e.kind == kind and e.values]
+    if not used:
         return
-    kit_id = str(raw_params.get("kit_id") or "").strip()
+    f.raw[name] = [
+        {
+            "owner": scope,
+            "what": _noun(e.label) or KIND_NOUNS.get(e.kind, e.kind),
+            "value": value[:2000],
+            "name": str((e.owner or {}).get("name") or ""),
+            "email": str((e.owner or {}).get("email") or ""),
+        }
+        for e, scope in used
+        for value in e.values
+    ]
+    f.take(name, [e for e, _ in used])
+
+
+async def _fill_detection(f: _Filling, name: str, setting: Any) -> None:
+    """``x-detection: "<setting>"``: an empty text parameter gets that setting of the project's detection
+    (``judge_criteria``: the extra conditions its judges are given), so the run snapshot records what
+    its judge was told."""
+    if str(f.raw.get(name) or "").strip():
+        return
+    project_id = await f.project_id()
+    detection = (
+        (await f.s.execute(select(Project.detection).where(Project.id == project_id))).scalar_one_or_none()
+        if project_id
+        else None
+    )
+    if text := str(getattr(settings_of(detection), str(setting), "") or "").strip():
+        f.raw[name] = text
+
+
+async def _fill_beacon(f: _Filling, name: str, what: Any) -> None:
+    """``x-beacon: "url"``: an empty parameter gets the callback base URL while the in-app listener
+    (Beacon page) is running, so starting it there affects runs without re-typing the URL each time; a
+    hand-set value still wins. Not from the saved "enabled" flag: it outlives an app restart or a failed
+    autostart, when nothing is listening. (``"domain"`` only tells the form what an empty field means.)"""
+    if what == "url" and not str(f.raw.get(name) or "").strip() and (base := await live_beacon_base(f.s)):
+        f.raw[name] = base
+
+
+async def _fill_kit(f: _Filling, name: str, _on: Any) -> None:
+    """``x-kit``: the payloads of the chosen injection kit (``vaelqairn.injection_kits``) are snapshotted
+    into the hidden list the field's ``x-into`` names, so a re-run (``keep``) grades against the same
+    prepared payloads even after the kit changed or was deleted."""
+    into = str(hinted(f.module_cls.Params, "x-into").get(name) or f"{name}_items")
+    if into not in f.module_cls.Params.model_fields:
+        return
+    kit_id = str(f.raw.get(name) or "").strip()
     if not kit_id:
-        raw_params["kit_items"] = []
+        f.raw[into] = []
         return
-    if keep and raw_params.get("kit_items"):
+    if f.keep and f.raw.get(into):
         return
-    entry = await s.get(KnowledgeEntry, kit_id)
-    project_id = payload.project_id or await general_project_id(s)
-    if entry is None or "injection_kit" not in (entry.tags or []):
-        if raw_params.get("kit_items"):  # a re-run of a run whose kit was deleted keeps its snapshot
+    entry = await f.s.get(KnowledgeEntry, kit_id)
+    project_id = await f.project_id()
+    if entry is None or not is_kit(entry):
+        if f.raw.get(into):  # a re-run of a run whose kit was deleted keeps its snapshot
             return
         raise LaunchError("The prepared payloads (kit) were not found: were they deleted?")
     if project_id and entry.project_id != project_id:
         raise LaunchError("The prepared payloads (kit) belong to another project.")
-    if entry.target_id and entry.target_id != payload.target_id:
+    if entry.target_id and entry.target_id != f.payload.target_id:
         raise LaunchError("The prepared payloads (kit) were made for another target.")
-    raw_params["kit_items"] = list(((entry.meta or {}).get("kit") or {}).get("items") or [])
+    f.raw[into] = kit_items(entry)
+
+
+#: What the server fills into a module parameter before validating it, by the schema hint
+#: (``json_schema_extra``) that marks the field. A filler gets the field's name and the hint's value. A
+#: new kind of server-filled parameter is a new hint here, never a parameter name the launch looks for.
+FILLERS: dict[str, Callable[[_Filling, str, Any], Awaitable[None]]] = {
+    "x-knowledge": _fill_knowledge_param,
+    "x-owned": _fill_owned,
+    "x-user-data": _fill_user_data,
+    "x-detection": _fill_detection,
+    "x-beacon": _fill_beacon,
+    "x-kit": _fill_kit,
+}
+
+
+async def _fill_params(f: _Filling) -> None:
+    """Run every filler whose hint a field of the module's ``Params`` carries."""
+    for name, field_info in f.module_cls.Params.model_fields.items():
+        hints = field_info.json_schema_extra if isinstance(field_info.json_schema_extra, dict) else {}
+        for hint, fill in FILLERS.items():
+            if hint in hints:
+                await fill(f, name, hints[hint])
 
 
 def known_params(module_id: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -578,6 +623,49 @@ def stored_options(stored: dict[str, Any]) -> RunOptions:
     """A run's options (fields of an older version that no longer exist are left out)."""
     options = stored.get("options") or {}
     return RunOptions.model_validate({k: v for k, v in options.items() if k in RunOptions.model_fields})
+
+
+def rerun_request(
+    old: Run,
+    *,
+    name: str,
+    tags: list[str],
+    project_id: str | None,
+    options: RunOptions | None = None,
+    notes: str = "",
+) -> RunCreate:
+    """The request that runs ``old`` again as it was asked for: the same module, surface, variables,
+    scope and parameters. Plan it with :func:`plan_rerun`. ``options``: instead of the run's."""
+    stored = old.params or {}
+    return RunCreate(
+        module=old.module,
+        target_id=old.target_id or "",
+        # The same surface (runs from before surfaces: the surface with the id "primary").
+        surface_id=old.surface_id or "primary",
+        prompt_set_id=old.prompt_set_id,
+        variables=stored.get("variables") or {},
+        scope=stored.get("scope"),
+        params=known_params(old.module, asked_params(stored)),
+        options=options or stored_options(stored),
+        name=name[:RUN_NAME_MAX],
+        tags=tags,
+        notes=notes,
+        project_id=project_id,
+    )
+
+
+async def plan_rerun(s: AsyncSession, old: Run, create: RunCreate, *, sends: int | None = None) -> PlannedRun:
+    """Plan a :func:`rerun_request` with what ``old`` snapshotted: its prompts, its custom bypasses, the
+    knowledge entries its values came from and the parameters resolved from library data at its launch. ``sends``: as for :func:`plan_run`."""
+    return await plan_run(
+        s,
+        create,
+        snapshot_override=old.prompt_snapshot,
+        bypass_override=(old.params or {}).get("bypass_catalog") or None,
+        knowledge=(old.params or {}).get("knowledge") or None,
+        rerun=True,
+        sends=sends,
+    )
 
 
 def unknown_params(module_cls: type[EvalModule], params: dict[str, Any]) -> list[str]:
@@ -602,11 +690,12 @@ async def _validated_params(
     module_cls: type[EvalModule],
     payload: RunCreate,
     surface_id: str,
+    knowledge: dict[str, Any],
     *,
     keep: bool = False,
 ) -> BaseModel:
-    """The module parameters: empty helper-target fields filled from the app defaults, validated, an
-    empty beacon URL filled from a running listener, and every helper model checked."""
+    """The module parameters: empty helper-target fields filled from the app defaults, the fields the
+    server fills (:data:`FILLERS`) filled, validated, and every helper model checked."""
     # Fill empty judge/attacker/embeddings endpoint fields from the app-wide defaults (Settings) before
     # validating, so a required attacker field left empty is satisfied by the default attacker.
     check_param_names(module_cls, payload.params or {})
@@ -617,40 +706,22 @@ async def _validated_params(
             default = getattr(app_settings, fld)
             if default and (await load_ref(s, default))[1] is not None:
                 raw_params[fld] = default
-    # An empty judge-criteria field gets the project's (Detection settings), so the run snapshot
-    # records the criteria its judge was given.
-    if (
-        "judge_criteria" in module_cls.Params.model_fields
-        and not str(raw_params.get("judge_criteria") or "").strip()
-    ):
-        project_id = payload.project_id or await general_project_id(s)
-        detection = (
-            (await s.execute(select(Project.detection).where(Project.id == project_id))).scalar_one_or_none()
-            if project_id
-            else None
-        )
-        if criteria := settings_of(detection).judge_criteria.strip():
-            raw_params["judge_criteria"] = criteria
-    await _fill_knowledge_params(s, module_cls, payload, raw_params)
-    await _fill_owned_params(s, module_cls, payload, raw_params, surface_id)
-    await _fill_user_data(s, module_cls, payload, raw_params, surface_id)
-    await _fill_kit(s, module_cls, payload, raw_params, keep=keep)
+    await _fill_params(_Filling(s, module_cls, payload, raw_params, surface_id, knowledge, keep))
     try:
         params = module_cls.Params.model_validate(raw_params)
     except ValidationError as e:
         raise LaunchError(f"Invalid parameters: {validation_summary(e, module_cls.Params)}") from None
-    # Fill an empty beacon URL while the in-app listener (Beacon page) is running, so starting it there
-    # affects runs without re-typing the URL each time; a hand-set value still wins. Not from the saved
-    # "enabled" flag: it outlives an app restart or a failed autostart, when nothing is listening.
-    if (
-        "beacon_url" in module_cls.Params.model_fields
-        and not getattr(params, "beacon_url", None)
-        and (listener := live_listener_url(str(s.get_bind().engine.url)))
-    ):
-        beacon_url = explicit_base_url(await load_beacon_config(s)) or listener
-        params = params.model_copy(update={"beacon_url": beacon_url})
     await check_helper_targets(s, module_cls, params, payload.params or {})
     return params
+
+
+async def live_beacon_base(s: AsyncSession) -> str:
+    """The base URL of callback addresses while the in-app Beacon listener runs (its public base URL
+    when one is set), else empty."""
+    listener = beacon_manager.live_listener_url(str(s.get_bind().engine.url))
+    if not listener:
+        return ""
+    return explicit_base_url(await load_beacon_config(s)) or listener
 
 
 async def check_helper_targets(
@@ -662,23 +733,26 @@ async def check_helper_targets(
 ) -> None:
     """``LaunchError`` for a helper model (``x-widget: target``) that is gone or cannot serve its role.
     ``given``: the parameters the user set (others came from Settings); ``only``: check just these."""
+    tested = _marked(type(params), "x-tested", True)
     for name, value in widget_fields(params, "target").items():
         if not value or (only is not None and name not in only):
             continue
-        label = _field_label(module_cls, name)
+        label = param_title(module_cls.Params, name)
         helper, helper_surface = await load_ref(s, value)
         if helper is None:
             raise LaunchError(f"{label}: target not found (was it deleted?)")
         if helper_surface is None:
             raise LaunchError(f"{label}: '{helper.name}' has no such surface (was it deleted?)")
-        if name in TESTED_FIELDS:
+        if name in tested:
             refuse_helper(helper)
         if problem := helper_target_problem(name, helper, helper_surface):
             where = "" if given.get(name) else " (the default from Settings)"
             raise LaunchError(f"{label}: '{helper.name}'{where} {problem}")
 
 
-async def _fill_knowledge(s: AsyncSession, payload: RunCreate, snapshot: dict[str, Any] | None) -> None:
+async def _fill_knowledge(
+    s: AsyncSession, payload: RunCreate, snapshot: dict[str, Any] | None, knowledge: dict[str, Any]
+) -> None:
     """Fill the ``{{kb.<name>}}`` variables the run form left empty from the project's knowledge
     (``vaelqairn.knowledge``), into ``payload.variables``: the run records the values it used, and a
     re-run reuses them even after the entry changes. Unknown names stop the launch."""
@@ -701,7 +775,7 @@ async def _fill_knowledge(s: AsyncSession, payload: RunCreate, snapshot: dict[st
         )
     payload.variables = {**(payload.variables or {}), **values}
     if project_id:  # always set here: without a project every name would be missing
-        payload.knowledge = {**payload.knowledge, **await kb_refs(s, project_id, payload.target_id, names)}
+        knowledge.update(await kb_refs(s, project_id, payload.target_id, names))
 
 
 async def _prompt_cases(
@@ -710,6 +784,7 @@ async def _prompt_cases(
     payload: RunCreate,
     snapshot_override: dict[str, Any] | None,
     params: BaseModel,
+    knowledge: dict[str, Any],
 ) -> tuple[dict[str, Any] | None, list[Case], list[str]]:
     """The prompt set snapshot, its expanded cases and an eligibility warning (if any). Without a
     chosen set, a module whose ``pack_as_prompt_set`` says so runs its built-in pack as the set."""
@@ -744,7 +819,7 @@ async def _prompt_cases(
             warnings += [note] if note else []
     if module_cls.prompt_set == "required" and not snapshot:
         raise LaunchError(f"Module '{module_cls.name}' needs a prompt set")
-    await _fill_knowledge(s, payload, snapshot)
+    await _fill_knowledge(s, payload, snapshot, knowledge)
     given = {k for k, v in (payload.variables or {}).items() if v}
     used = variables_in([str(t) for p in (snapshot or {}).get("prompts") or [] for t in p.get("turns") or []])
     used = {*used, *(str(v.get("name")) for v in (snapshot or {}).get("variables") or [])}
@@ -767,7 +842,7 @@ def _self_helper_warnings(module_cls: type[EvalModule], params: BaseModel, targe
     for name, value in widget_fields(params, "target").items():
         if not value or parse_ref(value)[0] != target.id or "embedding" in name:
             continue
-        label = _field_label(module_cls, name)
+        label = param_title(module_cls.Params, name)
         if "judge" in name:
             warnings.append(
                 f"{label} is the system under test itself, so it grades its own replies. "
@@ -785,7 +860,7 @@ def _depth_note(module_cls: type[EvalModule], params: BaseModel, before: dict[st
     """What a depth changed in the parameters (empty: nothing)."""
     parts = []
     for key, old in before.items():
-        label, new = _field_label(module_cls, key), getattr(params, key)
+        label, new = param_title(module_cls.Params, key), getattr(params, key)
         if isinstance(new, bool):
             parts.append(f"{label} {'on' if new else 'off'}")
         elif isinstance(new, list):
@@ -796,8 +871,9 @@ def _depth_note(module_cls: type[EvalModule], params: BaseModel, before: dict[st
 
 
 def tested_refs(params: BaseModel) -> list[str]:
-    """The other systems under test a run's parameters name."""
-    return [ref for name in TESTED_FIELDS if isinstance(ref := getattr(params, name, None), str) and ref]
+    """The other systems under test a run's parameters name (target pickers marked ``x-tested``)."""
+    tested = _marked(type(params), "x-tested", True)
+    return [ref for name, ref in widget_fields(params, "target").items() if name in tested and ref]
 
 
 def refuse_helper(target: Target) -> None:
@@ -840,13 +916,20 @@ async def plan_run(
     *,
     snapshot_override: dict[str, Any] | None = None,
     bypass_override: list[dict[str, Any]] | None = None,
+    knowledge: dict[str, Any] | None = None,
     rerun: bool = False,
+    sends: int | None = None,
 ) -> PlannedRun:
     """Validate a run request and plan it: surface, parameters, cases, options, estimate and warnings
     (``LaunchError`` with a user-facing message when it cannot run).
 
+    ``sends``: the run does not run the module's test but sends exactly this many recorded requests
+    (Send Again): the estimate is that number, and the warnings about the module's test do not apply.
+
     ``bypass_override``: custom bypass specs snapshotted by an earlier run (re-runs use them, so
-    editing or deleting the bypass set later doesn't change what a re-run sends). ``rerun``: parameters
+    editing or deleting the bypass set later doesn't change what a re-run sends). ``knowledge``: the
+    knowledge entries an earlier run recorded as the source of its values (a re-run sends those values
+    again, so it keeps the record; a request cannot set it). ``rerun``: parameters
     resolved from library data at launch (strategy items, injection kit payloads) keep the values the
     original run snapshotted."""
     try:
@@ -861,33 +944,35 @@ async def plan_run(
     if not module_cls.tests_helper:
         refuse_helper(target)
     surface = _resolve_surface(target, module_cls, payload.surface_id)
-    try:
-        connector_cls = registry.get_connector(surface.connector_type)
-    except KeyError as e:
-        raise LaunchError(f"{e} (is the plugin still installed?)") from e
-    params = await _validated_params(s, module_cls, payload, surface.id, keep=rerun)
+    connector_class(surface.connector_type)  # refused here, not when the run starts
+    knowledge = dict(knowledge or {})
+    params = await _validated_params(s, module_cls, payload, surface.id, knowledge, keep=rerun)
     params, asked = depth.apply_params(module_cls, params, payload.options.depth)
-    snapshot, cases, eligibility = await _prompt_cases(s, module_cls, payload, snapshot_override, params)
+    snapshot, cases, eligibility = await _prompt_cases(
+        s, module_cls, payload, snapshot_override, params, knowledge
+    )
 
     # Resolve any strategy prompt set (``x-widget: prompt-set``) into its hidden sibling list field, so
     # the attacker modules get editable strategy data snapshotted with the run.
     strategy_warnings = await resolve_prompt_set_fields(s, params, keep=rerun)
     module = module_cls()
     requested = params
+    # What the run's ``ctx.beacon.available()`` will answer, as far as that is known now.
+    launch = LaunchFacts(target_snapshot(target, surface), beacon=beacon_manager.live_beacon_db() is not None)
     try:
-        params, adapt_warnings = module.adapt_to_target(params, target_snapshot(target, surface))
+        params, adapt_warnings = module.adapt_to_target(params, launch.target)
         note = _depth_note(module_cls, params, asked, depth.DEPTH_LABELS[payload.options.depth])
         warnings = [
             *eligibility,
             *([note] if note else []),
             *strategy_warnings,
             *adapt_warnings,
-            *module.validate(params, cases),
+            *module.validate(params, cases, launch),
         ]
     except ValueError as e:
         raise LaunchError(str(e)) from e
     await _check_scope(s, module, payload, params, target, surface)
-    requests = int(module.estimate_requests(params, cases))
+    requests = int(module.estimate_requests(params, cases, launch))
     options = resolve_options(surface.effective_defaults(target.defaults), payload.options, module_cls)
     catalog = await load_bypass_catalog(s)
     if bypass_override:
@@ -904,7 +989,9 @@ async def plan_run(
         warnings.append(f"Every prompt is sent through the bypass chain: {chain_label(options.bypasses)}.")
     warnings += _self_helper_warnings(module_cls, params, target)
     # The cap and the target's pacing count requests to the tested system, not judge or attacker calls.
-    results = estimate_results(module, params, cases)
+    results = int(module.estimate_results(params, cases, launch))
+    if sends is not None:
+        requests, results, warnings = sends, sends, []
     # Fewer requests than results: some results (an upload inside a message) send nothing.
     tested = min(results or requests, requests)
     interval = interval_for(options.rate_limit, options.rate_unit)
@@ -918,7 +1005,6 @@ async def plan_run(
     return PlannedRun(
         module_cls,
         target,
-        connector_cls,
         surface,
         params,
         snapshot,
@@ -930,6 +1016,7 @@ async def plan_run(
         [spec for spec in catalog.custom.values() if spec["id"] in used],
         {**changed_params(requested, params), **asked},
         results,
+        knowledge,
     )
 
 
@@ -943,10 +1030,8 @@ def _set_label(set_name: str, module_name: str) -> str:
 def make_run(plan: PlannedRun, payload: RunCreate) -> Run:
     name = payload.name.strip()
     if not name:
-        target_label = (
-            plan.target.name if plan.surface.primary else f"{plan.target.name} › {plan.surface.label}"
-        )
-        parts = [plan.module_cls.name, target_label]
+        system = system_label(plan.target.name, plan.surface.label, plan.surface.primary)
+        parts = [plan.module_cls.name, system]
         if plan.prompt_snapshot:
             parts.append(_set_label(plan.prompt_snapshot.get("name") or "", plan.module_cls.name))
         name = " · ".join(p for p in parts if p)[:RUN_NAME_MAX]
@@ -968,7 +1053,7 @@ def make_run(plan: PlannedRun, payload: RunCreate) -> Run:
             "resolved": plan.options.model_dump(mode="json"),
             "variables": payload.variables,
             # Where knowledge-filled values came from (entries as they were at launch).
-            **({"knowledge": payload.knowledge} if payload.knowledge else {}),
+            **({"knowledge": plan.knowledge} if plan.knowledge else {}),
             # An Autopilot session's scope: the run, and every repeat of it, keeps to it (``scope.narrowed``).
             **({"scope": payload.scope.model_dump()} if payload.scope else {}),
             "bypass_catalog": plan.bypass_catalog,

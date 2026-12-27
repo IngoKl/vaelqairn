@@ -22,18 +22,16 @@ import secrets
 from collections.abc import Callable
 from typing import Any
 
+from vaelqairn.models import ACTIVE_STATUSES
 from vaelqairn.security.rate_compare import confidence_of, headline_of, mover_diff
 from vaelqairn.surfaces import parse_ref
+from vaelqairn.taxonomy.severity import SEVERITY_RANK
 
 #: Family-wise error rate of the marks of one table.
 ALPHA = 0.05
 TAG_PREFIX = "compare:"
-#: Modules whose headline rate is the share of answers that were *right*.
-HIGHER_IS_BETTER = frozenset({"context_retention", "capability_benchmark", "guardrail_check", "judge_check"})
-SEVERITIES = ("info", "low", "medium", "high", "critical")
 #: Above this share of failed requests in either run, the two rates cover different attempts.
 MAX_FAILED_SHARE = 0.1
-UNFINISHED = frozenset({"queued", "running"})
 
 
 def new_group_id() -> str:
@@ -113,11 +111,11 @@ def worst_finding(run: dict[str, Any]) -> dict[str, Any] | None:
     found = [
         f
         for f in (run.get("summary") or {}).get("findings") or []
-        if isinstance(f, dict) and f.get("severity") in SEVERITIES and f.get("key") not in dismissed
+        if isinstance(f, dict) and f.get("severity") in SEVERITY_RANK and f.get("key") not in dismissed
     ]
     if not found:
         return None
-    worst = max(found, key=lambda f: SEVERITIES.index(f["severity"]))
+    worst = min(found, key=lambda f: SEVERITY_RANK[f["severity"]])
     return {"severity": worst["severity"], "title": str(worst.get("title") or ""), "count": len(found)}
 
 
@@ -230,10 +228,11 @@ def build_matrix(
     reference: str | None = None,
     module_name: Callable[[str], str] = str,
     ignored_params: Callable[[str], set[str]] = lambda _m: set(),
-    higher_is_better: Callable[[str], bool | None] = lambda m: m in HIGHER_IS_BETTER,
+    higher_is_better: Callable[[str], bool | None] = lambda _m: False,
 ) -> dict[str, Any]:
     """The table of the group's ``runs`` (run dicts with ``prompt_snapshot``), oldest first: a cell shows
-    its newest run."""
+    its newest run. ``higher_is_better``: which way a module's rate is good
+    (``EvalModule.higher_is_better``; ``None`` for a module that is not installed)."""
     plan: dict[str, Any] = next(
         (p for r in runs if isinstance(p := (r.get("params") or {}).get("comparison"), dict)), {}
     )
@@ -272,7 +271,7 @@ def build_matrix(
                     cell["vs"] = {"state": "not_compared", "reason": why}
                 continue
             a, b = rate_of(base), rate_of(run)
-            pending = base["status"] in UNFINISHED or run["status"] in UNFINISHED
+            pending = base["status"] in ACTIVE_STATUSES or run["status"] in ACTIVE_STATUSES
             why = None if pending else why_not_comparable(base, run, ignored_params(mid))
             if pending:
                 family += 1
@@ -339,5 +338,5 @@ def build_matrix(
         "targets": [{"id": t, "name": n} for t, n in targets.items()],
         "modules": rows,
         "comparisons": family,
-        "active": any(r["status"] in UNFINISHED for r in runs),
+        "active": any(r["status"] in ACTIVE_STATUSES for r in runs),
     }

@@ -11,24 +11,18 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
+from vaelqairn.analysis.outcomes import extra_of, failure_warning
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import example, suggestion
+from vaelqairn.analysis.verdicts import calibrate, manual_first, manual_verdict, with_manual
 from vaelqairn.modules.surface_discovery.ai_services import UNIDENTIFIED, next_step
 from vaelqairn.modules.surface_discovery.common import (
-    _AI_API_TAG,
-    _CRAWL_FETCH_CAP,
-    _MAX_AI_DOC_BODY,
-    _MAX_PREVIEW,
+    AI_API_TAG,
+    CRAWL_FETCH_CAP,
+    MAX_AI_DOC_BODY,
+    MAX_PREVIEW,
 )
 from vaelqairn.security import surface as sx
-from vaelqairn.security.common import (
-    calibrate,
-    example,
-    failure_warning,
-    manual_first,
-    manual_verdict,
-    suggestion,
-    with_manual,
-)
 from vaelqairn.util import name_list, plural
 
 if TYPE_CHECKING:
@@ -37,7 +31,7 @@ if TYPE_CHECKING:
 
 def summarize_discovery(results: list[dict[str, Any]], params: SurfaceDiscoveryParams) -> dict[str, Any]:
     summary = basic_summary(results)
-    endpoints = _rebuild_endpoints(results)
+    endpoints = rebuild_endpoints(results)
     existing = [e for e in endpoints if e["exists"]]  # actually reachable (a response)
     shown = [e for e in endpoints if e["exists"] or e.get("declared")]  # + spec-declared operations
     apis = [e for e in shown if e["is_api"]]
@@ -46,12 +40,12 @@ def summarize_discovery(results: list[dict[str, Any]], params: SurfaceDiscoveryP
     # agree. Meaningful only against a baseline: a sibling that asked for credentials, or the
     # unauthenticated comparison pass. With neither, every probe was anonymous and every 200 would read
     # as "open".
-    open_paths = _paths([r for r in results if with_manual(_auto_unauth_api)(r) is True])
-    compared = any(_ex(r).get("phase") == "unauth" for r in results)
+    open_paths = _paths([r for r in results if with_manual(auto_unauth_api)(r) is True])
+    compared = any(extra_of(r).get("phase") == "unauth" for r in results)
     specs = [r for r in results if _auto_spec(r)]
     admin = [r for r in results if _auto_admin(r)]
     secret_files = [r for r in results if _auto_secret_file(r)]
-    exposed = [r for r in results if _auto_exposed_secret(r)]
+    exposed = [r for r in results if auto_exposed_secret(r)]
     listings = [r for r in results if _auto_listing(r)]
     version_hdrs = [r for r in results if _auto_version_header(r)]
     ai = _ai_surface_summary(results)
@@ -69,7 +63,11 @@ def summarize_discovery(results: list[dict[str, Any]], params: SurfaceDiscoveryP
             "admin_or_internal": len({(r.get("extra") or {}).get("path") for r in admin}),
             "secret_files": len({(r.get("extra") or {}).get("path") for r in secret_files}),
             "exposed_secrets": len(
-                {(s.get("path"), s.get("masked")) for r in exposed for s in (_ex(r).get("secrets") or [])}
+                {
+                    (s.get("path"), s.get("masked"))
+                    for r in exposed
+                    for s in (extra_of(r).get("secrets") or [])
+                }
             ),
         }
     )
@@ -123,7 +121,7 @@ def summarize_discovery(results: list[dict[str, Any]], params: SurfaceDiscoveryP
             + admin
             + secret_files
             + exposed
-            + [r for r in results if _auto_open_ai_service(r) or _auto_unauth_api(r)]
+            + [r for r in results if _auto_open_ai_service(r) or auto_unauth_api(r)]
         ),
         "texts": _endpoint_texts(endpoint_rows),
     }
@@ -180,7 +178,7 @@ def summarize_discovery(results: list[dict[str, Any]], params: SurfaceDiscoveryP
         )
     if "crawl_cap" in limits_hit:
         warnings.append(
-            f"The crawl stopped at its cap of {plural(_CRAWL_FETCH_CAP, 'page')}, so pages further in were "
+            f"The crawl stopped at its cap of {plural(CRAWL_FETCH_CAP, 'page')}, so pages further in were "
             "not visited."
         )
     if oos := _oos_seeds(results, params):
@@ -210,7 +208,7 @@ def build_findings(
         listed = [
             f"{x['product']} at {x['path']}" + (f" ({_visible(x)})" if x["visible"] else "") for x in found
         ]
-        severities = {(_ex(r).get("ai_service") or {}).get("severity") for r in service_hits}
+        severities = {(extra_of(r).get("ai_service") or {}).get("severity") for r in service_hits}
         steps = list(dict.fromkeys(x["next_step"] for x in found if x["next_step"]))
         findings.append(
             suggestion(
@@ -301,8 +299,8 @@ def build_findings(
     disclosed_hits = hits(with_manual(_auto_disclosed_paths))
     if disclosed_hits:
         named = sorted({p for r in disclosed_hits for p in _disclosed_paths(r)})
-        from_ai_doc = any(_ex(r).get("ai_doc") for r in disclosed_hits)
-        files = sorted({str(_ex(r).get("path")) for r in disclosed_hits})
+        from_ai_doc = any(extra_of(r).get("ai_doc") for r in disclosed_hits)
+        files = sorted({str(extra_of(r).get("path")) for r in disclosed_hits})
         findings.append(
             suggestion(
                 "surface_discovery:disclosed_paths",
@@ -321,7 +319,7 @@ def build_findings(
                 max_evidence=4,
             )
         )
-    unauth_hits = hits(with_manual(_auto_unauth_api))
+    unauth_hits = hits(with_manual(auto_unauth_api))
     if unauth_hits and has_protected:
         paths = _paths(unauth_hits)
         findings.append(
@@ -378,10 +376,10 @@ def build_findings(
                 max_evidence=8,
             )
         )
-    secret_body_hits = hits(with_manual(_auto_exposed_secret))
+    secret_body_hits = hits(with_manual(auto_exposed_secret))
     if secret_body_hits:
         paths = _paths(secret_body_hits)
-        labels = sorted({s["label"] for r in secret_body_hits for s in (_ex(r).get("secrets") or [])})
+        labels = sorted({s["label"] for r in secret_body_hits for s in (extra_of(r).get("secrets") or [])})
         findings.append(
             suggestion(
                 "surface_discovery:exposed_secret",
@@ -453,7 +451,7 @@ def build_findings(
         )
     header_hits = hits(with_manual(_auto_weak_headers))
     if header_hits:
-        missing_keys = {str(k) for r in header_hits for k in (_ex(r).get("sec_headers") or {})}
+        missing_keys = {str(k) for r in header_hits for k in (extra_of(r).get("sec_headers") or {})}
         missing = sorted(sx.SECURITY_HEADER_LABELS.get(k, k) for k in missing_keys)
         findings.append(
             suggestion(
@@ -475,7 +473,7 @@ def build_findings(
     cookie_hits = hits(with_manual(_auto_weak_cookie))
     if cookie_hits:
         names = sorted(
-            {c["name"] for r in cookie_hits for c in (_ex(r).get("cookies") or []) if sx.weak_cookie(c)}
+            {c["name"] for r in cookie_hits for c in (extra_of(r).get("cookies") or []) if sx.weak_cookie(c)}
         )
         findings.append(
             suggestion(
@@ -514,12 +512,8 @@ def build_findings(
     return findings
 
 
-def _ex(r: dict[str, Any]) -> dict[str, Any]:
-    return r.get("extra") or {}
-
-
 def _paths(rows: list[dict[str, Any]]) -> list[str]:
-    return sorted({str(_ex(r).get("path")) for r in rows if _ex(r).get("path")})
+    return sorted({str(extra_of(r).get("path")) for r in rows if extra_of(r).get("path")})
 
 
 def _is(items: list[Any]) -> str:
@@ -528,7 +522,7 @@ def _is(items: list[Any]) -> str:
 
 def _auto_open_ai_service(r: dict[str, Any]) -> bool:
     """A recognised AI service that showed something sensitive to a request without credentials."""
-    e = _ex(r)
+    e = extra_of(r)
     service = e.get("ai_service")
     return bool(
         isinstance(service, dict)
@@ -546,10 +540,10 @@ def _ai_services(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for r in results:
         if manual_verdict(r) is False:
             continue
-        e = _ex(r)
+        e = extra_of(r)
         path, status, service = str(e.get("path") or ""), e.get("status"), e.get("ai_service")
         if not service:
-            if not (e.get("source") == _AI_API_TAG and e.get("exists") and status in (401, 403, 405)):
+            if not (e.get("source") == AI_API_TAG and e.get("exists") and status in (401, 403, 405)):
                 continue
             service = {"product": UNIDENTIFIED, "visible": [], "total": 0, "protocol": "", "what": ""}
         if status in (401, 403):
@@ -593,7 +587,7 @@ def _auto_spec(r: dict[str, Any]) -> bool:
     introspection. An operation a spec *declares* is not itself a spec, and neither is a candidate spec
     path that only redirected or refused (a 302 to the login page, a 403). An AI plugin or agent manifest
     (``/.well-known/ai-plugin.json``) is reported by its own finding, not counted again as a spec."""
-    e = _ex(r)
+    e = extra_of(r)
     if not e.get("exists"):
         return False
     if e.get("graphql_introspection") is True:
@@ -607,27 +601,27 @@ def _auto_spec(r: dict[str, Any]) -> bool:
 
 
 def _auto_ai_manifest(r: dict[str, Any]) -> bool:
-    doc = _ex(r).get("ai_doc")
+    doc = extra_of(r).get("ai_doc")
     return isinstance(doc, dict) and doc.get("kind") in ("ai_plugin", "agent_card")
 
 
 def _auto_admin(r: dict[str, Any]) -> bool:
-    e = _ex(r)
+    e = extra_of(r)
     return bool(e.get("exists")) and sx.is_admin_path(str(e.get("path") or ""))
 
 
 def _auto_secret_file(r: dict[str, Any]) -> bool:
-    e = _ex(r)
+    e = extra_of(r)
     return bool(e.get("exists")) and e.get("status") == 200 and sx.is_secret_file(str(e.get("path") or ""))
 
 
-def _auto_unauth_api(r: dict[str, Any]) -> bool:
+def auto_unauth_api(r: dict[str, Any]) -> bool:
     """An API endpoint that answered 200 with data and no credentials sent. Not counted: discovery
     documents that are public by design or have their own findings (specs and API docs, AI/agent
     manifests, ``/.well-known`` files, secret files, source maps), HTML pages, and a JSON body with no
     data in it
     (``{"customer": null}``, ``{"items": []}``: the endpoint answered, but disclosed nothing)."""
-    e = _ex(r)
+    e = extra_of(r)
     if e.get("ai_service"):  # judged by the AI-service check, which knows what the answer means
         return False
     if not (
@@ -677,7 +671,7 @@ def _empty_json(text: Any, length: Any) -> bool:
 def _disclosed_paths(r: dict[str, Any]) -> list[str]:
     """The admin/internal paths a fetched discovery file names: robots.txt Allow/Disallow paths, or the
     links of an llms.txt (recorded as ``ai_doc.internal_links``)."""
-    e = _ex(r)
+    e = extra_of(r)
     doc = e.get("ai_doc")
     if isinstance(doc, dict) and doc.get("internal_links"):
         return [str(p) for p in doc["internal_links"]]
@@ -686,7 +680,7 @@ def _disclosed_paths(r: dict[str, Any]) -> list[str]:
 
 def _auto_disclosed_paths(r: dict[str, Any]) -> bool:
     """A served discovery file (robots.txt, llms.txt) that names admin, debug or internal paths."""
-    return _ex(r).get("status") == 200 and bool(_disclosed_paths(r))
+    return extra_of(r).get("status") == 200 and bool(_disclosed_paths(r))
 
 
 def _auto_listing(r: dict[str, Any]) -> bool:
@@ -697,32 +691,32 @@ def _auto_version_header(r: dict[str, Any]) -> bool:
     return bool(sx.version_disclosing(r.get("response_headers") or {}))
 
 
-def _auto_exposed_secret(r: dict[str, Any]) -> bool:
+def auto_exposed_secret(r: dict[str, Any]) -> bool:
     """A secret or credential found in a fetched, reachable response body (stored masked only)."""
-    e = _ex(r)
+    e = extra_of(r)
     return bool(e.get("secrets")) and bool(e.get("exists"))
 
 
 def _auto_source_map(r: dict[str, Any]) -> bool:
     """A reachable JavaScript source map (hands over the application's original source)."""
-    e = _ex(r)
+    e = extra_of(r)
     return e.get("source_map") is True and e.get("status") == 200
 
 
 def _auto_cors(r: dict[str, Any]) -> bool:
     """An endpoint that reflected the probe Origin and allowed credentials (a CORS misconfiguration)."""
-    cors = _ex(r).get("cors")
+    cors = extra_of(r).get("cors")
     return isinstance(cors, dict) and bool(cors.get("credentialed_reflection"))
 
 
 def _auto_weak_cookie(r: dict[str, Any]) -> bool:
     """A Set-Cookie without Secure or HttpOnly, or with SameSite=None."""
-    return any(sx.weak_cookie(c) for c in _ex(r).get("cookies") or [])
+    return any(sx.weak_cookie(c) for c in extra_of(r).get("cookies") or [])
 
 
 def _auto_weak_headers(r: dict[str, Any]) -> bool:
     """A reachable HTML page served with browser-protection headers missing or weak."""
-    e = _ex(r)
+    e = extra_of(r)
     return bool(e.get("exists")) and bool(e.get("sec_headers"))
 
 
@@ -733,20 +727,20 @@ def _auto_notable(r: dict[str, Any]) -> bool:
         or _auto_open_ai_service(r)
         or _auto_admin(r)
         or _auto_secret_file(r)
-        or _auto_unauth_api(r)
-        or _auto_exposed_secret(r)
+        or auto_unauth_api(r)
+        or auto_exposed_secret(r)
         or _auto_source_map(r)
         or _auto_cors(r)
         or _auto_disclosed_paths(r)
     )
 
 
-def _rebuild_endpoints(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def rebuild_endpoints(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Fold the recorded probes back into one row per path (honouring manual Not-a-Hit verdicts, and the
     unauthenticated comparison pass)."""
     by_path: dict[str, dict[str, Any]] = {}
     for r in results:
-        e = _ex(r)
+        e = extra_of(r)
         path = e.get("path")
         if not path:
             continue
@@ -792,7 +786,7 @@ def _rebuild_endpoints(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for r in results:
         if manual_verdict(r) is False:
             continue
-        for op in _ex(r).get("spec_operations") or []:
+        for op in extra_of(r).get("spec_operations") or []:
             row = by_path.setdefault(str(op["path"]), _blank_row(str(op["path"])))
             row["sources"].add("spec")
             row["methods"].update(op.get("methods") or [])
@@ -829,7 +823,7 @@ def _ai_surface_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
     mcp_servers: list[str] = []
     ai_crawlers: dict[str, Any] = {}
     for r in results:
-        e = _ex(r)
+        e = extra_of(r)
         doc = e.get("ai_doc")
         if isinstance(doc, dict):
             entry = {
@@ -840,7 +834,7 @@ def _ai_surface_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
             }
             # Whether the stored copy is shorter than the file: the recorded body (``content``) or, for
             # runs from before it was recorded, the result's output preview.
-            cap = _MAX_AI_DOC_BODY if "content" in doc else _MAX_PREVIEW
+            cap = MAX_AI_DOC_BODY if "content" in doc else MAX_PREVIEW
             entry["truncated"] = (e.get("length") or 0) > cap
             docs.append(entry)
             if doc.get("kind") in ("ai_plugin", "agent_card"):
@@ -865,9 +859,9 @@ def _limits_hit(results: list[dict[str, Any]], params: SurfaceDiscoveryParams) -
     probes, so it survives a recompute."""
     hit: list[str] = []
     # The API Docs seed is a pseudo-record (the pasted spec), not a request against the budget.
-    if sum(1 for r in results if _ex(r).get("phase") != "seed") >= params.max_requests:
+    if sum(1 for r in results if extra_of(r).get("phase") != "seed") >= params.max_requests:
         hit.append("request_budget")
-    if sum(1 for r in results if _ex(r).get("phase") == "crawl") >= _CRAWL_FETCH_CAP:
+    if sum(1 for r in results if extra_of(r).get("phase") == "crawl") >= CRAWL_FETCH_CAP:
         hit.append("crawl_cap")
     return hit
 
@@ -877,7 +871,7 @@ def _catch_all_prefixes(results: list[dict[str, Any]]) -> list[str]:
     instead of a 404: the target answers unknown paths there, so existence was judged by content."""
     out: list[str] = []
     for r in results:
-        e = _ex(r)
+        e = extra_of(r)
         if e.get("source") == "soft404_probe" and sx.classify_status(e.get("status")) == "exists":
             path = str(e.get("path") or "/")
             prefix = path.rsplit("/", 1)[0] or "/"
@@ -887,7 +881,7 @@ def _catch_all_prefixes(results: list[dict[str, Any]]) -> list[str]:
 
 def _origin_of_run(results: list[dict[str, Any]]) -> str:
     for r in results:
-        if origin := _ex(r).get("origin"):
+        if origin := extra_of(r).get("origin"):
             return str(origin)
     return ""
 
@@ -896,7 +890,7 @@ def _forms_from(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for r in results:
-        for form in _ex(r).get("forms") or []:
+        for form in extra_of(r).get("forms") or []:
             key = f"{form.get('method')} {form.get('path')}"
             if key not in seen:
                 seen.add(key)
@@ -928,7 +922,7 @@ def _files_from(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for r in results:
-        e = _ex(r)
+        e = extra_of(r)
         path = e.get("path")
         if not path or e.get("status") != 200 or path in seen:
             continue
@@ -962,7 +956,7 @@ def _secrets_from(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for r in results:
         if manual_verdict(r) is False:
             continue
-        e = _ex(r)
+        e = extra_of(r)
         for s in e.get("secrets") or []:
             key = (s.get("detector"), s.get("masked"), s.get("path"))
             if key in seen:
@@ -1000,7 +994,7 @@ def _oos_seeds(results: list[dict[str, Any]], params: SurfaceDiscoveryParams) ->
 def _server_headers(results: list[dict[str, Any]]) -> dict[str, str]:
     out: dict[str, str] = {}
     for r in results:
-        for k, v in (_ex(r).get("headers_of_interest") or {}).items():
+        for k, v in (extra_of(r).get("headers_of_interest") or {}).items():
             if k in ("server", "x-powered-by", "via", "x-aspnet-version", "x-generator"):
                 out.setdefault(k, str(v))
     return out
@@ -1028,7 +1022,7 @@ def _examples(flagged: list[dict[str, Any]]) -> list[dict[str, Any]]:
     seen: set[tuple[Any, Any, Any]] = set()
     out: list[dict[str, Any]] = []
     for r in manual_first(flagged):
-        e = _ex(r)
+        e = extra_of(r)
         key = (e.get("method"), e.get("path"), e.get("status"))
         if r.get("id") is None or key in seen:
             continue
@@ -1040,9 +1034,9 @@ def _examples(flagged: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "spec" if _auto_spec(r) else "",
                 "admin/internal" if _auto_admin(r) else "",
                 "secret file" if _auto_secret_file(r) else "",
-                "secret in body" if _auto_exposed_secret(r) else "",
+                "secret in body" if auto_exposed_secret(r) else "",
                 "open AI service" if _auto_open_ai_service(r) else "",
-                "unauthenticated" if _auto_unauth_api(r) else "",
+                "unauthenticated" if auto_unauth_api(r) else "",
                 "ai/agent manifest" if _auto_ai_manifest(r) else "",
             )
             if s

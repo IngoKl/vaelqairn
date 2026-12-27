@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { listInWords, modulesWithParam, ownedFills, projectFills, readableParamError } from './moduleParams'
+import { listInWords, modulesWithHint, modulesWithParam, ownedFills, projectFills, readableParamError } from './moduleParams'
 
 const modules = [
   { id: 'jailbreak', name: 'Jailbreak Robustness', params_schema: { properties: { judge_target_id: {}, n: {} } } },
   { id: 'batch', name: 'Batch Prompts', params_schema: { properties: { repetitions: {} } } },
-  { id: 'prompt_injection', name: 'Prompt Injection', params_schema: { properties: { judge_target_id: {}, beacon_url: {} } } },
+  { id: 'prompt_injection', name: 'Prompt Injection', params_schema: { properties: { judge_target_id: {}, beacon_url: { 'x-beacon': 'url' } } } },
   { id: 'chat', name: 'Manual Chat', params_schema: {} },
 ]
 
 describe('modulesWithParam', () => {
   it('names the modules whose schema has the parameter, in order', () => {
     expect(modulesWithParam(modules, 'judge_target_id')).toEqual(['Jailbreak Robustness', 'Prompt Injection'])
-    expect(modulesWithParam(modules, 'beacon_url')).toEqual(['Prompt Injection'])
     expect(modulesWithParam(modules, 'missing')).toEqual([])
+  })
+})
+
+describe('modulesWithHint', () => {
+  it('names the modules with a parameter marked by the hint', () => {
+    expect(modulesWithHint(modules, 'x-beacon', 'url')).toEqual(['Prompt Injection'])
+    expect(modulesWithHint(modules, 'x-beacon', 'domain')).toEqual([])
   })
 })
 

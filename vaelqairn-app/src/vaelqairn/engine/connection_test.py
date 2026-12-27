@@ -10,7 +10,6 @@ import httpx
 
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.engine.launch import LaunchError, build_connector
-from vaelqairn.registry import not_installed
 from vaelqairn.schemas import TargetTestOut
 from vaelqairn.scope import Scope
 from vaelqairn.secrets import missing_env, missing_env_message
@@ -35,8 +34,6 @@ async def run_connection_test(
         connector = build_connector({"connector_type": connector_type, "config": config}, timeout_s)
     except LaunchError as e:
         return TargetTestOut(error=str(e))
-    except KeyError:
-        return TargetTestOut(error=not_installed(connector_type))
     kind = kind or default_kind(connector_type)
     session = ConnectorSession(connector, transport=transport, scope=scope)
     out = TargetTestOut(warnings=connector.config_warnings() if kind in CONVERSATIONAL else [])
@@ -46,7 +43,7 @@ async def run_connection_test(
                 # Inspect the server instead of sending a chat message. The inspection is its health
                 # check; system info only once the server answered (an unreachable server would
                 # otherwise be tried, and time out, once per step).
-                out.mcp = await session.mcp_inspect()
+                out.mcp = await session.inspect()
                 if isinstance(out.mcp, dict) and out.mcp.get("ok") is False:
                     out.error = str(out.mcp.get("error") or "Inspection failed")
                 else:

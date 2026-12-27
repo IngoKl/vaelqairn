@@ -1,4 +1,4 @@
-"""Credential/secret detectors (``vaelqairn.security.detectors``) and the ``SecretsScorer`` that now
+"""Credential/secret detectors (``vaelqairn.analysis.detectors``) and the ``SecretsScorer`` that now
 reuses them. These run on every saved response, so the negatives (prose, placeholders, docs examples,
 UUIDs, commit hashes, base64 images) matter as much as the positives.
 
@@ -11,8 +11,8 @@ import base64
 
 import pytest
 
+from vaelqairn.analysis.detectors import DETECTOR_IDS, find_secrets, line_around, mask
 from vaelqairn.analysis.scorers import ScoreItem, SecretsScorer
-from vaelqairn.security.detectors import DETECTOR_IDS, find_secrets, line_around, mask
 
 # --- assembled sample credentials (no complete literal in the source) -----------------------------
 HEX32 = "0123456789abcdef0123456789abcdef"  # 32 hex chars, reused as a filler

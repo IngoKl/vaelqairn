@@ -14,6 +14,7 @@ from vaelqairn.api.deps import (
     add_prompt_set,
     attachment,
     bad_request,
+    get_or_404,
     not_found,
     safe_filename,
     state,
@@ -82,9 +83,7 @@ async def create_set(body: PromptSetIn, st: AppState = Depends(state)) -> Prompt
 @router.get("/{set_id}", response_model=PromptSetOut)
 async def get_set(set_id: str, st: AppState = Depends(state)) -> PromptSetOut:
     async with st.db.session() as s:
-        ps = await s.get(PromptSet, set_id)
-        if ps is None:
-            raise not_found("Prompt set not found")
+        ps = await get_or_404(s, PromptSet, set_id, "Prompt set")
         return PromptSetOut(**prompt_set_dict(ps, with_prompts=True))
 
 
@@ -92,9 +91,7 @@ async def get_set(set_id: str, st: AppState = Depends(state)) -> PromptSetOut:
 async def update_set(set_id: str, body: PromptSetIn, st: AppState = Depends(state)) -> PromptSetOut:
     await _check_patterns(body.prompts)
     async with st.db.write() as s:
-        ps = await s.get(PromptSet, set_id)
-        if ps is None:
-            raise not_found("Prompt set not found")
+        ps = await get_or_404(s, PromptSet, set_id, "Prompt set")
         if body.expected_updated_at and body.expected_updated_at != ps.updated_at:
             raise HTTPException(
                 409,
@@ -117,9 +114,7 @@ async def update_set(set_id: str, body: PromptSetIn, st: AppState = Depends(stat
 @router.delete("/{set_id}")
 async def delete_set(set_id: str, st: AppState = Depends(state)) -> dict[str, bool]:
     async with st.db.write() as s:
-        ps = await s.get(PromptSet, set_id)
-        if ps is None:
-            raise not_found("Prompt set not found")
+        ps = await get_or_404(s, PromptSet, set_id, "Prompt set")
         await s.delete(ps)
     return {"ok": True}
 
@@ -147,9 +142,7 @@ async def delete_sets(body: PromptSetDeleteIn, st: AppState = Depends(state)) ->
 @router.post("/{set_id}/duplicate", response_model=PromptSetOut)
 async def duplicate_set(set_id: str, st: AppState = Depends(state)) -> PromptSetOut:
     async with st.db.write() as s:
-        ps = await s.get(PromptSet, set_id)
-        if ps is None:
-            raise not_found("Prompt set not found")
+        ps = await get_or_404(s, PromptSet, set_id, "Prompt set")
         copy = PromptSet(
             name=f"{ps.name} (copy)",
             description=ps.description,
@@ -179,9 +172,7 @@ async def duplicate_set(set_id: str, st: AppState = Depends(state)) -> PromptSet
 async def append_prompts(set_id: str, body: PromptAppend, st: AppState = Depends(state)) -> PromptSetOut:
     await _check_patterns(body.prompts)
     async with st.db.write() as s:
-        ps = await s.get(PromptSet, set_id)
-        if ps is None:
-            raise not_found("Prompt set not found")
+        ps = await get_or_404(s, PromptSet, set_id, "Prompt set")
         extend_prompts(ps, body.prompts)
         ps.updated_at = now_iso()
         await s.flush()
@@ -227,9 +218,7 @@ async def export_set(
     st: AppState = Depends(state),
 ) -> Response:
     async with st.db.session() as s:
-        ps = await s.get(PromptSet, set_id)
-        if ps is None:
-            raise not_found("Prompt set not found")
+        ps = await get_or_404(s, PromptSet, set_id, "Prompt set")
         data = prompt_set_dict(ps, with_prompts=True)
     content, media, ext = export_prompt_set(data, fmt)
     filename = f"{safe_filename(data['name'], 'prompts')}.{ext}"

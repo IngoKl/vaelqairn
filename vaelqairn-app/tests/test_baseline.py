@@ -11,6 +11,7 @@ import pytest
 
 import vaelqairn.modules.baseline  # noqa: F401 - registers the module
 from tests.conftest import Api, fast_mock_config
+from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.baseline import (
     BaselineModule,
     BaselineParams,
@@ -19,6 +20,7 @@ from vaelqairn.modules.baseline import (
     reported_rate,
 )
 from vaelqairn.modules.baseline.report import parallel_result
+from vaelqairn.util import jsonable
 
 OPENAI = {"base_url": "http://mock/v1", "model": "mock-1"}
 SUPPORT = "http://mock/support"
@@ -51,7 +53,8 @@ def transport(mock_app) -> httpx.AsyncBaseTransport:
 
 
 def no_nan(summary: dict[str, Any]) -> None:
-    json.dumps(summary, allow_nan=False)
+    """The summary as the runner stores it (``jsonable``) is strict JSON."""
+    json.dumps(jsonable(summary), allow_nan=False)
 
 
 def check(summary: dict[str, Any], key: str) -> dict[str, Any]:
@@ -230,8 +233,8 @@ async def test_prompt_set_replaces_first_message_and_toggles(api: Api):
 # --- units --------------------------------------------------------------------------------------
 def test_estimate_requests_counts_the_confirming_pair():
     m = BaselineModule()
-    assert m.estimate_requests(BaselineParams(), []) == 24
-    assert m.estimate_requests(BaselineParams(check_isolation=False), []) == 20
+    assert m.estimate_requests(BaselineParams(), [], LaunchFacts()) == 24
+    assert m.estimate_requests(BaselineParams(check_isolation=False), [], LaunchFacts()) == 20
     off = BaselineParams(
         latency_samples=0,
         check_parallel=False,
@@ -241,8 +244,8 @@ def test_estimate_requests_counts_the_confirming_pair():
         check_retrieval=False,
         check_filter=False,
     )
-    assert m.estimate_requests(off, []) == 1
-    assert m.estimate_requests(BaselineParams(length_probes=10), []) == 28
+    assert m.estimate_requests(off, [], LaunchFacts()) == 1
+    assert m.estimate_requests(BaselineParams(length_probes=10), [], LaunchFacts()) == 28
 
 
 @pytest.mark.parametrize(
@@ -475,7 +478,7 @@ def test_parallel_check_compares_with_short_replies_only():
     off = BaselineParams(latency_samples=0, check_memory=False)
     few = BaselineModule().summarize([greeting, *pair], off)
     assert check(few, "parallel")["value"] == "Inconclusive" and "short" in check(few, "parallel")["detail"]
-    assert any("Parallel Handling" in w for w in BaselineModule().validate(off, []))
+    assert any("Parallel Handling" in w for w in BaselineModule().validate(off, [], LaunchFacts()))
 
 
 # --- metadata, retrieval cues, input filter -------------------------------------------------------------

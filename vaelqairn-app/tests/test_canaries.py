@@ -317,19 +317,6 @@ async def test_repeated_canary_id_gets_a_new_one(api: Api):
 OPENAI = {"base_url": "http://mock/v1", "model": "mock-1"}
 
 
-async def test_canaries_for_run_reads_project_canaries(api: Api):
-    t = await api.target("openai_chat", OPENAI)
-    p = await api.post("/api/projects", {"name": "P"})
-    await api.client.put(f"/api/projects/{p['id']}/canaries", json={"canaries": [{"value": "ZEBRA-4711"}]})
-    ps = await api.prompt_set(["Hi"])
-    run = await api.run("batch", t["id"], ps["id"], project_id=p["id"])
-    db = api.app.state.vq.db
-    async with db.session() as s:
-        planted = await canaries.for_run(s, run["id"])
-        assert [c["value"] for c in planted] == ["ZEBRA-4711"]
-        assert await canaries.for_run(s, "no-such-run") == []
-
-
 async def test_canary_rescan_matches_in_a_worker_thread(api: Api, monkeypatch):
     t = await api.target("openai_chat", OPENAI)
     ps = await api.prompt_set(["say CANARY-XYZ-123", "hello"])

@@ -398,7 +398,7 @@ MAX_IDS = 10_000
 class PromptSetDeleteIn(Strict):
     """Prompt sets to delete at once (e.g. every installed test data pack)."""
 
-    ids: list[str] = Field(min_length=1, max_length=10_000)
+    ids: list[str] = Field(min_length=1, max_length=MAX_IDS)
 
 
 # --- runs ------------------------------------------------------------------------------------
@@ -480,9 +480,6 @@ class RunCreate(Strict):
     notes: str = ""
     #: The project the run belongs to; empty: the "General" project.
     project_id: str | None = None
-    #: Filled by the server at launch: the knowledge entries that filled ``{{kb.*}}`` variables
-    #: (``"kb.<name>"``) and ``x-knowledge`` parameters (``"param:<name>"``), recorded with the run.
-    knowledge: dict[str, Any] = Field(default_factory=dict)
     #: Filled by the server for a run of an Autopilot session on a web application: the session's own scope, which
     #: the run keeps to as well as the project's. It can only narrow.
     scope: SessionScope | None = None
@@ -574,7 +571,7 @@ class RunEstimate(BaseModel):
 
 class RunPatch(Strict):
     name: str | None = Field(default=None, max_length=RUN_NAME_MAX)
-    tags: list[str] | None = None
+    tags: SortedTags | None = None
     notes: str | None = None
     #: Move the run (with its report membership, findings and notes) to this project.
     project_id: str | None = None
@@ -585,8 +582,6 @@ class RunPatch(Strict):
 class RunOut(BaseModel):
     id: str
     project_id: str | None = None
-    #: Only on the run detail (``GET /runs/{id}``).
-    project_name: str | None = None
     name: str
     module: str
     status: str
@@ -1027,6 +1022,53 @@ class FindingIn(Strict):
     )
 
 
+class FindingPatch(Strict):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    severity: Severity | None = None
+    category: str | None = None
+    status: FindingStatus | None = None
+    description: str | None = None
+    recommendation: str | None = None
+    atlas: list[str] | None = Field(default=None, description="MITRE ATLAS technique ids; [] clears them")
+    agentic: list[str] | None = Field(default=None, description="OWASP Agentic ids; [] clears them")
+    cvss_vector: str | None = Field(default=None, max_length=300, description='"" removes it')
+    cvss_score: float | None = Field(default=None, ge=0, le=10, description="For a 4.0 vector")
+
+
+class FindingOut(BaseModel):
+    id: str
+    title: str
+    severity: str
+    category: str | None
+    status: str
+    description: str
+    recommendation: str
+    project_id: str | None = None
+    run_id: str | None
+    run_name: str | None = None
+    target_name: str | None
+    #: The surface of the target the evidence came from, when it is not the primary.
+    surface_name: str | None = None
+    module: str | None
+    #: MITRE ATLAS technique ids (``taxonomy/atlas.py``).
+    atlas: list[str] = Field(default_factory=list)
+    agentic: list[str] = Field(default_factory=list)
+    cvss_vector: str = ""
+    cvss_score: float | None = None
+    attachments: list[dict[str, Any]] = Field(default_factory=list)
+    evidence: list[dict[str, Any]]
+    source: str
+    created_at: str
+    updated_at: str
+    via: str | None = Field(
+        default=None, description="In project listings: 'run' (recorded for one of its runs) or 'project'"
+    )
+
+
+class ProjectFindingsIn(Strict):
+    finding_ids: list[str] = Field(..., min_length=1, max_length=MAX_IDS)
+
+
 # --- notes ---------------------------------------------------------------------------------------
 class NoteIn(Strict):
     title: str = Field(default="", max_length=300, description="Empty: the first line of the text")
@@ -1075,10 +1117,6 @@ class NoteOut(BaseModel):
 
 
 # --- knowledge -----------------------------------------------------------------------------------
-#: Knowledge kinds and statuses, as ``vaelqairn.knowledge`` defines them.
-KnowledgeKindIn = KnowledgeKind
-
-
 class KnowledgeSource(BaseModel):
     run_id: str | None = None
     result_id: DbInt | None = None
@@ -1090,7 +1128,7 @@ class KnowledgeSource(BaseModel):
 
 class KnowledgeIn(Strict):
     project_id: str
-    kind: KnowledgeKindIn = "fact"
+    kind: KnowledgeKind = "fact"
     name: str = Field(default="", max_length=80, description="Template name; empty: made from the label")
     label: str = Field(default="", max_length=300)
     values: list[str] = Field(..., min_length=1, max_length=200)
@@ -1102,14 +1140,14 @@ class KnowledgeIn(Strict):
     target_id: str | None = None
     source: KnowledgeSource = Field(default_factory=KnowledgeSource)
     notes: str = Field(default="", max_length=20_000)
-    tags: list[str] = Field(default_factory=list, max_length=50)
+    tags: Tags = Field(default_factory=list, max_length=50)
     meta: dict[str, Any] = Field(default_factory=dict)
 
 
 class KnowledgePatch(Strict):
     """Fields left out stay."""
 
-    kind: KnowledgeKindIn | None = None
+    kind: KnowledgeKind | None = None
     name: str | None = Field(default=None, max_length=80)
     label: str | None = Field(default=None, max_length=300)
     values: list[str] | None = Field(default=None, min_length=1, max_length=200)
@@ -1121,7 +1159,7 @@ class KnowledgePatch(Strict):
     in_report: bool | None = None
     target_id: str | None = None
     notes: str | None = Field(default=None, max_length=20_000)
-    tags: list[str] | None = Field(default=None, max_length=50)
+    tags: Tags | None = Field(default=None, max_length=50)
     meta: dict[str, Any] | None = None
     #: The ``updated_at`` the editor loaded: an item changed since is refused (409), so a second tab's
     #: save is not silently overwritten. Empty: no check.
@@ -1192,53 +1230,6 @@ class SearchOut(BaseModel):
     hits: list[SearchHit]
 
 
-class FindingPatch(Strict):
-    title: str | None = Field(default=None, min_length=1, max_length=300)
-    severity: Severity | None = None
-    category: str | None = None
-    status: FindingStatus | None = None
-    description: str | None = None
-    recommendation: str | None = None
-    atlas: list[str] | None = Field(default=None, description="MITRE ATLAS technique ids; [] clears them")
-    agentic: list[str] | None = Field(default=None, description="OWASP Agentic ids; [] clears them")
-    cvss_vector: str | None = Field(default=None, max_length=300, description='"" removes it')
-    cvss_score: float | None = Field(default=None, ge=0, le=10, description="For a 4.0 vector")
-
-
-class FindingOut(BaseModel):
-    id: str
-    title: str
-    severity: str
-    category: str | None
-    status: str
-    description: str
-    recommendation: str
-    project_id: str | None = None
-    run_id: str | None
-    run_name: str | None = None
-    target_name: str | None
-    #: The surface of the target the evidence came from, when it is not the primary.
-    surface_name: str | None = None
-    module: str | None
-    #: MITRE ATLAS technique ids (``security/atlas.py``).
-    atlas: list[str] = Field(default_factory=list)
-    agentic: list[str] = Field(default_factory=list)
-    cvss_vector: str = ""
-    cvss_score: float | None = None
-    attachments: list[dict[str, Any]] = Field(default_factory=list)
-    evidence: list[dict[str, Any]]
-    source: str
-    created_at: str
-    updated_at: str
-    via: str | None = Field(
-        default=None, description="In project listings: 'run' (recorded for one of its runs) or 'project'"
-    )
-
-
-class ProjectFindingsIn(Strict):
-    finding_ids: list[str] = Field(..., min_length=1, max_length=MAX_IDS)
-
-
 # --- chat ------------------------------------------------------------------------------------
 class ChatSessionIn(Strict):
     target_id: str
@@ -1304,6 +1295,8 @@ class ModuleInfo(BaseModel):
     side_effects: bool = False
     #: It checks a helper model (a judge), not a system under test.
     tests_helper: bool = False
+    #: Its rate is a share of things done right, so a higher one is the better (``EvalModule.higher_is_better``).
+    higher_is_better: bool = False
     #: The depths that make a difference for it (``vaelqairn.depth``).
     depths: list[Depth] = Field(default_factory=lambda: ["standard"])
 
@@ -1339,8 +1332,6 @@ class MetaOut(BaseModel):
     connectors: list[ConnectorInfo]
     modules: list[ModuleInfo]
     plugins: list[PluginStatus]
-    run_options_schema: dict[str, Any]
-    target_defaults_schema: dict[str, Any]
     #: OWASP LLM categories by id (2025 edition), and where each continues in the 2026 edition.
     owasp: dict[str, str] = Field(default_factory=dict)
     owasp_2026: dict[str, str] = Field(default_factory=dict)

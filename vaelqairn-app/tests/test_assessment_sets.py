@@ -199,7 +199,7 @@ async def test_saving_replaces_by_name_and_deletes(api: Api):
     assert first["id"] == second["id"] and "replaced" in second["notes"][0]
     assert [s["name"] for s in await api.get(SETS)] == ["A"]
     r = await api.client.delete(f"{SETS}/{first['id']}")
-    assert r.status_code == 204 and await api.get(SETS) == []
+    assert r.json() == {"ok": True} and await api.get(SETS) == []
     await api.post(SETS, {"name": "no marker"}, expect=400)
     await api.post(SETS, {**data, "vaelqairn_assessment_set": 2}, expect=400)
     await api.post(SETS, {**data, "modules": []}, expect=400)

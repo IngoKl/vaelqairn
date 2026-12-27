@@ -7,16 +7,15 @@ import base64
 import html
 from typing import Any
 
-from vaelqairn import __version__
 from vaelqairn.attachments import IMAGE_TYPES
 from vaelqairn.export.report.content import (
     KNOWLEDGE_INTRO,
     MANUAL_FIELDS,
-    MAX_EVIDENCE,
     MAX_MANUAL_CHARS,
-    MAX_TABLE_COLS,
     MAX_TABLE_ROWS,
+    NO_RUNS,
     SEVERITY_NOTE,
+    UNLIMITED_ROWS,
     ResultsMode,
     Row,
     Run,
@@ -30,27 +29,28 @@ from vaelqairn.export.report.content import (
     canary_result,
     classification_lines,
     clip,
-    columns,
-    count_text,
-    cvss_cell,
+    coverage_rows,
     engagement_facts,
+    evidence_facts,
+    evidence_head,
+    evidence_left,
     evidence_runs,
-    exchanges,
+    finding_rows,
     finding_status,
-    fmt_date,
     fmt_value,
-    headline,
     humanize,
     knowledge_rows,
     launch_warnings,
     model_name,
     module_metrics,
+    module_params,
     no_findings,
     note_meta,
     open_findings,
-    recorded,
+    overview_rows,
+    plain_evidence,
+    report_byline,
     report_partial_note,
-    request_health,
     result_rows,
     results_for,
     results_label,
@@ -60,20 +60,21 @@ from vaelqairn.export.report.content import (
     run_bits,
     run_lines,
     run_meta,
+    settings_pairs,
     severity_counts,
     severity_label,
     summary_headline,
+    table_view,
+    target_names,
     tidy_rows,
     usage_intro,
     usage_rows,
-    version_text,
     visible_controls,
 )
 from vaelqairn.export.report.note_html import note_html
 from vaelqairn.notes import body_for_report
-from vaelqairn.registry import module_label
-from vaelqairn.security.owasp import report_label
-from vaelqairn.util import now_iso, plural
+from vaelqairn.taxonomy.owasp import report_label
+from vaelqairn.util import plural
 
 CSS = """
 :root{--fg:#1d1d24;--muted:#626270;--line:#e3e3ea;--soft:#f5f5f9;--accent:#4f46e5;--ok:#15803d;--warn:#a16207;--err:#b91c1c}
@@ -135,12 +136,10 @@ def _e(v: Any) -> str:
 def _table_html(rows: list[Row], *, limit: int = MAX_TABLE_ROWS, text_cols: tuple[str, ...] = ()) -> str:
     if not rows:
         return '<p class="muted small">No rows.</p>'
-    cols = columns(rows[:limit])
-    hidden = len(cols) - MAX_TABLE_COLS
-    cols = cols[:MAX_TABLE_COLS]
+    cols, shown, left_out = table_view(rows, limit)
     head = "".join(f"<th>{_e(humanize(c))}</th>" for c in cols)
     body = []
-    for r in rows[:limit]:
+    for r in shown:
         cells = []
         for c in cols:
             v = r.get(c)
@@ -152,24 +151,12 @@ def _table_html(rows: list[Row], *, limit: int = MAX_TABLE_ROWS, text_cols: tupl
             text = _e(v if c in text_cols and isinstance(v, str) else fmt_value(c, v))
             cells.append(f'<td class="{cls}">{text}</td>')
         body.append(f"<tr>{''.join(cells)}</tr>")
-    notes = []
-    if len(rows) > limit:
-        notes.append(f"first {limit} of {len(rows):,} rows")
-    if hidden > 0:
-        notes.append(f"{plural(hidden, 'more column')} omitted")
-    note = (
-        f'<p class="muted small">{_e("; ".join(notes))} — the full data is in the ZIP export.</p>'
-        if notes
-        else ""
-    )
+    note = f'<p class="muted small">{_e(left_out)}</p>' if left_out else ""
     return f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>{note}'
 
 
-def _kv_html(data: dict[str, Any]) -> str:
-    items = "".join(
-        f"<div><dt>{_e(humanize(k))}</dt><dd>{_e(fmt_value(k, v) if v not in (None, '') else '—')}</dd></div>"
-        for k, v in data.items()
-    )
+def _kv_html(pairs: list[tuple[str, str]]) -> str:
+    items = "".join(f"<div><dt>{_e(k)}</dt><dd>{_e(v)}</dd></div>" for k, v in pairs)
     return f'<dl class="meta kv">{items}</dl>'
 
 
@@ -198,7 +185,6 @@ def render_html(  # noqa: PLR0913  one argument per section of the report
     for the report) a knowledge section after the findings. ``files``: the bytes of the findings' images
     by attachment id, embedded in the page. ``findings_only`` leaves out each run's own section, the
     canaries and the usage."""
-    total_requests = sum(exchanges(run, res) for run, res in runs)
     parts: list[str] = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
@@ -207,13 +193,7 @@ def render_html(  # noqa: PLR0913  one argument per section of the report
     ]
     if project.get("description"):
         parts.append(f'<p class="lead">{_e(project["description"])}</p>')
-    parts.append(
-        f'<p class="muted small">{plural(len(runs), "run")} · {count_text(total_requests, "recorded exchange")}'
-        " · generated "
-        f"{_e(fmt_date(now_iso()))} with Vaelqairn {_e(__version__)}"
-        + (f" · tags: {_e(', '.join(project['tags']))}" if project.get("tags") else "")
-        + "</p>"
-    )
+    parts.append(f'<p class="muted small">{_e(report_byline(project, runs))}</p>')
     parts.append(_engagement_html(project))
     parts.append(_summary_html(runs, findings))
     if applications:
@@ -230,9 +210,9 @@ def render_html(  # noqa: PLR0913  one argument per section of the report
     if not findings_only and usage and usage.get("targets"):
         parts.append('<h3 id="usage">Usage</h3>')
         parts.append(f'<p class="muted">{_e(usage_intro(usage))}</p>')
-        parts.append(_table_html_simple(usage_rows(usage)))
+        parts.append(_table_html(usage_rows(usage), limit=UNLIMITED_ROWS))
 
-    names = {t["target_id"]: t["name"] for t in (usage or {}).get("targets") or [] if t.get("target_id")}
+    names = target_names(usage)
     for i, (run, results) in enumerate([] if findings_only else runs, start=1):
         parts.append(_run_html(i, run, results, results_mode, names))
 
@@ -285,32 +265,33 @@ def _summary_html(runs: list[tuple[Run, list[Row]]], findings: list[Row] | None)
                 f'<span class="chip" style="color:{SEV_COLOR.get(s, "#333")}">{_e(severity_label(s))}: {n}</span>'
                 for s, n in severity_counts(open_f)
             )
-            retested = any(retest_label(f) for f in open_f)
-            scored = any(cvss_cell(f) for f in open_f)
+            table = finding_rows(open_f)
+            head = "".join(f"<th>{_e(humanize(k))}</th>" for k in table[0])
             rows = "".join(
-                f'<tr><td><a href="#f{i}">F{i}</a></td>'
-                f'<td style="color:{SEV_COLOR.get(f["severity"], "#333")};font-weight:600">'
-                f"{_e(severity_label(f['severity']))}</td>"
-                + (f'<td class="num">{_e(cvss_cell(f) or "—")}</td>' if scored else "")
-                + f'<td><a href="#f{i}">{_e(f["title"])}</a></td><td>{_e(finding_status(f))}</td>'
-                + (f"<td>{_e(retest_label(f) or 'Not Retested')}</td>" if retested else "")
-                + "</tr>"
-                for i, f in enumerate(open_f, start=1)
+                "<tr>" + "".join(_finding_cell(i, f, k, v) for k, v in row.items()) + "</tr>"
+                for i, (f, row) in enumerate(zip(open_f, table, strict=True), start=1)
             )
             if outcomes := retest_summary(open_f):
                 out.append(f"<p><b>{_e(outcomes)}</b></p>")
             out.append(
-                f'<div class="chips">{chips}</div><div class="table-wrap"><table><thead><tr><th>ID</th>'
-                "<th>Severity</th>"
-                + ("<th>CVSS</th>" if scored else "")
-                + "<th>Finding</th><th>Status</th>"
-                + ("<th>Retest</th>" if retested else "")
-                + f'</tr></thead><tbody>{rows}</tbody></table></div><p class="muted small">{_e(SEVERITY_NOTE)}</p>'
+                f'<div class="chips">{chips}</div><div class="table-wrap"><table><thead><tr>{head}'
+                f'</tr></thead><tbody>{rows}</tbody></table></div><p class="muted small">{_e(SEVERITY_NOTE)}</p>'
             )
     if only:
         limits = "".join(f"<li>{_e(x)}</li>" for x in assessment_limits(only, findings))
         out.append(f"<h3>Limits</h3><ul>{limits}</ul>")
     return "".join(out)
+
+
+def _finding_cell(i: int, finding: Row, column: str, value: str) -> str:
+    """One cell of the summary's findings table: the id and the title link to the finding."""
+    if column in ("id", "finding"):
+        return f'<td><a href="#f{i}">{_e(value)}</a></td>'
+    if column == "severity":
+        return (
+            f'<td style="color:{SEV_COLOR.get(finding["severity"], "#333")};font-weight:600">{_e(value)}</td>'
+        )
+    return f'<td class="num">{_e(value)}</td>' if column == "CVSS" else f"<td>{_e(value)}</td>"
 
 
 def _run_list_html(runs: list[tuple[Run, list[Row]]]) -> str:
@@ -325,34 +306,34 @@ def _run_list_html(runs: list[tuple[Run, list[Row]]]) -> str:
     )
 
 
+#: Columns of the overview that hold figures.
+_OVERVIEW_FIGURES = ("#", "exchanges", "failed", "blocked")
+
+
 def _overview_html(runs: list[tuple[Run, list[Row]]]) -> str:
-    """One row per run: name (linked to its section), module, target and model, status, exchanges,
-    failed share and blocked count (:func:`request_health`) and headline."""
+    """One row per run (:func:`overview_rows`): its name links to its section, its model stands under
+    the target."""
     if not runs:
-        return '<h3 id="runs">Test Runs</h3><p class="muted">No runs are in the report.</p>'
+        return f'<h3 id="runs">Test Runs</h3><p class="muted">{_e(NO_RUNS)}</p>'
+    table = overview_rows(runs)
     rows = []
-    for i, (run, results) in enumerate(runs, start=1):
-        failed, blocked = request_health(run)
-        model = model_name(run)
+    for (run, _), row in zip(runs, table, strict=True):
+        cells = {k: _e(v) for k, v in row.items()}
+        cells["run"] = f'<a href="#run-{_e(run["id"])}">{cells["run"]}</a>'
+        if model := model_name(run):
+            cells["target"] += f'<div class="muted small">{_e(model)}</div>'
         rows.append(
             "<tr>"
-            f'<td class="num">{i}</td>'
-            f'<td><a href="#run-{_e(run["id"])}">{_e(run.get("name") or run["id"])}</a></td>'
-            f"<td>{_e(module_label(run['module']))}</td>"
-            f"<td>{_e(run.get('target_name') or '—')}"
-            + (f'<div class="muted small">{_e(model)}</div>' if model else "")
-            + "</td>"
-            f"<td>{_e(run.get('status'))}</td>"
-            f'<td class="num">{exchanges(run, results):,}</td>'
-            f'<td class="num">{_e(fmt_value("failed_rate", failed))}</td>'
-            f'<td class="num">{_e(fmt_value("blocked", blocked))}</td>'
-            f"<td>{_e(headline(run))}</td>"
-            "</tr>"
+            + "".join(
+                f'<td class="num">{v}</td>' if k in _OVERVIEW_FIGURES else f"<td>{v}</td>"
+                for k, v in cells.items()
+            )
+            + "</tr>"
         )
+    head = "".join(f"<th>{_e(humanize(k))}</th>" for k in table[0])
     return (
         '<h3 id="runs">Test Runs</h3>'
-        '<div class="table-wrap"><table class="wide"><thead><tr><th>#</th><th>Run</th><th>Module</th><th>Target</th>'
-        "<th>Status</th><th>Exchanges</th><th>Failed</th><th>Blocked</th><th>Headline</th></tr></thead><tbody>"
+        f'<div class="table-wrap"><table class="wide"><thead><tr>{head}</tr></thead><tbody>'
         + "".join(rows)
         + "</tbody></table></div>"
     )
@@ -365,12 +346,6 @@ SEV_COLOR = {
     "low": "#1d4ed8",
     "info": "#626270",
 }
-
-
-def _table_html_simple(rows: list[dict[str, Any]]) -> str:
-    head = "".join(f"<th>{_e(humanize(k))}</th>" for k in rows[0])
-    body = "".join("<tr>" + "".join(f"<td>{_e(v)}</td>" for v in r.values()) + "</tr>" for r in rows)
-    return f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def _canaries_html(canaries: dict[str, Any]) -> str:
@@ -520,23 +495,18 @@ def _finding_html(i: int, f: Row, files: dict[str, bytes]) -> str:
             + "</ul>"
         )
     out.append(_evidence_html(f, files))
-    evidence = recorded(f)
     if f.get("provenance"):
         out.append(_provenance_html(f["provenance"]))
     else:
         out.extend(
             '<div class="table-wrap"><table><tbody>'
-            f'<tr><th style="width:90px">Input</th><td class="text">{_e(clip(ev.get("input") or "", 1200))}</td></tr>'
-            f'<tr><th>Output</th><td class="text">{_e(clip(ev.get("output") or "", 1500))}</td></tr>'
+            f'<tr><th style="width:90px">Input</th><td class="text">{_e(sent)}</td></tr>'
+            f'<tr><th>Output</th><td class="text">{_e(reply)}</td></tr>'
             "</tbody></table></div>"
-            for ev in evidence[:MAX_EVIDENCE]
+            for sent, reply in plain_evidence(f)
         )
-    shown = len((f.get("provenance") or {}).get("items") or []) or MAX_EVIDENCE
-    if len(evidence) > shown:
-        out.append(
-            f'<p class="small muted">+{plural(len(evidence) - shown, "more evidence item")} '
-            "in the data export.</p>"
-        )
+    if left := evidence_left(f):
+        out.append(f'<p class="small muted">+{plural(left, "more evidence item")} in the data export.</p>')
     out.append("</div>")
     return "".join(out)
 
@@ -577,25 +547,13 @@ def _provenance_html(p: dict[str, Any]) -> str:
         links = ", ".join(f'<a href="#testrun-{_e(r["id"])}">{_e(r["name"])}</a>' for r in runs)
         out.append(f"<p><b>Test Runs:</b> {links}</p>")
     for n, item in enumerate(p.get("items") or [], start=1):
-        head = [f"Evidence {n}"]
-        if item.get("available"):
-            one_run = len(p.get("runs") or []) < 2
-            head.append(f"result #{item['seq']}" + ("" if one_run else f" of “{item['run_name']}”"))
-        head.append(item.get("when") or "")
-        out.append(f"<h4>{_e(' · '.join(h for h in head if h))}</h4>")
-        facts = []
-        if item.get("technique"):
-            facts.append(f"<b>Technique:</b> {_e(item['technique'])}")
-        if item.get("objective"):
-            facts.append(f"<b>Objective:</b> {_e(item['objective'])}")
-        if item.get("expected"):
-            facts.append(f"<b>Expected Answer:</b> {_e(item['expected'])}")
-        if item.get("outcome"):
-            facts.append(f"<b>Outcome:</b> {_e(item['outcome'])}")
-        if item.get("attempts", 0) > 1:
-            facts.append(f"<b>Attempts of This Prompt in the Run:</b> {item['attempts']}")
-        if facts:
-            out.append(f'<p class="small">{" · ".join(facts)}</p>')
+        out.append(f"<h4>{_e(evidence_head(p, n, item))}</h4>")
+        if facts := evidence_facts(item):
+            out.append(
+                '<p class="small">'
+                + " · ".join(f"<b>{_e(label)}:</b> {_e(text)}" for label, text in facts)
+                + "</p>"
+            )
         out.append(
             '<div class="table-wrap">' + "".join(_turn_html(t) for t in item.get("turns") or []) + "</div>"
         )
@@ -635,36 +593,20 @@ def _test_runs_html(findings: list[Row]) -> str:
     """Appendix: how each run the findings point to was set up."""
     if not (runs := evidence_runs(findings)):
         return ""
-    out = ['<h3 id="test-settings">Test Settings</h3>']
-    for run in runs:
-        pairs = [
-            *run.get("meta", []),
-            ("Started", run.get("when") or "—"),
-            ("Vaelqairn", version_text(run)),
-            *run.get("params", []),
-        ]
-        out.append(f'<h4 id="testrun-{_e(run["id"])}">{_e(run["name"])}</h4><dl class="meta kv">')
-        out.append("".join(f"<div><dt>{_e(k)}</dt><dd>{_e(v)}</dd></div>" for k, v in pairs) + "</dl>")
-    return "".join(out)
+    return '<h3 id="test-settings">Test Settings</h3>' + "".join(
+        f'<h4 id="testrun-{_e(run["id"])}">{_e(run["name"])}</h4>' + _kv_html(settings_pairs(run))
+        for run in runs
+    )
 
 
 def _coverage_html(coverage: list[Row]) -> str:
-    rows = "".join(
-        f"<tr><td>{_e(c['code'])}</td><td>{_e(c['name'])}</td><td>{_e(c['edition_2026'])}</td>"
-        f"<td>{_e(', '.join(c['modules']) or '—')}</td>"
-        f'<td class="num">{c["runs"]}</td><td class="num">{c["findings"]}</td></tr>'
-        for c in coverage
-    )
-    return (
-        "<h3>OWASP Top 10 for LLM Applications (2025) — Coverage</h3>"
-        '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Category</th><th>2026 Edition</th>'
-        f"<th>Tested By</th><th>Runs</th><th>Findings</th></tr></thead><tbody>{rows}</tbody></table></div>"
+    return "<h3>OWASP Top 10 for LLM Applications (2025) — Coverage</h3>" + _table_html(
+        coverage_rows(coverage), limit=20
     )
 
 
 def _run_html(i: int, run: Run, results: list[Row], mode: ResultsMode, targets: dict[str, str]) -> str:
     summary = run.get("summary") or {}
-    params = run.get("params") or {}
     out = [f'<section class="run" id="run-{_e(run["id"])}">']
     out.append(f"<h2>{i}. {_e(run.get('name') or run['id'])}</h2>")
     out.append(f'<p class="muted">{_e(" · ".join(run_bits(run)))}</p>')
@@ -684,20 +626,11 @@ def _run_html(i: int, run: Run, results: list[Row], mode: ResultsMode, targets: 
     if warned := launch_warnings(run):
         out.append("<h3>Launch Warnings</h3><ul>" + "".join(f"<li>{_e(w)}</li>" for w in warned) + "</ul>")
 
-    for title, data in (
-        # A judge or attacker is stored by id: a reader needs its name.
-        (
-            "Parameters",
-            {
-                k.removesuffix("_id"): targets.get(str(v), v) if k.endswith("target_id") else v
-                for k, v in (params.get("module") or {}).items()
-            },
-        ),
-        ("System Info", run.get("system_info") or {}),
-    ):
-        if data:
+    info = [(humanize(k), fmt_value(k, v)) for k, v in (run.get("system_info") or {}).items()]
+    for title, pairs in (("Parameters", module_params(run, targets)), ("System Info", info)):
+        if pairs:
             out.append(f"<h3>{title}</h3>")
-            out.append(_kv_html(data))
+            out.append(_kv_html(pairs))
 
     metrics = module_metrics(summary)
     if metrics:

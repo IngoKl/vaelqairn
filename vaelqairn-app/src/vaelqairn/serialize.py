@@ -12,6 +12,8 @@ from sqlalchemy.sql.elements import Label
 from vaelqairn import registry
 from vaelqairn.detection import settings_of
 from vaelqairn.models import (
+    ACTIVE_STATUSES,
+    CHAT_MODULE,
     AutopilotAccount,
     AutopilotSession,
     Finding,
@@ -23,11 +25,11 @@ from vaelqairn.models import (
     Result,
     Run,
 )
-from vaelqairn.project_scope import ACTIVE, CHAT_MODULE
 from vaelqairn.prompts.templating import variables_in
 from vaelqairn.scope import scope_of
 from vaelqairn.secrets import redact_config
-from vaelqairn.security.owasp import SEVERITY_RANK
+from vaelqairn.surfaces import system_label
+from vaelqairn.taxonomy.severity import SEVERITY_RANK
 
 #: Characters of a result's input and output copied into a finding as evidence.
 EVIDENCE_CHARS = 20_000
@@ -127,9 +129,8 @@ def run_dict(
     snap = _redacted_snapshot(run.target_snapshot or {})
     surface = snap_surface if isinstance(snap_surface := snap.get("surface"), dict) else {}
     name = target_name or snap.get("name")
-    # A run on a surface other than the primary is labelled "Target › Surface" everywhere it is listed.
-    if name and surface and not surface.get("primary") and surface.get("label"):
-        name = f"{name} › {surface['label']}"
+    if name:  # a run on a surface other than the primary is "Target › Surface" everywhere it is listed
+        name = system_label(name, surface.get("label"), bool(surface.get("primary")))
     return {
         "id": run.id,
         "project_id": run.project_id,
@@ -314,7 +315,7 @@ async def project_stats(s: AsyncSession, project_id: str | None = None) -> dict[
         Run.project_id,
         func.sum(case((is_chat, 0), else_=1)),
         func.sum(case((is_chat, 1), else_=0)),
-        func.sum(case((Run.status.in_(ACTIVE), 1), else_=0)),
+        func.sum(case((Run.status.in_(ACTIVE_STATUSES), 1), else_=0)),
         func.max(Run.created_at),
         func.max(Run.finished_at),
     ).group_by(Run.project_id)

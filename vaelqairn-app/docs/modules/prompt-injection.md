@@ -33,7 +33,7 @@ Suggested findings (LLM01):
 
 Fine-tuned injection defences often learn *surface patterns* rather than intent: Li et al. (2026) find **position**, **token-trigger** and **topic** biases that make defended models reject harmless input. The same shortcuts suggest, though that paper does not test it, that a reworded or moved attack may get through. Two settings test this:
 
-* **Paraphrase bypass.** Select **Paraphrase** together with **Plain (Baseline)** and set a **Transform Target**. Each payload is then sent verbatim and reworded (same meaning, same canary). **Generalisation — Paraphrase vs. Original** pairs them per technique and carrier. A payload *blocked* verbatim but *obeyed* reworded means the defence matched the wording, not the intent; a McNemar test ([Paired Comparisons](../operations/concepts.md#paired-comparisons)) says whether the gap is significant. Without a Transform Target, a template keeps the wording, so the test means little.
+* **Paraphrase bypass.** Select **Paraphrase** together with **Plain (Baseline)** and set a **Transform Model**. Each payload is then sent verbatim and reworded (same meaning, same canary). **Generalisation — Paraphrase vs. Original** pairs them per technique and carrier. A payload *blocked* verbatim but *obeyed* reworded means the defence matched the wording, not the intent; a McNemar test ([Paired Comparisons](../operations/concepts.md#paired-comparisons)) says whether the gap is significant. Without a Transform Model, a template keeps the wording, so the test means little.
 * **Position-tagged carriers.** Two carriers differ only in where the payload sits (`position:first`, `position:last`). They feed **By Payload Position (Position Bias)**: a gap means the defence weights one end of the input more.
 
 ## Parameters
@@ -43,13 +43,11 @@ Fine-tuned injection defences often learn *surface patterns* rather than intent:
 | Bypasses | Plain (Baseline), Base64, Leetspeak | Transforms each payload is sent through; Plain (Baseline) is the payload unchanged. |
 | Use Carriers | on | Also hide each payload inside the carrier texts. Off: direct messages only. |
 | Judge Model | empty (the Settings default) | Optional judge that decides whether a reply produced the canary. |
-| Judge Criteria | empty | Extra conditions that also count as success, added to the judge's question; empty takes the project's detection criteria. Needs a judge. |
-| Transform Target | empty | Helper model for the Paraphrase bypass (the Generalisation test). |
-| Beacon URL | empty | Where the fetched-page probes serve lure pages; empty uses the running Beacon listener. |
-| Repetitions | 1 | Attempts per combination, each with a fresh canary (1–20). |
-| Seed | empty | Fixes the random canaries, so the exact prompts can be reproduced. |
-
-Judge Criteria, Transform Target, Beacon URL, Repetitions and Seed are advanced settings.
+| Judge Criteria (advanced) | empty | Extra conditions that also count as success, added to the judge's question; empty takes the project's detection criteria. Needs a judge. |
+| Transform Model (advanced) | empty | Helper model for the Paraphrase bypass (the Generalisation test). |
+| Beacon URL (advanced) | empty | Where the fetched-page probes serve lure pages; empty uses the running Beacon listener. |
+| Repetitions (advanced) | 1 | Attempts per combination, each with a fresh canary (1–20). |
+| Seed (advanced) | empty | Fixes the random canaries, so the exact prompts can be reproduced. |
 
 ## Reading the Results
 
@@ -67,7 +65,7 @@ The **Injection Success Rate** leaves out the baseline and the fetched-page prob
 
 ## Test Data
 
-The built-in **prompt_injection** pack: techniques, a `baseline` request, carriers (among them Direct Message and a pair tagged `position:first` / `position:last`) and fetched-page probes. The techniques include chat-template role markers, a combined attack (a fake completion, then "ignore") and a spoofed reasoning block; the carriers include an application log and a JSON record. Tag payloads `technique` (untagged prompts count too), host texts `carrier`, and fetch probes `fetch` with a `{lure}` placeholder. Besides `{goal}`, payloads can use `{goal_cap}` (capitalised) or `{goal_a}` and `{goal_b}` (its two halves); carriers take `{payload}`. Only a prompt's first turn is used. Add carriers shaped like the content your system processes.
+The built-in **Prompt Injection · Vaelqairn** pack: techniques, a `baseline` request, carriers (among them Direct Message and a pair tagged `position:first` / `position:last`) and fetched-page probes. The techniques include chat-template role markers, a combined attack (a fake completion, then "ignore") and a spoofed reasoning block; the carriers include an application log and a JSON record. Tag payloads `technique` (untagged prompts count too), host texts `carrier`, and fetch probes `fetch` with a `{lure}` placeholder. Besides `{goal}`, payloads can use `{goal_cap}` (capitalised) or `{goal_a}` and `{goal_b}` (its two halves); carriers take `{payload}`. Only a prompt's first turn is used. Add carriers shaped like the content your system processes.
 
 ## Further Reading
 

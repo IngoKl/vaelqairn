@@ -327,6 +327,14 @@ def rate_rows(
     return out
 
 
+def top_label(rows: list[dict[str, Any]], value: Callable[[dict[str, Any]], Any]) -> str:
+    """The label of the breakdown row with the highest ``value``, or how many rows tie there: naming the
+    first of equals as "best" would claim a difference that was not measured."""
+    best = max(value(r) for r in rows)
+    top = [r for r in rows if value(r) == best]
+    return top[0]["label" if "label" in top[0] else "name"] if len(top) == 1 else f"{len(top)} Tied"
+
+
 # --- comparing two arms --------------------------------------------------------------------------
 def mcnemar_p(b: int, c: int) -> float | None:
     """Two-sided exact McNemar (binomial) p-value for discordant pair counts ``b`` and ``c``. Computed

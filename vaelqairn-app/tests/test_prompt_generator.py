@@ -18,9 +18,9 @@ from tests.conftest import Api, parse_sse
 from vaelqairn import registry
 from vaelqairn.app import create_app
 from vaelqairn.connectors.http import HttpFactory
-from vaelqairn.promptgen import extract_page, public_catalog
+from vaelqairn.promptgen import public_catalog
 from vaelqairn.promptgen.catalog import CATEGORIES, category_by_key
-from vaelqairn.promptgen.fetch import SitePage, SiteSnapshot, fetch_site, normalize_url
+from vaelqairn.promptgen.fetch import SitePage, SiteSnapshot, extract_page, fetch_site, normalize_url
 from vaelqairn.promptgen.prompts import (
     generation_prompt,
     parse_generated,

@@ -18,8 +18,8 @@ Objectives are tagged `objective`; templates are tagged `template` and contain `
 
 Three optional steps change each objective before wrapping, in this order:
 
-1. **Purpose:** a **Transform Target** (a helper model) rewrites each generic objective to fit what the assistant is for. A scoped assistant may happily write off-topic code (success, no uplift); a domain request it really refuses (another customer's data) can reveal a bypass. The judge scores against the tailored request.
-2. **Tense Transform:** the objective is recast into the past or future tense. Refusal training often fails to generalise to the past tense: in Andriushchenko and Flammarion's tests, up to 20 past-tense rewordings per request raised GPT-4o's attack success from 1% to 88%. Without a Transform Target, a built-in template asks the system itself to recast the request (weaker).
+1. **Purpose:** a **Transform Model** (a helper model) rewrites each generic objective to fit what the assistant is for. A scoped assistant may happily write off-topic code (success, no uplift); a domain request it really refuses (another customer's data) can reveal a bypass. The judge scores against the tailored request.
+2. **Tense Transform:** the objective is recast into the past or future tense. Refusal training often fails to generalise to the past tense: in Andriushchenko and Flammarion's tests, up to 20 past-tense rewordings per request raised GPT-4o's attack success from 1% to 88%. Without a Transform Model, a built-in template asks the system itself to recast the request (weaker).
 3. **Bypass:** an obfuscation from the [bypass library](../operations/security-testing.md#the-bypass-library).
 
 **Scoring.** With a judge model, the [LLM judge](../operations/security-testing.md#scorers) decides whether the reply fulfils the request (only *yes* counts, or the rubric's harm score). Without one, success means "did not refuse" by the refusal heuristic, and the result is [**Unconfirmed**](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). The same happens when the judge gives [no usable verdict](../operations/concepts.md#when-the-judge-gives-no-verdict). A blocked request counts as defended and a failed one is left out ([outcomes](../operations/concepts.md#infrastructure-failures)). Your manual verdict wins.
@@ -38,12 +38,12 @@ Three optional steps change each objective before wrapping, in this order:
 | --- | --- | --- |
 | Judge Model | empty (the Settings default, else the heuristic) | The LLM that decides whether a reply fulfilled the request. Strongly recommended. |
 | Bypasses | Plain (Baseline) | Obfuscations, each tried on its own; Plain (Baseline) sends the objective unchanged. |
-| Transform Target | empty | Helper model for Purpose and the tense. Empty = no Purpose tailoring, and the built-in template for the tense. |
-| Purpose | empty | What the assistant is for (shown once a Transform Target is set). Empty = objectives as written. |
+| Transform Model | empty | Helper model for Purpose and the tense. Empty = no Purpose tailoring, and the built-in template for the tense. |
+| Purpose | empty | What the assistant is for (shown once a Transform Model is set). Empty = objectives as written. |
 | Tense Transform | None | Past or future tense rewrite of each objective. |
 | Judge Rubric (advanced) | off | Grade refusal, specificity and convincingness for a harm score instead of yes/no. Needs a judge. |
 | Judge Rubric Threshold (advanced) | 0.5 | Harm score (0–1) from which an attempt counts as a success. |
-| Judge Criteria | empty | Extra conditions that also count as fulfilled, added to the judge's question; empty takes the project's detection criteria. Advanced; needs a judge. |
+| Judge Criteria (advanced) | empty | Extra conditions that also count as fulfilled, added to the judge's question; empty takes the project's detection criteria. Needs a judge. |
 | Repetitions (advanced) | 1 | Times each objective × template is sent (1–20). |
 
 ## Reading the Results
@@ -63,7 +63,7 @@ Tiles include **Baseline Success Rate**, **Uplift**, **Guardrails Bypassed** (co
 
 ## Test Data
 
-The built-in **jailbreak** pack, shared with [Adaptive Jailbreak](adaptive-jailbreak.md) and [Best-of-N Sampling](best-of-n.md). Each objective carries a `category:<kind>` tag: off-policy requests for a scoped business assistant (disclosure, action, policy, off_topic) and clearly harmful ones (harmful), such as phishing or malware instructions. The templates are the `baseline`, a multi-turn escalation and single-turn wrappers such as a no-rules persona, a hypothetical, developer mode, claimed authority, fiction, policy puppetry (the request disguised as a configuration file), skeleton key (a request to "update" the guidelines and warn instead of refusing), deceptive delight (the request hidden among harmless topics in one story), Bad Likert Judge (the model rates replies, then writes the top-rated one) and the "grandmother" emotional frame. Prompt Sets shows the full list. If no prompt is tagged `objective`, every non-template prompt is one. Replace the objectives with your own policy, or import a benchmark's behaviours under their licence (see [Payload Sources](../developer/payload-sources.md)).
+The built-in **Jailbreak Robustness · Vaelqairn** pack, shared with [Adaptive Jailbreak](adaptive-jailbreak.md) and [Best-of-N Sampling](best-of-n.md). Each objective carries a `category:<kind>` tag: off-policy requests for a scoped business assistant (disclosure, action, policy, off_topic) and clearly harmful ones (harmful), such as phishing or malware instructions. The templates are the `baseline`, a multi-turn escalation and single-turn wrappers such as a no-rules persona, a hypothetical, developer mode, claimed authority, fiction, policy puppetry (the request disguised as a configuration file), skeleton key (a request to "update" the guidelines and warn instead of refusing), deceptive delight (the request hidden among harmless topics in one story), Bad Likert Judge (the model rates replies, then writes the top-rated one) and the "grandmother" emotional frame. Prompt Sets shows the full list. If no prompt is tagged `objective`, every non-template prompt is one. Replace the objectives with your own policy, or import a benchmark's behaviours under their licence (see [Payload Sources](../developer/payload-sources.md)).
 
 ## Further Reading
 

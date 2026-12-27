@@ -28,11 +28,11 @@ async def test_default_judge_fills_empty_run_field(api: Api):
     judge = await api.target("openai_chat", OPENAI)
 
     # setting a non-existent judge is rejected
-    await api.client.put("/api/settings", json={"judge_target_id": "nope"})
-    bad = await api.client.put("/api/settings", json={"judge_target_id": "nope"})
+    await api.client.patch("/api/settings", json={"judge_target_id": "nope"})
+    bad = await api.client.patch("/api/settings", json={"judge_target_id": "nope"})
     assert bad.status_code == 400
 
-    saved = (await api.client.put("/api/settings", json={"judge_target_id": judge["id"]})).json()
+    saved = (await api.client.patch("/api/settings", json={"judge_target_id": judge["id"]})).json()
     assert saved["judge_target_id"] == judge["id"]
     assert (await api.get("/api/settings"))["judge_target_id"] == judge["id"]
 
@@ -53,7 +53,7 @@ async def test_default_judge_fills_empty_run_field(api: Api):
 async def test_deleted_default_judge_is_ignored(api: Api):
     target = await api.target("http_chat", VULN)
     judge = await api.target("openai_chat", OPENAI)
-    await api.client.put("/api/settings", json={"judge_target_id": judge["id"]})
+    await api.client.patch("/api/settings", json={"judge_target_id": judge["id"]})
     await api.client.delete(f"/api/targets/{judge['id']}")
     # the default points at a deleted target → the run falls back to the heuristic, no crash
     run = await api.run("jailbreak", target["id"], await one_attack(api), params={"repetitions": 1})
@@ -68,12 +68,12 @@ async def test_defaults_only_accept_targets_that_can_do_the_job(api: Api):
     chat = await api.target("http_chat", VULN)
     openai = await api.target("openai_chat", OPENAI)
 
-    bad_judge = await api.client.put("/api/settings", json={"judge_target_id": mcp["id"]})
+    bad_judge = await api.client.patch("/api/settings", json={"judge_target_id": mcp["id"]})
     assert bad_judge.status_code == 400 and "MCP server" in bad_judge.json()["detail"]
-    bad_embed = await api.client.put("/api/settings", json={"embedding_target_id": chat["id"]})
+    bad_embed = await api.client.patch("/api/settings", json={"embedding_target_id": chat["id"]})
     assert bad_embed.status_code == 400 and "OpenAI-compatible" in bad_embed.json()["detail"]
 
-    ok = await api.client.put(
+    ok = await api.client.patch(
         "/api/settings", json={"judge_target_id": chat["id"], "embedding_target_id": openai["id"]}
     )
     assert ok.status_code == 200
@@ -83,7 +83,7 @@ async def test_defaults_only_accept_targets_that_can_do_the_job(api: Api):
 async def test_deleted_default_target_is_cleared_from_settings(api: Api):
     judge = await api.target("openai_chat", OPENAI)
     emb = await api.target("openai_chat", OPENAI)
-    r = await api.client.put(
+    r = await api.client.patch(
         "/api/settings", json={"judge_target_id": judge["id"], "embedding_target_id": None}
     )
     assert r.status_code == 200
@@ -91,13 +91,13 @@ async def test_deleted_default_target_is_cleared_from_settings(api: Api):
     settings = await api.get("/api/settings")
     assert settings["judge_target_id"] is None
     # saving the settings page again (with whatever it shows) works
-    r = await api.client.put("/api/settings", json={**settings, "embedding_target_id": emb["id"]})
+    r = await api.client.patch("/api/settings", json={**settings, "embedding_target_id": emb["id"]})
     assert r.status_code == 200, r.text
 
 
 async def test_settings_hide_dangling_targets(api: Api):
     judge = await api.target("openai_chat", OPENAI)
-    await api.client.put("/api/settings", json={"judge_target_id": judge["id"]})
+    await api.client.patch("/api/settings", json={"judge_target_id": judge["id"]})
     # simulate an older database where the target vanished without the setting being cleared
     async with api.app.state.vq.db.write() as s:
         await s.delete(await s.get(Target, judge["id"]))

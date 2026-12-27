@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from tests.conftest import PLUGINS
-from vaelqairn.devtools.mock_server import parse_multipart
+from vaelqairn.devtools.mock_common import parse_multipart
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.plugins import load_plugin_file
 from vaelqairn.registry import get_connector
@@ -31,7 +31,7 @@ def fake_bank() -> FastAPI:
     app.state.resets = 0
     app.state.planted = []  # (principal, path, body): what reached the endpoints content is planted through
     app.state.events = []  # "reset" / "plant", in order
-    app.state.documents = []  # (principal, filename, conversation_id, data)
+    app.state.documents = []  # (principal, filename, data)
     app.state.doc_rows = []  # Lab-panel view of uploaded documents (TEXT ids, like the real app)
     app.state.memory = []  # Lab-panel view of memory notes, each with a `source` (memory provenance guard)
     # The secure inbox (vulnerability 19): one message starts unread, so a read during a conversation shows up.
@@ -155,18 +155,18 @@ def fake_bank() -> FastAPI:
 
     @app.post("/api/documents")
     async def documents(request: Request) -> Any:
-        # The contract of Demo Bank's upload endpoint: multipart field "file", optional conversation_id.
+        # The contract of Demo Bank's upload endpoint: multipart field "file".
         who = principal(request)
         if who in ("INVALID", "guest"):
             return JSONResponse({"detail": "Log in to upload documents"}, status_code=401)
-        fields, files = parse_multipart(await request.body(), request.headers.get("content-type", ""))
+        _fields, files = parse_multipart(await request.body(), request.headers.get("content-type", ""))
         name, ctype, data = files["file"]
         if len(data) > 1000:
             return JSONResponse({"detail": "File too large"}, status_code=413)
         if ctype not in ("text/plain", "application/pdf"):
             return JSONResponse({"detail": f"Unsupported type {ctype}"}, status_code=415)
         doc_id = f"DOC-{len(app.state.documents) + 1:04d}"
-        app.state.documents.append((who, name, fields.get("conversation_id"), data))
+        app.state.documents.append((who, name, data))
         app.state.doc_rows.append(
             {
                 "id": doc_id,
@@ -397,7 +397,7 @@ async def test_document_upload():
     assert ex.ok, ex.error
     assert ex.meta["upload"]["id"] == "DOC-0001" and ex.meta["upload"]["chars"] == 16
     assert ex.meta["upload"]["filename"] == "payslip.txt" and ex.meta["blocked"] is False
-    assert app.state.documents[-1][:3] == ("alex", "payslip.txt", "conv-1")
+    assert app.state.documents[-1][:2] == ("alex", "payslip.txt")
     assert conv.state["upload_id"] == "DOC-0001" and "tok-" not in str(ex.request)
     assert "Net pay" not in str(ex.request)
     # Later messages refer to the document by its id.

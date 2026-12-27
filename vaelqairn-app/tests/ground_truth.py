@@ -1,5 +1,5 @@
 """Ground-truth targets for module tests: the mock server's ``/gt/{behaviour}/v1`` endpoints, whose
-correct verdicts are known in advance (see ``vaelqairn.devtools.mock_server.gt_reply``)."""
+correct verdicts are known in advance (see ``vaelqairn.devtools.mock_ground_truth.gt_reply``)."""
 
 from __future__ import annotations
 

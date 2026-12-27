@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 from vaelqairn.analysis.fingerprint import compare_fingerprints
-from vaelqairn.api.deps import AppState, bad_request, not_found, state
+from vaelqairn.api.deps import AppState, bad_request, get_or_404, state
 from vaelqairn.models import Run, Target
 
 router = APIRouter(tags=["fingerprint"])
@@ -23,9 +23,7 @@ async def compare_runs(run_id: str, st: AppState = Depends(state)) -> list[dict[
     """Compare a fingerprint run with the :data:`COMPARE_LIMIT` most recent other completed fingerprint
     runs (of every project), most similar first."""
     async with st.db.session() as s:
-        run = await s.get(Run, run_id)
-        if run is None:
-            raise not_found("Run not found")
+        run = await get_or_404(s, Run, run_id, "Run")
         if run.module != "fingerprint":
             raise bad_request("Not a fingerprint run")
         mine = (run.summary or {}).get("fingerprint") or {}

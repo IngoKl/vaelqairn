@@ -4,7 +4,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, ShieldPlus } from
 import { Fragment, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { useMeta } from '../api/hooks'
+import { keys, useMeta } from '../api/hooks'
 import type { FindingIn, Provenance, Result, SuggestionGroup } from '../api/types'
 import { runPath } from '../lib/paths'
 import { severityLabel } from '../lib/severity'
@@ -36,7 +36,7 @@ export function SuggestionReview({ projectId, groups, openId, onOpen }: { projec
   const group = at < 0 ? undefined : groups[at]
   const { data, isLoading, error } = useQuery({
     // The results too: a verdict changed from here changes what the suggestion rests on.
-    queryKey: ['suggestion-evidence', projectId, group?.id, group?.draft.result_ids],
+    queryKey: keys.suggestionEvidence(projectId, group?.id, group?.draft.result_ids),
     queryFn: group ? () => api.findings.suggestionEvidence(projectId, group.id) : skipToken,
     // The same suggestion keeps its evidence on screen while it is fetched again.
     placeholderData: (previous, query) => (query?.queryKey[2] === group?.id ? previous : undefined),

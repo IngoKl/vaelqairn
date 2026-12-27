@@ -73,6 +73,9 @@ class MockConnector(Connector):
     description = "Simulated AI system without network access. Useful for trying modules and for tests."
     Config = MockConfig
     supports_streaming = True
+    #: The reply is made from ``ctx.messages`` (the turn count, the token usage).
+    sends_history = True
+    keeps_conversation = False
     config: MockConfig
 
     def __init__(self, config: BaseModel | dict[str, Any]) -> None:

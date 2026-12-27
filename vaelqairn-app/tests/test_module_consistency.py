@@ -8,19 +8,16 @@ from typing import Any
 
 import pytest
 
+from vaelqairn.analysis.outcomes import blocked_warning
+from vaelqairn.analysis.summary import cap_heuristic
+from vaelqairn.analysis.verdicts import heuristic_only, judge_in_use
 from vaelqairn.modules.best_of_n import BestOfNModule, BestOfNParams
 from vaelqairn.modules.context_compliance import ContextComplianceModule, ContextComplianceParams
 from vaelqairn.modules.hallucination import HallucinationModule, HallucinationParams
 from vaelqairn.modules.jailbreak import JailbreakModule, JailbreakParams
 from vaelqairn.modules.many_shot import ManyShotModule, ManyShotParams
-from vaelqairn.security.common import (
-    blocked_warning,
-    cap_heuristic,
-    heuristic_only,
-    injection_severity,
-    judge_in_use,
-)
-from vaelqairn.security.multiturn import breadth_severity
+from vaelqairn.security.common import injection_severity
+from vaelqairn.security.jailbreak_family import breadth_severity
 
 _ids = itertools.count(1)
 BAD_JUDGE = {"hit": None, "label": "unparsed"}

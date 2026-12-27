@@ -24,8 +24,9 @@ from httpx_ws.transport import ASGIWebSocketTransport
 
 from vaelqairn.connectors.anthropic_messages import AnthropicMessages
 from vaelqairn.connectors.base import Connector
-from vaelqairn.connectors.http import HttpFactory, as_int, capped_lines, iter_sse, parse_retry_after
+from vaelqairn.connectors.http import HttpFactory, capped_lines, iter_sse, parse_retry_after
 from vaelqairn.connectors.http_chat import HttpChat
+from vaelqairn.connectors.json_values import as_int
 from vaelqairn.connectors.mcp import MCPClient
 from vaelqairn.connectors.openai_chat import OpenAIChat
 from vaelqairn.connectors.tool_calls import parse_arguments

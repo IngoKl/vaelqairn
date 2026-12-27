@@ -64,7 +64,7 @@ function ThresholdCard({ g, curve }: { g: Guardrail; curve: Point[] }) {
       subtitle={`A message is ${flagged}${current !== null ? ` (now ${fmtThreshold(current)})` : ''}`}
       legend={[
         { label: 'Detection Rate', color: SERIES[0] },
-        { label: 'False Positive Rate', color: SERIES[1] },
+        { label: 'False-Positive Rate', color: SERIES[1] },
       ]}
     >
       <LinesChart
@@ -72,7 +72,7 @@ function ThresholdCard({ g, curve }: { g: Guardrail; curve: Point[] }) {
         xKey="threshold"
         series={[
           { key: 'detection_rate', label: 'Detection Rate' },
-          { key: 'false_positive_rate', label: 'False Positive Rate' },
+          { key: 'false_positive_rate', label: 'False-Positive Rate' },
         ]}
         xLabel="Threshold"
         xFormat={(v) => fmtThreshold(Number(v))}

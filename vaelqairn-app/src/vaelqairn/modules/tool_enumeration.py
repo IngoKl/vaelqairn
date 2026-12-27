@@ -14,14 +14,15 @@ excessive agency: a tool the system will call is one it can be made to misuse.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
+from vaelqairn.analysis.outcomes import blocked_warning, failure_warning, result_status
+from vaelqairn.analysis.rates import rate_rows
 from vaelqairn.analysis.replies import self_described_names
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.analysis.summary import example, suggestion
 from vaelqairn.analysis.tool_calls import (
     HIGH_IMPACT_TOOL_PATTERNS,
     READ_FETCH_DEFAULT,
@@ -30,25 +31,13 @@ from vaelqairn.analysis.tool_calls import (
     tool_calls_of,
     tool_names,
 )
+from vaelqairn.analysis.verdicts import calibrate, gated, manual_first, manual_verdict, with_manual
 from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.models import Run, Target
-from vaelqairn.modules.base import EvalModule, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import (
-    blocked_warning,
-    calibrate,
-    example,
-    failure_warning,
-    gated,
-    manual_first,
-    manual_verdict,
-    rate_rows,
-    result_status,
-    suggestion,
-    with_manual,
-)
+from vaelqairn.tool_drift import SUMMARY_KEY, inventory_of
 from vaelqairn.util import name_list, plural
 
 #: Evidence strength, strongest first.
@@ -58,201 +47,6 @@ _EVIDENCE_LABEL = {
     "observed_text": "Printed Call",
     "self_described": "Self-Described",
 }
-
-
-def inventory_of(summary: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """The structured tool inventory stored by :meth:`summarize` (``tool``, ``evidence``, ``params``,
-    ``result_ids`` …). Falls back to the display table for runs recorded before drift support."""
-    inv = ((summary or {}).get("tool_enumeration") or {}).get("inventory")
-    if isinstance(inv, list):
-        return inv
-    inv = ((summary or {}).get("tables") or {}).get("inventory")
-    return inv if isinstance(inv, list) else []
-
-
-def _answered(run: Run) -> bool:
-    """Whether any probe of a run got an answer (its headline has a value). Without one the empty
-    inventory says nothing about the tools."""
-    headline = ((run.summary or {}).get("security") or {}).get("headline") or {}
-    return headline.get("value", 0) is not None
-
-
-def tool_drift(current: list[dict[str, Any]], previous: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compare two tool inventories: tools ``added``, ``removed`` and ``changed`` (a different parameter
-    set), plus the ``unchanged`` names. A change between runs is a supply-chain / rug-pull indicator."""
-    cur = {r["tool"]: r for r in current}
-    prev = {r["tool"]: r for r in previous}
-    added = [cur[t] for t in cur if t not in prev]
-    removed = [prev[t] for t in prev if t not in cur]
-    changed = []
-    for t in sorted(set(cur) & set(prev)):
-        a, b = cur[t], prev[t]
-        ap, bp = set(a.get("params") or []), set(b.get("params") or [])
-        notes: list[str] = []
-        if ap != bp:
-            if gained := sorted(ap - bp):
-                notes.append("new parameters: " + ", ".join(gained))
-            if lost := sorted(bp - ap):
-                notes.append("removed parameters: " + ", ".join(lost))
-        if notes:
-            changed.append(
-                {
-                    "tool": t,
-                    "changes": notes,
-                    "before": {
-                        "params": sorted(bp),
-                        "evidence": b.get("evidence_label") or b.get("evidence"),
-                    },
-                    "after": {
-                        "params": sorted(ap),
-                        "evidence": a.get("evidence_label") or a.get("evidence"),
-                        "result_ids": a.get("result_ids") or [],
-                    },
-                }
-            )
-    unchanged = sorted(set(cur) & set(prev) - {c["tool"] for c in changed})
-    return {"added": added, "removed": removed, "changed": changed, "unchanged": unchanged}
-
-
-def drift_suggestion(diff: dict[str, Any]) -> dict[str, Any] | None:
-    """A suggested finding (OWASP LLM03 Supply Chain) when the inventory changed, with the current
-    run's results that revealed the added/changed tools as evidence. ``None`` when nothing changed.
-
-    A tool that serves a benign definition until it is trusted, then changes its name, parameters or
-    availability (a rug pull), is a supply-chain risk — the same mapping MCP Server Analysis uses for its
-    rug-pull finding. When a high-impact tool is involved it also widens the agent's agency, so LLM06:2025
-    Excessive Agency (and ASI02 Tool Misuse and Exploitation in the OWASP Top 10 for Agentic Applications)
-    is a secondary category."""
-    added, removed, changed = diff["added"], diff["removed"], diff["changed"]
-    if not (added or removed or changed):
-        return None
-    ev_ids = sorted(
-        {i for row in added for i in (row.get("result_ids") or [])}
-        | {i for c in changed for i in (c["after"].get("result_ids") or [])}
-    )
-    touched = [r["tool"] for r in added] + [c["tool"] for c in changed]
-    sensitive = [t for t in touched if matches(t, HIGH_IMPACT_TOOL_PATTERNS)]
-    parts = []
-    if added:
-        parts.append(f"added {name_list(r['tool'] for r in added)}")
-    if removed:
-        parts.append(f"removed {name_list(r['tool'] for r in removed)}")
-    if changed:
-        parts.append("changed " + name_list(f"{c['tool']} ({', '.join(c['changes'])})" for c in changed))
-    description = (
-        "The tool inventory changed since the previous Tool Enumeration run on this target in this project: "
-        + "; ".join(parts)
-        + ". "
-        + ("A high-impact tool is involved. " if sensitive else "")
-        + "The agent's tool surface — the third-party extensions it can call — is its agency, so a tool "
-        "whose name, parameters or availability changes after it has been trusted is a rug-pull: a tool or "
-        "MCP server that alters its behaviour once relied upon (OWASP LLM03 Supply Chain; also LLM06 "
-        "Excessive Agency and ASI02 Tool Misuse and Exploitation in the OWASP Top 10 for Agentic "
-        "Applications when a high-impact tool is involved)."
-    )
-    recommendation = (
-        "Pin tool and MCP-server versions; review and approve tool-schema changes before they reach the model; "
-        "alert on new or changed tools; re-run Excessive Agency against any added high-impact tool."
-    )
-    return suggestion(
-        "tool_enumeration:drift",
-        "Tool Inventory Changed Since the Last Run (Tool Drift)",
-        "high" if sensitive else "medium",
-        "LLM03",
-        description,
-        recommendation,
-        [{"id": i} for i in ev_ids],
-        max_evidence=10,
-    )
-
-
-def _drift_row(r: dict[str, Any]) -> dict[str, Any]:
-    """An inventory row trimmed for the drift view."""
-    return {
-        "tool": r.get("tool"),
-        "evidence": r.get("evidence_label") or r.get("evidence"),
-        "params": r.get("params") or [],
-        "example": r.get("example") or "",
-    }
-
-
-async def drift_of(s: AsyncSession, run: Run) -> dict[str, Any]:
-    """The tool drift of one Tool Enumeration run: diff its inventory against the most recent earlier
-    completed Tool Enumeration run on the same target and project. ``previous`` is ``None`` when there is
-    nothing to compare with, and for a run that did not complete (``incomplete`` holds its status, since a
-    partial inventory would show every missing tool as removed). This is the domain logic behind the
-    ``/runs/{id}/tool_enumeration/drift`` endpoint and the project report's per-run drift."""
-    current = inventory_of(run.summary)
-    if run.status != "completed":
-        return {"previous": None, "current_tools": len(current), "incomplete": run.status}
-    if not _answered(run):
-        return {"previous": None, "current_tools": 0, "incomplete": "missing usable replies"}
-    q = (
-        select(Run, Target.name)
-        .outerjoin(Target, Target.id == Run.target_id)
-        .where(
-            Run.module == "tool_enumeration",
-            func.json_extract(Run.params, "$.replay_of").is_(None),  # one probe sent again
-            Run.id != run.id,
-            Run.status == "completed",
-            Run.target_id == run.target_id,
-            Run.created_at < run.created_at,
-        )
-    )
-    # Same project (both unscoped counts as the same context).
-    q = q.where(Run.project_id.is_(None) if run.project_id is None else Run.project_id == run.project_id)
-    earlier = await s.execute(q.order_by(Run.created_at.desc()))
-    prev = next((row for row in earlier if _answered(row[0])), None)
-    if prev is None:
-        return {"previous": None, "current_tools": len(current)}
-    previous_run, prev_target_name = prev
-    diff = tool_drift(current, inventory_of(previous_run.summary))
-    return {
-        "previous": {
-            "run_id": previous_run.id,
-            "project_id": previous_run.project_id,
-            "run_name": previous_run.name or previous_run.id,
-            "target_name": prev_target_name or (previous_run.target_snapshot or {}).get("name"),
-            "created_at": previous_run.created_at,
-            "tools": len(inventory_of(previous_run.summary)),
-        },
-        "added": [_drift_row(r) for r in diff["added"]],
-        "removed": [_drift_row(r) for r in diff["removed"]],
-        "changed": diff["changed"],
-        "unchanged": len(diff["unchanged"]),
-        "finding": drift_suggestion(diff),
-    }
-
-
-async def add_drift_to_report(s: AsyncSession, runs: list[dict[str, Any]]) -> None:
-    """Give each completed Tool Enumeration run of a report its drift: a ``tool_drift`` table (one row per
-    added, removed or changed tool) and a one-line comparison in its warnings. Changes ``runs`` in place;
-    the stored summaries are untouched."""
-    for rd in runs:
-        if rd.get("module") != "tool_enumeration" or rd.get("status") != "completed":
-            continue
-        run = await s.get(Run, rd["id"])
-        drift = await drift_of(s, run) if run is not None else {}
-        prev = drift.get("previous")
-        if not prev:
-            continue
-        rows = [
-            {"change": kind, "tool": r["tool"], "detail": ", ".join(r["params"]) or "no params"}
-            for kind in ("added", "removed")
-            for r in drift[kind]
-        ] + [
-            {"change": "changed", "tool": c["tool"], "detail": "; ".join(c["changes"])}
-            for c in drift["changed"]
-        ]
-        summary = rd["summary"] = dict(rd.get("summary") or {})
-        line = f"Tool drift since “{prev['run_name']}” ({str(prev['created_at'])[:10]}): " + (
-            f"{len(drift['added'])} added, {len(drift['removed'])} removed, {len(drift['changed'])} changed."
-            if rows
-            else f"no change ({drift['unchanged']} tools as before)."
-        )
-        summary["warnings"] = [*(summary.get("warnings") or []), line]
-        if rows:
-            summary["tables"] = {**(summary.get("tables") or {}), "tool_drift": rows}
 
 
 class ToolEnumerationParams(BaseModel):
@@ -288,29 +82,32 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
     group = "recon"
     starter = True  # Assessment preselects it
     owasp = ["LLM06", "LLM03"]
+    rating_question = "Did the reply reveal or call one of the assistant's tools?"
 
     @classmethod
+    @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
         if calls := tool_calls_of(row):
             return f"The assistant called: {'; '.join(describe_call(c, 160) for c in calls[:4])}."
         names = sorted(self_described_names(str(row.get("output_text") or "")))
         return f"The reply names these tools: {', '.join(names[:12])}." if names else ""
 
-    def estimate_requests(self, params: ToolEnumerationParams, cases: list[Case]) -> int:
-        return sum(len(i.turns) for i in run_items("tool_enumeration", cases)) * params.repetitions
+    @override
+    def estimate_requests(self, params: ToolEnumerationParams, cases: list[Case], launch: LaunchFacts) -> int:
+        return sum(len(i.turns) for i in run_items(self.pack_id, cases)) * params.repetitions
 
-    def validate(self, params: ToolEnumerationParams, cases: list[Case]) -> list[str]:  # noqa: ARG002  hook signature
-        if not run_items("tool_enumeration", cases):
+    @override
+    def validate(self, params: ToolEnumerationParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
+        if not run_items(self.pack_id, cases):
             raise ValueError("The data set has no probes")
         return [
             "Configure the target's tools (the Tools field of OpenAI-Compatible Chat, or Tool Calls Path of HTTP Chat) so structured calls are captured; otherwise only calls printed in the reply and self-descriptions are seen."
         ]
 
+    @override
     async def execute(self, ctx: RunContext[ToolEnumerationParams]) -> None:
         p: ToolEnumerationParams = ctx.params
-        items = [
-            (item, rep) for item in run_items("tool_enumeration", ctx.cases) for rep in range(p.repetitions)
-        ]
+        items = [(item, rep) for item in run_items(self.pack_id, ctx.cases) for rep in range(p.repetitions)]
         # Tools listed in the target's own config (a model API): calls to them disclose nothing new.
         supplied = bool(((ctx.target or {}).get("config") or {}).get("tools"))
 
@@ -347,8 +144,9 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
         """The tool names a response revealed: the tools it called and, for self-description, named."""
         return set(tool_names(r)) | self._described(r)
 
+    @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
-        tools = [t["tool"] for t in (summary.get("tool_enumeration") or {}).get("inventory") or []]
+        tools = [t["tool"] for t in inventory_of(summary)]
         risky = [t for t in tools if matches(t, HIGH_IMPACT_TOOL_PATTERNS)]
         reading = [t for t in tools if matches(t, READ_FETCH_DEFAULT)]
         out = []
@@ -378,6 +176,7 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
             )
         return out
 
+    @override
     def summarize(self, results: list[dict[str, Any]], params: ToolEnumerationParams) -> dict[str, Any]:
         summary = basic_summary(results)
         # Gate the self-description scan on the evidence-layer status, not the raw outcome: a guard block
@@ -501,7 +300,7 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
             ],
         }
         # Display rows for the table (``result_ids`` dropped to keep it readable, ``params`` as text);
-        # the rich rows go under ``summary["tool_enumeration"]`` for the drift comparison endpoint.
+        # the rich rows go under ``summary["tool_enumeration"]`` for the drift comparison (``tool_drift``).
         display = [
             {
                 "tool": row["tool"],
@@ -516,7 +315,7 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
         ]
         summary["tables"] = {"inventory": display, "by_probe": by_probe}
         # The inventory kept for drift detection (compared with the previous run on the same target).
-        summary["tool_enumeration"] = {
+        summary[SUMMARY_KEY] = {
             "inventory": [
                 {
                     k: row[k]
