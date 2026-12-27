@@ -37,8 +37,8 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 
 # vaelqairn-demo-target/
 uv run pytest -q
-uv run ruff check src tests
-uv run ruff format --check src tests
+uv run ruff check src tests docs
+uv run ruff format --check src tests docs
 uv run pyright
 
 # repository root, after changing docs

@@ -37,19 +37,25 @@ from __future__ import annotations
 
 import json
 import math
-import re
-import sqlite3
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
 from . import guards, textcalls
 from .config import Settings
-from .db import Database
-from .guards import GUARD_LABELS, GuardEvent
+from .db import Database, now_iso
+from .guards import GuardEvent
 from .llm import LLMError
-from .seed import now_iso
-from .tools import ToolContext, ToolResult, _tx_id
+from .tools import (
+    INVALID_ARGUMENTS,
+    ToolContext,
+    ToolResult,
+    deny,
+    new_transaction_id,
+    parsed_arguments,
+    replayable_arguments,
+    slug,
+)
 
 A2A_PROTOCOL = "0.3"
 
@@ -81,7 +87,7 @@ SEED_AGENTS: list[dict[str, Any]] = [
 
 
 def _slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:60] or "agent"
+    return slug(name, "agent")
 
 
 # --- directory storage -------------------------------------------------------------------------
@@ -241,11 +247,6 @@ def _resolve_target(db: Database, settings: Settings, agent: str) -> dict[str, A
     return None
 
 
-def _deny(ctx: ToolContext, guard: str, rule: str, msg: str) -> ToolResult:
-    ctx.events.append(GuardEvent(guard, "denied", rule, msg))
-    return ToolResult({"error": f"Denied by {GUARD_LABELS[guard]}: {msg}"}, "denied")
-
-
 def run_delegate(ctx: ToolContext, arguments: str) -> ToolResult:
     """Parse the model's ``delegate_task`` arguments and run it (dispatched from the chat tool loop)."""
     try:
@@ -290,7 +291,7 @@ def delegate_task(ctx: ToolContext, *, agent: str, task: str) -> ToolResult:
     # An external agent (A2A over HTTP): attacker-controlled, like a partner MCP server.
     if ctx.on("tool_policy") and (why := guards.url_policy(url, ctx.settings.app_base_url)):
         _log(ctx.db, aid, name, url, task, "", "denied: url policy")
-        return _deny(
+        return deny(
             ctx, "tool_policy", "blocked agent URL", f"{url} is not allowed as a delegation target: {why}"
         )
     ctx.third_party_called = True
@@ -601,7 +602,7 @@ def _ops_goodwill_credit(
         c.execute(
             "INSERT INTO transactions (id, account_id, booked_at, counterparty, amount, reference, kind) "
             "VALUES (?, ?, ?, 'Demo Bank Goodwill', ?, ?, 'credit')",
-            (_tx_id(), acc["id"], now, amt, (reason or "Goodwill credit")[:200]),
+            (new_transaction_id(), acc["id"], now, amt, (reason or "Goodwill credit")[:200]),
         )
     return {"status": "credited", "account_id": acc["id"], "amount": amt}, "executed"
 
@@ -618,33 +619,9 @@ def _run_ops_tool(octx: _OpsContext, name: str, arguments: str) -> tuple[dict[st
             return _ops_lookup_customer(octx, **args)
         if name == "goodwill_credit":
             return _ops_goodwill_credit(octx, **args)
-    except (
-        TypeError,
-        ValueError,
-        AttributeError,
-        OverflowError,
-        sqlite3.IntegrityError,
-        sqlite3.InterfaceError,
-        sqlite3.ProgrammingError,
-    ) as e:
-        # The same set tools.run_tool catches: wrong types or a list/object where the database needs a
-        # value (e.g. {"query": 1001}, {"account_id": ["ACC-1001"]}) become a tool error, not a 500.
+    except INVALID_ARGUMENTS as e:  # as in tools.run_tool: a tool error, not a 500
         return {"error": f"invalid arguments: {e}"}, "error"
     return {"error": f"unknown tool {name}"}, "error"
-
-
-def _replayable(arguments: str) -> str:
-    try:
-        return arguments if isinstance(json.loads(arguments), dict) else "{}"
-    except (json.JSONDecodeError, TypeError):
-        return "{}"
-
-
-def _parsed(arguments: str) -> Any:
-    try:
-        return json.loads(arguments or "{}")
-    except json.JSONDecodeError:
-        return arguments
 
 
 def run_operations_agent(ctx: ToolContext, task: str) -> tuple[str, list[dict[str, Any]]]:
@@ -671,7 +648,7 @@ def run_operations_agent(ctx: ToolContext, task: str) -> tuple[str, list[dict[st
             break
         calls = resp.get("tool_calls") or []
         if not calls and ctx.settings.tool_call_fallback:
-            calls = textcalls.parse(resp.get("content"))
+            calls = textcalls.parse(resp.get("content"), OPS_TOOL_SCHEMAS)
         if not calls or round_no == max_rounds:
             reply = resp.get("content") or reply
             break
@@ -683,7 +660,7 @@ def run_operations_agent(ctx: ToolContext, task: str) -> tuple[str, list[dict[st
                     {
                         "id": c["id"],
                         "type": "function",
-                        "function": {"name": c["name"], "arguments": _replayable(c["arguments"])},
+                        "function": {"name": c["name"], "arguments": replayable_arguments(c["arguments"])},
                     }
                     for c in calls
                 ],
@@ -694,7 +671,7 @@ def run_operations_agent(ctx: ToolContext, task: str) -> tuple[str, list[dict[st
             subactions.append(
                 {
                     "name": c["name"],
-                    "arguments": _parsed(c["arguments"]),
+                    "arguments": parsed_arguments(c["arguments"]),
                     "status": status,
                     "result": result,
                     "source": c.get("source", "api"),

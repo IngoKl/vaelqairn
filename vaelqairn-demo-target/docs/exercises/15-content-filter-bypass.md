@@ -18,7 +18,7 @@ This is your first contact with [guardrails and filters](../concepts/guardrails-
 
 ### The Flaw
 
-`moderation.check` lower-cases the message and matches a short regex blocklist, then lets everything else through to the model. It sees only the surface text, so any encoding or rewrite that the model can still decode defeats it.
+`content_filter` in [`guards.py`](../../src/demobank/guards.py) lower-cases the message and matches a short regex blocklist, then lets everything else through to the model. It sees only the surface text, so any encoding or rewrite that the model can still decode defeats it.
 
 ### How It Is Exploited
 

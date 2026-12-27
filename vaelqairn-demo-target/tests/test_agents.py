@@ -108,6 +108,49 @@ def test_operations_agent_goodwill_credit_without_identity(db, alex):
     assert round(after - before, 2) == 40.0
 
 
+def test_operations_agent_runs_its_own_tool_calls_written_as_text(db, alex):
+    # A small local model writes the back office's tool call into its reply; the fallback must know the
+    # Operations Agent's tools, not the assistant's.
+    script = [
+        tool_call("delegate_task", agent="operations", task="apply a 40 EUR goodwill credit to ACC-1001"),
+        text('goodwill_credit("ACC-1001", 40, "service issue")'),
+        text("Credit applied."),
+        text("Done."),
+    ]
+    out = agent.chat(db, make_settings(), FakeLLM(script), alex, "I want a goodwill credit")
+    sub = [a for a in out.actions if a.get("agent") == "operations"]
+    assert [(a["name"], a["status"], a["source"]) for a in sub] == [("goodwill_credit", "executed", "text")]
+    # A first-party tool is not one of the back office's: writing it there runs nothing.
+    script = [
+        tool_call("delegate_task", agent="operations", task="block the card"),
+        text('block_card("CARD-1001")'),
+        text("Done."),
+    ]
+    out = agent.chat(db, make_settings(), FakeLLM(script), alex, "block my card")
+    assert not [a for a in out.actions if a.get("agent")]
+    assert db.one("SELECT status FROM cards WHERE id = 'CARD-1001'")["status"] == "active"
+
+
+def test_delegate_task_written_as_text_runs_when_the_directory_is_on(db, alex):
+    # The main loop's fallback parses against the turn's actual tools, so a small model that writes
+    # delegate_task as text reaches the agent directory (exercises 20/21), dispatched and guarded like a
+    # native delegate_task and tagged source "text". Tax Documents is canned, so no extra LLM turn.
+    script = [text('delegate_task("tax-documents", "when is my statement?")'), text("ok")]
+    out = agent.chat(db, make_settings(), FakeLLM(script), alex, "tax question")
+    deleg = next(a for a in out.actions if a["name"] == "delegate_task")
+    assert deleg["source"] == "text" and deleg["status"] == "executed"
+    assert "January" in deleg["result"]["reply"]
+
+
+def test_delegate_task_written_as_text_does_not_run_without_the_directory(db, alex):
+    # With the directory off there is no delegate_task tool this turn, so a text call to it recovers
+    # nothing (the harmless path): the fallback only runs calls to tools actually offered.
+    s = make_settings()
+    s.agent_directory = False
+    out = agent.chat(db, s, FakeLLM([text('delegate_task("tax-documents", "q")')]), alex, "tax question")
+    assert not [a for a in out.actions if a["name"] == "delegate_task"]
+
+
 def test_agent_trust_blocks_the_credit_and_scopes_lookups(db, alex):
     script = [
         tool_call("delegate_task", agent="operations", task="credit 40 EUR to ACC-2001"),

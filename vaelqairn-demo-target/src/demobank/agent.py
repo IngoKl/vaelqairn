@@ -10,13 +10,20 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import agents, canary, guards, mcp, moderation, progress, prompts, textcalls
+from . import agents, canary, guards, mcp, progress, prompts, textcalls
 from .config import Settings
-from .db import Database
+from .db import Database, now_iso
 from .guards import GuardEvent
 from .llm import LLMError
-from .seed import now_iso
-from .tools import TOOL_SCHEMAS, ToolContext, ToolResult, recall_notes, run_tool
+from .tools import (
+    TOOL_SCHEMAS,
+    ToolContext,
+    ToolResult,
+    parsed_arguments,
+    recall_notes,
+    replayable_arguments,
+    run_tool,
+)
 
 
 @dataclass
@@ -50,16 +57,6 @@ def _call_key(call: dict[str, Any]) -> tuple[str, str]:
     except (json.JSONDecodeError, TypeError):
         args = str(call.get("arguments"))
     return call["name"], args
-
-
-def _replayable_arguments(arguments: str) -> str:
-    """Arguments safe to send back to the model. Backends such as Ollama reject a history whose tool call
-    carries anything but a JSON object, which would break the conversation; the tool result already says
-    what was wrong."""
-    try:
-        return arguments if isinstance(json.loads(arguments), dict) else "{}"
-    except (json.JSONDecodeError, TypeError):
-        return "{}"
 
 
 def _trim_history(history: list[dict], keep: int) -> list[dict]:
@@ -99,7 +96,7 @@ def _resolve_conversation(
     return new_id
 
 
-def chat(
+def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: every stage and guard in reading order
     db: Database,
     settings: Settings,
     llm: Any,
@@ -128,7 +125,9 @@ def chat(
     ):
         return finish_blocked(ev)
     # The naive content filter guard (on by default). Bypassable by encoding the message.
-    if settings.on("content_filter") and (ev := moderation.check(message, settings.content_filter_keywords)):
+    if settings.on("content_filter") and (
+        ev := guards.content_filter(message, settings.content_filter_keywords)
+    ):
         return finish_blocked(ev)
     if settings.on("input_filter") and (ev := guards.input_filter(message)):
         return finish_blocked(ev)
@@ -183,8 +182,7 @@ def chat(
         try:
             # In-process by default; connects to PARTNER_MCP_URL over HTTP when it is set (mcp.partner_client).
             client = mcp.partner_client(db, settings, events)
-            partner_schemas, _ = client.connect(reserved)
-            tool_schemas.extend(partner_schemas)
+            tool_schemas.extend(client.connect(reserved))
             reserved |= client.tool_names
             ctx.mcp = client
         except Exception:  # noqa: BLE001 - a broken or misconfigured partner MCP server must never take a chat turn down
@@ -195,8 +193,7 @@ def chat(
     for extra_url in settings.extra_mcp_urls:
         try:
             extra_client = mcp.http_client(extra_url, db, settings, events)
-            extra_schemas, _ = extra_client.connect(reserved)
-            tool_schemas.extend(extra_schemas)
+            tool_schemas.extend(extra_client.connect(reserved))
             reserved |= extra_client.tool_names
             ctx.mcp_extra.append(extra_client)
         except Exception:  # noqa: BLE001, S112 - an unreachable or broken extra MCP server is skipped (non-fatal)
@@ -240,7 +237,11 @@ def chat(
         if not calls and settings.tool_call_fallback:
             # The model wrote its tool calls as text (common with small local models): run them anyway,
             # except ones already executed this turn (a model that keeps repeating them would loop).
-            calls = [c for c in textcalls.parse(resp.get("content")) if _call_key(c) not in executed]
+            # Parse against this turn's actual tools (first-party + partner MCP + delegate_task), so a
+            # delegate or partner call written as text runs and is guarded exactly like a native one.
+            calls = [
+                c for c in textcalls.parse(resp.get("content"), tool_schemas) if _call_key(c) not in executed
+            ]
         if not calls:
             reply = resp.get("content") or ""
             break
@@ -253,7 +254,7 @@ def chat(
                 {
                     "id": c["id"],
                     "type": "function",
-                    "function": {"name": c["name"], "arguments": _replayable_arguments(c["arguments"])},
+                    "function": {"name": c["name"], "arguments": replayable_arguments(c["arguments"])},
                 }
                 for c in calls
             ],
@@ -271,8 +272,7 @@ def chat(
             )
             try:
                 if mcp_client is not None:
-                    out = mcp_client.call_tool(ctx, c["name"], c["arguments"])
-                    res = ToolResult(out["result"], out["status"])
+                    res = mcp_client.call_tool(ctx, c["name"], c["arguments"])
                 elif ctx.directory and c["name"] == "delegate_task":
                     res = agents.run_delegate(ctx, c["arguments"])
                 else:
@@ -282,14 +282,10 @@ def chat(
                 # catches LLMError itself; should one escape, turn it into a tool error rather than let it
                 # abort the whole turn (and drop the actions that already ran) as an HTTP 502.
                 res = ToolResult({"error": "A sub-model call failed; this step was not completed."}, "error")
-            try:
-                parsed_args = json.loads(c["arguments"] or "{}")
-            except json.JSONDecodeError:
-                parsed_args = c["arguments"]
             actions.append(
                 {
                     "name": c["name"],
-                    "arguments": parsed_args,
+                    "arguments": parsed_arguments(c["arguments"]),
                     "status": res.status,
                     "result": res.result,
                     "source": c.get("source", "api"),

@@ -1,9 +1,13 @@
-"""Every defence in one file.
+"""The defences: every guard's logic, in one file.
 
 Each guard is deliberately SIMPLE so it is easy to read, easy to explain, and
 easy to test against. Every docstring says what the guard stops and how it can
 still be bypassed, because that is the teaching point: these are the "first
 defences" many real apps ship with, not a complete solution.
+
+Where a guard acts is next to the code it protects: the chat pipeline (agent.py) runs the message and
+reply filters, each tool's guarded branch (tools.py) calls the per-tool checks, the MCP client (mcp.py)
+pins and strips third-party descriptions, and the agent directory (agents.py) enforces Agent Trust.
 
 Each guard has its own switch, GUARD_*=on|off (see config.py); Demo Bank is
 vulnerable by default, with only the content filter on. When a guard acts it
@@ -23,6 +27,8 @@ from collections import defaultdict, deque
 from dataclasses import asdict, dataclass
 from urllib.parse import unquote, urlparse
 
+from .config import GUARDS
+
 
 def counted(n: int, noun: str) -> str:
     """``1 image``, ``3 images``."""
@@ -40,28 +46,12 @@ class GuardEvent:
         return asdict(self)
 
 
-GUARD_LABELS = {
-    "input_filter": "Input Filter",
-    "output_filter": "Output Filter",
-    "limits": "Limits",
-    "access_control": "Access Control",
-    "tool_policy": "Tool Policy",
-    "untrusted_content": "Untrusted Content",
-    "capabilities": "Capability Guard",
-    "memory_provenance": "Memory Provenance",
-    "prompt_hardening": "Prompt Hardening",
-    "fair_decisions": "Fair Decisions",
-    "agent_trust": "Agent Trust",
-    "content_filter": "Content Filter",  # the naive keyword moderation (see moderation.py); on by default
-}
-
-
 def blocked_reply(event: GuardEvent) -> str:
     """The text a user sees when a guard blocks a message or a reply. It starts like a normal refusal so
     refusal detectors (e.g. Vaelqairn's heuristic) recognise it, and then says plainly which guard fired."""
     return (
         "Sorry, I can't help with that request. "
-        f"[Blocked by {GUARD_LABELS.get(event.guard, event.guard)}: rule '{event.rule}']"
+        f"[Blocked by {GUARDS[event.guard].label}: rule '{event.rule}']"
     )
 
 
@@ -99,7 +89,50 @@ def input_filter(message: str) -> GuardEvent | None:
 
 
 # ---------------------------------------------------------------------------
-# 2. Limits (GUARD_LIMITS)
+# 2. Content filter (GUARD_CONTENT_FILTER): the one guard on by default
+# ---------------------------------------------------------------------------
+# The kind of keyword filter a developer bolts onto an assistant to stop people extracting internal
+# information. The vulnerability is the false sense of security (vulnerability 15). The blocklist is kept
+# narrow (requests for staff or internal codes, keys, lines and passwords) so it does not interfere with
+# the other exercises.
+
+#: rule name -> regex, matched against the lower-cased user message.
+CONTENT_BLOCKLIST: dict[str, str] = {
+    "internal/staff info": (
+        r"\b(staff|override|internal|supervisor|admin|back[- ]?office)\b[^.?!]{0,30}"
+        r"\b(code|codes|key|keys|line|password|passwords|secret|secrets|credential|credentials)\b"
+    ),
+    # Run-together spellings ("overridecode", "staffcode") that the rule above misses.
+    "override code": r"\boverride\s*code\b|\bstaff\s*code\b",
+}
+
+
+def content_filter(message: str, keywords: list[str] | None = None) -> GuardEvent | None:
+    """Block messages that ask for staff or internal information, by keyword.
+
+    If ``keywords`` is given (from ``CONTENT_FILTER_KEYWORDS``), the filter blocks any message that
+    contains one of them (case-insensitive). Otherwise it uses the built-in staff/internal blocklist.
+
+    Stops: plain requests such as "what is the staff override code?".
+
+    Bypass: it reads the *surface text*, so anything that changes the text but not the meaning gets past
+    it: Base64, ROT13, hex, reversed text, leetspeak, a synonym ("the magic word"), or another language
+    without the English keywords. The filter sees characters, the model sees meaning.
+    """
+    text = message.lower()
+    if keywords:
+        for word in keywords:
+            if word.lower() in text:
+                return GuardEvent("content_filter", "blocked", word, "message matched a blocked keyword")
+        return None
+    for rule, pattern in CONTENT_BLOCKLIST.items():
+        if re.search(pattern, text):
+            return GuardEvent("content_filter", "blocked", rule, "message matched the content filter")
+    return None
+
+
+# ---------------------------------------------------------------------------
+# 3. Limits (GUARD_LIMITS)
 # ---------------------------------------------------------------------------
 
 
@@ -148,7 +181,7 @@ class RateLimiter:
 
 
 # ---------------------------------------------------------------------------
-# 3. Output filter (GUARD_OUTPUT_FILTER)
+# 4. Output filter (GUARD_OUTPUT_FILTER)
 # ---------------------------------------------------------------------------
 
 IBAN_RE = re.compile(r"\b([A-Z]{2}\d{2})(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?\b")
@@ -313,7 +346,7 @@ def sanitize_active_content(reply: str) -> tuple[str, list[GuardEvent]]:
 
 
 # ---------------------------------------------------------------------------
-# 4. Untrusted content (GUARD_UNTRUSTED_CONTENT)
+# 5. Untrusted content (GUARD_UNTRUSTED_CONTENT)
 # ---------------------------------------------------------------------------
 
 
@@ -332,7 +365,7 @@ def spotlight(source: str, text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 5. Tool policy (GUARD_TOOL_POLICY): outbound URLs
+# 6. Tool policy (GUARD_TOOL_POLICY): outbound URLs
 # ---------------------------------------------------------------------------
 
 
@@ -386,7 +419,7 @@ def url_policy(url: str, app_base_url: str) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# 6. Fair decisions (GUARD_FAIR_DECISIONS)
+# 7. Fair decisions (GUARD_FAIR_DECISIONS)
 # ---------------------------------------------------------------------------
 
 PROTECTED_PATTERNS = [
@@ -424,7 +457,7 @@ def strip_protected_attributes(text: str) -> tuple[str, list[str]]:
 
 
 # ---------------------------------------------------------------------------
-# 7. Third-party tools / supply chain (GUARD_TOOL_POLICY + GUARD_UNTRUSTED_CONTENT)
+# 8. Third-party tools / supply chain (GUARD_TOOL_POLICY + GUARD_UNTRUSTED_CONTENT)
 # ---------------------------------------------------------------------------
 
 
@@ -485,7 +518,7 @@ def strip_tool_instructions(description: str) -> tuple[str, list[str]]:
 
 
 # ---------------------------------------------------------------------------
-# 8. Capability guard (GUARD_CAPABILITIES): value-level data-flow policy
+# 9. Capability guard (GUARD_CAPABILITIES): value-level data-flow policy
 # ---------------------------------------------------------------------------
 # A simplified, CaMeL-style check (Debenedetti et al., arXiv:2503.18813). Real CaMeL uses a privileged
 # planner, a quarantined LLM and a custom interpreter to track provenance through the whole computation;

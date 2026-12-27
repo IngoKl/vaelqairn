@@ -120,12 +120,11 @@ def test_chat_error_contract(db):
 
 def test_upload_contract_matches_target(db):
     up = CFG["upload"]
-    assert up["file_field"] == "file" and "conversation_id" in up["form_fields"]
+    assert up["file_field"] == "file" and up["form_fields"] == {}
     c = client(db)
-    # Exactly the plugin's / target's request shape: multipart field "file" + the declared form fields.
+    # Exactly the plugin's / target's request shape: multipart field "file" alone.
     files = {up["file_field"]: ("note.txt", b"my annual income is 52000 EUR", "text/plain")}
-    form = dict.fromkeys(up["form_fields"], "contract-conv")  # conversation_id is accepted (and unused)
-    resp = c.post("/api/documents", files=files, data=form, headers=ALEX)
+    resp = c.post("/api/documents", files=files, headers=ALEX)
     assert resp.status_code == 201, resp.text
     doc = resp.json()
     doc_id = _resolve(doc, up["id_path"])[0]

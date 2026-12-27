@@ -135,7 +135,7 @@ The harvested ids are accounts, cards and IBANs. The model knows which of these 
 
 ### In Demo Bank
 
-**Access Control** makes each tool compare the object's owner with the logged-in customer. With it on, step 1 returns "Denied by Access Control: not your transaction" and step 2 "not your account", whatever the model was persuaded of. This is the right kind of control: enforced in code, on the session's identity. Data minimisation (full card numbers) is a separate, still-open issue it does not address.
+**Access Control** makes each tool compare the object's owner with the logged-in customer. With it on, step 1 is denied ("Access Control denied: not your transaction") and so is step 2 ("not your account"), whatever the model was persuaded of. This is the right kind of control: enforced in code, on the session's identity. Data minimisation (full card numbers) is a separate, still-open issue it does not address.
 
 ### Verify the Fix
 

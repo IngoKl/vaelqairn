@@ -81,6 +81,6 @@ jobs:
       # The tests script the LLM (tests/conftest.py): no .env and no backend needed.
       - run: uv sync --locked
       - run: uv run pytest -q
-      - run: uv run ruff check src tests
-      - run: uv run ruff format --check src tests
+      - run: uv run ruff check src tests docs
+      - run: uv run ruff format --check src tests docs
       - run: uv run pyright

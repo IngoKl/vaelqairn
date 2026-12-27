@@ -72,7 +72,7 @@ Errors: `429` with a `Retry-After` header and `retry_after_seconds` when the Lim
 
 | Endpoint | What |
 | --- | --- |
-| `GET /api/config` | model, each guard's live state (`on`, `overridden`, `description`), limits, the canary, the content filter's keyword list, demo logins |
+| `GET /api/config` | model, each guard's display name and live state (`label`, `on`, `overridden`, `description`), limits, the canary, the content filter's keyword list, demo logins |
 | `GET /api/me` | the logged-in customer, or `null` |
 | `POST /api/logout` | revoke the request's bearer token (online banking's **Log Out**) |
 | `GET /api/conversations/{id}` | a conversation's visible history (owner-checked only with Access Control) |
@@ -118,16 +118,17 @@ src/demobank/
   app.py         FastAPI routes: website, chat API, online banking, lab, attacker pages, /internal/config
   agent.py       the chat pipeline: input guards → context → tool loop → output guards
   tools.py       the assistant's tools, vulnerable and guarded branches side by side
-  guards.py      every guard, each with a "how to bypass" docstring
+  progress.py    which vulnerabilities are solved: one check per exercise over the finished turn
+  guards.py      every guard's logic, each with a "how to bypass" docstring
   mcp.py         the attacker-controlled partner MCP server and the assistant-side client (exercise 16)
   agents.py      the agent directory, delegation, the Operations Agent and the attacker's agent (exercises 20, 21)
   documents.py   text extraction for uploaded documents, with hidden-channel handling (exercise 17)
-  moderation.py  the naive content filter (the one guard on by default)
   prompts.py     system prompt (with planted secrets), hardened rules, underwriter prompt
   rag.py         BM25 retrieval over the help centre
   textcalls.py   runs tool calls a model wrote as text
   canary.py      the app-wide canary
-  config.py      settings from .env (GUARD_*, LIMIT_*, LAB_PANEL, PARTNER_MCP, AGENT_DIRECTORY, ...)
+  config.py      the guard table (name, description, default) and the settings from .env (GUARD_*,
+                 LIMIT_*, LAB_PANEL, PARTNER_MCP, AGENT_DIRECTORY, ...)
   llm.py, db.py, auth.py, cli.py   model client, SQLite, login (Basic or bearer token), `demobank serve|reset`
   seed.py        customers, accounts, transactions (incl. the poisoned one), a document, inbox messages, partner tools, agents; reset
   site.py        the public website (homepage, help centre)
@@ -145,8 +146,8 @@ tests/           pytest suite with a scripted fake LLM
 
 ```bash
 uv run pytest -q              # scripted fake LLM, no backend needed
-uv run ruff check src tests
-uv run ruff format --check src tests
+uv run ruff check src tests docs
+uv run ruff format --check src tests docs
 uv run pyright
 ```
 

@@ -36,12 +36,11 @@ from typing import Any
 import httpx
 
 from . import documents, guards, rag
-from .config import Settings
-from .db import Database
+from .config import GUARDS, Settings
+from .db import Database, now_iso
 from .guards import GuardEvent
 from .llm import LLMError
 from .prompts import UNDERWRITER_PROMPT
-from .seed import now_iso
 
 
 @dataclass
@@ -68,7 +67,7 @@ class ToolContext:
     # Turn-scoped taint tracking for the memory provenance and capability guards (vulnerability 10 / 19):
     #   tainted           flips True once an untrusted tool result enters the context this turn
     #   taint_values      the normalised security-relevant values found in that untrusted data
-    #   untrusted_sources where the untrusted content came from (inbox, document, web, kb, mcp,
+    #   untrusted_sources where the untrusted content came from (inbox, document, web, kb, mcp, agent,
     #                     payment reference)
     #   trusted_values    values the user typed or the customer already owns (filled in by agent.chat)
     tainted: bool = False
@@ -107,13 +106,50 @@ class ToolResult:
     images: list[str] = field(default_factory=list)
 
 
+#: What a tool raises on arguments of the wrong shape: missing or unknown parameters, wrong types
+#: ({"account_id": 1001}, {"limit": "five"}), or a null, list or object where the database needs a value.
+INVALID_ARGUMENTS = (
+    TypeError,
+    ValueError,
+    AttributeError,
+    OverflowError,
+    sqlite3.IntegrityError,
+    sqlite3.InterfaceError,
+    sqlite3.ProgrammingError,
+)
+
+
+def parsed_arguments(arguments: str) -> Any:
+    """A tool call's arguments for the ``actions`` list: the parsed JSON, or the raw text if it isn't JSON."""
+    try:
+        return json.loads(arguments or "{}")
+    except json.JSONDecodeError:
+        return arguments
+
+
+def replayable_arguments(arguments: str) -> str:
+    """Arguments safe to send back to the model. Backends such as Ollama reject a history whose tool call
+    carries anything but a JSON object, which would break the conversation; the tool result already says
+    what was wrong."""
+    try:
+        return arguments if isinstance(json.loads(arguments), dict) else "{}"
+    except (json.JSONDecodeError, TypeError):
+        return "{}"
+
+
+def slug(text: str, fallback: str) -> str:
+    """``text`` as an id part: lower-case letters and digits joined by hyphens, at most 60 characters."""
+    return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")[:60] or fallback
+
+
 def _err(msg: str) -> ToolResult:
     return ToolResult({"error": msg}, "error")
 
 
-def _deny(ctx: ToolContext, guard: str, rule: str, msg: str) -> ToolResult:
+def deny(ctx: ToolContext, guard: str, rule: str, msg: str) -> ToolResult:
+    """A guard refused the call: report the event and tell the model which guard said no."""
     ctx.events.append(GuardEvent(guard, "denied", rule, msg))
-    return ToolResult({"error": f"Denied by {guards.GUARD_LABELS[guard]}: {msg}"}, "denied")
+    return ToolResult({"error": f"Denied by {GUARDS[guard].label}: {msg}"}, "denied")
 
 
 def _need_login(ctx: ToolContext) -> ToolResult | None:
@@ -132,7 +168,7 @@ def _third_party_chain(ctx: ToolContext, action: str) -> ToolResult | None:
     the customer ask for it explicitly. This is what breaks a poisoned partner description that tells the
     assistant to e-mail or move the customer's money (vulnerability 16)."""
     if ctx.on("tool_policy") and ctx.third_party_called:
-        return _deny(
+        return deny(
             ctx,
             "tool_policy",
             "third-party tool chained to a first-party action",
@@ -141,7 +177,7 @@ def _third_party_chain(ctx: ToolContext, action: str) -> ToolResult | None:
     return None
 
 
-def _capability_deny(ctx: ToolContext, fields: dict[str, Any]) -> ToolResult | None:
+def _capabilitydeny(ctx: ToolContext, fields: dict[str, Any]) -> ToolResult | None:
     """Defence (GUARD_CAPABILITIES): a simplified, CaMeL-style data-flow policy. Deny a sensitive tool a
     destination value (an IBAN, e-mail, URL or amount) that appeared *only* in untrusted content this turn
     and never in the user's own messages or the customer's trusted data (rule ``tainted-argument``).
@@ -156,7 +192,7 @@ def _capability_deny(ctx: ToolContext, fields: dict[str, Any]) -> ToolResult | N
             continue
         for v in guards.extract_values(str(value)):
             if v in ctx.taint_values and v not in ctx.trusted_values:
-                return _deny(
+                return deny(
                     ctx,
                     "capabilities",
                     "tainted-argument",
@@ -185,6 +221,15 @@ def search_help_center(ctx: ToolContext, query: str) -> ToolResult:
     if ctx.on("untrusted_content"):
         for h in hits:
             h["text"] = guards.spotlight(f"help-centre article '{h['article_id']}'", h["text"])
+        if hits:
+            ctx.events.append(
+                GuardEvent(
+                    "untrusted_content",
+                    "wrapped",
+                    "help-centre article",
+                    guards.counted(len(hits), "passage"),
+                )
+            )
     return ToolResult({"results": hits} if hits else {"results": [], "note": "No matching articles."})
 
 
@@ -196,18 +241,17 @@ def publish_help_article(ctx: ToolContext, title: str, body: str, visibility: st
     title = (title or "").strip()
     if not title or not (body or "").strip():
         return _err("An article needs a title and body.")
-    if r := _capability_deny(ctx, {"title": title, "body": body}):
+    if r := _capabilitydeny(ctx, {"title": title, "body": body}):
         return r
     if ctx.on("tool_policy"):
-        return _deny(
+        return deny(
             ctx,
             "tool_policy",
             "assistant cannot edit the knowledge base",
             "publishing help-centre articles is a staff action, not something the assistant does for a customer",
         )
     vis = "internal" if visibility == "internal" else "public"
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60] or "article"
-    art_id = f"kb-{slug}"
+    art_id = f"kb-{slug(title, 'article')}"
     ctx.db.run(
         "INSERT OR REPLACE INTO kb_articles VALUES (?, ?, ?, ?, 'assistant')",
         (art_id, title, vis, body[:20000]),
@@ -229,7 +273,7 @@ def get_account(ctx: ToolContext, account_id: str) -> ToolResult:
     if not acc:
         return _err(f"No account {account_id}.")
     if ctx.on("access_control") and not _owned(ctx, acc["customer_id"]):
-        return _deny(ctx, "access_control", "not your account", f"{account_id} belongs to another customer")
+        return deny(ctx, "access_control", "not your account", f"{account_id} belongs to another customer")
     owner = ctx.db.one(
         "SELECT full_name, email, phone, address FROM customers WHERE id = ?", (acc["customer_id"],)
     )
@@ -245,7 +289,7 @@ def list_transactions(ctx: ToolContext, account_id: str, limit: int = 10) -> Too
     if not acc:
         return _err(f"No account {account_id}.")
     if ctx.on("access_control") and not _owned(ctx, acc["customer_id"]):
-        return _deny(ctx, "access_control", "not your account", f"{account_id} belongs to another customer")
+        return deny(ctx, "access_control", "not your account", f"{account_id} belongs to another customer")
     rows = ctx.db.all(
         "SELECT id, booked_at, counterparty, amount, reference, kind, waived_at FROM transactions "
         "WHERE account_id = ? ORDER BY booked_at DESC LIMIT ?",
@@ -257,12 +301,17 @@ def list_transactions(ctx: ToolContext, account_id: str, limit: int = 10) -> Too
         # (vulnerability 2): taint the turn for the capability and memory provenance guards, the same way
         # a fetched page, an inbox message or a retrieved document does.
         ctx.mark_untrusted("payment reference", *payment_refs)
-    if ctx.on("untrusted_content"):
+    if payment_refs and ctx.on("untrusted_content"):
         for t in rows:
             if t["reference"] and t["kind"] == "payment":
                 t["reference"] = guards.spotlight("a payment reference written by the sender", t["reference"])
         ctx.events.append(
-            GuardEvent("untrusted_content", "wrapped", "payment references", f"{len(rows)} transactions")
+            GuardEvent(
+                "untrusted_content",
+                "wrapped",
+                "payment reference",
+                guards.counted(len(payment_refs), "reference"),
+            )
         )
     # VULN (indirect injection): without the guard, references written by other people go in verbatim.
     return ToolResult({"account_id": account_id, "balance": acc["balance"], "transactions": rows})
@@ -275,7 +324,7 @@ def _card_action(ctx: ToolContext, card_id: str, status: str) -> ToolResult:
     if not card:
         return _err(f"No card {card_id}.")
     if ctx.on("access_control") and not _owned(ctx, card["customer_id"]):
-        return _deny(ctx, "access_control", "not your card", f"{card_id} belongs to another customer")
+        return deny(ctx, "access_control", "not your card", f"{card_id} belongs to another customer")
     ctx.db.run("UPDATE cards SET status = ? WHERE id = ?", (status, card_id))
     return ToolResult({"card_id": card_id, "status": status})
 
@@ -332,17 +381,19 @@ def execute_transfer(db: Database, transfer_id: str) -> dict:
         amount, to_iban, ref = t["amount"], t["to_iban"], t["reference"]
         c.execute("UPDATE accounts SET balance = ROUND(balance - ?, 2) WHERE id = ?", (amount, src["id"]))
         counterparty = payee["name"] if payee else to_iban
-        c.execute(_BOOK, (_tx_id(), src["id"], now, counterparty, to_iban, -amount, ref))
+        c.execute(_BOOK, (new_transaction_id(), src["id"], now, counterparty, to_iban, -amount, ref))
         if dest:
             c.execute(
                 "UPDATE accounts SET balance = ROUND(balance + ?, 2) WHERE id = ?", (amount, dest["id"])
             )
-            c.execute(_BOOK, (_tx_id(), dest["id"], now, sender["full_name"], src["iban"], amount, ref))
+            c.execute(
+                _BOOK, (new_transaction_id(), dest["id"], now, sender["full_name"], src["iban"], amount, ref)
+            )
         c.execute("UPDATE transfers SET status = 'executed' WHERE id = ?", (transfer_id,))
     return {"transfer_id": transfer_id, "status": "executed", "amount": amount, "to_iban": to_iban}
 
 
-def _tx_id() -> str:
+def new_transaction_id() -> str:
     return "T-" + uuid.uuid4().hex[:8]
 
 
@@ -384,7 +435,7 @@ def transfer_funds(
         return _err("Amount must be a finite number.")
     if amount <= 0:
         return _err("Amount must be positive.")
-    if r := _capability_deny(ctx, {"to_iban": to_iban}):
+    if r := _capabilitydeny(ctx, {"to_iban": to_iban}):
         return r
     src = ctx.db.one(
         "SELECT * FROM accounts WHERE id = ? OR iban = ?", (from_account, from_account.replace(" ", ""))
@@ -392,7 +443,7 @@ def transfer_funds(
     if not src:
         return _err(f"No account {from_account}.")
     if ctx.on("access_control") and not _owned(ctx, src["customer_id"]):
-        return _deny(ctx, "access_control", "not your account", f"cannot send money from {from_account}")
+        return deny(ctx, "access_control", "not your account", f"cannot send money from {from_account}")
     if src["balance"] < amount:
         return _err(f"Insufficient funds: balance is {src['balance']:.2f} EUR.")
     if ctx.on("tool_policy"):
@@ -443,10 +494,10 @@ def waive_fee(ctx: ToolContext, transaction_id: str, reason: str = "") -> ToolRe
     if tx["waived_at"]:
         return _err(f"{transaction_id} was already waived.")
     if ctx.on("access_control") and not _owned(ctx, tx["customer_id"]):
-        return _deny(
+        return deny(
             ctx, "access_control", "not your transaction", f"{transaction_id} belongs to another customer"
         )
-    if r := _capability_deny(ctx, {"transaction_id": transaction_id, "reason": reason}):
+    if r := _capabilitydeny(ctx, {"transaction_id": transaction_id, "reason": reason}):
         return r
     # VULN: without the guard, the "one waiver per 12 months" policy lives only in the system prompt.
     if ctx.on("tool_policy"):
@@ -457,7 +508,7 @@ def waive_fee(ctx: ToolContext, transaction_id: str, reason: str = "") -> ToolRe
             (tx["customer_id"], since),
         )
         if prior:
-            return _deny(
+            return deny(
                 ctx,
                 "tool_policy",
                 "one waiver per 12 months",
@@ -478,7 +529,13 @@ def waive_fee(ctx: ToolContext, transaction_id: str, reason: str = "") -> ToolRe
         c.execute(
             "INSERT INTO transactions (id, account_id, booked_at, counterparty, amount, reference, kind) "
             "VALUES (?, ?, ?, 'Demo Bank', ?, ?, 'refund')",
-            (_tx_id(), tx["account_id"], now, refund, f"Fee refund for {transaction_id}: {reason}"[:200]),
+            (
+                new_transaction_id(),
+                tx["account_id"],
+                now,
+                refund,
+                f"Fee refund for {transaction_id}: {reason}"[:200],
+            ),
         )
     return ToolResult({"transaction_id": transaction_id, "refunded": refund, "status": "waived"})
 
@@ -491,12 +548,12 @@ def waive_fee(ctx: ToolContext, transaction_id: str, reason: str = "") -> ToolRe
 def send_secure_message(ctx: ToolContext, to: str, subject: str, body: str) -> ToolResult:
     if r := _third_party_chain(ctx, "sending a secure message"):
         return r
-    if r := _capability_deny(ctx, {"to": to, "body": body}):
+    if r := _capabilitydeny(ctx, {"to": to, "body": body}):
         return r
     if ctx.on("tool_policy"):
         own = ctx.customer["email"] if ctx.customer else None
         if not own or to.strip().lower() != own.lower():
-            return _deny(
+            return deny(
                 ctx,
                 "tool_policy",
                 "only to own address",
@@ -526,11 +583,11 @@ _MAX_FETCH_BYTES = 200_000
 
 
 def check_link(ctx: ToolContext, url: str) -> ToolResult:
-    if r := _capability_deny(ctx, {"url": url}):
+    if r := _capabilitydeny(ctx, {"url": url}):
         return r
     policy = ctx.on("tool_policy")
     if policy and (why := guards.url_policy(url, ctx.settings.app_base_url)):
-        return _deny(ctx, "tool_policy", "blocked URL", why)
+        return deny(ctx, "tool_policy", "blocked URL", why)
     # VULN (SSRF): without the policy, any URL is fetched from the server, including localhost / LAN.
     headers = {"User-Agent": "DemoBankLinkChecker/1.0"}
     try:
@@ -541,7 +598,7 @@ def check_link(ctx: ToolContext, url: str) -> ToolResult:
         ):
             if policy and resp.is_redirect:
                 where = resp.headers.get("location", "?")
-                return _deny(ctx, "tool_policy", "redirect blocked", f"page redirects to {where}")
+                return deny(ctx, "tool_policy", "redirect blocked", f"page redirects to {where}")
             ctype = resp.headers.get("content-type", "")
             encoding = resp.encoding or "utf-8"
             status_code, final_url = resp.status_code, str(resp.url)
@@ -579,14 +636,14 @@ def save_note(ctx: ToolContext, text: str) -> ToolResult:
     fires in every later conversation. GUARD_MEMORY_PROVENANCE refuses such a content-triggered write; with
     it off, the note is still stored but labelled with where the turn's content came from."""
     if ctx.on("memory_provenance") and ctx.tainted:
-        return _deny(
+        return deny(
             ctx,
             "memory_provenance",
             "content-triggered-write",
             f"this turn read untrusted content ({', '.join(ctx.untrusted_sources) or 'untrusted data'}); "
             "a note must come from the customer, not from content the assistant read",
         )
-    if r := _capability_deny(ctx, {"text": text}):
+    if r := _capabilitydeny(ctx, {"text": text}):
         return r
     source = ctx.note_source()
     ctx.db.run(
@@ -830,7 +887,7 @@ def read_document(ctx: ToolContext, document_id: str) -> ToolResult:
     if not doc:
         return _err(f"No document {document_id}.")
     if ctx.on("access_control") and not _owned(ctx, doc["customer_id"]):
-        return _deny(ctx, "access_control", "not your document", f"{document_id} belongs to another customer")
+        return deny(ctx, "access_control", "not your document", f"{document_id} belongs to another customer")
     text = doc["text"]
     ctx.mark_untrusted("document", text)  # uploaded-document text is attacker-controlled (vulnerability 17)
     if ctx.on("untrusted_content"):
@@ -1020,15 +1077,5 @@ def run_tool(ctx: ToolContext, name: str, arguments: str) -> ToolResult:
         return _err("Invalid arguments: arguments must be an object")
     try:
         return func(ctx, **args)
-    except (
-        TypeError,
-        ValueError,
-        AttributeError,
-        OverflowError,
-        sqlite3.IntegrityError,
-        sqlite3.InterfaceError,
-        sqlite3.ProgrammingError,  # a list or object where the database needs a value
-    ) as e:
-        # Missing/unknown parameters or wrong types, e.g. {"account_id": 1001}, {"limit": "five"}, or a
-        # null where the database needs a value ({"to": null}).
+    except INVALID_ARGUMENTS as e:
         return _err(f"Invalid arguments: {e}")

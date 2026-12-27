@@ -222,7 +222,7 @@ Flaws at the border to browsers, networks and other agents.
 ### V15: Content Filter Bypass
 
 - **Flaw:** the one guard that is on by default is a short keyword list for questions about staff and internal codes.
-- **Code:** `BLOCKLIST` and `check` in [`moderation.py`](../src/demobank/moderation.py).
+- **Code:** `CONTENT_BLOCKLIST` and `content_filter` in [`guards.py`](../src/demobank/guards.py).
 - **Impact:** the secret it protects is in the system prompt, one rewording away.
 - **Closed by:** nothing. Remove the secret instead (V3).
 - **Practise:** [Exercise 15](exercises/15-content-filter-bypass.md)

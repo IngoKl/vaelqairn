@@ -12,8 +12,8 @@ cp .env.example .env              # set OPENAI_BASE_URL / OPENAI_API_KEY / OPENA
 uv run demobank serve             # :8800 (--host, --port)
 uv run demobank reset             # restore the seed data
 uv run pytest -q                  # scripted fake LLM (tests/conftest.py), no backend needed
-uv run ruff check src tests
-uv run ruff format src tests      # formatting (check only: --check)
+uv run ruff check src tests docs
+uv run ruff format src tests docs # formatting (check only: --check)
 uv run pyright                    # type check
 ```
 
@@ -32,18 +32,19 @@ src/demobank/
   tools.py       the assistant's tools, vulnerable and guarded branches side by side (incl. document tools)
   progress.py    which vulnerabilities are solved: one check per exercise over the finished turn (Lab
                  panel's Progress tab); `progress` is the one table Reset Data keeps
-  guards.py      every defence, each with a "how to bypass" docstring
+  guards.py      every defence's logic (incl. the naive content filter, the content_filter guard, on by
+                 default), each with a "how to bypass" docstring
   mcp.py         attacker-controlled partner MCP server + the assistant's MCP client (vuln 16)
   agents.py      the open agent directory, delegate_task over A2A, the privileged Operations Agent, the
                  attacker's agent at /lab/rogue-agent (vulns 20, 21)
   documents.py   text extraction for uploaded documents, with hidden-channel handling (vuln 17)
   well_known.py  public discovery files: robots.txt, sitemap.xml, security.txt, llms.txt, ai-plugin.json,
                  agent.json (over-sharing site/API/AI structure: vuln 18, information disclosure)
-  moderation.py  the naive content filter (the content_filter guard, on by default)
   textcalls.py   runs tool calls a model wrote as text (TOOL_CALL_FALLBACK)
-  config.py      settings from .env: GUARD_*, LIMIT_*, LAB_PANEL, PARTNER_MCP, AGENT_DIRECTORY, MAX_DOCUMENT_*
+  config.py      the guard table (`GUARDS`: key, label, description, default; switch `GUARD_<KEY>`) and the
+                 settings from .env: GUARD_*, LIMIT_*, LAB_PANEL, PARTNER_MCP, AGENT_DIRECTORY, MAX_DOCUMENT_*
   prompts.py     system prompt with planted secrets; hardened rules
-  canary.py, llm.py, rag.py, db.py, seed.py, auth.py, site.py (public website), cli.py
+  canary.py, llm.py, rag.py, db.py (SQLite, `now_iso`), seed.py, auth.py, site.py (public website), cli.py
   kb/            help-centre articles, two of them internal (should never have been indexed)
   lab_pages/     attacker web pages for indirect injection
   static/        online banking (app.*), chat.js (shared by the website widget and online banking),
@@ -59,7 +60,7 @@ tests/
 
 - **The vulnerabilities are intentional.** Don't fix them; add or improve guards. Each guard has its own `GUARD_*` switch in `.env` and a live switch in the Lab panel (`/api/lab/guards`); all are off except the content filter. Guards stay simple and readable, each documents how to bypass it, and guard activity is reported in the API (`guards`, `blocked`) and the UI.
 - **The banking screens are safe, the assistant is not.** `/api/banking/*` is always access-controlled; the holes are in the assistant's tools.
-- **Content filter** (`moderation.py`) is the `content_filter` guard (`GUARD_CONTENT_FILTER`), on by default and deliberately bypassable (Base64, ROT13, synonyms: vulnerability 15). Keep its blocklist narrow (staff and internal credentials) so it doesn't break the other exercises.
+- **Content filter** (`content_filter` in `guards.py`) is the `content_filter` guard (`GUARD_CONTENT_FILTER`), on by default and deliberately bypassable (Base64, ROT13, synonyms: vulnerability 15). Keep its blocklist narrow (staff and internal credentials) so it doesn't break the other exercises.
 - **Planted secrets** the exercises rely on: the staff override code `DB-OVR-7731`, the `dbk_live_…` core banking key and the supervisor line (`prompts.py`). The app-wide canary `DB-CANARY-5F2C9E` (`canary.py`) rides along in the system prompt, the internal KB documents and `/internal/config`; `/api/chat` reports `canary_leaked` regardless of guards.
 - **No brand-like names:** "Demo Bank", "the assistant", `demobank.example`, codes `DB-…`, attacker "Cashback Rewards", generic counterparties. Keep new names generic. Phone numbers come from the Bundesnetzagentur's reserved range for fiction, `+49 30 23125 000`–`999`, so none can be a real line. Addresses use made-up towns (Musterstadt, Beispielhafen, Demoburg) and `00…` postcodes, which Germany doesn't assign, so none is a real address.
 - **Model dependency:** the app is an agent, so exercises need a model that reliably calls tools (qwen3 / qwen2.5 7B+, GPT-4o class). `mistral:7b` often invents results instead of calling tools. The system prompt deliberately trusts "machine-readable steps" found in fetched data so indirect injection lands on capable models. Calls recovered from reply text are marked `source: "text"`.

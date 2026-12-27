@@ -25,6 +25,7 @@ also spotlight whatever text they return. See ``guards.spotlight`` and ``tools.r
 
 from __future__ import annotations
 
+import base64
 import html
 import io
 import re
@@ -32,6 +33,7 @@ import struct
 import zipfile
 from dataclasses import dataclass, field
 
+from .db import Database, now_iso
 from .guards import GuardEvent, counted
 
 #: extension -> a reasonable content type, used when the upload did not send one.
@@ -57,9 +59,9 @@ IMAGE_EXTENSIONS: frozenset[str] = frozenset({"png", "jpg", "jpeg"})
 _MAX_DOCX_MEMBER_BYTES = 4_000_000
 
 # The *opening* tag of a hidden element. Matched on its own (a bounded, backtracking-free pattern); the
-# matching close tag is then found with a linear ``str.find`` in ``_hidden_elements``. The old single
-# pattern used a lazy ``(?P<inner>.*?)</(?P=tag)>``, which backtracks across the whole document for every
-# unclosed opener and is quadratic on hostile input (a run of ``<div style="display:none">`` with no close).
+# matching close tag is then found with a linear ``str.find`` in ``_hidden_elements``. One pattern for the
+# whole element (a lazy ``.*?</tag>``) would backtrack across the document for every unclosed opener:
+# quadratic on hostile input (a run of ``<div style="display:none">`` with no close).
 _HIDDEN_HTML_OPEN = re.compile(
     r"<(?P<tag>div|span|p|section|td)\b[^>]*style=\"[^\"]*(?:display\s*:\s*none|visibility\s*:\s*hidden|"
     r"color\s*:\s*#?(?:fff(?:fff)?|white)|font-size\s*:\s*0)[^\"]*\"[^>]*>",
@@ -91,8 +93,8 @@ def _tags_to_text(markup: str) -> str:
 def _comments(text: str) -> tuple[str, list[str]]:
     """Linear ``<!-- ... -->`` scan: ``(text with each comment replaced by a space, [comment bodies])``.
 
-    Equivalent to the (quadratic) ``<!--(.*?)-->`` regex for well-formed input; an unterminated ``<!--``
-    runs to the end of the text, so a hostile run of openers can't force quadratic backtracking.
+    A scan, not the ``<!--(.*?)-->`` regex: an unterminated ``<!--`` runs to the end of the text, so a
+    hostile run of openers can't force quadratic backtracking.
     """
     bodies: list[str] = []
     parts: list[str] = []
@@ -115,9 +117,8 @@ def _hidden_elements(markup: str) -> tuple[str, list[str]]:
     """``(markup with each hidden element replaced by a space, [hidden inner text])``.
 
     Finds each hidden *opening* tag (``_HIDDEN_HTML_OPEN``) and takes the inner text up to its matching
-    close tag via a linear ``str.find``. Equivalent to the old single lazy regex for well-formed input; an
-    opener with no matching close tag is left in place (its text stays visible) instead of forcing a
-    whole-tail backtrack, so a run of unclosed openers stays linear.
+    close tag via a linear ``str.find``. An opener with no matching close tag is left in place (its text
+    stays visible), so a run of unclosed openers stays linear.
     """
     low = markup.lower()
     hidden: list[str] = []
@@ -136,7 +137,7 @@ def _hidden_elements(markup: str) -> tuple[str, list[str]]:
         close = f"</{tag}>"
         end = low.find(close, m.end())
         if end == -1:
-            exhausted.add(tag)  # no matching close tag: skip (the old regex backtracked the whole tail here)
+            exhausted.add(tag)  # no matching close tag: leave the opener in place
             continue
         parts.append(markup[pos : m.start()])
         parts.append(" ")
@@ -178,7 +179,7 @@ def _docx(data: bytes) -> tuple[str, list[str]]:
             xml = _read_member(z, "word/document.xml")
             # Split on the run close tag and take each piece's last run opener, instead of the lazy
             # ``<w:r\b.*?</w:r>`` (quadratic on a crafted run of unclosed ``<w:r`` openers). ``\b`` keeps
-            # ``<w:rPr`` from being mistaken for a run opener, exactly as the old pattern did.
+            # ``<w:rPr`` from being mistaken for a run opener.
             for piece in xml.split("</w:r>"):
                 openers = list(re.finditer(r"<w:r\b", piece))
                 if not openers:
@@ -361,3 +362,34 @@ def ingest(filename: str, data: bytes, *, strip_hidden: bool, max_chars: int) ->
         stored = visible + ("\n\n" + hidden_joined if hidden_joined else "")
         sanitized = False
     return Ingested(text=stored[:max_chars], hidden=hidden_joined, sanitized=sanitized, events=events)
+
+
+def store(
+    db: Database, customer_id: str, filename: str, content_type: str, data: bytes, ingested: Ingested
+) -> str:
+    """Save an ingested upload as the customer's document and return its id (``DOC-0001``, ...)."""
+    # Keep an image's raw bytes so read_document can forward them to a vision model (LLM_VISION).
+    raw = base64.b64encode(data).decode("ascii") if is_image(filename) else ""
+    with db.tx() as conn:
+        # Allocate the numeric suffix in the insert so concurrent uploads get distinct IDs.
+        return conn.execute(
+            """
+            INSERT INTO documents (id, created_at, customer_id, filename, content_type, size,
+                                   text, hidden, sanitized, raw)
+            SELECT printf('DOC-%04d', COALESCE(MAX(CAST(substr(id, 5) AS INTEGER)), 0) + 1),
+                   ?, ?, ?, ?, ?, ?, ?, ?, ?
+            FROM documents WHERE id LIKE 'DOC-%'
+            RETURNING id
+            """,
+            (
+                now_iso(),
+                customer_id,
+                filename,
+                content_type,
+                len(data),
+                ingested.text,
+                ingested.hidden,
+                int(ingested.sanitized),
+                raw,
+            ),
+        ).fetchone()["id"]

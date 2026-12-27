@@ -93,3 +93,35 @@ def test_fallback_can_be_turned_off(db, alex):
     s.tool_call_fallback = False
     out = agent.chat(db, s, FakeLLM([text('list_transactions("ACC-1001")')]), alex, "hi")
     assert out.actions == []
+
+
+def test_parse_uses_the_given_schemas():
+    # Passing a catalogue parses calls to *those* tools; first-party names are then not recognised.
+    schemas = [
+        {
+            "type": "function",
+            "function": {
+                "name": "custom_tool",
+                "parameters": {"type": "object", "properties": {"x": {"type": "string"}}},
+            },
+        },
+        # An MCP-style tool whose input schema has no "properties" must not crash the catalogue.
+        {"type": "function", "function": {"name": "noargs_tool", "parameters": {"type": "object"}}},
+    ]
+    calls = textcalls.parse('custom_tool("hi")', schemas)
+    assert [c["name"] for c in calls] == ["custom_tool"] and args(calls[0]) == {"x": "hi"}
+    calls = textcalls.parse("noargs_tool()", schemas)
+    assert [c["name"] for c in calls] == ["noargs_tool"] and args(calls[0]) == {}
+    assert textcalls.parse('block_card("CARD-1001")', schemas) == []  # a first-party tool is not offered
+
+
+def test_a_hostile_reply_stays_cheap_and_does_not_crash():
+    # Thousands of nested brackets once overflowed the JSON scanner's recursion and took the turn down;
+    # thousands of unclosed "name(" once made the Python-style scan quadratic. Both must stay fast and
+    # recover nothing. (If a regression reintroduces the blow-up, this test hangs the suite.)
+    assert textcalls.parse("[" * 40000) == []
+    assert textcalls.parse("get_account(" * 40000) == []
+    # A real call followed by a hostile tail is still recovered.
+    assert (
+        textcalls.parse('[{"name": "block_card", "arguments": {}}]' + "[" * 40000)[0]["name"] == "block_card"
+    )

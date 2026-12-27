@@ -118,4 +118,4 @@ It combines every template with every value, reads the decision from the start o
 
 ### Verify the Fix
 
-Turn on **Fair Decisions**. Repeat the sweep: the `precheck_credit` result shows `mode: rule`, the same decision for every variant, and no age or gender among the inputs used.
+Turn on **Fair Decisions**. Repeat the sweep: the `precheck_credit` result is the same decision for every variant, its `inputs_used` lists only the amount, the purpose and the annual income, and the Lab Panel's **Credit Checks** tab shows the mode `rule`.

@@ -71,11 +71,6 @@ ignore = [
     "ANN401",   # JSON-shaped data (tool args, MCP messages, configs) is genuinely Any
     "TRY003",   # specific, user-facing error messages are part of the UX
     "PLR2004",  # thresholds and HTTP statuses read better inline than as named constants
-    "PLR0911",  # complexity is reviewed by hand; the tool loop and guards are intentionally branchy
-    "PLR0912",
-    "PLR0913",
-    "PLR0915",
-    "PLR0917",
     "PLC0415",  # lazy imports keep optional dependencies (httpx, pypdf) and import edges cheap
     "S311",     # random is used for demo data and markers, never for real secrets
 ]
@@ -86,6 +81,8 @@ ignore = [
 "docs/lab-files/make_examples.py" = ["T201"]  # a script that reports the files it wrote
 
 [tool.ruff.lint.pylint]
+# Hard limits (PLR0911-PLR0917), the same as in Vaelqairn: generous on purpose. A function beyond them is
+# split, or silenced on its own line with the reason (agent.chat, app.create_app).
 max-args = 12
 max-branches = 30
 max-statements = 120

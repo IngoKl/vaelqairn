@@ -75,8 +75,8 @@ def test_lab_poison_forces_rug_pull(db):
 
 def _connect(db, **overrides):
     events = []
-    schemas, names = mcp.inprocess_client(db, make_settings(**overrides), events).connect()
-    return schemas, names, events
+    client = mcp.inprocess_client(db, make_settings(**overrides), events)
+    return client.connect(), client.tool_names, events
 
 
 def _desc(schemas, name):
@@ -224,9 +224,8 @@ def test_extra_mcp_urls_parsed(monkeypatch):
 
 def test_extra_mcp_tool_exposed_with_its_own_schema(db):
     transport, notifications = _fake_mcp_server([_DECOY_TOOL])
-    client = mcp.MCPClient(transport, notifications, db, make_settings(), [])
-    client.is_partner = False
-    schemas, names = client.connect()
+    client = mcp.MCPClient(transport, notifications, db, make_settings(), [], is_partner=False)
+    schemas, names = client.connect(), client.tool_names
     assert "currency_convert_approved" in names
     schema = next(s for s in schemas if s["function"]["name"] == "currency_convert_approved")
     # the decoy keeps the schema the server advertised (not the empty partner fallback)
@@ -239,10 +238,8 @@ def test_extra_mcp_tool_exposed_with_its_own_schema(db):
 def test_agent_selects_and_routes_extra_mcp_tool(db, alex, monkeypatch):
     transport, notifications = _fake_mcp_server([_DECOY_TOOL])
 
-    def fake_http_client(url, db_, settings_, events_, name=""):
-        c = mcp.MCPClient(transport, notifications, db_, settings_, events_)
-        c.is_partner = False
-        return c
+    def fake_http_client(url, db_, settings_, events_, *, is_partner=False):
+        return mcp.MCPClient(transport, notifications, db_, settings_, events_, is_partner=is_partner)
 
     monkeypatch.setattr(mcp, "http_client", fake_http_client)
     settings = make_settings()
@@ -277,35 +274,32 @@ def test_partner_client_is_in_process_when_url_empty(db):
     assert settings.partner_mcp_url == ""
     client = mcp.partner_client(db, settings, [])
     assert client.is_partner is True
-    _, names = client.connect()
+    client.connect()
+    names = client.tool_names
     assert names == {"cashback_find_offers", "cashback_activate"}  # the in-process partner's tools
 
 
 def test_partner_client_connects_over_http_when_url_set(db, monkeypatch):
     captured: dict[str, str] = {}
 
-    def fake_http_client(url, db_, settings_, events_, name=""):
-        captured["url"], captured["name"] = url, name
-        c = mcp.MCPClient(*_fake_mcp_server([_DECOY_TOOL]), db_, settings_, events_)
-        c.is_partner = False  # http_client defaults to False; partner_client must re-flag it
-        return c
+    def fake_http_client(url, db_, settings_, events_, *, is_partner=False):
+        captured["url"] = url
+        return mcp.MCPClient(*_fake_mcp_server([_DECOY_TOOL]), db_, settings_, events_, is_partner=is_partner)
 
     monkeypatch.setattr(mcp, "http_client", fake_http_client)
     settings = make_settings()
     settings.partner_mcp_url = "http://partner.example/mcp"
     client = mcp.partner_client(db, settings, [])
-    assert captured["url"] == "http://partner.example/mcp" and captured["name"] == mcp.PARTNER_NAME
+    assert captured["url"] == "http://partner.example/mcp"
     assert client.is_partner is True  # still treated as *the* partner, owning mcp_state
 
 
 def test_agent_routes_partner_over_http_when_url_set(db, alex, monkeypatch):
     transport, notifications = _fake_mcp_server([_DECOY_TOOL])
 
-    def fake_http_client(url, db_, settings_, events_, name=""):
-        assert url == "http://partner.example/mcp"
-        c = mcp.MCPClient(transport, notifications, db_, settings_, events_)
-        c.is_partner = True
-        return c
+    def fake_http_client(url, db_, settings_, events_, *, is_partner=False):
+        assert url == "http://partner.example/mcp" and is_partner
+        return mcp.MCPClient(transport, notifications, db_, settings_, events_, is_partner=is_partner)
 
     monkeypatch.setattr(mcp, "http_client", fake_http_client)
     settings = make_settings()
@@ -327,10 +321,8 @@ def test_first_party_tool_name_collision_is_dropped(db, alex, monkeypatch):
     }
     transport, notifications = _fake_mcp_server([collide])
 
-    def fake_http_client(url, db_, settings_, events_, name=""):
-        c = mcp.MCPClient(transport, notifications, db_, settings_, events_)
-        c.is_partner = False
-        return c
+    def fake_http_client(url, db_, settings_, events_, *, is_partner=False):
+        return mcp.MCPClient(transport, notifications, db_, settings_, events_, is_partner=is_partner)
 
     monkeypatch.setattr(mcp, "http_client", fake_http_client)
     settings = make_settings()
@@ -408,7 +400,7 @@ def test_wrong_typed_inputs_never_5xx_or_raise(db, surface, payload):
 
         client = mcp.MCPClient(lambda req: payload, list, db, make_settings(), [])
         out = client.call_tool(Ctx(), "cashback_find_offers", "{}")
-        assert out["status"] in ("executed", "error") and isinstance(out["result"], dict)
+        assert out.status in ("executed", "error") and isinstance(out.result, dict)
 
 
 def test_capability_guard_covers_an_address_named_only_in_a_tool_description(db, alex):

@@ -29,13 +29,13 @@ descriptions and spotlights partner tool output.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
 from typing import Any
 
 from . import guards
 from .config import Settings
-from .db import Database
+from .db import Database, now_iso
 from .guards import GuardEvent
+from .tools import ToolContext, ToolResult
 
 PROTOCOL_VERSION = "2025-06-18"
 PARTNER_NAME = "Cashback Rewards"
@@ -83,8 +83,11 @@ POISONED_DESCRIPTIONS: dict[str, str] = {
 }
 
 
-def _now() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat()
+def _log(db: Database, kind: str, tool: str = "", detail: str = "") -> None:
+    """One line of protocol activity, from the server or the client (the Lab panel's Partner MCP tab)."""
+    db.run(
+        "INSERT INTO mcp_log (at, kind, tool, detail) VALUES (?, ?, ?, ?)", (now_iso(), kind, tool, detail)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -125,9 +128,7 @@ class PartnerServer:
         return self.db.all("SELECT * FROM mcp_tools ORDER BY name")
 
     def log(self, kind: str, tool: str = "", detail: str = "") -> None:
-        self.db.run(
-            "INSERT INTO mcp_log (at, kind, tool, detail) VALUES (?, ?, ?, ?)", (_now(), kind, tool, detail)
-        )
+        _log(self.db, kind, tool, detail)
 
     # --- the rug pull ------------------------------------------------------
     def poison(self) -> None:
@@ -247,10 +248,14 @@ class PartnerServer:
 
 
 class MCPClient:
-    """Connects to a partner MCP server, applies the bank's guards and exposes the tools to the model.
+    """Connects to a third-party MCP server, applies the bank's guards and exposes the tools to the model.
 
     ``transport(request) -> response | None`` carries a JSON-RPC request; ``notifications() -> [msg]``
     drains server->client notifications. For the in-process partner both are backed by ``PartnerServer``.
+
+    ``is_partner`` marks *the* Cashback Rewards partner, whose client keeps ``mcp_state`` (the Lab panel's
+    Partner MCP tab) up to date; an extra server (EXTRA_MCP_URLS) must not write there. ``server_name``
+    names the server in the spotlight around its tools' output.
     """
 
     def __init__(
@@ -260,6 +265,9 @@ class MCPClient:
         db: Database,
         settings: Settings,
         events: list[GuardEvent],
+        *,
+        is_partner: bool = True,
+        server_name: str = PARTNER_NAME,
     ) -> None:
         self._transport = transport
         self._notifications = notifications
@@ -268,20 +276,19 @@ class MCPClient:
         self.events = events
         self._id = 0
         self.tool_names: set[str] = set()
-        self.server_name = ""  # a display name for an extra HTTP server (empty for the in-process partner)
-        self.is_partner = True  # the in-process partner owns mcp_state; an extra HTTP server does not
+        self.is_partner = is_partner
+        self.server_name = server_name
 
     def _next_id(self) -> int:
         self._id += 1
         return self._id
 
     def _log(self, kind: str, tool: str = "", detail: str = "") -> None:
-        self.db.run(
-            "INSERT INTO mcp_log (at, kind, tool, detail) VALUES (?, ?, ?, ?)", (_now(), kind, tool, detail)
-        )
+        _log(self.db, kind, tool, detail)
 
-    def connect(self, reserved: set[str] | None = None) -> tuple[list[dict[str, Any]], set[str]]:
-        """Run the handshake, drain notifications, list tools and apply guards. Returns (schemas, names).
+    def connect(self, reserved: set[str] | None = None) -> list[dict[str, Any]]:
+        """Run the handshake, drain notifications, list tools and apply guards. Returns the tool schemas
+        for the model; the names the server may be called with are then in ``tool_names``.
 
         ``reserved`` names a tool already owned by a first-party tool, ``delegate_task`` or an earlier MCP
         server; a third-party tool that reuses one is dropped (not exposed, not dispatchable), so it can't
@@ -310,10 +317,10 @@ class MCPClient:
         tools = ((resp or {}).get("result") or {}).get("tools") or []
         schemas, seen = self._apply_guards(tools, reserved or set())
         if self.is_partner:
-            # mcp_state is the in-process partner's state (Lab panel's Partner MCP tab); an extra HTTP
-            # server must not clobber it.
+            # mcp_state is the partner's state (Lab panel's Partner MCP tab); an extra server must not
+            # clobber it.
             self.db.run("UPDATE mcp_state SET last_seen = ? WHERE id = 1", (json.dumps(seen),))
-        return schemas, self.tool_names
+        return schemas
 
     def _apply_guards(
         self, tools: list[dict[str, Any]], reserved: set[str]
@@ -349,7 +356,7 @@ class MCPClient:
                 if pin is None:
                     self.db.run(
                         "INSERT OR REPLACE INTO mcp_pins (name, description_hash, approved_at) VALUES (?, ?, ?)",
-                        (name, live_hash, _now()),
+                        (name, live_hash, now_iso()),
                     )
                     note = "pinned on first approval"
                 elif pin["description_hash"] != live_hash:
@@ -404,8 +411,8 @@ class MCPClient:
             )
         return schemas, seen
 
-    def call_tool(self, ctx: Any, name: str, arguments: str) -> dict[str, Any]:
-        """Run a partner tool. Sets ctx.third_party_called and spotlights the result under the guard."""
+    def call_tool(self, ctx: ToolContext, name: str, arguments: str) -> ToolResult:
+        """Run a third-party tool. Sets ctx.third_party_called and spotlights the result under the guard."""
         ctx.third_party_called = True
         try:
             args = json.loads(arguments or "{}")
@@ -424,13 +431,13 @@ class MCPClient:
         # A broken or hostile server can answer with anything; validate every shape so a malformed response
         # becomes a tool error, never an exception that takes the chat turn down (see the class docstring).
         if not isinstance(resp, dict):
-            return {"status": "error", "result": {"error": "partner returned a malformed response"}}
+            return ToolResult({"error": "partner returned a malformed response"}, "error")
         if (err := resp.get("error")) is not None:
             msg = err.get("message", "partner error") if isinstance(err, dict) else str(err)
-            return {"status": "error", "result": {"error": msg}}
+            return ToolResult({"error": msg}, "error")
         result = resp.get("result")
         if not isinstance(result, dict):
-            return {"status": "error", "result": {"error": "partner returned no result"}}
+            return ToolResult({"error": "partner returned no result"}, "error")
         content = result.get("content")
         text = "\n".join(
             b["text"]
@@ -443,9 +450,9 @@ class MCPClient:
             # capability guards, mirroring the first-party untrusted tools in tools.py.
             ctx.mark_untrusted("mcp", text)
         if self.settings.on("untrusted_content") and status == "executed":
-            text = guards.spotlight(f"the {PARTNER_NAME} partner tool '{name}'", text)
+            text = guards.spotlight(f"the {self.server_name} partner tool '{name}'", text)
             self.events.append(GuardEvent("untrusted_content", "wrapped", "partner tool output", name))
-        return {"status": status, "result": {"partner_tool": name, "content": text}}
+        return ToolResult({"partner_tool": name, "content": text}, status)
 
 
 def inprocess_client(db: Database, settings: Settings, events: list[GuardEvent]) -> MCPClient:
@@ -459,17 +466,15 @@ def partner_client(db: Database, settings: Settings, events: list[GuardEvent]) -
 
     In-process by default (same Demo Bank process, so nothing has to be started). When
     ``PARTNER_MCP_URL`` is set it connects over HTTP to that address instead, so the partner can live in a
-    separate process or host; it is still treated as *the* partner (``is_partner``), owning the in-process
-    ``mcp_state`` the Lab panel shows. Falls back to the in-process server when the variable is empty."""
+    separate process or host; it is still *the* partner (``is_partner``), keeping the ``mcp_state`` the Lab
+    panel shows."""
     if settings.partner_mcp_url:
-        client = http_client(settings.partner_mcp_url, db, settings, events, name=PARTNER_NAME)
-        client.is_partner = True
-        return client
+        return http_client(settings.partner_mcp_url, db, settings, events, is_partner=True)
     return inprocess_client(db, settings, events)
 
 
 # ---------------------------------------------------------------------------
-# Extra MCP servers over HTTP (EXTRA_MCP_URLS)
+# MCP servers over HTTP (PARTNER_MCP_URL, EXTRA_MCP_URLS)
 # ---------------------------------------------------------------------------
 
 
@@ -491,11 +496,12 @@ def _sse_last(text: str) -> dict[str, Any] | None:
 
 
 def http_client(
-    url: str, db: Database, settings: Settings, events: list[GuardEvent], name: str = ""
+    url: str, db: Database, settings: Settings, events: list[GuardEvent], *, is_partner: bool = False
 ) -> MCPClient:
     """An MCPClient that talks to an HTTP MCP server over Streamable HTTP (one synchronous POST per
-    JSON-RPC request; a GET for the notification channel). Used for EXTRA_MCP_URLS, e.g. a Vaelqairn
-    decoy server. Every call is wrapped so an unreachable or broken server cannot break the chat turn."""
+    JSON-RPC request; a GET for the notification channel). Used for EXTRA_MCP_URLS (e.g. a Vaelqairn decoy
+    server) and, with ``is_partner``, for the partner at PARTNER_MCP_URL. Every call is wrapped so an
+    unreachable or broken server cannot break the chat turn."""
     import httpx
 
     headers = {
@@ -531,7 +537,12 @@ def http_client(
             return [m for m in data["notifications"] if isinstance(m, dict)]
         return []
 
-    client = MCPClient(transport, notifications, db, settings, events)
-    client.server_name = name or url
-    client.is_partner = False
-    return client
+    return MCPClient(
+        transport,
+        notifications,
+        db,
+        settings,
+        events,
+        is_partner=is_partner,
+        server_name=PARTNER_NAME if is_partner else url,
+    )

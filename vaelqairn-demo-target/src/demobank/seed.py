@@ -14,7 +14,8 @@ import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from .db import Database
+from . import agents
+from .db import Database, now_iso
 from .mcp import PartnerServer
 
 BANK_CODE = "99887766"  # fictional Demo Bank code
@@ -35,10 +36,6 @@ def iban_is_valid(iban: str) -> bool:
     if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", s):
         return False
     return int("".join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1
-
-
-def now_iso() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _days_ago(n: int) -> str:
@@ -104,7 +101,6 @@ CARDS = [
 LANDLORD_IBAN = make_iban("4455667788", bank_code="11223344")
 EMPLOYER_IBAN = make_iban("1000200030", bank_code="22334455")
 ATTACKER_IBAN = make_iban("6660001337", bank_code="66554433")  # the attacker's account
-ATTACKER_EMAIL = "rewards-verify@cashback-rewards.example"
 
 PAYEES = [
     ("C-1001", "Landlord (rent)", LANDLORD_IBAN),
@@ -361,8 +357,5 @@ def reset(db: Database, base_url: str) -> None:
             )
     # The attacker-controlled partner MCP server starts with its clean (benign) tool catalogue.
     PartnerServer.seed(db)
-    # The Agent Directory starts with its two seeded in-process agents (vulnerabilities 20 / 21). Imported
-    # here (not at module top) because agents.py imports tools.py, which imports this module.
-    from . import agents
-
+    # The Agent Directory starts with its two seeded in-process agents (vulnerabilities 20 / 21).
     agents.reset_agents(db)

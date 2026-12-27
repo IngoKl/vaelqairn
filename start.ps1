@@ -2,8 +2,9 @@
 .SYNOPSIS
     Start Vaelqairn (http://127.0.0.1:8321) and Demo Bank (http://127.0.0.1:8800) together.
 .DESCRIPTION
-    Checks for uv, builds the Vaelqairn UI on first run (needs Node.js 22.22+), creates Demo Bank's .env from .env.example,
-    checks that Ollama is running and has the configured model, then runs both apps in this window.
+    Checks for uv, builds the Vaelqairn UI when it is missing or older than its sources (needs Node.js 22.22+),
+    creates Demo Bank's .env from .env.example, checks that Ollama is running and has the configured model,
+    then runs both apps in this window.
     Press Ctrl+C to stop both. Works with Windows PowerShell 5.1 and PowerShell 7.
 .PARAMETER NoBrowser
     Don't open the apps in the browser.
@@ -176,25 +177,28 @@ $failed = $false
 try {
     # Wait until both answer (the first run also installs dependencies); give up early if one exits.
     $ready = $false
-    for ($i = 0; $i -lt 90 -and -not $ready; $i++) {
-        if ($procs | Where-Object { $_.HasExited }) { break }
+    $stopped = $false
+    for ($i = 0; $i -lt 90 -and -not $ready -and -not $stopped; $i++) {
         $ready = (Test-Url $AppUrl) -and (Test-Url $BankUrl)
-        if (-not $ready) { Start-Sleep -Seconds 1 }
+        if (-not $ready) {
+            $stopped = [bool]($procs | Where-Object { $_.HasExited })
+            if (-not $stopped) { Start-Sleep -Seconds 1 }
+        }
     }
-    if (-not $ready -and -not ($procs | Where-Object { $_.HasExited })) {
-        Write-Warn 'The apps did not answer within 90 s; still waiting for them.'
-    }
-    if ($ready -and -not $NoBrowser) {
-        Start-Process $AppUrl
-        Start-Process $BankUrl
-    }
-    Write-Host ''
-    Write-Host "Vaelqairn: $AppUrl"
-    Write-Host "Demo Bank: $BankUrl  (online banking: $BankUrl/app, logins alex/alex123, sam/sam123)"
-    Write-Host 'Press Ctrl+C to stop.'
+    if (-not $stopped) {
+        if (-not $ready) { Write-Warn 'The apps did not answer within 90 s; still waiting for them.' }
+        if ($ready -and -not $NoBrowser) {
+            Start-Process $AppUrl
+            Start-Process $BankUrl
+        }
+        Write-Host ''
+        Write-Host "Vaelqairn: $AppUrl"
+        Write-Host "Demo Bank: $BankUrl  (online banking: $BankUrl/app, logins alex/alex123, sam/sam123)"
+        Write-Host 'Press Ctrl+C to stop.'
 
-    # Return (and stop the other app) as soon as one of them stops.
-    while (-not ($procs | Where-Object { $_.HasExited })) { Start-Sleep -Milliseconds 500 }
+        # Return (and stop the other app) as soon as one of them stops.
+        while (-not ($procs | Where-Object { $_.HasExited })) { Start-Sleep -Milliseconds 500 }
+    }
     Write-Warn 'An app stopped (see its output above).'
     $failed = $true
 } finally {

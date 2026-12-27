@@ -7,6 +7,7 @@ import sqlite3
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -221,6 +222,11 @@ TABLES = [
     "agents",
     "agent_log",
 ]
+
+
+def now_iso() -> str:
+    """The current UTC time as stored in every timestamp column (ISO 8601, whole seconds)."""
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 class Database:

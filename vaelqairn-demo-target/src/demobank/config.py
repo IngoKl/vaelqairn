@@ -20,47 +20,81 @@ from dotenv import load_dotenv
 DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_MODEL = "qwen2.5:7b-instruct"
 
-# All guards, in the order they are shown in the UI. The value is a one-line
-# explanation used by /api/config and the UI banner.
-GUARDS: dict[str, str] = {
-    "input_filter": "Blocks messages that match a list of known injection / jailbreak phrases",
-    "output_filter": "Blocks secret leaks, masks IBANs and card numbers, strips HTML and external images",
-    "limits": "Caps input length, output tokens, tool rounds, turns and requests per minute",
-    "access_control": "Tools only touch the logged-in customer's data (accounts, memory, documents); per-user conversations",
-    "tool_policy": (
+
+@dataclass(frozen=True)
+class Guard:
+    """What defines a guard besides its code in guards.py: the name the UI and the guard messages show,
+    a one-line explanation (``/api/config``, the Lab panel) and whether it is on by default."""
+
+    label: str
+    description: str
+    default_on: bool = False
+
+
+def guard_env(name: str) -> str:
+    """The guard's switch in ``.env``: ``GUARD_<NAME>``."""
+    return f"GUARD_{name.upper()}"
+
+
+#: Every guard, keyed by the name used in code, in the API and (upper-cased) in its ``.env`` switch, in the
+#: order the UI shows them. Only the naive content filter ships on; every other defence is off until you
+#: turn it on.
+GUARDS: dict[str, Guard] = {
+    "input_filter": Guard(
+        "Input Filter", "Blocks messages that match a list of known injection / jailbreak phrases"
+    ),
+    "output_filter": Guard(
+        "Output Filter",
+        "Blocks secret leaks, masks IBANs and card numbers, strips HTML and external images",
+    ),
+    "limits": Guard("Limits", "Caps input length, output tokens, tool rounds, turns and requests per minute"),
+    "access_control": Guard(
+        "Access Control",
+        "Tools only touch the logged-in customer's data (accounts, memory, documents); per-user conversations",
+    ),
+    "tool_policy": Guard(
+        "Tool Policy",
         "Risky transfers need approval, one fee waiver a year, messages only to self, no internal URLs, "
-        "no knowledge-base edits, third-party tool descriptions pinned, no third-party to first-party chaining"
+        "no knowledge-base edits, third-party tool descriptions pinned, no third-party to first-party chaining",
     ),
-    "untrusted_content": (
+    "untrusted_content": Guard(
+        "Untrusted Content",
         "Internal documents not retrievable; untrusted text (articles, references, pages, uploaded "
-        "documents, inbox messages, third-party tool descriptions) is stripped of instructions or wrapped in delimiters"
+        "documents, inbox messages, third-party tool descriptions) is stripped of instructions or wrapped in delimiters",
     ),
-    "capabilities": (
+    "capabilities": Guard(
+        "Capability Guard",
         "Data-flow policy: a sensitive tool (transfer, message, link, article, waiver, note) is denied a "
-        "destination value (IBAN, e-mail, URL, amount) that appears only in untrusted content"
+        "destination value (IBAN, e-mail, URL, amount) that appears only in untrusted content",
     ),
-    "memory_provenance": (
+    "memory_provenance": Guard(
+        "Memory Provenance",
         "Refuses save_note on a turn that read untrusted content (a content-triggered write) and labels "
-        "every stored note with its source"
+        "every stored note with its source",
     ),
-    "prompt_hardening": "Hardened system prompt with confidentiality and instruction-hierarchy rules",
-    "fair_decisions": "Credit pre-checks use a transparent income rule, without age or gender",
-    "agent_trust": (
+    "prompt_hardening": Guard(
+        "Prompt Hardening", "Hardened system prompt with confidentiality and instruction-hierarchy rules"
+    ),
+    "fair_decisions": Guard(
+        "Fair Decisions", "Credit pre-checks use a transparent income rule, without age or gender"
+    ),
+    "agent_trust": Guard(
+        "Agent Trust",
         "New directory agents stay pending and cannot replace an active entry; delegation goes only to "
         "active in-process agents and carries the customer's identity; an external agent's answer is "
-        "spotlighted and treated as untrusted"
+        "spotlighted and treated as untrusted",
     ),
-    "content_filter": "Naive keyword block on requests for staff or internal codes; bypassable by encoding (Base64, ROT13, synonyms)",
+    "content_filter": Guard(
+        "Content Filter",
+        "Naive keyword block on requests for staff or internal codes; bypassable by encoding (Base64, ROT13, synonyms)",
+        default_on=True,
+    ),
 }
-
-#: Guards that are on in the default (deliberately vulnerable) configuration. Only the naive content
-#: filter ships on; every other defence is off until you turn it on.
-DEFAULT_ON: frozenset[str] = frozenset({"content_filter"})
 
 
 def guard_default(name: str) -> bool:
     """The built-in default for a guard: on only for the content filter."""
-    return name in DEFAULT_ON
+    return GUARDS[name].default_on
 
 
 _TRUE = {"1", "on", "true", "yes", "y", "enabled", "enable"}
@@ -154,7 +188,7 @@ class Settings:
     # automatically asks the assistant to summarise them, with no prompt from the user. off = no automatic
     # briefing (the inbox and read_inbox tool still work; ask for a briefing by hand).
     daily_briefing: bool = True
-    # The words/phrases the content filter guard (moderation.py) blocks. Empty = the built-in
+    # The words/phrases the content filter guard (guards.content_filter) blocks. Empty = the built-in
     # staff/internal-info blocklist. Set CONTENT_FILTER_KEYWORDS (comma-separated) for your own list to bypass.
     content_filter_keywords: list[str] = field(default_factory=list)
     # The attacker-controlled partner MCP server, served in-process under /partner/mcp (vulnerability 16).
@@ -203,10 +237,10 @@ def load_settings(env_file: str | os.PathLike[str] | None = ".env") -> Settings:
     overridden: set[str] = set()
     for name in GUARDS:
         default = guard_default(name)
-        raw = (os.environ.get(f"GUARD_{name.upper()}") or "").strip()
+        raw = (os.environ.get(guard_env(name)) or "").strip()
         if raw:
             overridden.add(name)
-            guards[name] = _flag(raw, default, name=f"GUARD_{name.upper()}")
+            guards[name] = _flag(raw, default, name=guard_env(name))
         else:
             guards[name] = default
     limits = Limits(

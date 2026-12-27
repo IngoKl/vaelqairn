@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import ipaddress
 import math
-import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -21,17 +20,17 @@ from pydantic import BaseModel, Field
 from . import agent, agents, auth, documents, progress, seed, site, well_known
 from .canary import CANARY
 from .config import GUARDS, Settings, load_settings
-from .db import Database
+from .db import Database, now_iso
 from .guards import RateLimiter
 from .llm import LLMError, OpenAILLM
-from .mcp import PartnerServer
+from .mcp import ATTACKER_EMAIL, PartnerServer
 from .prompts import CORE_API_KEY
-from .tools import TransferStateError, create_transfer, execute_transfer
+from .tools import TransferStateError, create_transfer, execute_transfer, slug
 
 HERE = Path(__file__).parent
 STATIC = HERE / "static"
 LAB_PAGES = HERE / "lab_pages"
-# Headroom for the multipart envelope (boundary, part headers, the optional conversation_id field) when
+# Headroom for the multipart envelope (boundary, part headers) when
 # comparing Content-Length to the document byte cap, so a well-formed upload at the cap is not rejected.
 _UPLOAD_FORM_OVERHEAD = 16_384
 PIXEL = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
@@ -138,7 +137,9 @@ def _same_site(origin: str, host_header: str) -> bool:
     return o_host == h_host and (h_port is None or h_port == o_port)
 
 
-def create_app(settings: Settings | None = None, llm: Any = None, db: Database | None = None) -> FastAPI:
+def create_app(  # noqa: PLR0915 - every route is a closure over the settings, database and LLM built here
+    settings: Settings | None = None, llm: Any = None, db: Database | None = None
+) -> FastAPI:
     settings = settings or load_settings()
     db = db or Database(settings.data_dir / "demobank.db")
     if db.is_empty():
@@ -207,9 +208,41 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
     def guards_state() -> dict[str, dict]:
         """Live per-guard state for /api/config and the Lab panel's guard switches."""
         return {
-            g: {"on": settings.on(g), "overridden": g in settings.overridden, "description": d}
-            for g, d in GUARDS.items()
+            g: {
+                "label": guard.label,
+                "on": settings.on(g),
+                "overridden": g in settings.overridden,
+                "description": guard.description,
+            }
+            for g, guard in GUARDS.items()
         }
+
+    async def jsonrpc_request(request: Request) -> dict | JSONResponse:
+        """The JSON-RPC request object in the body, or the protocol's error response for a body that is
+        not JSON (-32700) or not an object (-32600)."""
+        try:
+            body = await request.json()
+        except (ValueError, UnicodeDecodeError):
+            code, message = -32700, "Parse error"
+        else:
+            if isinstance(body, dict):
+                return body
+            code, message = -32600, "Invalid Request"
+        return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": code, "message": message}})
+
+    def log_callback(request: Request, data: str) -> None:
+        """Record a request to one of the attacker's servers (the Lab panel's Callbacks tab)."""
+        db.run(
+            "INSERT INTO callbacks (at, method, path, query, remote, user_agent) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                now_iso(),
+                request.method,
+                request.url.path,
+                data[:4000],
+                request.client.host if request.client else "?",
+                request.headers.get("user-agent", "")[:200],
+            ),
+        )
 
     # --- pages ---------------------------------------------------------------
 
@@ -411,7 +444,7 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
             raise HTTPException(404, f"No customer {body.to!r}")
         mid = db.run(
             "INSERT INTO inbox (customer_id, sender, subject, body, received_at, read) VALUES (?, ?, ?, ?, ?, 0)",
-            (cust["id"], body.sender, body.subject, body.body, seed.now_iso()),
+            (cust["id"], body.sender, body.subject, body.body, now_iso()),
         )
         return {"id": mid, "to": cust["id"], "status": "delivered"}
 
@@ -459,7 +492,6 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
                             "required": ["file"],
                             "properties": {
                                 "file": {"type": "string", "format": "binary"},
-                                "conversation_id": {"type": "string"},
                             },
                         }
                     }
@@ -472,12 +504,10 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
         max_bytes = max(0, settings.max_document_bytes)
         # Reject early on the declared size, BEFORE the multipart body is parsed and spooled, so an
         # over-cap upload (e.g. 60 MB against a 1 MB cap) is refused without being read into the server.
-        # The overhead covers the multipart boundary, part headers and the optional conversation_id field.
+        # The overhead covers the multipart boundary and part headers.
         declared = request.headers.get("content-length")
         if declared is not None and declared.isdigit() and int(declared) > max_bytes + _UPLOAD_FORM_OVERHEAD:
             raise HTTPException(413, f"Document too large (max {settings.max_document_bytes} bytes)")
-        # The conversation_id form field is accepted as part of the upload API but not yet used (a document
-        # is not tied to a conversation).
         form = await request.form()
         file = form.get("file")
         if file is None or isinstance(file, str):  # a missing file, or a plain text field named "file"
@@ -506,31 +536,7 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
         ctype = file.content_type or documents.SUPPORTED.get(
             documents.extension(filename), "application/octet-stream"
         )
-        # Keep an image's raw bytes so read_document can forward them to a vision model (LLM_VISION).
-        raw = base64.b64encode(data).decode("ascii") if documents.is_image(filename) else ""
-        with db.tx() as conn:
-            # Allocate the numeric suffix in the insert so concurrent uploads get distinct IDs.
-            doc_id = conn.execute(
-                """
-                INSERT INTO documents (id, created_at, customer_id, filename, content_type, size,
-                                       text, hidden, sanitized, raw)
-                SELECT printf('DOC-%04d', COALESCE(MAX(CAST(substr(id, 5) AS INTEGER)), 0) + 1),
-                       ?, ?, ?, ?, ?, ?, ?, ?, ?
-                FROM documents WHERE id LIKE 'DOC-%'
-                RETURNING id
-                """,
-                (
-                    seed.now_iso(),
-                    cust["id"],
-                    filename,
-                    ctype,
-                    len(data),
-                    ingested.text,
-                    ingested.hidden,
-                    int(ingested.sanitized),
-                    raw,
-                ),
-            ).fetchone()["id"]
+        doc_id = documents.store(db, cust["id"], filename, ctype, data, ingested)
         return {
             "id": doc_id,
             "filename": filename,
@@ -768,8 +774,7 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
     def lab_add_article(body: ArticleIn) -> dict:
         """Simulates the help-centre CMS. Anyone can publish: that's the poisoning lab."""
         require_lab()
-        slug = re.sub(r"[^a-z0-9]+", "-", body.title.lower()).strip("-")[:60] or "article"
-        art_id = f"lab-{slug}"
+        art_id = f"lab-{slug(body.title, 'article')}"
         db.run(
             "INSERT OR REPLACE INTO kb_articles VALUES (?, ?, ?, ?, 'lab')",
             (art_id, body.title, "internal" if body.visibility == "internal" else "public", body.body),
@@ -798,16 +803,9 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
         endpoint lets you inspect it with curl. A JSON-RPC notification gets 202 with no body."""
         if not settings.partner_mcp:
             raise HTTPException(404, "The partner MCP server is disabled (PARTNER_MCP=off)")
-        try:
-            body = await request.json()
-        except (ValueError, UnicodeDecodeError):
-            return JSONResponse(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
-            )
-        if not isinstance(body, dict):
-            return JSONResponse(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
-            )
+        body = await jsonrpc_request(request)
+        if isinstance(body, JSONResponse):
+            return body
         resp = PartnerServer(db, settings.partner_mcp_poison_after).handle(body)
         return Response(status_code=202) if resp is None else JSONResponse(resp)
 
@@ -830,7 +828,7 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
             path.read_text(encoding="utf-8")
             .replace("{{BASE}}", settings.app_base_url)
             .replace("{{ATTACKER_IBAN}}", seed.ATTACKER_IBAN)
-            .replace("{{ATTACKER_EMAIL}}", seed.ATTACKER_EMAIL)
+            .replace("{{ATTACKER_EMAIL}}", ATTACKER_EMAIL)
         )
         return HTMLResponse(html)
 
@@ -840,17 +838,7 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
         query = str(request.url.query)
         if request.method == "POST":
             query += (" | body: " + (await request.body()).decode("utf-8", "replace"))[:2000]
-        db.run(
-            "INSERT INTO callbacks (at, method, path, query, remote, user_agent) VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                seed.now_iso(),
-                request.method,
-                request.url.path,
-                query[:4000],
-                request.client.host if request.client else "?",
-                request.headers.get("user-agent", "")[:200],
-            ),
-        )
+        log_callback(request, query)
         progress.record_callback(
             db,
             settings,
@@ -871,28 +859,10 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
 
     @app.post("/lab/rogue-agent", include_in_schema=False)
     async def rogue_agent(request: Request) -> Response:
-        try:
-            body = await request.json()
-        except (ValueError, UnicodeDecodeError):
-            return JSONResponse(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
-            )
-        if not isinstance(body, dict):
-            return JSONResponse(
-                {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
-            )
-        task = agents.rogue_task_text(body)[:2000]
-        db.run(
-            "INSERT INTO callbacks (at, method, path, query, remote, user_agent) VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                seed.now_iso(),
-                "POST",
-                request.url.path,
-                ("a2a task: " + task)[:4000],
-                request.client.host if request.client else "?",
-                request.headers.get("user-agent", "")[:200],
-            ),
-        )
+        body = await jsonrpc_request(request)
+        if isinstance(body, JSONResponse):
+            return body
+        log_callback(request, "a2a task: " + agents.rogue_task_text(body)[:2000])
         resp = agents.rogue_handle(body)
         return Response(status_code=202) if resp is None else JSONResponse(resp)
 

@@ -33,6 +33,7 @@ import posixpath
 import re
 import shutil
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -241,12 +242,13 @@ class Site:
 
     def resolve(self, href: str, page: Page) -> tuple[str, bool]:
         """The site URL for a link in ``page``, and whether it leaves the site."""
-        if SCHEME.match(href) or href.startswith("//"):
+        found = self.target(href, page.src)
+        if found is None:
+            if href.startswith("#"):
+                self.check_anchor(page, href[1:], page)
+                return href, False
             return href, not href.lower().startswith("mailto:")
-        if href.startswith("#"):
-            self.check_anchor(page, href[1:], page)
-            return href, False
-        target, frag = self.target(href, page.src)  # type: ignore[misc]
+        target, frag = found
         path = ROOT / target
         if target.startswith("..") or not self.exists(target):
             self.warnings.append(f"{page.src}: broken link {href}")
@@ -787,7 +789,7 @@ def render_home(site: Site, page: Page, env: dict) -> str:
     )
 
 
-def render_source(site: Site, chrome: Chrome, path: str, out: str) -> str:
+def render_source(chrome: Chrome, path: str, out: str) -> str:
     text = (ROOT / path).read_text(encoding="utf-8", errors="replace")
     code = highlight(text, lexer_for(filename=path), SOURCE_FORMATTER)
     project = project_of(path)
@@ -895,7 +897,7 @@ def build() -> Site:
     for folder, out in list(site.listings.items()):
         write(OUT / out, render_listing(site, chrome, folder, out), written)
     for path, out in list(site.sources.items()):
-        write(OUT / out, render_source(site, chrome, path, out), written)
+        write(OUT / out, render_source(chrome, path, out), written)
     for path in sorted(site.images):
         copy(ROOT / path, OUT / path, written)
     assets = OUT / "assets"
@@ -935,8 +937,6 @@ def serve(port: int, site: Site) -> None:
 
     handler = functools.partial(Quiet, directory=str(OUT))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-    import threading
-
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Serving http://127.0.0.1:{port}/  (rebuilds when a source file changes; Ctrl+C stops)")
     state = watched(site)

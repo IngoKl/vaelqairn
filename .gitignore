@@ -15,7 +15,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
-.mypy_cache/
 node_modules/
 
 # Claude Code (shared config in .claude/ is committed; personal overrides are not)

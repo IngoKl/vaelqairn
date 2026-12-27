@@ -73,7 +73,7 @@ if [[ ! -f "$UI_INDEX" ]]; then
 elif [[ -n "$(find "$APP/frontend/src" "$APP/frontend/public" "$APP/frontend/index.html" \
   "$APP/frontend/package.json" "$APP/frontend/package-lock.json" "$APP/frontend/vite.config.ts" \
   "$APP/frontend/third-party-licenses.ts" "$APP/frontend/tsconfig.json" "$APP/frontend/tsconfig.node.json" \
-  "$APP/examples/targets" -newer "$UI_INDEX" -print -quit 2>/dev/null)" ]]; then
+  "$APP/examples/targets" -type f -newer "$UI_INDEX" -print -quit 2>/dev/null)" ]]; then
   # (examples/targets: the practice targets the UI offers are built into the bundle.)
   # A git pull (or your own edit) changed the UI sources since the last build.
   if node_ok; then

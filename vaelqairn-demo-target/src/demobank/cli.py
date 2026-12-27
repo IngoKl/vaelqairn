@@ -7,7 +7,7 @@ import ipaddress
 import sys
 from urllib.parse import urlparse
 
-from .config import GUARDS, load_settings
+from .config import GUARDS, guard_env, load_settings
 
 BANNER = r"""
   Demo Bank - deliberately vulnerable LLM demo target
@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> None:
     for g in GUARDS:
         flag = "on " if settings.on(g) else "off"
         extra = "  (set in .env)" if g in settings.overridden else ""
-        print(f"    GUARD_{g.upper():<18} {flag}{extra}")
+        print(f"    {guard_env(g):<24} {flag}{extra}")
     print(f"  Lab panel:      {'on' if settings.lab_panel else 'off (hidden, /api/lab/* disabled)'}")
     print(f"\n  Open http://{args.host}:{args.port}/  (API docs: /api/docs)\n", flush=True)
     # Ctrl+C must not wait for a chat turn whose model takes minutes to answer.

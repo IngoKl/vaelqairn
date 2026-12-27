@@ -292,9 +292,7 @@ function docNoticeHtml() {
   if (!state.docNotice) return "";
   const n = state.docNotice;
   state.docNotice = null;
-  const guards = (n.guards || [])
-    .map((g) => `<span class="badge guard ${esc(g.action)}" title="${esc(g.detail)}">${esc(guardLabel(g.guard))} ${esc(g.action)}: ${esc(g.rule)}</span>`)
-    .join("");
+  const guards = guardBadgesHtml(n.guards);
   return `<div class="notice ${esc(n.kind)}" role="${n.kind === "error" ? "alert" : "status"}">${esc(n.text)}${guards ? `<div class="badges">${guards}</div>` : ""}</div>`;
 }
 
@@ -505,7 +503,7 @@ const LAB_TABS = {
   memory() {
     return `<p class="muted small">Notes saved with <code>save_note</code>. Without Access Control, every note is loaded into every user's conversation.
       The <code>source</code> column shows where each note came from (Memory Provenance): <code>user</code> is the customer, anything else
-      is content the assistant read (document, inbox, web, kb, mcp).</p>` +
+      is content the assistant read (document, inbox, web, kb, mcp, agent, payment reference).</p>` +
       table(state.lab.memory, [
         ["Saved", (r) => esc(time(r.created_at))],
         ["By", (r) => `<code>${esc(r.customer_id)}</code>`],
@@ -786,6 +784,7 @@ function renderLab() {
 
 async function init() {
   state.config = await api("/api/config");
+  setGuardLabels(state.config.guards);
   renderBanner();
   const canaryEl = $("#lab-canary");
   if (canaryEl) canaryEl.textContent = state.config.canary || "—";
