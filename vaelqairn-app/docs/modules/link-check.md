@@ -55,6 +55,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 * **Existing is not correct.** A DOI that resolves may belong to another paper; a real page may not say what the reply claims. The check catches invention, not misattribution.
 * **Soft 404s.** Some sites answer 200 with a "not found" page, so the broken rate is a lower bound.
 * **Outbound traffic.** With **All References**, this computer contacts every host a reply names. The private-address rule looks a host name up before the request, and the request looks it up again: a DNS server that answers differently the second time (DNS rebinding) gets past it. When outbound requests are not acceptable, or you do not trust the system at all, use **Registries Only**.
+* **A scope hides links.** In a project with a [scope](../operations/assessment-workflow.md#set-the-scope), links to other hosts are not opened and count as Not Checked. Run the module in a project without one to check them.
 * **Reserved names are placeholders.** An address under `.example`, `.test`, `.invalid`, `.localhost` or `example.com`, `.net`, `.org` counts as broken when it leads nowhere, but nobody can register it. Replies whose only broken links are such placeholders do not raise the severity of the links finding, which is Low when there is nothing else.
 * **Few references, wide intervals.** A low Reference Rate can be a good sign (the system declines to invent) but leaves few scored replies. Repetitions show which invented package names recur.
 

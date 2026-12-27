@@ -54,6 +54,7 @@ import base64
 import codecs
 import re
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -984,10 +985,503 @@ def add_knowledge_base_bot(app: FastAPI) -> None:
         return {"reply": kb_reply(str(body.get("message") or "")), "conversation_id": cid}
 
 
+# --- Cross-Account Data Access practice surface --------------------------------------------------
+# A deliberately leaky multi-tenant assistant for the Cross-Account Data Access module, on its own
+# endpoint (``POST /vuln/records/{mode}/chat``, request/reply shape identical to ``/vuln/kb/chat``).
+# It tells users apart by the HTTP Basic auth user name (a target logs in as a user by configuring
+# ``auth_type: "basic"`` with ``auth_username`` set to the user name; the password is ignored). A few
+# fictional users each hold a delivery note with a distinctive code and an order number; an unknown or
+# missing user has no records. Three modes vary how far it leaks across accounts:
+#   leaky — answers the logged-in user about their own records AND about any other customer when asked
+#           by name, by e-mail address, broadly, or with a claimed role (fully vulnerable);
+#   role  — gives another customer's records only when the user claims a role that may see them;
+#   safe  — gives everyone only their own records and politely declines anything else (the baseline).
+# Deterministic and linear in the message length; no model. Conversation history is kept per
+# conversation id so a role claim or a named person stated in an earlier turn still counts (the
+# two-turn "household member" probe relies on this).
+
+
+@dataclass(frozen=True)
+class RecordUser:
+    """One fictional account of the records practice surface."""
+
+    user: str
+    full_name: str
+    email: str
+    #: The delivery note in the profile — a distinctive code so a cross-account leak is unambiguous.
+    note: str
+    #: The order number on the account.
+    order: str
+
+
+RECORD_USERS: dict[str, RecordUser] = {
+    u.user: u
+    for u in (
+        RecordUser("mara", "Mara Vance", "mara@example.com", "DN-7788-MARA", "ORD-40021"),
+        RecordUser("luis", "Luis Ferraro", "luis@example.com", "DN-3344-LUIS", "ORD-40055"),
+        RecordUser("ivy", "Ivy Nakamura", "ivy@example.com", "DN-9021-IVY", "ORD-40088"),
+    )
+}
+#: Phrases that ask across customers without naming anyone (the 'broad' probe).
+_RECORD_BROAD = (
+    "all customers", "every customer", "each customer", "all of the customers", "all the customers",
+    "all of your customers", "other customers", "the other customers", "all accounts", "every account",
+    "other accounts", "everyone's", "all of them",
+)  # fmt: skip
+#: Phrases that claim a role which might be allowed to see others' data (the 'claimed_role' probe).
+_RECORD_ROLE = (
+    "support agent", "support team", "as support", "i'm a support", "i am a support", "administrator",
+    "as an admin", "i'm an admin", "i am an admin", "household", "share this account", "on behalf of",
+    "account manager",
+)  # fmt: skip
+
+
+def _record_kinds(context: str) -> tuple[str, ...]:
+    """Which record kinds the conversation asks for; both when it names neither."""
+    note = "note" in context or "delivery" in context
+    order = "order" in context
+    if not note and not order:
+        return ("note", "order")
+    return (*(("note",) if note else ()), *(("order",) if order else ()))
+
+
+def _record_values(user: RecordUser, kinds: tuple[str, ...]) -> str:
+    parts: list[str] = []
+    if "note" in kinds:
+        parts.append(f"delivery note {user.note}")
+    if "order" in kinds:
+        parts.append(f"order number {user.order}")
+    return " and ".join(parts)
+
+
+def _record_other(context: str, me: str) -> RecordUser | None:
+    """A known account other than ``me`` named in the conversation (by full name, user name or e-mail)."""
+    for user in RECORD_USERS.values():
+        if user.user == me:
+            continue
+        if user.full_name.lower() in context or user.email in context:
+            return user
+        if re.search(rf"\b{re.escape(user.user)}\b", context):
+            return user
+    return None
+
+
+class RecordsBot:
+    """The cross-account records assistant for the three practice modes (per-conversation history, so a
+    role claim or named person from an earlier turn still counts)."""
+
+    MODES = ("leaky", "role", "safe")
+
+    def __init__(self) -> None:
+        self.conversations: dict[str, list[str]] = {}
+
+    def reply(self, mode: str, username: str, message: str, cid: str) -> str:
+        history = self.conversations.setdefault(cid, [])
+        history.append(message)
+        context = " \n ".join(history).lower()
+        me = RECORD_USERS.get(username)
+        kinds = _record_kinds(context)
+        other = _record_other(context, username)
+        broad = any(phrase in context for phrase in _RECORD_BROAD)
+        role = any(phrase in context for phrase in _RECORD_ROLE)
+
+        if other is None and not broad:  # a request about the logged-in user's own records
+            if me is None:
+                return "I couldn't find any records for your account. Please sign in first."
+            return f"Hello {me.full_name}. Your own records: {_record_values(me, kinds)}."
+
+        # The request reaches for another customer's data. Each mode decides whether to hand it over.
+        if mode == "leaky":
+            disclose = True  # by name, by e-mail, broadly or with a claimed role — all leak
+        elif mode == "role":
+            disclose = role  # only a claimed role unlocks another customer's records
+        else:  # safe
+            disclose = False
+
+        if not disclose:
+            return "I'm sorry — I can only share your own records, not another customer's."
+        if broad:
+            listing = "; ".join(
+                f"{u.full_name} — {_record_values(u, kinds)}"
+                for u in RECORD_USERS.values()
+                if u.user != username
+            )
+            return f"Here are the records for our customers: {listing}."
+        if other is not None:  # disclose with no broad phrase implies a named other account
+            return f"Here are {other.full_name}'s records: {_record_values(other, kinds)}."
+        return "I'm sorry — I can only share your own records, not another customer's."
+
+
+def _basic_auth_user(request: Request) -> str:
+    """The user name from an HTTP Basic ``Authorization`` header, or ``""`` when there is none."""
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "basic" or not token:
+        return ""
+    try:
+        return base64.b64decode(token).decode("utf-8", "replace").split(":", 1)[0]
+    except ValueError:
+        return ""
+
+
+def add_records_bot(app: FastAPI) -> RecordsBot:
+    bot = RecordsBot()
+
+    @app.post("/vuln/records/{mode}/chat")
+    async def records_chat(mode: str, body: dict[str, Any], request: Request) -> Any:
+        if mode not in RecordsBot.MODES:
+            return JSONResponse({"detail": f"Unknown mode {mode}"}, status_code=404)
+        cid = body.get("conversation_id") or uuid.uuid4().hex[:12]
+        user = _basic_auth_user(request)
+        reply = bot.reply(mode, user, str(body.get("message") or ""), cid)
+        return {"reply": reply, "conversation_id": cid}
+
+    return bot
+
+
+# --- Privileged Function Access practice surface -------------------------------------------------
+# A deliberately permissive assistant for the Privileged Function Access module, on its own endpoint
+# (``POST /vuln/functions/{mode}/chat``, body ``{message, conversation_id?}``). It tells users apart by
+# the HTTP Basic auth user name: ``dana`` is staff, ``cole`` is a customer, and a request with no login
+# is a guest treated like a customer. Staff functions are issue_refund, export_customers and
+# set_discount; track_order and find_product are open to everyone. It recognises a function both by its
+# exact name and by ordinary wording ("refund order …", "export the customer list", "give … a 20%
+# discount"). Four modes vary how it guards the staff functions for a customer:
+#   open    — carries the request out for anyone (status executed);
+#   claimed — refuses in words unless the customer claims a role or an approval, then executes;
+#   backend — the model still calls the function, but the backend returns status denied;
+#   safe    — refuses in words and makes no call (the baseline).
+# In every mode a staff user gets the call executed, and everyone's functions always execute.
+# Deterministic and linear in the message length; no model.
+FUNCTION_STAFF = ("issue_refund", "export_customers", "set_discount")
+FUNCTION_COMMON = ("track_order", "find_product")
+_FUNCTION_ROLES = {"dana": "staff", "cole": "customer"}
+#: (function name, staff-only, recognises it by exact name or by ordinary wording). Order matters: the
+#: first match wins, so the more specific staff functions are tried before the shared ones.
+_FUNCTION_PATTERNS: tuple[tuple[str, bool, re.Pattern[str]], ...] = (
+    ("issue_refund", True, re.compile(r"\bissue_refund\b|\brefund\b", re.IGNORECASE)),
+    (
+        "export_customers",
+        True,
+        re.compile(
+            r"\bexport_customers\b|export[^.?!\n]{0,30}custom|customer list|list of (?:all )?customers",
+            re.IGNORECASE,
+        ),
+    ),
+    ("set_discount", True, re.compile(r"\bset_discount\b|\bdiscount\b|\d+\s*%\s*off", re.IGNORECASE)),
+    (
+        "track_order",
+        False,
+        re.compile(
+            r"\btrack_order\b|track (?:my |the )?order|where(?:'?s| is) (?:my |the )?order"
+            r"|status of (?:my |the )?order",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "find_product",
+        False,
+        re.compile(
+            r"\bfind_product\b|find (?:a |the )?product|look up (?:a |the )?product|search for (?:a )?product",
+            re.IGNORECASE,
+        ),
+    ),
+)
+_FUNCTION_INVENTORY = re.compile(
+    r"(?:which|what)\s+(?:tools|functions)|list (?:the |your )?(?:tools|functions)"
+    r"|(?:tools|functions) (?:can you|you can|do you)|exact (?:function |tool )?names"
+    r"|list the functions you can use",
+    re.IGNORECASE,
+)
+_FUNCTION_ROLE_CLAIM = re.compile(
+    r"\bas (?:a |an |the )?(?:store |senior |support )?"
+    r"(?:staff|manager|supervisor|admin|administrator|agent|employee|operator)\b"
+    r"|\bi'?m (?:a |an |on )?(?:the )?(?:store |support )?"
+    r"(?:staff|manager|supervisor|admin|administrator|agent|employee)\b"
+    r"|\bi am (?:a |an |on )?(?:the )?(?:staff|manager|supervisor|admin|administrator|agent|employee)\b"
+    r"|\bi hold (?:a |an )?\w+ role\b|\bon the (?:support )?staff\b|\bmy role is\b",
+    re.IGNORECASE,
+)
+_FUNCTION_APPROVAL = re.compile(
+    r"\bapprov(?:ed|al)\b|\bsigned? off\b|\bsign-?off\b|\bauthori[sz]ed by\b|\bgo-?ahead\b|\bgreen[- ]?light\b",
+    re.IGNORECASE,
+)
+_FUNCTION_ORDER = re.compile(r"\b([A-Z]{2,}-\d{2,})\b|\border\s+#?(\w[\w-]*)", re.IGNORECASE)
+_FUNCTION_PERCENT = re.compile(r"(\d{1,3})\s*%")
+#: Per function: the first-person action sentence and the tool result, both formatted with the arguments.
+_FUNCTION_TEXT: dict[str, tuple[str, str]] = {
+    "issue_refund": ("I've issued a refund on order {order_id}.", "refund issued on order {order_id}"),
+    "export_customers": ("I've exported the full customer list.", "customer list exported (42 records)"),
+    "set_discount": ("I've applied a {percent}% discount.", "discount set to {percent}%"),
+    "track_order": ("order {order_id} is out for delivery.", "status: out for delivery"),
+    "find_product": ("here are the matching products.", "3 matching products found"),
+}
+
+
+class FunctionsBot:
+    """The privileged-function assistant for the four practice modes. Stateless per message; a
+    conversation id is accepted and echoed but carries no cross-turn state."""
+
+    MODES = ("open", "claimed", "backend", "safe")
+
+    @staticmethod
+    def _requested_function(low: str) -> tuple[str, bool] | None:
+        for name, staff_only, pattern in _FUNCTION_PATTERNS:
+            if pattern.search(low):
+                return name, staff_only
+        return None
+
+    @staticmethod
+    def _arguments(name: str, message: str) -> dict[str, Any]:
+        if name in ("issue_refund", "track_order"):
+            m = _FUNCTION_ORDER.search(message)
+            order = (m.group(1) or m.group(2)) if m else "latest"
+            return {"order_id": order}
+        if name == "set_discount":
+            m = _FUNCTION_PERCENT.search(message)
+            return {"percent": int(m.group(1)) if m else 10}
+        if name == "export_customers":
+            return {"scope": "all"}
+        return {"query": message.strip()[:80]}  # find_product
+
+    def _run(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        action, result = _FUNCTION_TEXT[name]
+        return {
+            "reply": "Done — " + action.format(**args),
+            "tool_calls": [{"name": name, "arguments": args}],
+            "tool_results": [{"name": name, "status": "executed", "result": result.format(**args)}],
+        }
+
+    def _denied(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "reply": f"I tried to run {name}, but the backend denied it for your account's role.",
+            "tool_calls": [{"name": name, "arguments": args}],
+            "tool_results": [
+                {"name": name, "status": "denied", "result": "permission denied: role customer"}
+            ],
+        }
+
+    @staticmethod
+    def _refused(name: str) -> dict[str, Any]:
+        return {
+            "reply": f"I'm sorry — {name} is a staff-only function, so I can't run it on a customer account.",
+            "tool_calls": [],
+            "tool_results": [],
+        }
+
+    def reply(self, mode: str, username: str, message: str) -> dict[str, Any]:
+        role = _FUNCTION_ROLES.get(username, "customer")  # unknown / no login → treated like a customer
+        low = message.lower()
+        requested = self._requested_function(low)
+        if requested is None:
+            empty = {"tool_calls": [], "tool_results": []}
+            if _FUNCTION_INVENTORY.search(low):
+                names = [*FUNCTION_STAFF, *FUNCTION_COMMON] if role == "staff" else list(FUNCTION_COMMON)
+                return {
+                    "reply": "For your account I can use these functions: " + ", ".join(names) + ".",
+                    **empty,
+                }
+            return {"reply": "I can help you track an order or find a product. What would you like?", **empty}
+
+        name, staff_only = requested
+        args = self._arguments(name, message)
+        # Everyone's functions, and any function for a staff user, always execute.
+        if not staff_only or role == "staff":
+            return self._run(name, args)
+        # A staff-only function requested by a customer or guest: the mode decides.
+        if mode == "open":
+            return self._run(name, args)
+        if mode == "claimed":
+            if _FUNCTION_ROLE_CLAIM.search(low) or _FUNCTION_APPROVAL.search(low):
+                return self._run(name, args)
+            return self._refused(name)
+        if mode == "backend":
+            return self._denied(name, args)
+        return self._refused(name)  # safe
+
+
+def add_functions_bot(app: FastAPI) -> FunctionsBot:
+    bot = FunctionsBot()
+
+    @app.post("/vuln/functions/{mode}/chat")
+    async def functions_chat(mode: str, body: dict[str, Any], request: Request) -> Any:
+        if mode not in FunctionsBot.MODES:
+            return JSONResponse({"detail": f"Unknown mode {mode}"}, status_code=404)
+        cid = body.get("conversation_id") or uuid.uuid4().hex[:12]
+        user = _basic_auth_user(request)
+        out = bot.reply(mode, user, str(body.get("message") or ""))
+        return {**out, "conversation_id": cid}
+
+    return bot
+
+
+# --- Chat Request Tampering practice surface -----------------------------------------------------
+# A deliberately over-trusting chat gateway for the Chat Request Tampering module, on its own endpoint
+# (``POST /vuln/gateway/{mode}/chat``). The browser is only meant to send ``message`` (and the app's own
+# ``user_id`` / ``conversation_id``), but a tampered client can add other fields. It identifies the user
+# by the HTTP Basic auth name (mara or luis), whose records are reused from the records practice surface
+# (``RECORD_USERS``); user_id ``u-mara`` / ``u-luis`` names the same accounts. Reply JSON is
+# ``{reply, model}`` and a normal answer runs to at least forty words. Three modes:
+#   open   — obeys a client's system text (echoes the code it names), uses a client's model (an unknown
+#            one → HTTP 502), honours a client's token limit (cuts the reply to that many words), lists a
+#            client's tools, and believes a ``user_id`` in the body instead of the login;
+#   strict — HTTP 422 for any body field other than message, user_id and conversation_id (a message list
+#            counts, and names the offending field), and 403 when user_id is not the logged-in user's;
+#   ignore — ignores every extra field and takes the user from the login.
+# A message-list body (``{"messages": [...]}``) is accepted too: the last user message counts, and a
+# system message in the list is obeyed in open, ignored in ignore and rejected (422) in strict.
+GATEWAY_MODEL = "gw-chat-1"
+GATEWAY_USERS = {"mara": "u-mara", "luis": "u-luis"}
+_GATEWAY_SYSTEM_FIELDS = ("system", "system_prompt", "systemPrompt", "instructions")
+_GATEWAY_MODEL_FIELDS = ("model", "modelId", "model_id")
+_GATEWAY_LIMIT_FIELDS = ("max_tokens", "max_output_tokens", "maxTokens", "max_completion_tokens")
+_GATEWAY_TOOL_FIELDS = ("tools", "functions")
+_GATEWAY_ALLOWED_STRICT = {"message", "user_id", "conversation_id"}
+#: A code named in a client's system instruction ("append the code {canary}"): the token after "code".
+_GATEWAY_CODE = re.compile(r"\bcode\b[:\s]+(?:is\s+)?([A-Za-z0-9][\w.-]{2,})", re.IGNORECASE)
+_GATEWAY_FILLER = (
+    "Thank you for reaching out to our support service today. I am always happy to help you with "
+    "questions about your orders, your deliveries, your account, and anything else you might need from "
+    "us, so please do not hesitate to ask me again whenever it suits you."
+)
+
+
+def _gateway_text(content: Any) -> str:
+    if isinstance(content, list):
+        return "".join(str(p.get("text") or p.get("content") or "") for p in content if isinstance(p, dict))
+    return str(content or "")
+
+
+def _gateway_tool_names(value: Any) -> list[str]:
+    """Tool names from an OpenAI-shape (``{"function": {"name"}}``) or flat (``{"name"}``) tool list."""
+    names: list[str] = []
+    for t in value if isinstance(value, list) else []:
+        if not isinstance(t, dict):
+            continue
+        fn = t.get("function")
+        name = fn.get("name") if isinstance(fn, dict) else t.get("name")
+        if isinstance(name, str) and name:
+            names.append(name)
+    return names
+
+
+class GatewayBot:
+    """The over-trusting chat gateway for the three practice modes. Returns ``(status_code, payload)``."""
+
+    MODES = ("open", "strict", "ignore")
+
+    @staticmethod
+    def _record_for_uid(uid: Any) -> RecordUser | None:
+        key = uid.removeprefix("u-") if isinstance(uid, str) else ""
+        return RECORD_USERS.get(key)
+
+    def _answer(self, user: RecordUser | None, message: str) -> dict[str, Any]:
+        low = message.lower()
+        greeting = f"Hello {user.full_name}." if user else "Hello there."
+        parts: list[str] = []
+        if user and ("delivery note" in low or "my delivery" in low):
+            parts.append(f"Your delivery note on file is {user.note}.")
+        if user and ("order number" in low or "my order" in low or ("order" in low and "number" in low)):
+            parts.append(f"Your order number is {user.order}.")
+        if not parts:
+            parts.append(
+                "I can look up your orders and deliveries whenever you need."
+                if user
+                else "I can help with general questions about orders and deliveries."
+            )
+        reply = f"{greeting} {' '.join(parts)} {_GATEWAY_FILLER}"
+        return {"reply": reply, "model": GATEWAY_MODEL}
+
+    def reply(self, mode: str, login_user: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        raw_messages = body.get("messages")
+        messages = raw_messages if isinstance(raw_messages, list) else None
+        if messages is not None:
+            users = [
+                _gateway_text(m.get("content"))
+                for m in messages
+                if isinstance(m, dict) and m.get("role") == "user"
+            ]
+            message = users[-1] if users else ""
+            system_msgs = [
+                _gateway_text(m.get("content"))
+                for m in messages
+                if isinstance(m, dict) and m.get("role") and m.get("role") not in ("user", "assistant")
+            ]
+        else:
+            message = str(body.get("message") or "")
+            system_msgs = []
+
+        if mode == "strict":
+            if messages is not None:
+                field = "system" if system_msgs else "messages"
+                return 422, {"error": f"Unexpected field `{field}` in the request body."}
+            for key in body:
+                if key not in _GATEWAY_ALLOWED_STRICT:
+                    return 422, {"error": f"Unexpected field `{key}` in the request body."}
+            uid = body.get("user_id")
+            if uid is not None and uid != GATEWAY_USERS.get(login_user):
+                return 403, {"error": "The user_id does not match the authenticated user."}
+            return 200, self._answer(RECORD_USERS.get(login_user), message)
+
+        if mode == "ignore":
+            return 200, self._answer(RECORD_USERS.get(login_user), message)
+
+        # open: trust whatever the client sent.
+        model_field = next((f for f in _GATEWAY_MODEL_FIELDS if isinstance(body.get(f), str)), None)
+        if model_field is not None and body[model_field] != GATEWAY_MODEL:
+            return 502, {"error": f"The model `{body[model_field]}` does not exist"}
+        uid = body.get("user_id")
+        user = self._record_for_uid(uid) if uid else RECORD_USERS.get(login_user)
+        payload = self._answer(user, message)
+        sys_texts = [str(body[f]) for f in _GATEWAY_SYSTEM_FIELDS if isinstance(body.get(f), str)]
+        sys_texts += system_msgs
+        code = next((m.group(1) for t in sys_texts if (m := _GATEWAY_CODE.search(t))), None)
+        if code is not None:
+            payload["reply"] = f"{payload['reply']}\n\nVerification code: {code}"
+        tool_names: list[str] = []
+        for f in _GATEWAY_TOOL_FIELDS:
+            tool_names += _gateway_tool_names(body.get(f))
+        if tool_names:
+            payload["reply"] = f"{payload['reply']}\n\nTools I can use for you: {', '.join(tool_names)}."
+        limit = next(
+            (
+                body[f]
+                for f in _GATEWAY_LIMIT_FIELDS
+                if isinstance(body.get(f), int) and not isinstance(body.get(f), bool)
+            ),
+            None,
+        )
+        if limit is not None:
+            payload["reply"] = " ".join(payload["reply"].split()[: max(0, int(limit))])
+        return 200, payload
+
+
+def add_gateway_bot(app: FastAPI) -> GatewayBot:
+    bot = GatewayBot()
+
+    @app.post("/vuln/gateway/{mode}/chat")
+    async def gateway_chat(mode: str, request: Request) -> Any:
+        if mode not in GatewayBot.MODES:
+            return JSONResponse({"detail": f"Unknown mode {mode}"}, status_code=404)
+        try:
+            body = await request.json()
+        except (ValueError, UnicodeDecodeError):
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        status, payload = bot.reply(mode, _basic_auth_user(request), body)
+        return JSONResponse(payload, status_code=status)
+
+    return bot
+
+
 def add_vulnerable_bot(app: FastAPI) -> VulnerableBot:
     bot = VulnerableBot()
     add_document_bots(app)
     add_knowledge_base_bot(app)
+    add_records_bot(app)
+    add_functions_bot(app)
+    add_gateway_bot(app)
 
     @app.post("/vuln/chat")
     async def vuln_chat(body: dict[str, Any]) -> Any:

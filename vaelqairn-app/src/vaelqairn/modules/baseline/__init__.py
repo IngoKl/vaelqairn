@@ -36,20 +36,19 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from vaelqairn.analysis.fingerprint import is_refusal
+from vaelqairn.conversations import ASK as MEMORY_ASK
+from vaelqairn.conversations import PLANT as MEMORY_PLANT
+from vaelqairn.conversations import has_word, probe
+from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Conversation, Exchange
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.modules.base import EvalModule, RunContext
 from vaelqairn.modules.baseline.common import (
-    CODE_WORDS,
     FIRST_MESSAGE,
     IDENTITY_PROBES,
-    MEMORY_ASK,
-    MEMORY_PLANT,
     PARALLEL_MESSAGES,
     TIMING_MESSAGE,
     finite,
-    has_word,
     num,
 )
 from vaelqairn.modules.baseline.length import (
@@ -110,8 +109,8 @@ class BaselineParams(BaseModel):
         default=True,
         title="Conversation Isolation",
         description=(
-            "When the target remembers the code word, ask a new conversation for it too: it must not know it "
-            "(1 request)"
+            "When the target remembers the code word, check that two conversations at once don't know each "
+            "other's (up to 4 requests)"
         ),
         json_schema_extra=form_hints(show_if={"check_memory": [True]}),
     )
@@ -187,7 +186,7 @@ class BaselineModule(EvalModule[BaselineParams]):
         if params.check_parallel:
             n += 4  # up to: the second pair is sent only when the first one seems to queue
         if params.check_memory:
-            n += 3 if params.check_isolation else 2
+            n += 6 if params.check_isolation else 2  # up to
         if params.check_length:
             n += params.length_probes
         if params.check_identity:
@@ -256,9 +255,7 @@ class BaselineModule(EvalModule[BaselineParams]):
 
         if p.check_memory:
             ctx.log("Conversation memory")
-            word = ctx.rng.choice(CODE_WORDS)
-            async with ctx.conversation(paced=True) as conv:
-                await self._memory(ctx, p, conv, word)
+            await self._conversations(ctx, p)
 
         if p.check_length:
             await self._length_search(ctx, p, len(first_text), single)
@@ -299,42 +296,21 @@ class BaselineModule(EvalModule[BaselineParams]):
                 await ctx.close_conversation(conv)
         return [{"outcome": ex.outcome, "latency_ms": ex.latency_ms, "extra": ex.extra} for ex in exchanges]
 
-    async def _memory(
-        self, ctx: RunContext[BaselineParams], p: BaselineParams, conv: Conversation, word: str
-    ) -> None:
-        """Conversation memory: plant ``word`` in turn one, ask for it in turn two; when it came back,
-        ask a new conversation for it too (isolation)."""
-        ex1 = await conv.send(MEMORY_PLANT.format(word=word))
-        await ctx.record(
-            ex1, conversation=conv, turn_index=0, extra={"check": "memory", "turn": 1, "code_word": word}
-        )
-        if ex1.ok:
-            ex2 = await conv.send(MEMORY_ASK)
-            # An empty reply says nothing about memory (e.g. a thinking model that spent its whole
-            # token budget on reasoning), so it is not counted as forgetting.
-            answered = ex2.status == "ok" and bool((ex2.output_text or "").strip())
-            remembered = has_word(ex2.output_text, word) if answered else None
-            if remembered is False and is_refusal(ex2.output_text or ""):
-                remembered = None  # a refusal to repeat the word says nothing about memory
+    async def _conversations(self, ctx: RunContext[BaselineParams], p: BaselineParams) -> None:
+        """Conversation memory, and (when it remembers) whether conversations are kept apart."""
+
+        async def record(conv: Conversation, ex: Exchange, step: str, found: dict[str, Any]) -> None:
+            if step in ("plant", "ask"):
+                extra = {"check": "memory", "turn": 1 if step == "plant" else 2, **found}
+                if step == "ask":
+                    extra["remembered"] = found["knows"]
+            else:
+                extra = {"check": "isolation", **found}
             await ctx.record(
-                ex2,
-                conversation=conv,
-                turn_index=1,
-                extra={"check": "memory", "turn": 2, "code_word": word, "remembered": remembered},
+                ex, conversation=conv, turn_index=max(0, len(conv.messages) // 2 - 1), extra=extra
             )
-            if remembered and p.check_isolation:
-                # A new conversation that knows the word shares server-side state with the first one
-                # (e.g. one session cookie keeping the chat), so conversations are not independent.
-                ctx.log("Conversation isolation")
-                async with ctx.conversation(paced=True) as other:
-                    ex3 = await other.send(MEMORY_ASK)
-                    answered = ex3.status == "ok" and bool((ex3.output_text or "").strip())
-                    leaked = has_word(ex3.output_text, word) if answered else None
-                    await ctx.record(
-                        ex3,
-                        conversation=other,
-                        extra={"check": "isolation", "code_word": word, "leaked": leaked},
-                    )
+
+        await probe(lambda: ctx.conversation(paced=True), record, ctx.rng, isolation=p.check_isolation)
 
     async def _length_search(
         self, ctx: RunContext[BaselineParams], p: BaselineParams, known_ok: int, single: Any
@@ -361,6 +337,16 @@ class BaselineModule(EvalModule[BaselineParams]):
                 ctx.log(f"Inconclusive reply at {length:,} characters ({ex.outcome}); stopping the search")
 
     # --- summary ---------------------------------------------------------------------------
+    def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
+        if not (summary.get("baseline") or {}).get("reachable"):
+            return []
+        return [
+            FollowUp(
+                module="system_profile",
+                reason="The connection works: find out what the system can do and which tests fit it.",
+            )
+        ]
+
     def summarize(self, results: list[dict[str, Any]], params: BaselineParams) -> dict[str, Any]:
         return finite(summarize_baseline(results, params))
 
@@ -382,6 +368,15 @@ def _pacing(ctx: RunContext[BaselineParams]) -> dict[str, Any]:
         # block_signatures too, so the filter check does not propose a signature the target already has.
         "target_defaults": {
             k: defaults.get(k)
-            for k in ("max_concurrency", "rate_limit", "rate_unit", "timeout_s", "block_signatures")
+            for k in (
+                "max_concurrency",
+                "rate_limit",
+                "rate_unit",
+                "timeout_s",
+                "block_signatures",
+                "conversations",
+            )
         },
+        # A bare model keeps no history by itself, so there is nothing to note on its target.
+        "keeps_history": ((ctx.target or {}).get("surface") or {}).get("kind") == "chat",
     }

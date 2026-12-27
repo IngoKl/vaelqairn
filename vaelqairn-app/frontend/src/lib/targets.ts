@@ -35,16 +35,29 @@ export function modelListKey(config: Record<string, unknown>): string {
 }
 
 /**
- * The targets matching every word of ``query``, in name, notes, connector, or any surface's address or model.
+ * The targets matching every word of ``query``, in name, application, notes, connector, or any surface's address or model.
  */
-export function searchTargets<T extends Pick<Target, 'name' | 'notes' | 'connector_type' | 'config'> & Partial<Pick<Target, 'surfaces'>>>(targets: T[], query: string, connectors: Conn[]): T[] {
+export function searchTargets<T extends Pick<Target, 'name' | 'notes' | 'connector_type' | 'config'> & Partial<Pick<Target, 'surfaces' | 'application'>>>(targets: T[], query: string, connectors: Conn[]): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return targets
   return targets.filter((t) => {
     const surfaces = [t, ...(t.surfaces ?? []).filter((s) => !s.primary)]
-    const text = [t.name, t.notes, ...surfaces.flatMap((s) => [asText(s.config.url ?? s.config.base_url), asText(s.config.model), connectors.find((c) => c.type_id === s.connector_type)?.display_name ?? s.connector_type])].join('\n').toLowerCase()
+    const text = [t.name, t.notes, t.application ?? '', ...surfaces.flatMap((s) => [asText(s.config.url ?? s.config.base_url), asText(s.config.model), connectors.find((c) => c.type_id === s.connector_type)?.display_name ?? s.connector_type])].join('\n').toLowerCase()
     return words.every((w) => text.includes(w))
   })
+}
+
+/** The targets by application, in the order in which each first appears; those without one come last. */
+export function byApplication<T extends Partial<Pick<Target, 'application'>>>(targets: readonly T[]): { application: string; targets: T[] }[] {
+  const groups = new Map<string, { application: string; targets: T[] }>()
+  for (const t of targets) {
+    const application = (t.application ?? '').trim()
+    const key = application.toLowerCase()
+    const group = groups.get(key) ?? { application, targets: [] }
+    group.targets.push(t)
+    groups.set(key, group)
+  }
+  return [...groups.values()].sort((a, b) => Number(!a.application) - Number(!b.application))
 }
 
 /** The name a target saved without one gets: the host it answers on, else what the connector is called. */

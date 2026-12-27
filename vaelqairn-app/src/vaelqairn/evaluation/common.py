@@ -46,7 +46,7 @@ def review_clause(n: int) -> str:
 def review_note(n: int, check: str, contradicted: int, decided: int) -> str:
     """The warning for ``n`` disputed replies, naming what the judge disagrees with. When the judge
     ``contradicted`` the check in a third of the replies both ``decided``, the judge is the problem."""
-    # Not Recompute Summary: it keeps the stored verdicts of the same judge target.
+    # Not Recompute Summary: it keeps the stored verdicts of the same judge model.
     weak = (
         f" The judge contradicts {check} in {contradicted} of {decided} replies both could decide, so it "
         "is probably too weak for this test: choose a stronger judge with Edit & Re-Run… in the ⋯ menu "

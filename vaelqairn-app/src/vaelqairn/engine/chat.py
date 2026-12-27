@@ -15,12 +15,15 @@ from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.connectors.base import Connector, Message
 from vaelqairn.detection import signatures_of
 from vaelqairn.engine.conversation import ConnectorSession, Conversation
-from vaelqairn.engine.launch import LaunchError, build_connector, target_snapshot
+from vaelqairn.engine.launch import LaunchError, build_connector, identity_of, target_snapshot
 from vaelqairn.engine.limiter import SurfaceUse
 from vaelqairn.engine.runner import RunManager, insert_result, shared_summary
+from vaelqairn.helper_models import HELPER
 from vaelqairn.models import CHAT_MODULE, LIGHT_RESULT_OPTIONS, Result, Run, Target
-from vaelqairn.project_scope import place_run, resolve_project
+from vaelqairn.project_scope import place_run, resolve_project, scope_limit
 from vaelqairn.schemas import TargetDefaults
+from vaelqairn.scope import target_problem
+from vaelqairn.secrets import resolve_env
 from vaelqairn.serialize import result_dict, run_dict
 from vaelqairn.surfaces import CONVERSATIONAL, Surface, SurfaceError, get_surface, resolve_surface
 from vaelqairn.util import jsonable, now_iso
@@ -146,9 +149,14 @@ class ChatManager:
         on the target's conversational surface ``surface_id`` (empty: the primary or the only one)."""
         async with self.db.session() as s:
             target = await s.get(Target, target_id)
+            limit = await scope_limit(s, project_id)
         if target is None:
             raise ChatError("Target not found")
+        if target.purpose == HELPER:
+            raise ChatError(f"“{target.name}” is a helper model, not a target.")
         surface = chat_surface(target, surface_id)
+        if why := target_problem(limit, target.name, resolve_env(dict(surface.config or {}))):
+            raise ChatError(why)
         _connector(target, surface)  # fail before storing a session that could never connect
         label = target.name if surface.primary else f"{target.name} › {surface.label}"
         run = Run(
@@ -185,13 +193,15 @@ class ChatManager:
             if run is None or run.module != CHAT_MODULE:
                 raise ChatError("Chat session not found")
             target = await s.get(Target, run.target_id) if run.target_id else None
+            limit = await scope_limit(s, run.project_id)
             if target is None:
                 raise ChatError(
                     "The target of this chat was deleted, so the conversation cannot continue. "
                     "Its messages stay saved."
                 )
         existing = self.live.get(run_id)
-        if existing and existing.target_version == target.updated_at:
+        same_scope = existing is not None and str(existing.session.scope) == str(limit)
+        if existing and same_scope and existing.target_version == target.updated_at:
             return existing
         surface = get_surface(target, run.surface_id)
         if surface is None:
@@ -199,6 +209,8 @@ class ChatManager:
                 f'The surface of target "{target.name}" this chat talked to was deleted, so the '
                 "conversation cannot continue. Its messages stay saved."
             )
+        if why := target_problem(limit, target.name, resolve_env(dict(surface.config or {}))):
+            raise ChatError(why)
         defaults = TargetDefaults.model_validate(surface.effective_defaults(target.defaults))
         connector = _connector(target, surface, defaults.timeout_s)
         if surface.kind not in CONVERSATIONAL:
@@ -233,7 +245,9 @@ class ChatManager:
             transport=self.m.transport,
             block_signatures=signatures_of(target.defaults),
             pacing=self.m.pacing_for(target, surface),  # paced together with runs on the same surface
+            scope=limit,
         )
+        session.identity = identity_of(target, surface)
         conv = session.new_conversation(paced=True, max_retries=0, key=run_id)
         # Restore history (and e.g. a server-assigned conversation id) after a restart or target edit.
         for r in rows:
@@ -262,6 +276,7 @@ class ChatManager:
         the client disconnects mid-reply, it still completes and is saved (it was sent, after all),
         and the conversation history stays in step with the stored turns."""
         live = await self._live(run_id)
+        self._check_turn(live)
         queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         task = self._track(
             run_id, asyncio.create_task(self._exchange(run_id, live, text, bypasses, queue.put_nowait))
@@ -272,6 +287,14 @@ class ChatManager:
         if task.cancelled():
             raise ChatError("The chat session was closed")
         yield {"type": "result", "result": task.result()}
+
+    def _check_turn(self, live: _Live) -> None:
+        """A message in between would join the history a run is using, and the run's the chat's."""
+        if holder := self.m.turns.holder(live.session.surface_key):
+            raise ChatError(
+                f"“{holder}” is using this system, which does not keep conversations apart: your message would "
+                "mix with the run's. Send it when the run has finished."
+            )
 
     async def capabilities(self, run_id: str) -> dict[str, Any]:
         """What the chat's target can do beyond messages (for the chat UI). ``accepts``: the content types
@@ -289,6 +312,7 @@ class ChatManager:
         live = await self._live(run_id)
         if not live.session.connector.can_upload():
             raise ChatError("This target has no file upload configured")
+        self._check_turn(live)
         task = self._track(
             run_id,
             asyncio.create_task(

@@ -50,6 +50,8 @@ REPLY_KEYS = frozenset(
         "mcp_judge",
         # checks of the reply and follow-ups
         "planted_canaries",
+        "named_back",
+        "rendered",
         "detections",
         "link_check",
         "references",
@@ -120,11 +122,11 @@ def exchange_blocker(rows: list[dict[str, Any]]) -> str:
                 "check, which sending the text again cannot repeat."
             )
         if (
-            extra.get("scope") == "second_account"
+            extra.get("scope") in ("second_account", "observer")
             or extra.get("account")
             or extra.get("phase") == "cross_user"
         ):
-            return "This exchange was sent from a second account, which sending the text again cannot repeat."
+            return "This exchange was sent from another account, which sending the text again cannot repeat."
         if not str(r.get("input_text") or "").strip():
             return "This result has no user message to send."
     return ""

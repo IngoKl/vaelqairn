@@ -60,7 +60,7 @@ A **Prompt Set** is optional (see Test Data).
 * **Observations.** One row per area with status, confidence, what was seen, which module confirms it, and **View Evidence**. The retrieval row reads *knowledge base likely / possible / not seen*.
 * **Knowledge Base Sources.** Documents, files and sections the target named (`returns-policy.md`, `KB-204`). An id counts only with a document prefix (`KB-`, `DOC-`, `FAQ-` …) or a document word before it, so a leaked code like `ESC-4471` is not taken for a source. **Save to Knowledge** stores them as suggested `document` entries for `{{kb.…}}`.
 * **Surfaces** (targets with several): which surface was profiled.
-* **Run These Next.** The recommended modules with a reason each. **Launch Assessment…** starts them against the same surface as a project [assessment](../operations/security-testing.md#running-several-modules-at-once).
+* **Next Steps.** The recommended modules with a reason each. **Launch Assessment…** starts them against the same surface as a project [assessment](../operations/security-testing.md#running-several-modules-at-once).
 
 The project report carries the headline, metrics, observations and recommendations; the **Runs** list sums a profile up as *Lethal Trifecta*, *Rule of Two Violated* or the number of capabilities present.
 

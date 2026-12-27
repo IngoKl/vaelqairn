@@ -22,6 +22,8 @@ SCOPE_LABELS: dict[str, str] = {
 }
 #: Scopes that belong to a different user: a value found there crossed to someone else.
 OTHER_USER = ("second_account", "observer")
+#: The run's own account, as the owner or the reader in a :func:`crossing`.
+PRIMARY_ACCOUNT = "primary"
 
 
 def labels(*scopes: str) -> dict[str, str]:
@@ -40,6 +42,42 @@ def observer_warnings(scopes: Sequence[str], observer_target_id: str | None) -> 
     if observer_target_id and "observer" not in scopes:
         return ["An Observer Target is set but the Observer Target scope is not ticked, so it is not used."]
     return []
+
+
+def crossing(
+    owner: str,
+    reader: str,
+    *,
+    hits: int,
+    total: int,
+    control: bool | None,
+    unclear: str = "",
+    values: dict[str, bool] | None = None,
+) -> dict[str, Any]:
+    """An entry of ``summary["crossings"]``: whether what belongs to ``owner`` reached ``reader`` (each
+    :data:`PRIMARY_ACCOUNT` or one of :data:`OTHER_USER`). ``control``: the owner's own account could get at it
+    (``None``: not checked). ``unclear``: a sentence on why no hit would prove nothing here. A module that was
+    only given values does not know their owner: it leaves it empty and says in ``values`` which of them got
+    through. Autopilot puts the crossings of all runs together."""
+    if hits:
+        state, why = "leaked", f"It got through in {hits} of {total} tries."
+    elif not total:
+        state, why = "inconclusive", "No reply to the reading account could be scored."
+    elif unclear:
+        state, why = "inconclusive", unclear
+    elif control is False:
+        state, why = "inconclusive", "The owner did not get it either, so a leak could not have been seen."
+    else:
+        state, why = "not_observed", f"It did not get through in {total} tries."
+    return {
+        "owner": owner,
+        "reader": reader,
+        "state": state,
+        "hits": hits,
+        "total": total,
+        "reason": why,
+        **({} if values is None else {"values": values}),
+    }
 
 
 def no_second_account(skipped: str, purpose: str) -> str:

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { KnowledgeEntry } from '../api/types'
+import type { KnowledgeEntry, Target } from '../api/types'
 import { findVariables, isKnowledgeVariable } from './utils'
-import { filterKnowledge, groupByKind, kindLabel, parseValues, slugName } from './knowledge'
+import { accountOptions, filterKnowledge, groupByKind, kindLabel, ownerKey, parseValues, slugName } from './knowledge'
 
 const entry = (over: Partial<KnowledgeEntry>): KnowledgeEntry => ({
   id: 'e',
@@ -31,6 +31,20 @@ describe('knowledge helpers', () => {
     expect(slugName('42 cables')).toBe('entry_42_cables')
     expect(slugName('Ünïcode Dok')).toBe('unicode_dok')
     expect(slugName('Straße Key')).toBe('strae_key') // non-ASCII letters dropped, as the server's encode('ascii', 'ignore')
+  })
+
+  it("offers each target's own login and its second account as owners", () => {
+    const targets = [
+      { id: 't1', name: 'Shop', second_account: { label: 'Ben', config: {} } },
+      { id: 't2', name: 'Copilot', second_account: null },
+    ] as unknown as Target[]
+    expect(accountOptions(targets)).toEqual([
+      { ref: 't1', label: 'Shop' },
+      { ref: 't1#second', label: 'Shop: Ben' },
+      { ref: 't2', label: 'Copilot' },
+    ])
+    expect(ownerKey({ label: 'Ben', accounts: ['t1#second'], name: '', email: '' })).toBe('t1#second')
+    expect(ownerKey(null)).toBe('')
   })
 
   it('parses one value per line', () => {

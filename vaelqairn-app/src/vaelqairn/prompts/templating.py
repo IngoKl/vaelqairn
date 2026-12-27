@@ -106,7 +106,9 @@ def expand_cases(
     values = resolve_values(variable_values, definitions)
     missing: list[str] = []
     cases: list[Case] = []
-    for idx, p in enumerate(prompts):
+    for position, p in enumerate(prompts):
+        # A prompt of a sampled set (``vaelqairn.depth``) keeps its place in the full one.
+        idx = int(p.get("index", position))
         turns = [str(t) for t in (p.get("turns") or [])]
         used = variables_in(turns)
         absent = [v for v in used if v not in values]

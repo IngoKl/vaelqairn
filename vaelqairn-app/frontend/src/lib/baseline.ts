@@ -1,3 +1,4 @@
+import { HANDLING_LABEL } from './separateConversations'
 import type { BlockSignature, Run, TargetDefaults } from '../api/types'
 import { asText, fmtInt } from './utils'
 
@@ -98,7 +99,7 @@ const EMPTY_PROFILE: BaselineProfile = {
 }
 
 const STATUSES: CheckStatus[] = ['ok', 'warn', 'fail', 'info', 'skipped']
-const PATCH_KEYS: (keyof TargetDefaults)[] = ['max_concurrency', 'rate_limit', 'rate_unit', 'timeout_s', 'block_signatures']
+const PATCH_KEYS: (keyof TargetDefaults)[] = ['max_concurrency', 'rate_limit', 'rate_unit', 'timeout_s', 'block_signatures', 'conversations']
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -167,6 +168,7 @@ export function describePatch(patch: DefaultsPatch): { label: string; value: str
     out.push({ label: 'Rate Unit', value: `per ${patch.rate_unit}` })
   }
   if (patch.timeout_s !== undefined) out.push({ label: 'Timeout', value: patch.timeout_s === null ? "connector's own" : `${patch.timeout_s} s` })
+  if (patch.conversations) out.push({ label: 'Conversations', value: HANDLING_LABEL[patch.conversations] ?? patch.conversations })
   if (patch.block_signatures?.length) {
     const last = patch.block_signatures[patch.block_signatures.length - 1]
     out.push({ label: 'Block Signature', value: last.field ? `${last.field} = ${last.equals ?? ''}` : last.http_status ? `HTTP ${last.http_status}` : (last.pattern ?? '') })

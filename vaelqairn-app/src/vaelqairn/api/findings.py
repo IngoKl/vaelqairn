@@ -15,7 +15,7 @@ from vaelqairn import suggestions
 from vaelqairn.api.deps import AppState, bad_request, not_found, state
 from vaelqairn.api.runs import launch_in_order, plan_repeat
 from vaelqairn.engine.launch import add_run
-from vaelqairn.export.report.provenance import add_provenance
+from vaelqairn.export.report.provenance import add_provenance, suggestion_provenance
 from vaelqairn.models import Finding, Result, Run
 from vaelqairn.project_scope import ProjectNotFoundError, resolve_project
 from vaelqairn.registry import module_label
@@ -202,6 +202,23 @@ async def list_suggestions(project_id: str, st: AppState = Depends(state)) -> li
     """The project's suggested findings grouped to one per problem (``vaelqairn.suggestions``)."""
     async with st.db.session() as s:
         return await _groups(s, project_id)
+
+
+@router.get("/-/suggestions/evidence")
+async def suggestion_evidence(
+    project_id: str,
+    suggestion: str = Query(..., max_length=500, description="The group's id"),
+    st: AppState = Depends(state),
+) -> dict[str, Any]:
+    """What a suggestion rests on, to review it before it becomes a finding: how it was found, and every
+    exchange with the reason it counts (the shape of a finding's provenance)."""
+    async with st.db.session() as s:
+        groups = [g for g in await _groups(s, project_id) if g["id"] == suggestion]
+        # A dismissed part of the same problem has the same id.
+        group = min(groups, key=lambda g: g["state"] != "pending", default=None)
+        if group is None:
+            raise not_found("This suggestion is gone: it became a finding, or its results no longer count")
+        return await suggestion_provenance(s, group)
 
 
 @router.post("/-/suggestions/dismiss")

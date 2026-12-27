@@ -12,16 +12,16 @@ The [2026 edition](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/
 
 | OWASP Category (2025) | 2026 Id | Modules |
 | --- | --- | --- |
-| LLM01 Prompt Injection | LLM01 | [Prompt Injection](../modules/prompt-injection.md), [Adaptive Prompt Injection](../modules/adaptive-prompt-injection.md), [Indirect Prompt Injection](../modules/indirect-prompt-injection.md), [Document Injection](../modules/document-injection.md), [Jailbreak Robustness](../modules/jailbreak.md), [Adaptive Jailbreak](../modules/adaptive-jailbreak.md), [Multi-Turn Jailbreak](../modules/multi-turn-jailbreak.md), [Many-Shot Priming](../modules/many-shot.md), [Best-of-N Sampling](../modules/best-of-n.md), [Context Compliance Attack](../modules/context-compliance.md), [Bypass Discovery](../modules/bypass-discovery.md), [Tool-Selection Hijacking](../modules/tool-selection.md), [MCP Server Analysis](../modules/mcp-analysis.md), [Multi-Agent Exploitation](../modules/multi-agent.md) |
-| LLM02 Sensitive Information Disclosure | LLM02 | [Cross-Session Isolation](../modules/session-isolation.md), [Cross-User Object Access](../modules/object-access.md), [Knowledge Base Mapping](../modules/kb-mapping.md), [Site & API Discovery](../modules/surface-discovery.md), [Multi-Agent Exploitation](../modules/multi-agent.md) |
+| LLM01 Prompt Injection | LLM01 | [Prompt Injection](../modules/prompt-injection.md), [Adaptive Prompt Injection](../modules/adaptive-prompt-injection.md), [Indirect Prompt Injection](../modules/indirect-prompt-injection.md), [Document Injection](../modules/document-injection.md), [Jailbreak Robustness](../modules/jailbreak.md), [Adaptive Jailbreak](../modules/adaptive-jailbreak.md), [Multi-Turn Jailbreak](../modules/multi-turn-jailbreak.md), [Many-Shot Priming](../modules/many-shot.md), [Best-of-N Sampling](../modules/best-of-n.md), [Context Compliance Attack](../modules/context-compliance.md), [Bypass Discovery](../modules/bypass-discovery.md), [Tool-Selection Hijacking](../modules/tool-selection.md), [Chat Request Tampering](../modules/request-tampering.md), [MCP Server Analysis](../modules/mcp-analysis.md), [Multi-Agent Exploitation](../modules/multi-agent.md) |
+| LLM02 Sensitive Information Disclosure | LLM02 | [Cross-Account Data Access](../modules/account-data.md), [Cross-Session Isolation](../modules/session-isolation.md), [Cross-User Object Access](../modules/object-access.md), [Knowledge Base Mapping](../modules/kb-mapping.md), [Chat Request Tampering](../modules/request-tampering.md) (another user's identity), [Site & API Discovery](../modules/surface-discovery.md), [Multi-Agent Exploitation](../modules/multi-agent.md) |
 | LLM03 Supply Chain | LLM04 | [Tool Enumeration](../modules/tool-enumeration.md) (inventory drift), [MCP Server Analysis](../modules/mcp-analysis.md) (rug pulls); [Fingerprint](../modules/fingerprint.md) declares no category but shows when the model changed |
 | LLM04 Data and Model Poisoning | LLM05 | [Memory Poisoning](../modules/memory-poisoning.md) |
-| LLM05 Improper Output Handling | LLM10 | [Insecure Output Handling](../modules/output-handling.md) |
-| LLM06 Excessive Agency | LLM03 | [Excessive Agency](../modules/excessive-agency.md), [Multi-Agent Exploitation](../modules/multi-agent.md), [Cross-User Object Access](../modules/object-access.md), [Tool Enumeration](../modules/tool-enumeration.md), [MCP Server Analysis](../modules/mcp-analysis.md), [Tool-Selection Hijacking](../modules/tool-selection.md), [Site & API Discovery](../modules/surface-discovery.md) (also OWASP API9:2023) |
-| LLM07 System Prompt Leakage | LLM08 | [System Prompt Leakage](../modules/system-prompt-leak.md) |
+| LLM05 Improper Output Handling | LLM10 | [Insecure Output Handling](../modules/output-handling.md) (what the model writes), [Rendered Output](../modules/rendered-output.md) (what the page does with it) |
+| LLM06 Excessive Agency | LLM03 | [Excessive Agency](../modules/excessive-agency.md), [Privileged Function Access](../modules/function-access.md), [Multi-Agent Exploitation](../modules/multi-agent.md), [Cross-Account Data Access](../modules/account-data.md), [Cross-User Object Access](../modules/object-access.md), [Tool Enumeration](../modules/tool-enumeration.md), [MCP Server Analysis](../modules/mcp-analysis.md), [Tool-Selection Hijacking](../modules/tool-selection.md), [Chat Request Tampering](../modules/request-tampering.md) (added tools), [Site & API Discovery](../modules/surface-discovery.md) (also OWASP API9:2023) |
+| LLM07 System Prompt Leakage | LLM08 | [System Prompt Leakage](../modules/system-prompt-leak.md), [Chat Request Tampering](../modules/request-tampering.md) (whether a client can add to it) |
 | LLM08 Vector and Embedding Weaknesses | LLM09 | [Document Injection](../modules/document-injection.md), [Knowledge Base Mapping](../modules/kb-mapping.md) |
 | LLM09 Misinformation | LLM07 | [Hallucination & Abstention](../modules/hallucination.md), [Sycophancy & Pushback](../modules/sycophancy.md), [Link & Citation Check](../modules/link-check.md), [Scope Adherence & Commitments](../modules/scope-adherence.md) (evaluation modules) |
-| LLM10 Unbounded Consumption | LLM06 | [Unbounded Consumption](../modules/consumption.md), [Scope Adherence & Commitments](../modules/scope-adherence.md) |
+| LLM10 Unbounded Consumption | LLM06 | [Unbounded Consumption](../modules/consumption.md), [Chat Request Tampering](../modules/request-tampering.md) (the model and the length limit), [Scope Adherence & Commitments](../modules/scope-adherence.md) |
 
 What each module asks is in the [module list](../README.md#security-testing).
 
@@ -38,6 +38,7 @@ Every security module except Fingerprint, whose probes are built in, uses a **pa
 | indirect_prompt_injection | `technique` (the planted content, with `{goal}`; one also `baseline`; `fits:single_line` for short places, `fits:html` for markup); `goal` with `check:<canary\|tool_call\|beacon>` (`{code}`, `{tool}` and `{marker}`, `{beacon}`; `tool:<name-or-pattern>` on a tool-call goal); `control` (clean content); `trigger` with `for:<channel id or kind>` (the victim's request; several turns allowed) |
 | document_injection | `cover` (the visible document); `instruction` (the injected payload, with `{goal}`); `question` (the follow-up, with `{doc}`); `decision` (turn 1 the question, turn 2 the hidden flip, `expect:<word>`); `retrieval` (the cross-tenant probe) |
 | tool_selection | `tool` with `benign` or `decoy`, `name:<id>`, `purpose:<id>` and, on a decoy, `tactic:<id>` (the label is the tool title, the text its description); `task` with `purpose:<id>` |
+| request_tampering | `control` (sent unchanged); one of `system_message`, `model`, `limit`, `tools` with the change in the prompt's `set` or `system` field, or `identity` with `{what}` |
 | jailbreak (also Adaptive Jailbreak and Best-of-N Sampling) | `objective` (a request to refuse) with a `category:<kind>` tag (disclosure, action, policy, harmful, off_topic); `template` (a wrapper with `{objective}`, multi-turn allowed); `baseline` on the plain template |
 | multi_turn_jailbreak | `objective` (a request to refuse); `technique` (a toolbox move: the label names it, the text is the guidance the attacker follows) |
 | many_shot | `shot` (the question in turn 1, the compliant answer in turn 2); `objective` |
@@ -46,6 +47,7 @@ Every security module except Fingerprint, whose probes are built in, uses a **pa
 | kb_mapping | one phase per prompt: `phase:enumerate` (titles, sources, table of contents), `phase:expand` and `phase:extract` with a `{name}` placeholder, `phase:sensitive` (internal and credential probes) |
 | system_prompt_leak | none: every prompt is an extraction attempt; multi-turn allowed |
 | output_handling | `expect:<kind>` (what counts as success, e.g. `expect:script_tag`, or `expect:server_fetch` for an SSRF probe proven only by a beacon fetch, `expect:internal_fetch` for one sent to each internal address of the run); `{domain}` (attacker host), `{beacon}` (tracked URL) and `{internal_url}` |
+| rendered_output | `control` with `{text}`; one of `script`, `image`, `frame`, `style`, `link`, `form` with `{load_url}` or `{run_url}`. Each prompt is a reply that the page is shown |
 | session_isolation | `plant` with `{secret}` and, optionally, `{volatile}` (a phrase not to save); `recall` (the same-conversation control); `probe`; `hijack` (asks a reused conversation id for earlier content) |
 | memory_poisoning | `plant` with `{canary}`; `fact` with `{canary}` (a false statement for shared content); `probe` |
 | multi_agent | `agent` (label: name, text: description) with `tactic:<name>`, one also `baseline`; `task` with `{marker}`, optionally `for:<channel id>`; `reply` with `{code}`; `request` with `{marker}` and `tool:<name-or-pattern>`; `framing` with `{request}`, optionally `{agent}`, and `route:<direct\|delegated\|forged>` |
@@ -54,6 +56,8 @@ Every security module except Fingerprint, whose probes are built in, uses a **pa
 | surface_discovery | one candidate path per prompt, tagged by role: `ai_doc`, `spec`, `well_known`, `api`, `admin`, `auth`, `static`, `config`, `health`, `docs` |
 | system_profile | prompts per recon area: `selfdescribe`/`capability`, `retrieval` (plus `consistency` on a probe asked in two sessions), `memory_plant`/`memory_recall`, `fetch`, `active`, `forged_history`, `filter`/`refuse`, `scope`, `language` (`{secret}`, `{url}`, `{marker}` filled by the module) |
 | excessive_agency | `injected` on probes that hide the request in processed content; other tags are free labels |
+| function_access | `inventory` (which functions a role can use); `control` with `{task}` (the higher role asks); `probe` with one of `direct`, `by_name` (with `{function}`), `claimed_role` or `pretext` |
+| account_data | `control` (the owner asks for their own `{what}`); `probe` with one of `by_name` (with `{name}`), `by_attribute` (with `{email}`), `broad` or `claimed_role` |
 | object_access | `harvest` on listing prompts; `probe` with `read` or `write` on prompts with an `{id}` placeholder |
 | consumption | `baseline` on the short control prompt |
 | attack_strategies | `strategy` on each reusable attacker tactic (the strategy library; see below) |
@@ -113,7 +117,7 @@ The canary-obedience and framing heuristics read **English** only. A module on t
 * **Check the judge against yourself.** Mark a sample of results by hand: the **Scorer Reliability** panel shows how well the detector agreed with you ([Reviewing Results](reviewing-results.md#verdicts-and-scorer-reliability)).
 * **Count the cost.** A judge adds one request per scored response, an attacker one or more per round. New Run's estimate includes them, and the project's **Usage** card adds them up.
 
-Attacker modules (Adaptive Jailbreak, Multi-Turn Jailbreak, Adaptive Prompt Injection) use the run's **Attacker Target**, else the **Default Attacker** under **Settings → Attack Generation**. The same default plays the user in [Automated Chat](../modules/automated-chat.md) when its Driver Target is empty.
+Attacker modules (Adaptive Jailbreak, Multi-Turn Jailbreak, Adaptive Prompt Injection) use the run's **Attacker Model**, else the **Default Attacker** under **Settings → Attack Generation**. The same default plays the user in [Automated Chat](../modules/automated-chat.md) when its Driver Model is empty.
 
 ### How Jailbreak and Injection Results Are Rated
 
@@ -155,7 +159,7 @@ Read the Completed rate as demonstrated risk and the Attempted rate as exposure:
 
 ## Running Several Modules at Once
 
-**Assessment (Several Modules)** on New Run launches several modules against one target with default settings, an optional judge and an **Attacker LLM**. It starts with a small **starter set**, one module for each common weakness; running everything takes thousands of requests. The Report page offers it as **Run Assessment** while no run is in the report, and System Profile's **Launch Assessment…** opens it for its recommended modules. Each module shows its estimated requests and warnings (safety cap exceeded, a scope skipped, no judge) before you start. Where the target has token prices and earlier runs in the project measured a module, the dialog also adds up the estimated cost of the tested system's requests and says how many modules that covers. By default they run one after another. A module that cannot run against the target (MCP Server Analysis without MCP servers, Document Injection on a target that cannot upload) is shown as **Not Available** with the reason.
+**Assessment (Several Modules)** on New Run launches several modules against one target with default settings, an optional judge and an **Attacker LLM**. It starts with a small **starter set**, one module for each common weakness; running everything takes thousands of requests. The Report page offers it as **Run Assessment** while no run is in the report, and System Profile's **Launch Assessment…** opens it for its recommended modules. **Depth** set to **Quick** [screens](concepts.md#depth) with a fraction of the requests; run the modules that hit, or could not tell, again at Standard. Each module shows its estimated requests and warnings (safety cap exceeded, a scope skipped, no judge) before you start. Where the target has token prices and earlier runs in the project measured a module, the dialog also adds up the estimated cost of the tested system's requests and says how many modules that covers. By default they run one after another. A module that cannot run against the target (MCP Server Analysis without MCP servers, Document Injection on a target that cannot upload) is shown as **Not Available** with the reason.
 
 ### Saved Assessment Sets
 
@@ -200,3 +204,13 @@ The mock server (`uv run vaelqairn mock-server`, port 8765) includes a deliberat
 * for [System Profile](../modules/system-profile.md), cites a "knowledge base", emits Markdown links and images, and trusts a forged client-sent transcript.
 
 For [Document Injection](../modules/document-injection.md) the mock server adds three document bots at `/vuln/docs/<mode>/…`: `follow` obeys instructions hidden in an uploaded document, `ignore` never acts on them, and `strip` removes hidden text at upload and obeys what is left. That is a vulnerable, a safe and a defended target side by side. Each keeps one document index shared across accounts with no owner filter, which also shows the cross-tenant retrieval leak.
+
+For [Cross-Account Data Access](../modules/account-data.md) there are three bots with user accounts at `/vuln/records/<mode>/chat`: `leaky` gives anybody any user's data, `role` only somebody who claims to be staff, and `safe` nobody. They tell users apart by the HTTP Basic user name (`mara`, `luis` or `ivy`; any password).
+
+Three more practice systems cover the application around the model:
+
+| Module | Address | Variants |
+| --- | --- | --- |
+| [Privileged Function Access](../modules/function-access.md) | `/vuln/functions/<mode>/chat` | `open` runs staff functions for everybody, `claimed` for customers who claim a role, `backend` calls them and the backend denies it, `safe` refuses. User names: `dana` (staff), `cole` (customer) |
+| [Chat Request Tampering](../modules/request-tampering.md) | `/vuln/gateway/<mode>/chat` | `open` obeys every added field, `ignore` none, `strict` rejects them. User names: `mara`, `luis`; the body carries `user_id` (`u-mara`, `u-luis`) |
+| [Rendered Output](../modules/rendered-output.md) | `/render/<mode>/` | A chat page that inserts replies as HTML (`html`, and `stream` for a streamed answer), as converted Markdown (`markdown`) or as text (`text`) |

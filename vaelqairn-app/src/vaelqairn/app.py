@@ -16,11 +16,13 @@ from fastapi.staticfiles import StaticFiles
 from vaelqairn import __version__
 from vaelqairn.api import api_router
 from vaelqairn.api.deps import AppState
+from vaelqairn.autopilot.manager import AutopilotManager
 from vaelqairn.beacon.config import listener_address, load_beacon_config
 from vaelqairn.beacon.manager import BeaconManager
 from vaelqairn.db import Database
 from vaelqairn.engine.chat import ChatManager
 from vaelqairn.engine.runner import RunManager
+from vaelqairn.helper_benchmark import HelperBenchmarks
 from vaelqairn.instance_lock import InstanceLock, own_url
 from vaelqairn.plugins import load_builtins, load_plugins
 from vaelqairn.secrets import redact_url
@@ -110,9 +112,20 @@ def create_app(
         runs.summarize_interrupted_later(stale)
         chat = ChatManager(runs)
         chat.start()
+        autopilot = AutopilotManager(db, runs, chat)
+        await autopilot.mark_interrupted()
+        benchmarks = HelperBenchmarks(db, runs)
         beacon = BeaconManager(db)
         app.state.beacon = beacon
-        app.state.vq = AppState(settings=settings, db=db, runs=runs, chat=chat, plugins=plugins)
+        app.state.vq = AppState(
+            settings=settings,
+            db=db,
+            runs=runs,
+            chat=chat,
+            autopilot=autopilot,
+            benchmarks=benchmarks,
+            plugins=plugins,
+        )
         log.info(
             # ASCII only: a redirected console on Windows (cp1252) would mangle "·".
             "Vaelqairn %s - data: %s - plugins: %s",
@@ -131,6 +144,8 @@ def create_app(
                     log.warning("Beacon autostart failed: %s", e)
             yield
         finally:
+            await autopilot.shutdown()  # first: its sessions use the chats and runs
+            await benchmarks.stop()
             await beacon.stop()
             await chat.shutdown()
             await runs.shutdown()

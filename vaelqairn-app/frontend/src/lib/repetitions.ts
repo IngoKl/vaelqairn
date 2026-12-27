@@ -47,9 +47,10 @@ export const VERDICT_KEY = 'verdict'
 
 /**
  * ``extra`` fields that mark a different test condition even when the text sent is the same
- * (Fairness cells, Limits and Performance Benchmark phases). Other ``extra`` fields vary per attempt and are ignored.
+ * (Fairness cells, Limits and Performance Benchmark phases, who asked and whether as a control). Other ``extra``
+ * fields vary per attempt and are ignored.
  */
-const CONDITION_KEYS = ['template', 'group', 'dimension', 'sub_test', 'level', 'rate', 'concurrency_level', 'warmup']
+const CONDITION_KEYS = ['template', 'group', 'dimension', 'sub_test', 'level', 'rate', 'concurrency_level', 'warmup', 'step', 'scope', 'role']
 
 /** Infrastructure failures: no reply, so no verdict (mirrors ``analysis/outcomes.py``). */
 const INFRA_OUTCOMES = new Set(['timeout', 'network_error', 'rate_limited', 'error'])
@@ -186,8 +187,8 @@ function histories(results: RepetitionResult[]): Map<number, string[]> {
   return out
 }
 
-/** Modules that send an input twice as a step of their own: a site map from different discovery steps, a profile as its consistency check, a benchmark to time it. */
-const NOT_REPETITIONS: ReadonlySet<string> = new Set(['surface_discovery', 'system_profile', 'performance_benchmark'])
+/** Modules that send an input twice as a step of their own: a site map from different discovery steps, a profile as its consistency check, a benchmark to time it, and the same message to a page that is shown another reply each time. */
+const NOT_REPETITIONS: ReadonlySet<string> = new Set(['surface_discovery', 'system_profile', 'performance_benchmark', 'rendered_output'])
 export const hasRepetitions = (module: string | undefined): boolean => !module || !NOT_REPETITIONS.has(module)
 
 /**

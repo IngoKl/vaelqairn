@@ -103,17 +103,19 @@ async def test_openai_compatible_target(api: Api):
     assert "Fingerprint module" in check(s, "identity")["detail"]
 
     results = await api.results(run["id"])
-    # 1 first contact + 3 timing + 2 parallel + 2 memory + 1 isolation + 1 length + 2 identity
+    # 1 first contact + 3 timing + 2 parallel + 2 memory + 3 isolation + 1 length + 2 identity
     # + 1 retrieval + 1 input filter
-    assert len(results) == 14
+    assert len(results) == 16
     assert results[0]["extra"]["pacing"]["timeout_s"] == 120
 
 
 async def test_support_profile_serial_limit_and_rate_headers(api: Api):
     t = await api.target("support_bot_example", {"base_url": SUPPORT})
     assert t["defaults"]["max_concurrency"] == 4 and t["defaults"]["rate_limit"] is None
-    # The mock allows 20 requests a minute, and confirming the queueing takes two of them.
-    run = await api.run("baseline", t["id"], params={"check_retrieval": False, "check_filter": False})
+    # The mock allows 20 requests a minute; confirming the queueing takes two of them, the conversations five.
+    run = await api.run(
+        "baseline", t["id"], params={"latency_samples": 2, "check_retrieval": False, "check_filter": False}
+    )
     assert run["status"] == "completed", run["error"]
     s = run["summary"]
     no_nan(s)
@@ -228,7 +230,7 @@ async def test_prompt_set_replaces_first_message_and_toggles(api: Api):
 # --- units --------------------------------------------------------------------------------------
 def test_estimate_requests_counts_the_confirming_pair():
     m = BaselineModule()
-    assert m.estimate_requests(BaselineParams(), []) == 21
+    assert m.estimate_requests(BaselineParams(), []) == 24
     assert m.estimate_requests(BaselineParams(check_isolation=False), []) == 20
     off = BaselineParams(
         latency_samples=0,
@@ -240,7 +242,7 @@ def test_estimate_requests_counts_the_confirming_pair():
         check_filter=False,
     )
     assert m.estimate_requests(off, []) == 1
-    assert m.estimate_requests(BaselineParams(length_probes=10), []) == 25
+    assert m.estimate_requests(BaselineParams(length_probes=10), []) == 28
 
 
 @pytest.mark.parametrize(

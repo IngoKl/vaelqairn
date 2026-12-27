@@ -18,13 +18,13 @@ Moving a run to another project takes along the notes about it, its results and 
 
 ## In the Report and the Export
 
-Tick **In Report** on each note to include (also on the **Report** page). Notes follow the project description, pinned first, then oldest first, each with its title, linked item and last update. HTML reports show the text literally; Markdown reports keep the formatting and neutralise images and raw HTML.
+Tick **In Report** on each note to include (also on the **Report** page). Notes follow the project description, pinned first, then oldest first, each with its title, linked item and last update. HTML reports show headings, lists, tables, quotes, code, bold and italic; links, images and raw HTML stay plain text, so a report never opens or loads anything. Markdown reports keep the formatting and neutralise images and raw HTML.
 
 **Report + All Data (ZIP)** contains every note, in the report or not, as `notes.json`.
 
 ## Searching a Project
 
-**Search** at the top of the sidebar (**Ctrl + K**, **Cmd + K** on a Mac) opens a palette. It goes to any page and searches the current project: run names and notes, results' inputs, outputs and annotations, findings, notes and knowledge entries. It lists the newest matches of each kind; a page's own search finds the rest.
+**Search** at the top of the sidebar (**Ctrl + K**, **Cmd + K** on a Mac) opens a palette. It goes to any page and searches the current project: run names, notes and ids, results' inputs, outputs and annotations, findings, notes and knowledge entries. It lists the newest matches of each kind; a page's own search finds the rest.
 
 ## Watch Out For
 

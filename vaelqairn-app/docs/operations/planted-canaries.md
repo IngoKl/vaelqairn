@@ -35,6 +35,12 @@ Planted canaries are watched entries of the project's [Knowledge](knowledge.md);
 - **Echoes don't count.** A canary that was already in the prompt proves nothing when the response repeats it. In a tool call it still counts: an agent mailing an attacker address it was fed is exactly the finding.
 - **Findings.** A run with a hit gets a suggested finding per canary. The Overview card lists each canary as **Not Seen**, **Leaked in** *n* responses, or **Dismissed** (every hit marked Not a Hit); click one to see its responses. **Add Finding** records one project finding per canary with all hits as evidence; **Update Finding** adds later hits. The report has a Planted Canaries section.
 
+## Data That Belongs to a User
+
+A canary can also belong to one *user* of the system: a phrase you wrote into Anna's profile, an order of hers. Anna's own replies may contain it; anybody else's must not. Set **Belongs To** on its [Knowledge](knowledge.md#whose-data-it-is) entry. A hit is then only counted in the replies to another account, and the suggested finding (high, LLM02) names both users. When the reply kept the value back but a tool result or a retrieved passage carried it, the finding is medium.
+
+Exchanges recorded before Vaelqairn stored which account sent them cannot be judged this way and are left out.
+
 ## Pre-Filled Module Parameters
 
 On New Run and in assessments, modules that take known values start with the project's canaries for the chosen target:

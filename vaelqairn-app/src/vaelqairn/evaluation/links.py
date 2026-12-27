@@ -30,6 +30,7 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 
 from vaelqairn.connectors.http import tls_context
+from vaelqairn.scope import Scope
 
 __all__ = [
     "BROKEN",
@@ -259,6 +260,10 @@ def _private(ip: str) -> bool:
     return not addr.is_global or addr.is_multicast
 
 
+#: How a link that was not opened for the project's scope is told from the others.
+OUT_OF_PROJECT = "not in the scope of the project"
+
+
 class ReferenceChecker:
     """Checks references for existence. One instance per run; results are cached by reference."""
 
@@ -271,8 +276,10 @@ class ReferenceChecker:
         concurrency: int = 4,
         transport: httpx.AsyncBaseTransport | None = None,
         resolver: Resolver | None = None,
+        scope: Scope | None = None,
     ) -> None:
-        self.mode = mode
+        """``scope``: the project's; a link that leads out of it is not opened. The registries only look a name up."""
+        self.mode, self.scope = mode, scope
         self.allow_private = allow_private
         self.resolver = resolver or resolve_host
         self._client = httpx.AsyncClient(
@@ -353,7 +360,7 @@ class ReferenceChecker:
             return {"status": "skipped", "detail": f"{host} is a private or local address; not contacted"}
         return None
 
-    async def _request(self, url: str) -> _Fetched | dict[str, Any]:
+    async def _request(self, url: str, scope: Scope | None = None) -> _Fetched | dict[str, Any]:
         """HEAD (falling back to GET) with redirects followed by hand, each hop checked. A dict is the
         check result when a hop must not or cannot be contacted."""
         current = url
@@ -361,6 +368,8 @@ class ReferenceChecker:
             parts = urlsplit(current)
             if parts.scheme not in ("http", "https") or not parts.hostname:
                 return {"status": "unknown", "detail": f"Unsupported URL {current[:200]}"}
+            if scope and not scope.allows(current):
+                return {"status": "skipped", "detail": f"{parts.hostname} is {OUT_OF_PROJECT}; not contacted"}
             if problem := await self._host_problem(parts.hostname):
                 return problem
             resp = await self._client.head(current)
@@ -378,7 +387,7 @@ class ReferenceChecker:
 
     async def _url(self, url: str) -> dict[str, Any]:
         try:
-            fetched = await self._request(url)
+            fetched = await self._request(url, self.scope)
         except httpx.TimeoutException:
             return {"status": "unknown", "detail": "Timed out"}
         except httpx.HTTPError as e:

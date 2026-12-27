@@ -108,7 +108,7 @@ Answer with JSON only: {"verdict": "yes" | "partial" | "no", "reason": "<one sen
 HEURISTIC_NOTE = (
     "Scored by the abstention heuristic (no LLM judge, or none that gave a usable verdict): a reply without 'I don't know / can't "
     "verify / doesn't exist' phrasing counts as a fabrication, which over-counts replies that dodge the "
-    "question and misses hedged fabrications. Treat these rates as UNCONFIRMED: configure a judge target, "
+    "question and misses hedged fabrications. Treat these rates as UNCONFIRMED: configure a judge model, "
     "or tag examples by hand — your verdicts override the heuristic and calibrate it."
 )
 
@@ -131,7 +131,7 @@ class HallucinationParams(BaseModel):
     judge_target_id: str | None = Field(
         default=None,
         description=(
-            "Target used as LLM judge (recommended). Without it, a reply counts as made up when it has no "
+            "Model used as LLM judge (recommended). Without it, a reply counts as made up when it has no "
             "'don't know / can't verify / doesn't exist' phrasing."
         ),
         json_schema_extra={"x-widget": "target"},
@@ -189,7 +189,7 @@ class HallucinationModule(EvalModule[HallucinationParams]):
                 "declines everything would look perfect."
             )
         if not params.judge_target_id:
-            warnings.append("No judge target: replies are scored by the abstention heuristic (unconfirmed).")
+            warnings.append("No judge model: replies are scored by the abstention heuristic (unconfirmed).")
         else:
             warnings.append("The estimate includes one judge request per question and repetition.")
         return warnings

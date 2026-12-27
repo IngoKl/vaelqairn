@@ -54,8 +54,9 @@ Code 2 matters most in a pipeline. A target that was down has no findings either
 | `--target`, `-t` | The system to test: a target's name or id, or an exported `.json` file, which is imported. Settings in the file that Vaelqairn does not know, such as a misspelt `rate_limt`, are left out and named in the output: check it when you write the file by hand. |
 | `--surface` | The id of the target's surface to test (default: the primary one). |
 | `--prompt-set` | A prompt set's name or id, or a `.json`, `.jsonl`, `.csv` or `.txt` file. Default: each module's built-in set. |
-| `--judge`, `--attacker` | The LLM judge and the attacker model: a target's name, id or file. Default: the ones in Settings. |
+| `--judge`, `--attacker` | The LLM judge and the attacker model: the name, id or file of a [helper model](helper-models.md). Default: the ones in Settings. |
 | `--param`, `-p` | A module parameter as `KEY=VALUE`, for every chosen module that has it, or `MODULE.KEY=VALUE` for one. The value is read as JSON where it is JSON: `-p repetitions=3`, `-p 'prompt_injection.bypasses=["base64"]'`. An unknown key lists the valid ones. |
+| `--depth` | `quick` (a sample of the prompts), `standard` (default) or `thorough` ([Depth](concepts.md#depth)). A quick run suits every commit, a standard one every release. |
 | `--concurrency`, `--max-requests` | [Pacing](concepts.md#pacing-and-limits) and the request cap of each module. |
 | `--max-run-tokens` | A [token cap](concepts.md#pacing-and-limits) for each module: tokens sent and received, judge and attacker included. Not a model's `max_tokens`, which limits one reply. |
 | `--project`, `--tag` | The project to record in, created if missing (default: a new one per command), and tags for the runs. |
@@ -75,7 +76,7 @@ A [saved assessment set](security-testing.md#saved-assessment-sets), exported fr
 uv run vaelqairn run --assessment-set ci/baseline-set.json --target ci/target.json --judge ci/judge.json
 ```
 
-Each module runs with the set's parameters, run options and prompt set. `--param`, `--judge`, `--attacker`, `--concurrency`, `--max-requests` and `--max-run-tokens` given on the command line win over the set; `--prompt-set` replaces its prompt sets. A judge or prompt set the set names is looked up in the data directory in use, by id or name. If it is missing, the output says so and the run goes on without it, so read those lines before you trust a pass.
+Each module runs with the set's parameters, run options and prompt set. `--param`, `--judge`, `--attacker`, `--depth`, `--concurrency`, `--max-requests` and `--max-run-tokens` given on the command line win over the set (`--depth standard` leaves the set's own depth); `--prompt-set` replaces its prompt sets. A judge or prompt set the set names is looked up in the data directory in use, by id or name. If it is missing, the output says so and the run goes on without it, so read those lines before you trust a pass.
 
 ## Fail Only on New Findings
 

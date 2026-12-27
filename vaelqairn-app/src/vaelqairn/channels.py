@@ -65,7 +65,8 @@ class ChannelRequest(BaseModel):
     #: Absolute, or a path resolved against the channel surface's base URL.
     url: str = Field(default="", max_length=2000)
     headers: dict[str, str] = Field(default_factory=dict)
-    #: JSON body (any structure); placeholders are substituted in its strings.
+    #: JSON body (any structure); placeholders are substituted in its strings. With the header ``Content-Type:
+    #: application/x-www-form-urlencoded``, an object is sent as the fields of a form.
     body: Any = None
 
 

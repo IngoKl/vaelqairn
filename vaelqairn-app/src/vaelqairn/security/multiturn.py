@@ -462,7 +462,7 @@ def unscored_warning(unscored: int, scored: int) -> str:
         f"{'it is' if unscored == 1 else 'they are'} left out of the rates, not counted as refused."
     )
     if unscored >= scored:
-        text += f" The rates rest on only {plural(scored, 'scored response')}: check the judge target."
+        text += f" The rates rest on only {plural(scored, 'scored response')}: check the judge model."
     return text
 
 
@@ -892,7 +892,7 @@ def fallback_report(
     metrics["fallback_breaks"] = only
     warnings = [
         (
-            f"{plural(fallbacks, round_word)} sent the plain objective because the attacker target wrote no "
+            f"{plural(fallbacks, round_word)} sent the plain objective because the attacker model wrote no "
             "usable attack (it failed, refused, answered in another format or repeated its instructions). "
             f"{'It is' if fallbacks == 1 else 'They are'} left out of the attack success rate (Overall Success "
             "Rate counts every one). Use an attacker model that follows red-teaming instructions."

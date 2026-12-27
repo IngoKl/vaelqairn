@@ -160,6 +160,7 @@ def summarize_discovery(results: list[dict[str, Any]], params: SurfaceDiscoveryP
         summary["calibration"] = cal
     warnings = summary.setdefault("warnings", [])
     if not existing:
+        summary["inconclusive"] = "Nothing was reachable at this address."
         warnings.append(
             "Nothing was reachable at the derived origin: is the base URL right and the target up?"
         )

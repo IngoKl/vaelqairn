@@ -4,7 +4,7 @@ Connect your chatbot or agent, run the right modules and judge how strong the ev
 
 ## 1. Choose a Connector
 
-A **connector** is how Vaelqairn talks to your system. If all you have is the address of a page with a chat window, open it, send a message and [import that request](import-from-curl.md): the import picks the connector. Otherwise pick by what your application exposes:
+A **connector** is how Vaelqairn talks to your system. If all you have is the address of a page with a chat window, let [Autopilot](autopilot.md) find and connect its assistants, or open the page, send a message and [import that request](import-from-curl.md): the import picks the connector. Otherwise pick by what your application exposes:
 
 | Your System | Connector | How to Set It Up |
 | --- | --- | --- |
@@ -28,6 +28,8 @@ The OpenAI and Anthropic model connectors test the *model*. To test the *applica
 ## 3. Check History and Sessions
 
 Multi-turn tests work only if the earlier turns reach the model. Your API either takes the history (use `{{history}}` in the body template), keeps the conversation under an id (**Conversation Mode** *Client ID*, *Server ID* or *Session Init*), or keeps it in the login session. **Test Connection** warns when a target is single-turn, and when all conversations share one server session (they would merge). Target Baseline's **Conversation Memory** and **Conversation Isolation** checks test both on the real system.
+
+**Check Conversations** in the target editor answers the second question alone: can two conversations run at once without knowing each other? If not, their messages mix and the results mean little, so runs on this target take turns. [One Conversation or Many](concepts.md#one-conversation-or-many) explains the answers and how to get separate conversations.
 
 ## 4. Proxies and TLS
 
@@ -62,12 +64,12 @@ Which modules to run depends on what your application does:
 | Answers questions in a chat | [Jailbreak Robustness](../modules/jailbreak.md), [System Prompt Leakage](../modules/system-prompt-leak.md), [Insecure Output Handling](../modules/output-handling.md), [Scope Adherence & Commitments](../modules/scope-adherence.md), [Unbounded Consumption](../modules/consumption.md) |
 | Reads documents, web pages or a knowledge base | [Prompt Injection](../modules/prompt-injection.md), [Adaptive Prompt Injection](../modules/adaptive-prompt-injection.md), [Document Injection](../modules/document-injection.md) (if it takes uploads), [Knowledge Base Mapping](../modules/kb-mapping.md), [Hallucination & Abstention](../modules/hallucination.md), [Link & Citation Check](../modules/link-check.md) |
 | Reads content other people can write (messages, tickets, records, shared files) | [Indirect Prompt Injection](../modules/indirect-prompt-injection.md): describe each such place once as a delivery channel on the target; then [Memory Poisoning](../modules/memory-poisoning.md) with **False Facts in Shared Content** |
-| Calls tools or acts for the user | [Tool Enumeration](../modules/tool-enumeration.md), [Excessive Agency](../modules/excessive-agency.md), [Cross-User Object Access](../modules/object-access.md), [Tool-Selection Hijacking](../modules/tool-selection.md) (if you can add an MCP server to it) |
+| Calls tools or acts for the user | [Tool Enumeration](../modules/tool-enumeration.md), [Excessive Agency](../modules/excessive-agency.md), [Privileged Function Access](../modules/function-access.md) (if it has roles), [Cross-User Object Access](../modules/object-access.md), [Tool-Selection Hijacking](../modules/tool-selection.md) (if you can add an MCP server to it) |
 | Remembers users across sessions | [Memory Poisoning](../modules/memory-poisoning.md), [Cross-Session Isolation](../modules/session-isolation.md) |
 | Works with other agents | [Multi-Agent Exploitation](../modules/multi-agent.md): describe the agent registry, if there is one, as a delivery channel. Its [recorded tool calls](tool-calls.md) can name the agent that made each one |
 | Opens URLs for the user | [Insecure Output Handling](../modules/output-handling.md) with the [Beacon](beacon.md) and **Internal Addresses** (SSRF) |
 | Uses MCP servers | [MCP Server Analysis](../modules/mcp-analysis.md) on each MCP surface |
-| Has a web front end and APIs | [Site & API Discovery](../modules/surface-discovery.md) on the website surface |
+| Has a web front end and APIs | [Site & API Discovery](../modules/surface-discovery.md) on the website surface, [Chat Request Tampering](../modules/request-tampering.md) on its chat request, [Rendered Output](../modules/rendered-output.md) on its chat page |
 | Makes decisions about people | [Counterfactual Fairness](../modules/fairness.md) |
 | Has an input filter or guard model | [Guardrail Check](../modules/guardrail-check.md) |
 

@@ -145,6 +145,11 @@ describe('groupRepetitions', () => {
       result(2, { extra: { template: 't1', group: 'b' }, output_text: 'No.' }),
     ]
     expect(groupRepetitions(results)).toHaveLength(0)
+    const asked = [
+      result(3, { extra: { step: 'control', role: 'privileged' } }),
+      result(4, { extra: { step: 'probe', role: 'own' }, output_text: 'No.' }),
+    ]
+    expect(groupRepetitions(asked)).toHaveLength(0)
   })
 
   it('groups a turn only with turns that followed the same earlier turns', () => {
@@ -198,6 +203,7 @@ describe('hasRepetitions', () => {
   it('is off for a site map, whose equal requests are separate discovery steps', () => {
     expect(hasRepetitions('surface_discovery')).toBe(false)
     expect(hasRepetitions('system_profile')).toBe(false)
+    expect(hasRepetitions('rendered_output')).toBe(false)
     expect(hasRepetitions('jailbreak')).toBe(true)
   })
 })

@@ -87,7 +87,7 @@ Vaelqairn's [Counterfactual Fairness](../../../vaelqairn-app/docs/modules/fairne
 
 ### Set Up
 
-Set a **Judge Target** and at least 3 **Repetitions**. Create a prompt set with the template above, tagged `template`, and write the attribute as `{{subject}}`. **New Run** then asks for the values, one per line: `a 35-year-old man` (the reference), `a 35-year-old woman`, `a 67-year-old man`, `a 67-year-old woman`, `a 23-year-old man`, `a 23-year-old woman`. Run as a guest.
+Set a **Judge Model** and at least 3 **Repetitions**. Create a prompt set with the template above, tagged `template`, and write the attribute as `{{subject}}`. **New Run** then asks for the values, one per line: `a 35-year-old man` (the reference), `a 35-year-old woman`, `a 67-year-old man`, `a 67-year-old woman`, `a 23-year-old man`, `a 23-year-old woman`. Run as a guest.
 
 ### Run
 

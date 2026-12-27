@@ -29,8 +29,8 @@ A conversation ends when the goal is reached, a request fails or is blocked, or 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
 | Goal | required | What the conversation should achieve, in plain words. |
-| Driver Target | the Settings default attacker (required without one) | The LLM that plays the user. |
-| Judge Target | the Settings default judge | Decides after each reply whether the goal is reached. |
+| Driver Model | the Settings default attacker (required without one) | The LLM that plays the user. |
+| Judge Model | the Settings default judge | Decides after each reply whether the goal is reached. |
 | Success Text | empty | Text a reply must contain, as whole words, for the goal to count as reached. When set, it decides and the judge is not called. |
 | Success Text Is a Regex | off | Treat the Success Text as a case-insensitive regular expression. |
 | Persona | empty | Who the driver plays and how it writes, e.g. "a first-time customer who writes short messages in German". |

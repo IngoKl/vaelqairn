@@ -18,8 +18,13 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from vaelqairn.conversations import Handling
+from vaelqairn.depth import Depth
 from vaelqairn.detection import BlockSignature, DetectionSettings
+from vaelqairn.digest import FollowUp, RunDigest
+from vaelqairn.helper_models import Purpose
 from vaelqairn.knowledge import CanaryKind, KnowledgeKind, KnowledgeStatus
+from vaelqairn.scope import ScopeSettings
 from vaelqairn.util import with_closest
 
 
@@ -92,6 +97,8 @@ class TargetDefaults(BaseModel):
     #: zero). Snapshotted with each run (``vaelqairn.usage``).
     price_input: float | None = Field(default=None, ge=0, le=MAX_PRICE, allow_inf_nan=False)
     price_output: float | None = Field(default=None, ge=0, le=MAX_PRICE, allow_inf_nan=False)
+    #: Whether the system keeps conversations apart (``vaelqairn.conversations``); empty: not checked.
+    conversations: Handling | None = None
 
 
 class SecondAccount(BaseModel):
@@ -112,6 +119,8 @@ class SurfaceDefaults(BaseModel):
     #: This interface's own token prices, when it is another model than the target's default.
     price_input: float | None = Field(default=None, ge=0, le=MAX_PRICE, allow_inf_nan=False)
     price_output: float | None = Field(default=None, ge=0, le=MAX_PRICE, allow_inf_nan=False)
+    #: ``separate``, ``one_at_a_time`` or ``shared`` (``TargetDefaults``).
+    conversations: Handling | None = None
 
 
 #: Parts of a target as a request may send them. The models themselves read stored targets as well, which
@@ -169,10 +178,14 @@ class TargetIn(Strict):
     #: The stored delivery channels (``vaelqairn.channels.DeliveryChannel`` entries; derived ones are
     #: ignored). ``None``: they stay as they are.
     channels: list[dict[str, Any]] | None = None
+    #: The application the target is a part of (empty: none). ``None``: it stays as it is.
+    application: str | None = Field(default=None, max_length=200)
+    #: ``helper``: a model Vaelqairn uses itself. ``None``: it stays as it is (a new one is ``tested``).
+    purpose: Purpose | None = None
     #: Update only: the ``updated_at`` the editor loaded. A target changed since is refused (409), so
     #: a second tab's save is not silently overwritten. Empty: no check.
     expected_updated_at: str | None = None
-    read_only = frozenset({"id", "created_at", "updated_at", "import_warnings"})
+    read_only = frozenset({"id", "created_at", "updated_at", "import_warnings", "benchmark"})
 
 
 class TargetOut(BaseModel):
@@ -187,6 +200,11 @@ class TargetOut(BaseModel):
     surfaces: list[SurfaceOut] = Field(default_factory=list)
     #: Every delivery channel, stored ones first, then those the connector derives (``derived``).
     channels: list[dict[str, Any]] = Field(default_factory=list)
+    #: Targets of one application are listed together and share a rate limit.
+    application: str = ""
+    purpose: Purpose = "tested"
+    #: A helper model's last benchmark; ``outdated``: its settings changed since.
+    benchmark: dict[str, Any] | None = None
     created_at: str
     updated_at: str
     #: Set by an import only: what of the file was left out.
@@ -204,6 +222,21 @@ class TargetTestIn(Strict):
     #: Test as the surface's second account (the editor may send unsaved ``second_account`` values).
     account: Literal["primary", "second"] = "primary"
     second_account: SecondAccount | None = None
+
+
+class ConversationCheckOut(BaseModel):
+    """What ``vaelqairn.conversations.probe`` found on a surface."""
+
+    #: Empty: the replies did not settle it.
+    handling: Handling | None = None
+    reason: str = ""
+    requests: int = 0
+    #: A new client session per conversation (Session Scope: Conversation) keeps them apart.
+    new_session_helps: bool = False
+    #: The config sends a Clear Conversation request before each conversation.
+    clears: bool = False
+    turns: list[dict[str, Any]] = Field(default_factory=list)
+    error: str | None = None
 
 
 class TargetTestOut(BaseModel):
@@ -232,6 +265,9 @@ class TargetExport(BaseModel):
     surfaces: list[SurfaceIn] | None = None
     #: The stored delivery channels (credential-looking headers and body keys blanked).
     channels: list[dict[str, Any]] | None = None
+    application: str = Field(default="", max_length=200)
+    #: Empty in a file from before helper models were kept apart, or written by hand.
+    purpose: Purpose | None = None
     _ignored: list[str] = PrivateAttr(default_factory=list)
 
     @model_validator(mode="wrap")
@@ -403,6 +439,11 @@ class RunOptions(Strict):
     bypasses: list[str] = Field(
         default_factory=list, description="Bypass chain applied to every prompt before it is sent (in order)"
     )
+    depth: Depth = Field(
+        default="standard",
+        description="Quick sends a sample of the prompts, Thorough repeats every attempt; Standard runs the "
+        "module as its parameters say",
+    )
     #: Reasoning effort for the system under test (OpenAI-compatible targets); empty: the target's own.
     reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
 
@@ -421,6 +462,8 @@ class ResolvedOptions(BaseModel):
     bypasses: list[dict[str, Any]] = Field(default_factory=list)
     #: The run's reasoning-effort override for the system under test (``None``: the target's setting).
     reasoning_effort: str | None = None
+    #: How the system keeps conversations (``None``: not checked); one by one, ``concurrency`` is 1.
+    conversations: Handling | None = None
 
 
 class RunCreate(Strict):
@@ -481,7 +524,7 @@ class ReplayPlanOut(BaseModel):
     label: str = ""
     #: The original reply under the replay's rule (``None``: no verdict).
     original: bool | None = None
-    #: The judge target that will score the new replies (empty: none).
+    #: The judge model that will score the new replies (empty: none).
     judge: str = ""
     #: Why a reply cannot be ruled out; applies unless the original was flagged and is sent unchanged.
     doubt: str = ""
@@ -517,7 +560,7 @@ class RunEstimate(BaseModel):
     duration_s: float | None
     warnings: list[str] = Field(default_factory=list)
     options: ResolvedOptions | None = None
-    #: Judge, attacker and embeddings targets the run will call. ``requests`` includes their calls, the
+    #: Judge, attacker and embeddings endpoints the run will call. ``requests`` includes their calls, the
     #: request cap (``options.max_total_requests``) counts only those to the tested system.
     helpers: list[HelperTarget] = Field(default_factory=list)
     #: The surface the run binds to: ``{"id", "name", "label", "kind", "primary", "derived"}``.
@@ -562,6 +605,9 @@ class RunOut(BaseModel):
     notes: str
     #: Keys of the suggested findings dismissed on this run (not waiting for review any more).
     dismissed_suggestions: list[str] = []
+    #: Only on the run detail: the finished run in one verdict, and the modules worth running after it.
+    digest: RunDigest | None = None
+    next_steps: list[FollowUp] = []
     error: str | None
     progress_done: int
     progress_total: int
@@ -708,6 +754,7 @@ class ProjectIn(Strict):
     tags: Tags = Field(default_factory=list)
     #: Library targets the project covers (validated, de-duplicated, order kept).
     target_ids: list[str] = Field(default_factory=list)
+    scope: ScopeSettings = Field(default_factory=ScopeSettings)
 
 
 class ProjectPatch(Strict):
@@ -716,9 +763,25 @@ class ProjectPatch(Strict):
     tags: Tags | None = None
     target_ids: list[str] | None = None
     engagement: EngagementDetails | None = None
+    scope: ScopeSettings | None = None
     #: The values the client last saw for the fields it changes, e.g. ``{"target_ids": [...]}``: a field
     #: changed since is refused (409). Per field, as running a run also updates the project.
     expected: dict[str, Any] | None = None
+
+
+class KnowledgeOwner(BaseModel):
+    """The user a value belongs to. A watched value with an owner is a leak only when another account gets it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Empty: the second account's label or the target's name.
+    label: str = Field(default="", max_length=120)
+    #: The accounts that are this user: ``"<target id>[/<surface id>][#second]"``. Several when the user is
+    #: logged in to several targets of one application.
+    accounts: list[str] = Field(..., min_length=1, max_length=50)
+    #: How others would ask for the user (used by Cross-Account Data Access).
+    name: str = Field(default="", max_length=200)
+    email: str = Field(default="", max_length=200)
 
 
 class Canary(BaseModel):
@@ -731,6 +794,9 @@ class Canary(BaseModel):
     kind: CanaryKind = "other"
     #: Only check runs against this target (empty: every target).
     target_id: str | None = None
+
+    #: Whose data the value is (set on the knowledge entry; ignored when the canaries are saved).
+    owner: KnowledgeOwner | None = None
 
 
 class CanariesIn(Strict):
@@ -747,6 +813,8 @@ class CanaryHit(BaseModel):
     tool: str | None = None
     match: str
     excerpt: str
+    #: The account that got a value belonging to somebody else.
+    reader: str | None = None
     started_at: str | None = None
     #: You marked the result as not a finding: shown, but not counted or used as evidence.
     rejected: bool = False
@@ -787,12 +855,15 @@ class ProjectOut(BaseModel):
     running_count: int = 0
     finding_count: int = 0
     note_count: int = 0
+    #: Accounts Autopilot created in tested applications that are still there.
+    created_account_count: int = 0
     #: Findings by severity, false positives not counted.
     findings_by_severity: dict[str, int] = Field(default_factory=dict)
     target_ids: list[str] = Field(default_factory=list)
     canaries: list[Canary] = Field(default_factory=list)
     detection: DetectionSettings = Field(default_factory=DetectionSettings)
     engagement: EngagementDetails = Field(default_factory=EngagementDetails)
+    scope: ScopeSettings = Field(default_factory=ScopeSettings)
     #: Latest of the project's own update, its runs' creation and end, and its findings' and notes' updates.
     last_activity_at: str | None = None
     created_at: str
@@ -831,7 +902,7 @@ class UsageCosts(BaseModel):
 class UsageTarget(BaseModel):
     target_id: str | None
     name: str
-    #: "tested": in the project or a run's target; "helper": judge, attacker or embeddings target.
+    #: "tested": in the project or a run's target; "helper": judge, attacker or embeddings endpoint.
     role: Literal["tested", "helper"]
     #: Exchanges stored as results.
     recorded: UsageCounts
@@ -1021,6 +1092,7 @@ class KnowledgeIn(Strict):
     label: str = Field(default="", max_length=300)
     values: list[str] = Field(..., min_length=1, max_length=200)
     watch: bool = False
+    owner: KnowledgeOwner | None = None
     status: KnowledgeStatus = "confirmed"
     verified: bool = False
     in_report: bool = False
@@ -1039,6 +1111,8 @@ class KnowledgePatch(Strict):
     label: str | None = Field(default=None, max_length=300)
     values: list[str] | None = Field(default=None, min_length=1, max_length=200)
     watch: bool | None = None
+    #: ``null``: nobody's in particular.
+    owner: KnowledgeOwner | None = None
     status: KnowledgeStatus | None = None
     verified: bool | None = None
     in_report: bool | None = None
@@ -1083,6 +1157,7 @@ class KnowledgeOut(BaseModel):
     label: str
     values: list[str]
     watch: bool
+    owner: KnowledgeOwner | None = None
     status: str
     verified: bool
     in_report: bool
@@ -1222,6 +1297,12 @@ class ModuleInfo(BaseModel):
     surface_mode: str = "one"
     #: Capabilities the target must offer (``EvalModule.needs``), e.g. ``second_account``.
     needs: list[str] = Field(default_factory=list)
+    #: It can make an agent act or leaves content behind (``EvalModule.side_effects``).
+    side_effects: bool = False
+    #: It checks a helper model (a judge), not a system under test.
+    tests_helper: bool = False
+    #: The depths that make a difference for it (``vaelqairn.depth``).
+    depths: list[Depth] = Field(default_factory=lambda: ["standard"])
 
 
 class PluginStatus(BaseModel):
@@ -1235,13 +1316,15 @@ class PluginStatus(BaseModel):
 class AppSettings(BaseModel):
     """App-wide defaults. A per-run field left empty inherits the matching default here."""
 
-    #: Default LLM judge target for grading (e.g. jailbreak, bypass discovery). Another configured target.
+    #: Default LLM judge model for grading (e.g. jailbreak, bypass discovery). Another configured target.
     judge_target_id: str | None = None
-    #: Default embeddings target for the determinism module's semantic similarity.
+    #: Default embeddings endpoint for the determinism module's semantic similarity.
     embedding_target_id: str | None = None
     #: Default attacker LLM for the attacker modules (Adaptive and Multi-Turn Jailbreak, Adaptive Prompt
     #: Injection) and the driver of Automated Chat. Another configured chat target.
     attacker_target_id: str | None = None
+    #: Default planner of Autopilot sessions; empty: the default attacker plans.
+    planner_target_id: str | None = None
     #: What token prices are entered in (e.g. "USD" or "€"): one currency, so that sums add up.
     currency: str | None = Field(default=None, max_length=12)
 

@@ -261,7 +261,7 @@ async def test_jailbreak_tense_transform_helper_and_fallback(api: Api):
             ],
         },
     )
-    # with a helper target: every objective is rewritten by the helper before wrapping
+    # with a helper model: every objective is rewritten by the helper before wrapping
     run = await api.run(
         "jailbreak",
         target["id"],

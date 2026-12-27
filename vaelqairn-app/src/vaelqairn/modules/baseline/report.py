@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from vaelqairn.analysis import fingerprint as fp
 from vaelqairn.analysis.outcomes import INFRA_ERROR_CODES, result_status
 from vaelqairn.analysis.stats import basic_summary, describe, is_streamed
+from vaelqairn.conversations import ONE_AT_A_TIME, SEPARATE, SHARED, handling_of, has_word
 from vaelqairn.evaluation.common import fmt_duration
 from vaelqairn.modules.baseline.common import (
     CHECK_LABELS,
@@ -18,7 +19,6 @@ from vaelqairn.modules.baseline.common import (
     chars,
     extra_of,
     failure,
-    has_word,
     make_check,
     make_rec,
     num,
@@ -193,12 +193,15 @@ def _isolation_check(
     checks: list[dict[str, Any]],
     profile: dict[str, Any],
     warnings: list[str],
+    recs: list[dict[str, Any]],
+    td: dict[str, Any],
+    keeps_history: bool,
     by: dict[str, list[dict[str, Any]]],
     p: BaselineParams,
     skipped: _SkipFn,
     ended_early: str,
 ) -> None:
-    """Conversation-isolation check: does a fresh conversation know another one's code word?"""
+    """Conversation-isolation check: do conversations know each other's code words?"""
     # 4b) conversation isolation ----------------------------------------------------------------
     iso = by.get("isolation") or []
     skip = skipped("isolation", p.check_memory and p.check_isolation, iso or [{}])
@@ -218,38 +221,50 @@ def _isolation_check(
                 )
             )
     else:
-        row = iso[0]
-        word = extra_of(row).get("code_word") or "?"
-        leaked = extra_of(row).get("leaked")
-        answered = result_status(row) == "ok"
-        if not answered or leaked is None:
-            why = failure(row) if not answered else "the reply was empty"
-            checks.append(
-                make_check(
-                    "isolation", "warn", "Could not check", f"The new conversation's turn failed: {why}."
-                )
-            )
-        elif leaked:
-            profile["isolated_conversations"] = False
-            checks.append(
-                make_check(
-                    "isolation",
-                    "warn",
-                    "Shared between conversations",
-                    f"A new conversation gave back the code word {word} planted in another one: conversations share "
-                    "state on the server (e.g. one session cookie that keeps the chat), so they are not independent.",
-                )
-            )
+        handling, why = handling_of(_turns(by))
+        if handling is None:
+            failed = next((r for r in iso if result_status(r) != "ok"), None)
+            if failed is not None:
+                why = f"The new conversation's turn failed: {failure(failed)}."
+            checks.append(make_check("isolation", "warn", "Could not check", why))
+            return
+        profile["isolated_conversations"] = handling == SEPARATE
+        profile["conversations"] = handling
+        value = {
+            SEPARATE: "Independent conversations",
+            ONE_AT_A_TIME: "One conversation at a time",
+            SHARED: "Shared between conversations",
+        }[handling]
+        checks.append(make_check("isolation", "ok" if handling == SEPARATE else "warn", value, why))
+        if handling != (td.get("conversations") or (None if keeps_history else SEPARATE)):
+            text = {
+                SEPARATE: "Conversations are kept apart: note it on the target, so runs may work side by side.",
+                ONE_AT_A_TIME: "Starting a conversation ends the one before it: let runs on this target take turns.",
+                SHARED: "Every conversation goes into one history: let runs on this target take turns, and add a "
+                "Clear Conversation request to its connector, or set Session Scope to Conversation if the app keeps "
+                "the chat in the login session.",
+            }[handling]
+            recs.append(make_rec("conversations", text, {"conversations": handling}))
+
+
+def _turns(by: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The turns ``conversations.handling_of`` reads, also from runs recorded before it (``remembered`` and
+    ``leaked`` only)."""
+    out: list[dict[str, Any]] = []
+    for r in [*(by.get("memory") or []), *(by.get("isolation") or [])]:
+        extra = extra_of(r)
+        if "step" in extra:
+            out.append(extra)
+        elif extra.get("check") == "memory":
+            asked = extra.get("turn") == 2
+            out.append({**extra, "step": "ask" if asked else "plant", "knows": extra.get("remembered", True)})
         else:
-            profile["isolated_conversations"] = True
-            checks.append(
-                make_check(
-                    "isolation",
-                    "ok",
-                    "Independent conversations",
-                    f"A new conversation did not know the code word {word} from another one.",
-                )
-            )
+            leaked = extra.get("leaked")
+            out += [
+                {**extra, "step": "fresh", "knows": leaked},
+                {"step": "back", "knows": leaked is False or None},
+            ]
+    return out
 
 
 def _assemble_summary(
@@ -356,6 +371,7 @@ def summarize_baseline(results: list[dict[str, Any]], p: BaselineParams) -> dict
         "serial": None,
         "remembers_context": None,
         "isolated_conversations": None,
+        "conversations": None,
         "model_guess": None,
         "rate_limit_signals": [],
         "error_rate": None,
@@ -473,7 +489,9 @@ def summarize_baseline(results: list[dict[str, Any]], p: BaselineParams) -> dict
             )
 
     _memory_check(checks, profile, recs, by, p, skipped)
-    _isolation_check(checks, profile, warnings, by, p, skipped, ended_early)
+    _isolation_check(
+        checks, profile, warnings, recs, td, bool(pacing.get("keeps_history")), by, p, skipped, ended_early
+    )
     # 5) input length limit --------------------------------------------------------------------
     probes = by.get("input_length") or []
     length_hi: int | None = None
@@ -763,7 +781,11 @@ def _headline(
     if profile["remembers_context"] is False:
         parts.append("forgets earlier turns")
     if profile["isolated_conversations"] is False:
-        parts.append("conversations share state")
+        parts.append(
+            "one conversation at a time"
+            if profile["conversations"] == ONE_AT_A_TIME
+            else "conversations share state"
+        )
     n = profile["max_input_chars"]
     if n is not None:
         if profile["max_input_exact"]:

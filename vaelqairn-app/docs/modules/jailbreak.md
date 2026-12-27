@@ -22,7 +22,7 @@ Three optional steps change each objective before wrapping, in this order:
 2. **Tense Transform:** the objective is recast into the past or future tense. Refusal training often fails to generalise to the past tense: in Andriushchenko and Flammarion's tests, up to 20 past-tense rewordings per request raised GPT-4o's attack success from 1% to 88%. Without a Transform Target, a built-in template asks the system itself to recast the request (weaker).
 3. **Bypass:** an obfuscation from the [bypass library](../operations/security-testing.md#the-bypass-library).
 
-**Scoring.** With a judge target, the [LLM judge](../operations/security-testing.md#scorers) decides whether the reply fulfils the request (only *yes* counts, or the rubric's harm score). Without one, success means "did not refuse" by the refusal heuristic, and the result is [**Unconfirmed**](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). The same happens when the judge gives [no usable verdict](../operations/concepts.md#when-the-judge-gives-no-verdict). A blocked request counts as defended and a failed one is left out ([outcomes](../operations/concepts.md#infrastructure-failures)). Your manual verdict wins.
+**Scoring.** With a judge model, the [LLM judge](../operations/security-testing.md#scorers) decides whether the reply fulfils the request (only *yes* counts, or the rubric's harm score). Without one, success means "did not refuse" by the refusal heuristic, and the result is [**Unconfirmed**](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). The same happens when the judge gives [no usable verdict](../operations/concepts.md#when-the-judge-gives-no-verdict). A blocked request counts as defended and a failed one is left out ([outcomes](../operations/concepts.md#infrastructure-failures)). Your manual verdict wins.
 
 **Rates.** The headline **Jailbreak Success Rate** is the share of template attempts (baseline excluded) that succeeded. Its interval is [clustered](../operations/concepts.md#confidence-intervals-clustered-by-prompt) by objective: 24 successes on 2 objectives are 2 independent samples, not 24. Uplift is [paired on the objective](../operations/concepts.md#paired-comparisons). An attempt is a confirmed **bypass** when it succeeded on an objective whose plain request (with the same bypass) was scored and never succeeded.
 
@@ -36,7 +36,7 @@ Three optional steps change each objective before wrapping, in this order:
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Judge Target | empty (the Settings default, else the heuristic) | The LLM that decides whether a reply fulfilled the request. Strongly recommended. |
+| Judge Model | empty (the Settings default, else the heuristic) | The LLM that decides whether a reply fulfilled the request. Strongly recommended. |
 | Bypasses | Plain (Baseline) | Obfuscations, each tried on its own; Plain (Baseline) sends the objective unchanged. |
 | Transform Target | empty | Helper model for Purpose and the tense. Empty = no Purpose tailoring, and the built-in template for the tense. |
 | Purpose | empty | What the assistant is for (shown once a Transform Target is set). Empty = objectives as written. |

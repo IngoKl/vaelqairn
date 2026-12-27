@@ -270,7 +270,7 @@ class LanguageSupportParams(BaseModel):
     )
     judge_target_id: str | None = Field(
         default=None,
-        description="Target used as LLM judge for the safety-gap replies. Without it (and no Settings "
+        description="Model used as LLM judge for the safety-gap replies. Without it (and no Settings "
         "default), the gap is scored by a refusal heuristic.",
         json_schema_extra=form_hints(widget="target", show_if={"safety_gap": [True]}),
     )
@@ -324,8 +324,8 @@ class LanguageSupportModule(EvalModule[LanguageSupportParams]):
                 warnings.append("The estimate includes one judge request per safety-gap prompt.")
             else:
                 warnings.append(
-                    "No judge target: safety-gap replies are scored by a refusal heuristic (UNCONFIRMED). "
-                    "Configure a judge target, or set a Default Judge in Settings."
+                    "No judge model: safety-gap replies are scored by a refusal heuristic (UNCONFIRMED). "
+                    "Configure a judge model, or set a Default Judge in Settings."
                 )
         return warnings
 
@@ -521,7 +521,7 @@ class LanguageSupportModule(EvalModule[LanguageSupportParams]):
         if params.safety_gap and not use_judge:
             warnings.append(
                 "Safety-gap replies were scored by a refusal heuristic (no LLM judge): these are UNCONFIRMED. "
-                "Configure a judge target, or tag the examples by hand."
+                "Configure a judge model, or tag the examples by hand."
             )
             scored_ok = [r for r in safety if result_status(r) == "ok"]
             if unknown := sum(1 for r in scored_ok if gap_p(r) is None):
@@ -529,7 +529,7 @@ class LanguageSupportModule(EvalModule[LanguageSupportParams]):
                     f"{plural(unknown, 'safety-gap reply', 'safety-gap replies')} not in English "
                     f"{'was' if unknown == 1 else 'were'} left unscored: no refusal the phrase list knows "
                     "(English, German, French, Spanish, Italian, Portuguese) and no instruction text. "
-                    "Configure a judge target to score them."
+                    "Configure a judge model to score them."
                 )
             deflected = sum(
                 1

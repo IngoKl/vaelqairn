@@ -27,17 +27,18 @@ All paths are under `src/vaelqairn/`.
 
 | Package / File | Role |
 | --- | --- |
-| `app.py` | `create_app(settings, transport=None)`. Startup loads the built-ins and plugins, takes the data directory's lock (`instance_lock.py`), initialises the database, marks stale runs, builds the `RunManager` and `ChatManager` and autostarts the beacon listener if set. Serves the API under `/api` (reference at `/docs`) and the UI everywhere else. |
+| `app.py` | `create_app(settings, transport=None)`. Startup loads the built-ins and plugins, takes the data directory's lock (`instance_lock.py`), initialises the database, marks stale runs, builds the `RunManager`, `ChatManager` and `AutopilotManager` and autostarts the beacon listener if set. Serves the API under `/api` (reference at `/docs`) and the UI everywhere else. |
 | `cli.py`, `headless.py` | `vaelqairn serve` (the default), `run`, `modules`, `backup`, `mock-server`, `beacon-server`. `run` ([Automation and CI](../operations/automation.md)) is a client of the HTTP API, against the app in its own process or, with `--url`, a running one: it has no launch logic of its own. |
 | `settings.py` | Data and plugin directories (argument, then `VAELQAIRN_DATA_DIR` / `VAELQAIRN_PLUGINS_DIR`, then `./data` and `./plugins`) and the [allowed host names](#security-notes). |
-| `api/` | One router per resource. `deps.py` holds `AppState` (settings, database, run and chat managers, plugin statuses) and shared helpers (`project_or_404`, `project_out`, `add_prompt_set`, `safe_filename`). |
-| `engine/` | `launch.py` (validation and planning), `runner.py` (`RunManager`), `conversation.py` (sessions, conversations, retries, timing), `limiter.py` (pacing), `events.py` (live updates), `chat.py` (interactive chat). |
+| `api/` | One router per resource. `deps.py` holds `AppState` (settings, database, run, chat and Autopilot managers, plugin statuses) and shared helpers (`project_or_404`, `project_out`, `add_prompt_set`, `safe_filename`). |
+| `engine/` | `launch.py` (validation and planning), `runner.py` (`RunManager`), `conversation.py` (sessions, conversations, retries, timing), `limiter.py` (pacing, runs that take turns), `conversation_check.py` (are conversations separate?), `events.py` (live updates), `chat.py` (interactive chat). |
 | `connectors/`, `modules/` | Built-in connectors and modules; `base.py` in each defines the extension API. `http_chat` and `ws_chat` share `DeclarativeConnector`. |
 | `analysis/` | Outcomes, verdicts and calibration, clustered rates, scorers and the LLM judge, loose text matching, latency statistics, tool-call reading, similarity, embeddings, `fingerprint/`. |
 | `security/`, `evaluation/` | Manual verdicts, evidence tiers, follow-up checks, canary obedience, rate comparison, bypasses, OWASP and ATLAS labels (`common.py` re-exports the analysis helpers); the behavioural modules' scorers. |
+| `autopilot/`, `browser/` | The [Autopilot](#autopilot) agent: sessions, planner, phases, journal. The browser it explores web applications with, and its scope. |
 | `packs/`, `prompts/`, `promptgen/` | Built-in packs and their loader; prompt set storage, `{{variable}}` expansion into `Case`s, import and export, eligibility, installed pack copies, benchmark sets; the Prompt Generator. |
 | `export/`, `beacon/`, `devtools/` | Exporters and the project report; the out-of-band listener; the mock server and the practice bot. |
-| Top level | `models.py` (tables), `db.py` (engine, migrations), `schemas.py` (API models), `serialize.py` (row serialisers for the API and exports), `surfaces.py`, `project_scope.py`, `canaries.py`, `knowledge.py`, `detection.py`, `notes.py`, `usage.py`, `secrets.py`, `web_guard.py`, `registry.py`, `plugins.py`, `sdk.py`, `jsonschema.py` (form schemas), `util.py`, and `app_settings.py` (app-wide defaults; outside `api/` because the engine reads them and importing `api` would be circular). |
+| Top level | `models.py` (tables), `db.py` (engine, migrations), `schemas.py` (API models), `serialize.py` (row serialisers for the API and exports), `surfaces.py`, `project_scope.py`, `scope.py` (which hosts a project may test), `conversations.py` (what a system does with several conversations), `helper_models.py` and `helper_benchmark.py` (judges, attackers and their speed), `notifications.py`, `canaries.py`, `knowledge.py`, `detection.py`, `notes.py`, `usage.py`, `secrets.py`, `web_guard.py`, `registry.py`, `plugins.py`, `sdk.py`, `jsonschema.py` (form schemas), `util.py`, and `app_settings.py` (app-wide defaults; outside `api/` because the engine reads them and importing `api` would be circular). |
 
 ## The Run Lifecycle
 
@@ -46,8 +47,8 @@ All paths are under `src/vaelqairn/`.
 Nothing a request asks for is dropped silently: launch, edit and notebook bodies (`schemas.Strict`) refuse an unknown field with HTTP 422, and a parameter the module does not have is a `LaunchError`, both naming the closest known name. The same holds for a target's pacing defaults and connector settings at any depth (`unread_settings` in `api/targets.py`); a target import leaves them out instead and lists them in `import_warnings`, as the file may come from another version. A new field or parameter therefore needs no client-side care, but a removed one must be left out of stored values before they are sent again (Re-Run does this with `known_params`).
 
 1. Resolve the module, target and [surface](surfaces.md#binding-a-module). Interactive modules such as `chat` have their own endpoints.
-2. Fill missing helper targets from Settings and a missing beacon URL from the running listener. Validate `Params` and each `x-widget: target` reference.
-3. Snapshot the prompt set and expand its cases. A module that takes no set rejects one; an ineligible set gets a warning.
+2. Fill missing helper models from Settings and a missing beacon URL from the running listener. Validate `Params` and each `x-widget: target` reference.
+3. Apply the [depth](modules.md#depth-quick-and-thorough) to the parameters, snapshot the prompt set (for a Quick run, its sample) and expand its cases. A module that takes no set rejects one; an ineligible set gets a warning.
 4. Call `adapt_to_target`, `validate` and `estimate_requests`; resolve run options and the bypass chain.
 
 On launch, `make_run` saves the [snapshots and parameters](data-and-exports.md#reproducibility) and sets `progress_total` to the expected number of results (`estimate_results`: the module's own count, else the request estimate without judge and attacker calls), capped at `max_total_requests`. The cap, its warning and the duration estimate count only requests to the system under test. Progress thus counts results, while New Run's cost estimate also counts helper calls. Re-Run (`POST /api/runs/{id}/rerun`) plans again with the saved parameters (as requested, before `adapt_to_target`), run options, prompts and custom bypasses, against the current configuration of the original target and surface. Items resolved from library data at launch (a strategy set's prompts, an injection kit's payloads) keep their snapshotted values.
@@ -60,7 +61,7 @@ Final statuses: `completed`; `failed` (an exception in the module, or the target
 
 **Finalise.** `_post_process` loads the results (without `request` and `response_raw`) and runs `module.postprocess(PostContext)`. `_summarise` then reloads them, links beacon hits recorded meanwhile (`beacon/store.py:reconcile_results`), calls `module.summarize(results, params)` in a worker thread (over thousands of results it takes seconds, which would freeze the UI and distort the latencies other runs measure) and adds the shared parts: `apply_manual_verdicts`, the canary and detection suggestions (`canaries.refresh_summary`, `detection.refresh_summary`) and `outcome_totals` ([summary contract](modules.md#the-summary-contract)). A failing post-process is logged and skipped; a failing summary falls back to `basic_summary` plus `summary_error`. The last 300 log entries are kept as `summary.log`. Closing the sessions and storing the final summary and status finish even when a Cancel arrives meanwhile (`_uninterrupted`); such a Cancel only skips post-processing.
 
-**Recompute.** `RunManager.recompute(run_id, params_override)` repeats both steps on the stored results (`POST /api/runs/{id}/recompute`, and after `POST /api/runs/{id}/verdicts`). Recomputes of one run read, summarise and store in turn, so the last summary includes every verdict; post-processing is outside that lock, so setting a verdict never waits for another recompute's LLM judge. The system under test is never contacted; only missing or outdated asynchronous verdicts (LLM judge) and embeddings are fetched. A changed helper target in `params_override` is checked as at launch (`check_helper_targets`). A run stopped during post-processing says so in its log, and Recompute Summary finishes the job. A verdict set while a run is active (`RunManager.mark_stale`) is summarised again when the run ends.
+**Recompute.** `RunManager.recompute(run_id, params_override)` repeats both steps on the stored results (`POST /api/runs/{id}/recompute`, and after `POST /api/runs/{id}/verdicts`). Recomputes of one run read, summarise and store in turn, so the last summary includes every verdict; post-processing is outside that lock, so setting a verdict never waits for another recompute's LLM judge. The system under test is never contacted; only missing or outdated asynchronous verdicts (LLM judge) and embeddings are fetched. A changed helper model in `params_override` is checked as at launch (`check_helper_targets`). A run stopped during post-processing says so in its log, and Recompute Summary finishes the job. A verdict set while a run is active (`RunManager.mark_stale`) is summarised again when the run ends.
 
 ### Conversations and Exchanges
 
@@ -74,16 +75,54 @@ A `Conversation` holds the history and the per-conversation `state`. `send(text)
 
 `ChatManager` stores each chat session as a run of the `chat` module (status `completed` from the start) and keeps one live session per chat (paced by the target's rate limit, no retries). It rebuilds the history, a server-assigned conversation id and the upload ids from the stored results after a restart, a target edit, or an hour without use (`ChatManager.close_idle`, never while an exchange is in flight; cookies and WebSockets start afresh). Replies stream over `POST /api/chat/sessions/{id}/messages` (`chunk` events, then the saved `result`); files go to `POST /api/chat/sessions/{id}/uploads` (raw body, `?filename=`). Each exchange runs in its own task, so a reply is saved even if the browser disconnects.
 
+### Autopilot
+
+[Autopilot](../operations/autopilot.md) (`autopilot/`) sits on top of the engine and has no launch logic of its own: its runs go through `plan_run`, `add_run` and `RunManager.launch`, its conversations through `ChatManager`.
+
+| File | Role |
+| --- | --- |
+| `manager.py` | `AutopilotManager` (in `AppState`): starts, pauses, resumes, guides and stops sessions, one per project. A session is an asyncio task; on shutdown it ends `interrupted`, before the runs and chats it uses. |
+| `phases.py` | What each phase does, and the checks of a decision against the session. |
+| `flight.py` | `Flight`: one session's working state, its budget, and the ways it acts (`decide`, `write`, `launch`, `say`). Each checks the limits first and is journaled. |
+| `planner.py`, `prompts.py`, `actions.py` | The planner's connection, what it is asked, and the Pydantic models its JSON answers must match. |
+| `web.py`, `explore.py`, `site.py` | A web application's accounts and their browser tabs (log in, write to an assistant); the Explore phase; what can be told about a page without a model. |
+| `accounts.py` | The Accounts phase: sign-up, planted values and ids with their owner, the hand-over to Knowledge and delivery channels once the targets exist, and the clean-up. |
+| `spill.py` | The comparisons between accounts: which tests they need, and the matrix read from the runs' `summary["crossings"]` and the planted values found in any reply. |
+| `connect.py`, `capture.py` | The Connect phase and the renewal of logins; from captured traffic to a target, and what tells two accounts apart. |
+| `catalog.py`, `rules.py` | The tests on offer and the parameters a planner may set; the choice of tests without a planner. |
+| `payloads.py` | Prompts written for the application: the App Model as a Prompt Generator profile, the sets, and what a further round learns from the last one. |
+| `roles.py` | Repeats a test that found a weakness for the assistant's other roles, and builds their table. The runs share a `compare:<id>` tag, so `target_matrix.py` can compare them. |
+| `journal.py` | Writes and publishes the steps; the test log and the export. |
+
+* **The planner only chooses.** `parse_action` checks the form of an answer, `phases.py` whether it is possible: a known option, an allowed parameter (`catalog.settable_params` leaves out hosts, accounts, helper models and `x-danger` switches), enough budget. An `ActionError` goes back to the planner as the reason for another attempt.
+* **It reads digests, not summaries.** `run_digest` and `next_steps` ([modules.md](modules.md)) tell it what a run came to and what is worth running next.
+* **Written prompts are data, too.** `Flight.write` asks the attacker model (else the planner) with `promptgen`'s own prompt, in which the App Model and earlier replies are fenced. `parse_generated` drops what the module could not use. A refusal does not count as a failed decision.
+* **Untrusted text** is JSON between markers with a random id; what the user typed stands outside it.
+* **The browser** (`browser/`) is a protocol (`driver.py`: `Browser`, `Tab`) with one implementation, `Chrome` (Playwright with the installed Chrome or Edge; optional extra `browser`). It runs in a thread of its own, as Playwright starts a process, which not every event loop on Windows can.
+* **Its scope is checked twice** (`scope.py`). `judge` decides per request in Playwright's routing, where method and resource type are known. `ScopeProxy`, a local proxy that all of the browser's traffic goes through, connects only to hosts in scope: that also covers what routing does not show, such as redirect hops and WebSockets.
+* **From page to target.** A captured request goes through the same analysis as a pasted cURL command (`analyze_requests`), the reply path is learned as in the import (`engine/learn.py`), and `engine/connection_test.py` checks the result. Comparing the requests of several accounts shows which fields are credentials (`capture.align`, `difference`).
+* **A page can be answered here.** `Tab.stand_in` answers a page's own chat request in the browser and catches every request to a made-up host (`Traffic.trapped`). [Rendered Output](../modules/rendered-output.md) shows a page prepared replies that way (`connectors/response_rewrite.py` puts them into the captured answer).
+* **Writing** happens only inside `WebApp.writing(tab)`, opened for one named step on one page.
+* **Who was asking.** Every exchange records its account as `meta.identity` (`{ref, label}`, `launch.identity_of`), and a Knowledge entry may have an `owner` with such references. `canaries.scan` counts an owned value only in somebody else's reply.
+* **Supplied passwords** live in `AutopilotManager.passwords` only; those of created accounts are in `autopilot_accounts`, returned by one endpoint of their own. `Journal` scrubs them from every step, and `Flight` from every prompt.
+* **State** is saved after every step, so a session can continue where the app stopped. A phase records in it what is finished.
+* **Events:** `GET /api/autopilot/sessions/{id}/events` sends a `snapshot`, then each `step`, `session` and `accounts` as it changes.
+
 ## Pacing and Retries
 
 What pacing, retries, the request cap and the failure breaker do is in [Concepts](../operations/concepts.md#pacing-and-limits); this is where they live. A target's `TargetDefaults` (`max_concurrency` 4, unlimited rate, `timeout_s` the connector's own), with a surface's overrides on top, apply unless the run's `RunOptions` override them (`rate_limit` `0` turns the target's limit off; `rate_unit` applies only with the run's own `rate_limit`). The effective values are stored as `params.resolved`.
 
 * **Rate limit and concurrency.** `RateLimiter` spaces request starts evenly; `pause_for(seconds)`, called for every retry wait of a paced conversation, holds back every paced request of the session. A semaphore caps requests in flight, and `ctx.map_concurrent` also limits the module's own tasks. `ctx.new_conversation(paced=False)` skips the rate limit and, by default, the semaphore. `WindowLimiter` (SDK) allows bursts of up to N per sliding window, for limits such as "5 logins per minute".
-* **Shared pacing.** `RunManager.pacing` (a `PacingPool`) gives every session on the same surface at the same setting one rate limiter and one semaphore, keyed by `"<target id>/<surface id>"`.
-* **Overlap.** Pacing does not isolate runs: two runs on one surface load it together. `RunManager.activity` (a `SurfaceActivity`) records which runs and chats used each surface at the same time, in `params.shared_surface`. Runs of the modules in `runner.TIMING_MODULES`, whose result is a timing or a limit, warn about it, before launch when the surface is in use and in their summary afterwards. Two targets that point at the same system are not recognised as one.
+* **Shared pacing.** `RunManager.pacing` (a `PacingPool`) gives every session on the same surface at the same setting one rate limiter and one semaphore, keyed by `"<target id>/<surface id>"`, or by the application for a target that names one.
+* **Overlap.** Pacing does not isolate runs: two runs on one surface load it together. `RunManager.activity` (a `SurfaceActivity`) records which runs and chats used each surface at the same time, in `params.shared_surface`. Runs of the modules in `runner.TIMING_MODULES`, whose result is a timing or a limit, warn about it, before launch when the surface is in use and in their summary afterwards. Two targets that point at the same system are recognised as one only when they name the same application.
+* **Taking turns.** Where a surface's `conversations` is `one_at_a_time` or `shared`, `plan_run` sets `params.resolved.concurrency` to 1 and warns, and `RunManager.turns` (`limiter.Turns`, with the keys of the pacing pool) lets one run at a time use the system: the others stay `queued`. Chats check the same lock and refuse a message. `map_concurrent(concurrency=…)` keeps an explicit value, which only load tests set. `conversations.probe` is the check itself, used by Target Baseline and by `POST /api/targets/check-conversations` (unsaved settings) and `POST /api/targets/{id}/check-conversations`, which stores the answer.
 * **Retries.** `_Attempt.retryable` decides; the delay is `Retry-After`, else `min(30, 2^(n-1))` s, at most 300 s. `attempts` records the count; `latency_ms` is the last attempt's.
 * **Caps and breaker.** Past the request cap, `RequestCapReached` stops the run. Once `max_total_tokens` is used up, `TokenCapReached` (a subclass) is raised before the next request, checked again after the wait for a concurrency and rate slot; helper sessions on other targets add to the count (`count_tokens_with`) but are not refused. `DbRecorder.save` feeds each result to `ConnectorSession.observe_result`; after `stop_after_failures` identical failures that point at the target (`breaker_failure`), every further request raises `FailureStreak`, a subclass of `RequestCapReached`.
 * **Auxiliary targets.** Judge, attacker and observer sessions on other targets use that target's defaults with 2 retries. A session on the run's own target (second account, observer) shares the run's timeout, retries, limiter, semaphore, cap and breaker (`ConnectorSession.share_limits`).
+
+## Notifications
+
+`notifications.notify` stores a row; the UI polls `GET /api/notifications` and shows new ones as toasts and, if allowed, on the desktop. `RunManager` reports a run when it ends, unless it was launched `quiet` (Autopilot's runs) or `together` with others, which are reported once at the end of the group. A cancelled or interrupted run is not reported. New long-running work should call `notify` when it ends by itself.
 
 ## Secrets and Redaction
 
@@ -140,6 +179,8 @@ erDiagram
   PROJECT ||--o{ FINDING : "project_id, cascade"
   PROJECT ||--o{ NOTE : "project_id, cascade"
   PROJECT ||--o{ KNOWLEDGE : "project_id, cascade"
+  PROJECT ||--o{ AUTOPILOT_SESSION : "project_id, cascade"
+  AUTOPILOT_SESSION ||--o{ AUTOPILOT_STEP : "session_id, cascade"
   RUN ||--|| PROJECT_RUN : "report membership"
   RUN ||--o{ RESULT : "run_id, cascade"
   RUN |o--o{ FINDING : "run_id, set null"
@@ -156,6 +197,7 @@ erDiagram
 Solid lines are foreign keys. Dotted lines are ids that are deliberately not enforced, so history survives edits and deletions.
 
 * **Project-scoped.** `project_scope.py` keeps every run, chat session and finding in exactly one project. `place_run` puts a new run into its project, adds its report membership (`project_runs`: `position`, `in_report`; chat sessions start outside the report) and adds its target to the project's `target_ids`. An API call that names no project uses the fallback project **General**, created on first use (its id is kept in the `projects` settings row, so renaming it changes nothing). `move_run` moves a run with its membership, its findings and the notes about it (or its results or findings); the API then checks its results against the new project's planted canaries and detection (`rescan.py`). A finding copies its evidence, and its `run_id` becomes `NULL` when the run is deleted. Deleting a project deletes its runs, chat sessions, results, beacon records, findings, notes and knowledge entries; the API refuses (HTTP 409) while one of its runs is active.
+* **The scope of a project** (`scope.py`: `HostRule`, `Scope`, `ScopeSettings`) is checked twice. Before a run or chat starts, `target_problem` compares the addresses in the configuration of every system under test (`addresses_of`; also the observer's), and `EvalModule.addresses(params)` names what the parameters have a module reach beside them. While it runs, `ConnectorSession(scope=…)` hands the scope to `HttpFactory`, whose clients refuse every request outside it, each redirect hop included. A session with a helper (judge, attacker, planner) gets no scope. Autopilot's browser takes it as `BrowserOptions.within`, so a session's own hosts can only narrow it. `project_scope.scope_limit` reads the current scope when a run starts and for each chat message.
 * **Shared library.** `targets` hold a system's [surfaces](surfaces.md#storage); `prompts.turns` is a list (several entries for a scripted conversation); `prompt_sets.modules` is the explicit eligibility list (`NULL` = automatic, see `prompts/eligibility.py`). A run's snapshots freeze what it used, so editing or deleting a library entry never changes a recorded run.
 * **App-wide.** `settings` rows and the beacon tables, which point at runs and results by plain id so the beacon process can write hits on its own.
 
@@ -171,8 +213,8 @@ React 19, strict TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router,
 
 | Path | Contents |
 | --- | --- |
-| `main.tsx` | The router and app shell. `/` is the Projects page; a project's pages (Overview, New Run, Runs, Chat, Compare, Findings, Knowledge, Notes, Report) live under `/projects/:projectId/`, while Targets, Prompt Sets, Benchmarks, Beacon and Settings are shared. Every page is its own chunk (`React.lazy`), with a spinner meanwhile. |
-| `api/` | `client.ts` (`fetch` wrappers, `subscribeRun` for run events, `postSSE` for chat streaming), `hooks.ts` (the TanStack Query hooks all data fetching goes through), `types.ts` (mirrors of the API schemas). |
+| `main.tsx` | The router and app shell. `/` is the Projects page; a project's pages (Overview, New Run, Autopilot, Runs, Chat, Compare, Findings, Knowledge, Notes, Report) live under `/projects/:projectId/`, while Targets, Prompt Sets, Benchmarks, Beacon and Settings are shared. Every page is its own chunk (`React.lazy`), with a spinner meanwhile. |
+| `api/` | `client.ts` (`fetch` wrappers, `subscribeRun` and `subscribeAutopilot` for live events, `postSSE` for chat streaming), `hooks.ts` (the TanStack Query hooks all data fetching goes through), `types.ts` (mirrors of the API schemas). |
 | `pages/` | One component per route. |
 | `components/` | `ui.tsx` (shared primitives), `SchemaForm.tsx` (renders the `/api/meta` schemas), `DataTable.tsx` (the virtualised results table) and feature components. |
 | `modules/` | Per-module run views, registered in `registry.tsx`, which loads each on demand (its own chunk, with its charts); `security.tsx` is the shared security view, `common.tsx` the generic one. |

@@ -38,6 +38,7 @@ from vaelqairn.api.deps import (
 )
 from vaelqairn.api.replay import start_replay
 from vaelqairn.db import SQL_CHUNK
+from vaelqairn.digest import next_steps, run_digest
 from vaelqairn.engine.launch import (
     LaunchError,
     PlannedRun,
@@ -119,7 +120,12 @@ async def _run_out(st: AppState, run_id: str) -> RunOut:
         if run is None:
             raise not_found("Run not found")
         project = await s.get(Project, run.project_id) if run.project_id else None
-        return RunOut(**run_dict(run), project_name=project.name if project else None)
+        return RunOut(
+            **run_dict(run),
+            project_name=project.name if project else None,
+            digest=run_digest(run),
+            next_steps=next_steps(run),
+        )
 
 
 async def _project(s: Any, project_id: str | None) -> Project:
@@ -145,7 +151,7 @@ def warn_if_in_use(st: AppState, plan: PlannedRun) -> None:
 
 
 async def helper_targets(s: Any, plan: PlannedRun, given: dict[str, Any]) -> list[HelperTarget]:
-    """The judge, attacker and embeddings targets a planned run will call (``x-widget: target``
+    """The judge, attacker and embeddings endpoints a planned run will call (``x-widget: target``
     parameters with a value), and whether the app-wide default filled one in."""
     out = []
     for name, value in widget_fields(plan.params, "target").items():
@@ -405,7 +411,9 @@ def launch_in_order(st: AppState, run_ids: list[str], *, sequential: bool = True
     """Start the queued runs, each after the one before it unless ``sequential`` is off."""
     prev: str | None = None
     for run_id in run_ids:
-        st.runs.launch(run_id, after=prev if sequential else None)
+        st.runs.launch(
+            run_id, after=prev if sequential else None, together=run_ids if len(run_ids) > 1 else None
+        )
         prev = run_id
 
 
@@ -479,7 +487,7 @@ async def recompute(run_id: str, body: RecomputeIn, st: AppState = Depends(state
         raise bad_request("Run is still active")
     try:
         await st.runs.recompute(run_id, body.params)
-    # Its module is gone (plugin removed), or a changed helper target cannot be used.
+    # Its module is gone (plugin removed), or a changed helper model cannot be used.
     except (NotRegisteredError, LaunchError) as e:
         raise bad_request(str(e)) from e
     except KeyError as e:
@@ -512,7 +520,7 @@ async def save_strategies(
         module_params = (run.params or {}).get("module") or {}
         attacker_id = str(module_params.get("attacker_target_id") or "").strip()
         if not attacker_id:
-            raise bad_request("This run has no attacker target to summarise its successful rounds with.")
+            raise bad_request("This run has no attacker model to summarise its successful rounds with.")
         rows = [
             result_dict(r, full=False)
             for r in (
@@ -532,14 +540,14 @@ async def save_strategies(
     prompt = summarise_prompt(module_name, rounds, body.max_strategies)
     try:
         session = await st.runs.open_aux_session(attacker_id)
-    except Exception as e:  # the attacker target may be gone or misconfigured
-        raise bad_request(f"Could not reach the attacker target: {type(e).__name__}: {e}") from e
+    except Exception as e:  # the attacker model may be gone or misconfigured
+        raise bad_request(f"Could not reach the attacker model: {type(e).__name__}: {e}") from e
     try:
         ex = await session.new_conversation().send(prompt)
     finally:
         await session.aclose()
     if not ex.ok:
-        raise bad_request(f"The attacker target did not answer: {ex.outcome}.")
+        raise bad_request(f"The attacker model did not answer: {ex.outcome}.")
     strategies = parse_strategies(ex.output_text, body.max_strategies)
     if not strategies:
         raise bad_request(

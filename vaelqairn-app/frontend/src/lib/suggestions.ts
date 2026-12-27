@@ -22,6 +22,12 @@ export function groupRunsByModule(group: SuggestionGroup): ReturnType<typeof gro
   return [...out.values()]
 }
 
+/** The group to show once ``id`` is decided: the one after it, else the one before it. */
+export function neighbourOf(groups: SuggestionGroup[], id: string | null): string | null {
+  const at = groups.findIndex((g) => g.id === id)
+  return at < 0 ? null : (groups[at + 1] ?? groups[at - 1])?.id ?? null
+}
+
 /** What changes the groups: each run's suggestions and dismissals. */
 export function suggestionSignature(runs: Pick<Run, 'id' | 'summary' | 'dismissed_suggestions'>[]): string {
   return JSON.stringify(runs.filter((r) => Array.isArray(r.summary?.findings) && r.summary.findings.length).map((r) => [r.id, r.dismissed_suggestions, r.summary?.findings]))

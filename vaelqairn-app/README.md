@@ -1,6 +1,6 @@
 # Vaelqairn
 
-Vaelqairn tests chatbots, agents and LLM endpoints for behaviour, performance and security. Run a module to measure response time, evaluate factual answers or check an OWASP LLM risk. Every exchange is recorded: review it, turn it into findings and a report, retest after a fix, compare targets or gate a CI pipeline.
+Vaelqairn tests chatbots, agents and LLM endpoints for behaviour, performance and security. Run a module to measure response time, evaluate factual answers or check an OWASP LLM risk. Every exchange is recorded: review it, turn it into findings and a report, retest after a fix, compare targets or gate a CI pipeline. Or let [Autopilot](docs/operations/autopilot.md) explore a web application, plan fitting tests and run them while you watch.
 
 ![Vaelqairn](../docs/assets/readme-banner.png)
 

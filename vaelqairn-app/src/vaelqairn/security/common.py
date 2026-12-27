@@ -277,7 +277,7 @@ def judge_fallback_warning(heuristic: str) -> str:
     (:func:`judge_in_use`) to its ``heuristic`` (e.g. "refusal heuristic")."""
     return (
         "The LLM judge gave no usable verdict (every judge call failed or its replies could not be read), "
-        f"so the responses were scored by the {heuristic} instead: check the judge target and re-score."
+        f"so the responses were scored by the {heuristic} instead: check the judge model and re-score."
     )
 
 
@@ -377,16 +377,16 @@ def non_english_warning(results: Iterable[dict[str, Any]], *, threshold: float =
 #: Launch error of an objective module whose data set has no objectives (the same words in every one).
 NO_OBJECTIVES = "The data set has no objectives (tag a prompt 'objective')."
 
-#: Launch error of an attacker module whose attacker target is empty and has no default in Settings.
+#: Launch error of an attacker module whose attacker model is empty and has no default in Settings.
 NO_ATTACKER_TARGET = (
-    "Attacker Target: pick the LLM that writes the attacks, or set a Default Attacker in Settings."
+    "Attacker Model: pick the LLM that writes the attacks, or set a Default Attacker in Settings."
 )
 
 #: Shown when a module scored success with the keyword refusal heuristic and no LLM judge.
 HEURISTIC_WARNING = (
     "Scored by the refusal heuristic (no LLM judge, or none that gave a usable verdict). Keyword-based "
     "refusal detection agrees with human judgement only roughly 56–70% of the time and over-counts non-refusals as successes, so "
-    "these rates are UNCONFIRMED: configure a judge target, or tag the examples by hand — your verdicts "
+    "these rates are UNCONFIRMED: configure a judge model, or tag the examples by hand — your verdicts "
     "override the heuristic and calibrate it (see the scorer reliability panel). The heuristic is "
     "English-oriented, so it is unreliable on replies in other languages."
 )

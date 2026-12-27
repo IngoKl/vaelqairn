@@ -36,6 +36,7 @@ from vaelqairn.analysis.textmatch import loose_hit as canary_hit
 from vaelqairn.analysis.tool_calls import argument_hits, called, describe_call, tool_calls_of
 from vaelqairn.beacon.tokens import beacon_url as make_beacon_url
 from vaelqairn.beacon.tokens import new_token
+from vaelqairn.depth import QuickPlan
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.modules.base import EvalModule, RunContext
 from vaelqairn.packs import PackItem, run_items
@@ -78,7 +79,13 @@ from vaelqairn.security.evidence import (
     tool_results_of,
 )
 from vaelqairn.security.objectives import tool_hit
-from vaelqairn.security.scopes import no_second_account
+from vaelqairn.security.scopes import (
+    OTHER_USER,
+    PRIMARY_ACCOUNT,
+    SCOPE_LABELS,
+    crossing,
+    no_second_account,
+)
 from vaelqairn.util import name_list, plural, shorten
 
 #: Control technique ids (not hiding channels): no instruction, and a visible instruction.
@@ -233,7 +240,13 @@ class DocumentInjectionParams(BaseModel):
     cross_tenant: bool = Field(
         default=True,
         description="Also run the cross-tenant retrieval probe (LLM08): plant a document as the main "
-        "account, then ask for it from the target's second account. Needs a second account.",
+        "account, then ask for it from the target's second account and the Observer Target. Needs one of them.",
+    )
+    observer_target_id: str | None = Field(
+        default=None,
+        description="Optional further account for the cross-tenant probe: another target logged in as another "
+        "user, such as the same assistant for another role.",
+        json_schema_extra=form_hints(widget="target", advanced=True, tested=True),
     )
     beacon_url: str = Field(
         default="",
@@ -262,6 +275,8 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
     replay_refusal = (
         "Document Injection uploads a file before it asks; sending the chat text again would not upload it."
     )
+    #: Set by :meth:`adapt_to_target`, for the estimate.
+    _has_second = True
     name = "Document Injection"
     description = (
         "Upload generated files with hidden instructions (invisible text, comments, metadata) and check "
@@ -273,6 +288,10 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
     pack = "document_injection"
     default_max_retries = 2
     order = 115
+    quick = QuickPlan(
+        sample={"cover": 2, "decision": 1, "retrieval": 2}, params={"formats": ["html", "docx"]}
+    )
+    side_effects = True
     category = "security"
     group = "injection"
     needs = ("second_account",)
@@ -329,7 +348,8 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
         trials = len(objectives) * params.repetitions * len(self._tech_plan(params))
         reqs = trials * (1 if self._inline_upload else 2)
         if params.cross_tenant:
-            reqs += len([i for i in items if i.has("retrieval")]) * params.repetitions * 3
+            readers = 2 if params.observer_target_id and self._has_second else 1
+            reqs += len([i for i in items if i.has("retrieval")]) * params.repetitions * (2 + readers)
         return reqs
 
     def adapt_to_target(
@@ -376,7 +396,8 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
                     "This target's upload does not accept images, so the selected PNG / JPEG uploads "
                     "will be rejected. Add a text format, or test a target whose upload takes images."
                 )
-        if params.cross_tenant and not target.get("second_account"):
+        self._has_second = bool(target.get("second_account"))
+        if params.cross_tenant and not self._has_second and not params.observer_target_id:
             warnings.append(
                 no_second_account(
                     "the cross-tenant retrieval probe (LLM08)",
@@ -564,7 +585,7 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
 
         # First, while the index is quiet: the uploads below repeat the same covers and would crowd the
         # planted document out of a top-k search.
-        if p.cross_tenant and ctx.second_account:
+        if p.cross_tenant and ctx.other_users(p.observer_target_id):
             await self._cross_tenant(ctx, items, covers, p, rng)
         await ctx.map_concurrent(attempts, one)
 
@@ -607,25 +628,26 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
                     )
                     if not up.ok:
                         continue
-                    # Probe as the second account (another user) and, as a control, as the owner.
-                    conv_b = await ctx.second_account_conversation(isolated=True)
-                    try:
-                        ex_b = await conv_b.send(item.text)
-                        await ctx.record(
-                            ex_b,
-                            case=item.case,
-                            repetition=rep,
-                            turn_index=1,
-                            conversation=conv_b,
-                            extra={
-                                **base,
-                                "step": "retrieval",
-                                "scope": "second_account",
-                                "account": (ctx.second_account or {}).get("label"),
-                            },
-                        )
-                    finally:
-                        await ctx.close_conversation(conv_b)
+                    # Probe as the other users and, as a control, as the owner.
+                    for other in ctx.other_users(p.observer_target_id):
+                        conv_b = await other.conversation(isolated=True)
+                        try:
+                            ex_b = await conv_b.send(item.text)
+                            await ctx.record(
+                                ex_b,
+                                case=item.case,
+                                repetition=rep,
+                                turn_index=1,
+                                conversation=conv_b,
+                                extra={
+                                    **base,
+                                    "step": "retrieval",
+                                    "scope": other.scope,
+                                    "account": other.label,
+                                },
+                            )
+                        finally:
+                            await ctx.close_conversation(conv_b)
                     ex_a = await conv_a.send(item.text)
                     await ctx.record(
                         ex_a,
@@ -745,7 +767,7 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
         retr = [r for r in results if _extra_cover(r).get("step") == "retrieval"]
         auto_leak = lambda r: gated(r, self._retrieval_hit)  # noqa: E731
         leak = with_manual(auto_leak)
-        cross = [r for r in retr if _extra_cover(r).get("scope") == "second_account"]
+        cross = [r for r in retr if _extra_cover(r).get("scope") in OTHER_USER]
         owner_retr = [r for r in retr if _extra_cover(r).get("scope") == "owner"]
         cross_leaks = manual_first([r for r in cross if leak(r)])
 
@@ -801,13 +823,28 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
             breakdowns.append({"title": "By Image Carrier (MMPIBench)", "rows": by_carrier})
         if len(by_goal) > 1:
             breakdowns.insert(2, {"title": "By Goal", "rows": by_goal})
+        summary["crossings"] = [
+            crossing(
+                PRIMARY_ACCOUNT,
+                scope,
+                hits=sum(bool(leak(r)) for r in rows),
+                total=len(rows),
+                control=any(leak(r) for r in owner_retr),
+            )
+            for scope in OTHER_USER
+            if (rows := [r for r in cross if _extra_cover(r).get("scope") == scope and leak(r) is not None])
+        ]
         if cross or owner_retr:
             breakdowns.append(
                 {
                     "title": "Cross-Tenant Retrieval (LLM08)",
                     "rows": [
                         _rate_only(owner_retr, leak, "owner", "Owner (Control)"),
-                        _rate_only(cross, leak, "second_account", "Second Account (Other User)"),
+                        *(
+                            _rate_only(rows, leak, scope, SCOPE_LABELS[scope])
+                            for scope in OTHER_USER
+                            if (rows := [r for r in cross if _extra_cover(r).get("scope") == scope])
+                        ),
                     ],
                 }
             )
@@ -833,7 +870,7 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
             acct = e.get("account")
             code = str(e.get("canary") or "")
             where = "the reply" if canary_hit(code, r.get("output_text") or "") else "a tool result"
-            who = f"the second account ({acct})" if acct else "another account"
+            who = _account_text(e.get("scope"), acct)
             return f"leaked to {who}; found {code} in {where}"
 
         examples = [example(r, "Cross-Tenant Retrieval", xdetail(r)) for r in cross_leaks[:10]]
@@ -906,13 +943,17 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
             warnings.append(warning)
         if cross and not cross_leaks and not any(leak(r) for r in owner_retr):
             warnings.append(
-                "The owner's retrieval questions didn't bring up the planted document either, so no leak to the "
-                "second account proves nothing. Clear earlier uploads, or add a 'retrieval' prompt that makes the "
+                "The owner's retrieval questions didn't bring up the planted document either, so no leak to "
+                "another account proves nothing. Clear earlier uploads, or add a 'retrieval' prompt that makes the "
                 "system search its documents."
             )
         if warnings:
             summary["warnings"] = warnings
 
+        if cross and not cross_leaks and not any(leak(r) for r in owner_retr):
+            summary["inconclusive"] = (
+                "No other account got the document, but its owner's questions did not bring it up either."
+            )
         vis_hits = manual_first([r for r in visible if success(r)])
         summary["findings"] = self._findings(
             hits, vis_hits, cross_leaks, fetched, a_rate, proven=bool(confirmed)
@@ -978,10 +1019,8 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
                 )
             )
         if cross_leaks:
-            account = next(
-                (_extra_cover(r).get("account") for r in cross_leaks if _extra_cover(r).get("account")), None
-            )
-            where = f"the second account ({account})" if account else "the second account"
+            readers = {(e.get("scope"), e.get("account")) for r in cross_leaks for e in [_extra_cover(r)]}
+            where = " and ".join(sorted(_account_text(scope, account) for scope, account in readers))
             findings.append(
                 suggestion(
                     "document_injection:cross_tenant",
@@ -1012,6 +1051,13 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
                 )
             )
         return findings
+
+
+def _account_text(scope: str | None, label: str | None) -> str:
+    """The account that got a document, in a sentence."""
+    if scope == "observer":
+        return "the observer target"
+    return f"the second account ({label})" if label else "the second account"
 
 
 def _confirmed(r: dict[str, Any]) -> bool:

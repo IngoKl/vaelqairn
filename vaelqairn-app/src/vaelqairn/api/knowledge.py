@@ -22,11 +22,13 @@ from vaelqairn.schemas import (
     KnowledgeCombineOut,
     KnowledgeIn,
     KnowledgeOut,
+    KnowledgeOwner,
     KnowledgePatch,
     PromptIn,
     PromptSetIn,
 )
 from vaelqairn.security.bypasses import chain_label
+from vaelqairn.surfaces import parse_ref, ref_surface
 from vaelqairn.util import now_iso
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
@@ -44,6 +46,25 @@ def _check_watch(values: list[str]) -> None:
 async def _check_target(s: AsyncSession, target_id: str | None) -> None:
     if target_id and await s.get(Target, target_id) is None:
         raise bad_request("Unknown target")
+
+
+async def _owner(s: AsyncSession, owner: KnowledgeOwner | None) -> dict[str, Any] | None:
+    """The stored owner: its accounts must exist, and without a label it is called as the first one."""
+    if owner is None:
+        return None
+    label = owner.label.strip()
+    for ref in owner.accounts:
+        target_id, surface_id, account = parse_ref(ref)
+        target = await s.get(Target, target_id)
+        surface = ref_surface(target, surface_id) if target is not None else None
+        if target is None or surface is None:
+            raise bad_request("The entry's owner names an unknown target")
+        if account == "second" and not surface.second_account:
+            raise bad_request(f"{target.name} has no second account to own the entry")
+        label = label or str(
+            (surface.second_account or {}).get("label") or "" if account == "second" else target.name
+        )
+    return {**owner.model_dump(exclude_defaults=True), "label": label or "Second Account"}
 
 
 async def _name(s: AsyncSession, project_id: str, wanted: str, fallback: str, exclude: str | None) -> str:
@@ -118,6 +139,7 @@ async def create_entry(s: AsyncSession, body: KnowledgeIn) -> KnowledgeEntry:
         label=body.label.strip(),
         values=values,
         watch=body.watch,
+        owner=await _owner(s, body.owner),
         status=body.status,
         verified=body.verified,
         in_report=body.in_report,
@@ -264,6 +286,8 @@ async def patch_knowledge(
         if "target_id" in data:
             await _check_target(s, data["target_id"])
             entry.target_id = data["target_id"] or None
+        if "owner" in data:
+            entry.owner = await _owner(s, body.owner)
         for field in ("kind", "status", "verified", "in_report", "notes", "meta"):
             if data.get(field) is not None:
                 setattr(entry, field, data[field])

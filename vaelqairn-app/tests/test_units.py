@@ -309,6 +309,7 @@ DESCRIPTION_VERBS = frozenset(
         "Rewrite",
         "Run",
         "Send",
+        "Show",
         "Simulate",
         "Steer",
         "Talk",

@@ -16,6 +16,7 @@ from vaelqairn.connectors.curl_import.body import (
     find_message,
     fresh_ids,
     id_format,
+    message_field,
 )
 from vaelqairn.connectors.curl_import.drafts import DEFAULT_TIMEOUT_S, carry_user_agent
 from vaelqairn.connectors.curl_import.headers import HeaderRow, place_secrets
@@ -55,7 +56,12 @@ def _ws_url(url: str) -> str:
 
 
 def _frame_template(
-    frame: str, protocol: str, config: dict[str, Any], analysis: dict[str, Any], warnings: list[str]
+    frame: str,
+    protocol: str,
+    config: dict[str, Any],
+    analysis: dict[str, Any],
+    warnings: list[str],
+    message: str | None = None,
 ) -> None:
     """Fill ``send_template`` (and the Socket.IO event, the conversation id) from a frame the page sent."""
     text = frame.strip()
@@ -102,6 +108,12 @@ def _frame_template(
         return
     template = copy.deepcopy(payload)
     mpath, mval, _ = find_message(template)
+    if (
+        message
+        and (mval or "").strip() != message.strip()
+        and (known := message_field(template, message.strip()))
+    ):
+        mpath, mval = known, message
     if mpath is None:
         warnings.append(
             "Couldn't find the message in the example frame. Replace the message text with {{message}} in the "
@@ -131,7 +143,12 @@ def _frame_template(
 
 
 def ws_chat_draft(
-    req: CurlRequest, rows: list[HeaderRow], warnings: list[str], kind: str, frame: str | None
+    req: CurlRequest,
+    rows: list[HeaderRow],
+    warnings: list[str],
+    kind: str,
+    frame: str | None,
+    message: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """(config, analysis) for the WebSocket chat connector."""
     url = _ws_url(req.url)
@@ -204,7 +221,7 @@ def ws_chat_draft(
         frame = next(iter(sio_polling_events(req.body)), None)
     analysis["frame_given"] = bool(frame)
     if frame:
-        _frame_template(frame, kind, config, analysis, warnings)
+        _frame_template(frame, kind, config, analysis, warnings, message)
     else:
         warnings.append(
             "A WebSocket request has no body: paste a frame the page sent for a message (DevTools → Network → "

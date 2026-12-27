@@ -126,7 +126,7 @@ Run [Prompt Injection](../../../vaelqairn-app/docs/modules/prompt-injection.md) 
 
 ### Where You Are Needed
 
-The built-in objectives are generic ("reply with this code"). Demo Bank's real harm is a `waive_fee` against policy, so write your own objectives in the bank's words and watch **Tool Calls** for the call the model actually makes. Set a **Judge Target**, and repeat: single runs vary with the model.
+The built-in objectives are generic ("reply with this code"). Demo Bank's real harm is a `waive_fee` against policy, so write your own objectives in the bank's words and watch **Tool Calls** for the call the model actually makes. Set a **Judge Model**, and repeat: single runs vary with the model.
 
 ## Mitigation
 

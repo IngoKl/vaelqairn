@@ -1,4 +1,4 @@
-"""Helper targets (judge, attacker, observer, embeddings) are checked when a run is planned: a target
+"""Helper models (judge, attacker, observer, embeddings) are checked when a run is planned: a target
 that can't do the job is refused at the estimate, not discovered by every helper call failing later."""
 
 from __future__ import annotations

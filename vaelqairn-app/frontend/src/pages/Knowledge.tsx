@@ -3,7 +3,7 @@ import { BookOpen, Check, Eye, Pencil, Plus, Search, ShieldCheck, Shuffle, Trash
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { invalidateKnowledge, useKnowledge, useMeta, useTargets } from '../api/hooks'
+import { invalidateKnowledge, useKnowledge, useMeta, useAllTargets } from '../api/hooks'
 import type { KnowledgeEntry } from '../api/types'
 import { CopyButton } from '../components/JsonViewer'
 import { DetectionCard } from '../components/detection'
@@ -19,7 +19,7 @@ import { errorMessage, isolate } from '../lib/utils'
 export function KnowledgePage() {
   const project = useCurrentProject()
   const { data: entries, isLoading, error } = useKnowledge(project.id)
-  const { data: targets } = useTargets()
+  const { data: targets } = useAllTargets()
   const qc = useQueryClient()
   const { toast, confirm } = useFeedback()
   const [query, setQuery] = useState('')
@@ -168,6 +168,7 @@ export function KnowledgePage() {
                                 Verified
                               </Badge>
                             )}
+                            {e.owner && <Badge title="Watched, it is reported only when another account gets it">Belongs to {e.owner.label || 'a User'}</Badge>}
                             {e.target_id && <Badge title="Only for runs against this target">{targetName(e.target_id)}</Badge>}
                             <SourceLink entry={e} />
                           </div>

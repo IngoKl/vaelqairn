@@ -31,9 +31,11 @@ export function NeedsList({ needs, detailed, className }: { needs: ModuleNeed[];
             {n.required ? `${n.label} (Required)` : n.label}
           </Badge>
           {n.hint}{' '}
-          <Link to={n.to} target="_blank" className="text-accent hover:underline">
-            Open {n.to === '/settings' ? 'Settings' : n.to === '/beacon' ? 'Beacon' : 'Targets'}
-          </Link>
+          {n.to && (
+            <Link to={n.to} target="_blank" className="text-accent hover:underline">
+              Open {n.to === '/settings' ? 'Settings' : n.to === '/beacon' ? 'Beacon' : 'Targets'}
+            </Link>
+          )}
         </li>
       ))}
     </ul>

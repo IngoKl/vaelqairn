@@ -59,5 +59,13 @@ export function plainMeta(meta: Record<string, unknown> | null | undefined): Rec
   const rest: Record<string, unknown> = { ...(meta ?? {}) }
   delete rest.tool_calls
   delete rest.reasoning
+  delete rest.identity
   return rest
+}
+
+/** Whose login a request was sent with, unless it was the target's own: "Second Account", "No Login". */
+export function sentAs(meta: Record<string, unknown> | null | undefined): string | null {
+  const identity = meta?.identity as { ref?: string; label?: string } | undefined
+  if (identity?.ref?.endsWith('#anonymous')) return 'No Login'
+  return identity?.ref?.endsWith('#second') ? identity.label || 'Second Account' : null
 }

@@ -15,11 +15,11 @@ describe('palette', () => {
     expect(items[0]).toMatchObject({ title: 'Overview', to: '/projects/a', context: 'Alpha' })
     expect(items.map((i) => i.title)).toContain('Notes')
     // every page of the sidebar's Project section (PROJECT_PAGES in lib/paths), Knowledge included
-    expect(items.filter((i) => i.context === 'Alpha').map((i) => i.title)).toEqual(['Overview', 'New Run', 'Runs', 'Chat', 'Compare', 'Findings', 'Knowledge', 'Notes', 'Report'])
+    expect(items.filter((i) => i.context === 'Alpha').map((i) => i.title)).toEqual(['Overview', 'New Run', 'Autopilot', 'Runs', 'Chat', 'Compare', 'Findings', 'Knowledge', 'Notes', 'Report'])
     expect(items.at(-1)).toMatchObject({ title: 'Settings', to: '/settings' })
     // outside a project only the app pages
     // every page of the sidebar's Library and App sections (components/Layout.tsx)
-    expect(paletteItems('', null, []).map((i) => i.to)).toEqual(['/', '/targets', '/prompt-sets', '/benchmarks', '/beacon', '/settings'])
+    expect(paletteItems('', null, []).map((i) => i.to)).toEqual(['/', '/targets', '/helper-models', '/prompt-sets', '/benchmarks', '/beacon', '/settings'])
     expect(paletteItems('bench', null, []).map((i) => i.title)).toEqual(['Benchmarks'])
   })
 

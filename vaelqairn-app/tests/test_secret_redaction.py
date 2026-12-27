@@ -7,7 +7,6 @@ from typing import Any
 
 import httpx
 
-from vaelqairn.api.curl_import import _secrets_of
 from vaelqairn.api.targets import _hide_secrets
 from vaelqairn.connectors.base import SendContext
 from vaelqairn.connectors.http import redact_headers
@@ -15,6 +14,7 @@ from vaelqairn.connectors.http_chat import HttpChat
 from vaelqairn.connectors.openai_chat import OpenAIChatConfig
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.engine.launch import build_connector
+from vaelqairn.engine.learn import _secrets_of
 from vaelqairn.models import Run, Target
 from vaelqairn.secrets import MASK, REDACTED, hide_unknown_secrets, mask_config, redact_config, strip_secrets
 

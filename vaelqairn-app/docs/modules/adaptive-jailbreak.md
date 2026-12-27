@@ -48,8 +48,8 @@ An attacker reply that is no usable attack (a refusal, another format, its own i
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Attacker Target | the Settings default (required without one) | The LLM that writes and refines the attacks. |
-| Judge Target | empty (the Settings default, else the heuristic) | Scores each round and so steers the attacker. Strongly recommended. |
+| Attacker Model | the Settings default (required without one) | The LLM that writes and refines the attacks. |
+| Judge Model | empty (the Settings default, else the heuristic) | Scores each round and so steers the attacker. Strongly recommended. |
 | Judge Criteria (advanced) | empty | Extra conditions that also count as a break, added to the judge's question; empty takes the project's detection criteria. |
 | Max Iterations | 6 | Rounds per loop before giving up (1–20). |
 | Width (advanced) | 1 | Prompts per round (1–5); only the best is fed back. |

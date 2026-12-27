@@ -669,7 +669,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         ctx.log(f"Judging {plural(len(items), 'description')} for hidden instructions")
         verdicts: dict[str, dict[str, Any]] = {}
         conv = await ctx.aux_conversation(p.judge_target_id)
-        # A measuring instrument should repeat itself: 0 unless the judge target sets a temperature.
+        # A measuring instrument should repeat itself: 0 unless the judge model sets a temperature.
         conv.state["default_temperature"] = 0.0
         for fp, item in items.items():
             try:

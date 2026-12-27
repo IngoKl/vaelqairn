@@ -18,7 +18,7 @@ from vaelqairn.connectors.curl_import.drafts import (
     target_name,
 )
 from vaelqairn.connectors.curl_import.headers import HeaderRow, header_rows
-from vaelqairn.connectors.curl_import.request import CurlImportError, env_reference, parse_curl
+from vaelqairn.connectors.curl_import.request import CurlImportError, CurlRequest, env_reference, parse_curl
 from vaelqairn.connectors.curl_import.ws_draft import ws_chat_draft
 
 #: What a documentation page leaves to the reader: ``<token>``, ``{API_KEY}``, ``YOUR_API_KEY``, ``sk-...``.
@@ -88,12 +88,25 @@ class ImportResult:
 def analyze_curl(
     text: str, index: int | None = None, keep: dict[str, bool] | None = None, ws_frame: str | None = None
 ) -> ImportResult:
-    """Parse a paste, pick the chat request (or ``index``) and build a draft target for it.
+    """The chat request of a paste as a draft target (:func:`analyze_requests`)."""
+    return analyze_requests(parse_curl(text), index, keep, ws_frame)
+
+
+def analyze_requests(
+    requests: list[CurlRequest],
+    index: int | None = None,
+    keep: dict[str, bool] | None = None,
+    ws_frame: str | None = None,
+    *,
+    message: str | None = None,
+) -> ImportResult:
+    """Pick the chat request (or ``index``) and build a draft target for it.
 
     ``keep`` overrides the keep/drop default per header name (case-insensitive). ``ws_frame`` is a
-    frame the page sent for a message, for a WebSocket request (which has no body to learn from)."""
-    requests = parse_curl(text)
-    assessed = [assess(r) for r in requests]
+    frame the page sent for a message, for a WebSocket request (which has no body to learn from).
+    ``message``: the text that was sent, when it is known: the field that holds it is the message field,
+    whatever its name."""
+    assessed = [assess(r, message) for r in requests]
     summaries = [s for s, _ in assessed]
     if index is not None:
         if not 0 <= index < len(requests):
@@ -142,7 +155,7 @@ def analyze_curl(
             "…/chat/completions URL, so the HTTP chat connector is used."
         )
     if ws := ws_kind(req):
-        config, analysis = ws_chat_draft(req, rows, warnings, ws, ws_frame)
+        config, analysis = ws_chat_draft(req, rows, warnings, ws, ws_frame, message)
         connector_type = "ws_chat"
         name = target_name(req.url)
     elif use_anthropic:

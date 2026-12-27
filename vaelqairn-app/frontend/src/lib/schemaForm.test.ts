@@ -58,7 +58,7 @@ describe('module switches', () => {
     expect(fieldVisible('embedding_model', props.embedding_model, props, { embedding_target_id: '' })).toBe(false)
     expect(fieldVisible('embedding_model', props.embedding_model, props, { embedding_target_id: 't1' })).toBe(true)
   })
-  it('shows the embedding model while the embedding target is the App Default from Settings', () => {
+  it('shows the embedding model while the embeddings endpoint is the App Default from Settings', () => {
     const settings = { judge_target_id: null, embedding_target_id: 'e1' }
     expect(fieldVisible('embedding_model', props.embedding_model, props, withAppDefaults({ embedding_target_id: '' }, props, settings))).toBe(true)
     expect(fieldVisible('embedding_model', props.embedding_model, props, withAppDefaults({}, props, { judge_target_id: null, embedding_target_id: null }))).toBe(false)

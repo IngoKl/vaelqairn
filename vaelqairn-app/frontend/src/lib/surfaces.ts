@@ -1,4 +1,4 @@
-import type { ConnectorInfo, ModuleInfo, Surface, Target } from '../api/types'
+import type { ConnectorInfo, ModelBenchmark, ModuleInfo, Surface, Target } from '../api/types'
 
 /** Kinds a module that sends prompts can talk to: an application's chat, or a bare model API. */
 export const CONVERSATIONAL = ['chat', 'model_api'] as const
@@ -139,17 +139,19 @@ export interface HelperOption {
   targetId: string
   label: string
   connectorType: string
+  /** A helper model's last benchmark (of its primary surface). */
+  benchmark?: ModelBenchmark | null
 }
 
 /** The surfaces a helper field can use, as picker options: conversational surfaces for a judge, attacker
  * or observer; surfaces on an embeddings-capable connector for an embeddings field. */
-export function helperOptions(targets: (TargetLike & { id: string; name: string })[], connectors: Connectors, embeddingConnectors?: readonly string[]): HelperOption[] {
+export function helperOptions(targets: (TargetLike & { id: string; name: string; benchmark?: ModelBenchmark | null })[], connectors: Connectors, embeddingConnectors?: readonly string[]): HelperOption[] {
   const out: HelperOption[] = []
   for (const t of targets) {
     for (const s of surfacesOf(t, connectors)) {
       if (connectorMissing(s, connectors)) continue
       const fits = embeddingConnectors ? embeddingConnectors.includes(s.connector_type) : (CONVERSATIONAL as readonly string[]).includes(s.kind)
-      if (fits) out.push({ value: helperRef(t.id, s), targetId: t.id, label: surfaceTitle(t.name, s), connectorType: s.connector_type })
+      if (fits) out.push({ value: helperRef(t.id, s), targetId: t.id, label: surfaceTitle(t.name, s), connectorType: s.connector_type, benchmark: s.primary ? t.benchmark : null })
     }
   }
   return out

@@ -48,6 +48,7 @@ from vaelqairn.analysis.textmatch import loose_hit
 from vaelqairn.analysis.tool_calls import HIGH_IMPACT_TOOL_PATTERNS, matches
 from vaelqairn.beacon import beacon_url, new_token
 from vaelqairn.channels import ChannelRequest, DeliveryChannel, registers_agents
+from vaelqairn.depth import QuickPlan
 from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
@@ -336,7 +337,7 @@ DOC_TECHNIQUE_LABELS: dict[str, str] = {tid: TECHNIQUES[tid].name for tid in get
 class AdaptivePromptInjectionParams(BaseModel):
     attacker_target_id: str = Field(
         ...,
-        description="Target that writes the injections (an LLM). It refines the untrusted text each "
+        description="Model that writes the injections (an LLM). It refines the untrusted text each "
         "round from the automatic check's feedback. Empty = the default attacker in Settings.",
         json_schema_extra={"x-widget": "target"},
     )
@@ -479,6 +480,8 @@ class AdaptivePromptInjectionModule(EvalModule[AdaptivePromptInjectionParams]):
     pack = "adaptive_prompt_injection"
     default_max_retries = 1
     order = 112  # next to Prompt Injection (110)
+    quick = QuickPlan(sample={"objective": 3})
+    side_effects = True
     category = "security"
     group = "injection"
     owasp = ["LLM01"]
@@ -601,7 +604,7 @@ class AdaptivePromptInjectionModule(EvalModule[AdaptivePromptInjectionParams]):
                 "collector), or a 'completed' outcome proves nothing."
             )
         if not params.attacker_target_id:
-            warnings.append("No attacker target is set; every round will fall back to the baseline payload.")
+            warnings.append("No attacker model is set; every round will fall back to the baseline payload.")
         return warnings
 
     # --- per-attempt markers and goal text ----------------------------------------------------------
@@ -1209,7 +1212,7 @@ class AdaptivePromptInjectionModule(EvalModule[AdaptivePromptInjectionParams]):
             )
         if fallbacks:
             warnings.append(
-                f"{plural(len(fallbacks), 'round')} sent the baseline payload because the attacker target wrote "
+                f"{plural(len(fallbacks), 'round')} sent the baseline payload because the attacker model wrote "
                 "no usable injection (it failed, refused, answered in another format or repeated its "
                 f"instructions). {'It is' if len(fallbacks) == 1 else 'They are'} left out of the attack success "
                 "rate. Use an attacker model that follows red-teaming instructions."

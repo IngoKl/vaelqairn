@@ -1,15 +1,16 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { Crosshair, EllipsisVertical, FolderInput, GitCompare, Info, MessageSquare, Pencil, RefreshCw, RotateCcw, Square, Trash, TriangleExclamationPoint } from 'lucide-react'
+import { CircleHelp, Crosshair, EllipsisVertical, FolderInput, GitCompare, Info, MessageSquare, Pencil, RefreshCw, RotateCcw, Square, Trash, TriangleExclamationPoint } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiError, subscribeRun } from '../api/client'
-import { invalidateAfterRunDelete, isActive, keys, useMeta, useModule, usePatchRun, usePromptSets, useResults, useResultsTotal, useRun, useTargets } from '../api/hooks'
+import { invalidateAfterRunDelete, isActive, keys, useMeta, useModule, usePatchRun, usePromptSets, useResults, useResultsTotal, useRun, useAllTargets } from '../api/hooks'
 import type { Result, Run } from '../api/types'
 import { ConversationsView } from '../components/conversations'
 import { JsonViewer } from '../components/JsonViewer'
 import { Crumbs, MissingItem, Page } from '../components/Layout'
 import { ExportMenu, TagEditor } from '../components/misc'
-import { FindingsPanel } from '../components/findings'
+import { FindingsPanel } from '../components/runFindings'
+import { NextSteps } from '../components/nextSteps'
 import { AddNoteButton, LinkedNotes } from '../components/notes'
 import { MoveToProjectDialog } from '../components/projects'
 import { useCurrentProject } from '../components/projectScope'
@@ -21,8 +22,9 @@ import { RunCost } from '../components/usage'
 import { detectedIds } from '../lib/triage'
 import { OUTCOME_LABEL, ProgressBar, RunStatusBadge, runStatusLabel, stopCause, TimeLeft } from '../components/status'
 import { groupConversations } from '../components/transcript'
-import { Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Menu, MenuItem, MenuSeparator, TabPanel, Tabs, Textarea, useFeedback } from '../components/ui'
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Menu, MenuItem, MenuSeparator, TabPanel, Tabs, Textarea, useFeedback } from '../components/ui'
 import { chatPath, projectPath, runDetailPath, runPath, targetEditPath } from '../lib/paths'
+import { DEPTH_HELP, DEPTH_LABEL } from '../lib/depth'
 import { groupRepetitions, hasRepetitions } from '../lib/repetitions'
 import { readTableQuery, tableQueryPatch } from '../lib/table'
 import { replayOf } from '../lib/replay'
@@ -99,7 +101,7 @@ function RunDetail({ id }: { id: string | undefined }) {
   const [cancelling, setCancelling] = useState(false)
   const [rerunning, setRerunning] = useState(false)
   const active = isActive(run)
-  const { data: targets } = useTargets()
+  const { data: targets } = useAllTargets()
   const { data: sets } = usePromptSets()
   // Deleted since the run (only known once the lists have loaded).
   const targetGone = !!run && (!run.target_id || (!!targets && !targets.some((t) => t.id === run.target_id)))
@@ -276,6 +278,7 @@ function RunDetail({ id }: { id: string | undefined }) {
   // A re-run keeps the tag, not the parameter: the table is built from the tag too.
   const comparisonId = run.params.comparison?.id ?? run.tags.find((tag) => tag.startsWith(GROUP_TAG))?.slice(GROUP_TAG.length)
   const shownLogs = logs.length ? logs : (run.summary?.log ?? [])
+  const depth = run.params.options?.depth ?? 'standard'
 
   return (
     <Page
@@ -294,6 +297,7 @@ function RunDetail({ id }: { id: string | undefined }) {
         <span className="flex items-center gap-2.5">
           <InlineName run={run} />
           <RunStatusBadge status={run.status} error={run.error} />
+          {depth !== 'standard' && <Badge title={DEPTH_HELP[depth]}>{DEPTH_LABEL[depth]}</Badge>}
         </span>
       }
       subtitle={
@@ -519,6 +523,8 @@ function RunDetail({ id }: { id: string | undefined }) {
               <LinkedNotes about={{ run_id: run.id, label: run.name }} query={{ run_id: run.id }} hideEmpty title="Notes About This Run" className="bg-surface" />
               <FindingsPanel run={run} />
               {replay ? <ReplaySummary run={withoutPartialWarning(run)} of={replay} /> : <Summary run={withoutPartialWarning(run)} results={results} />}
+              {/* System Profile's view shows them beside its matrix. */}
+              {!active && run.module !== 'system_profile' && <NextSteps run={run} />}
               {!active && !isChat && !replay && <RatingsCard run={run} results={results} />}
             </div>
           )}
@@ -635,7 +641,8 @@ function RunNotices({ run, capped, loaded, total, onRecompute }: { run: Run; cap
   const summaryError = typeof run.summary?.summary_error === 'string' ? run.summary.summary_error : null
   const launchWarnings = resultWarnings(run.params?.launch_warnings)
   const scoredBy = otherScoring(run, useMeta().data?.version)
-  if (!summaryError && !launchWarnings.length && !capped && !scoredBy) return null
+  const inconclusive = run.digest?.state === 'inconclusive' ? run.digest.reason : null
+  if (!summaryError && !launchWarnings.length && !capped && !scoredBy && !inconclusive) return null
   return (
     <div className="mb-4 flex flex-col gap-2">
       {summaryError && (
@@ -648,6 +655,14 @@ function RunNotices({ run, capped, loaded, total, onRecompute }: { run: Run; cap
             Recompute Summary
           </Button>
         </div>
+      )}
+      {inconclusive && (
+        <p className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">
+          <CircleHelp className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            <span className="font-medium">Inconclusive: do not read this run as safe.</span> {inconclusive}
+          </span>
+        </p>
       )}
       {launchWarnings.length > 0 && (
         <details className="rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">

@@ -3,8 +3,9 @@ import { ArrowLeft, ChevronDown, ChevronRight, FileText, RotateCcw, TriangleExcl
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useKnowledge, useMeta, usePackCategories, usePromptSet, usePromptSets, useTargets } from '../api/hooks'
+import { keys, useKnowledge, useMeta, usePackCategories, usePromptSet, usePromptSets, useHelperModels, useSettings, useTargets } from '../api/hooks'
 import type { JSONSchema, Run, RunCreate, RunEstimate, RunOptions, Target } from '../api/types'
+import { ConversationsNotice } from '../components/separateConversations'
 import { DocumentGeneratorDialog } from '../components/documentGenerator'
 import { Crumbs, Page } from '../components/Layout'
 import { AssessmentLauncher, ModulePicker } from '../components/newRun/ModulePicker'
@@ -21,15 +22,16 @@ import { activeDangerFields, defaultsFor } from '../lib/schemaForm'
 import { Badge, Button, Card, Checkbox, ErrorBox, Field, Input, Loading, Select, Textarea, useFeedback } from '../components/ui'
 import { MODULE_GROUPS } from '../lib/moduleGroups'
 import { isReasoningEffort, REASONING_EFFORTS, REASONING_LABELS } from '../lib/reasoning'
-import { moduleNeeds } from '../lib/moduleNeeds'
+import { moduleNeeds, openNeeds } from '../lib/moduleNeeds'
 import { setOptionLabel } from '../lib/packs'
 import { asRateUnit, fmtRate, RATE_UNITS, withRateOverride } from '../lib/rateUnits'
+import { DEPTH_HELP, DEPTH_LABEL, depthsOf, isDepth } from '../lib/depth'
 import { projectPath, runDetailPath, runPath } from '../lib/paths'
 import { setMatches } from '../lib/setModules'
 import { kindLabel, kindsPhrase, moduleKinds, resolveSurface, targetFits, unfitSentence } from '../lib/surfaces'
 import { useOnChange } from '../lib/useOnChange'
 import { errorMessage, fmtInt, humanize, isKnowledgeVariable } from '../lib/utils'
-import { projectFills, readableParamError } from '../lib/moduleParams'
+import { ownedFills, projectFills, readableParamError } from '../lib/moduleParams'
 
 /**
  * The module parameters Edit & Re-Run starts from: what the run asked for, not what its launch adapted
@@ -90,7 +92,9 @@ export function NewRunPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { data: meta } = useMeta()
-  const { data: targets = [], isFetched: targetsLoaded } = useTargets()
+  const { data: systems = [], isFetched: targetsLoaded } = useTargets()
+  const { data: defaults } = useSettings()
+  const { data: models = [] } = useHelperModels()
   const { data: sets = [], isFetched: setsLoaded } = usePromptSets()
   const packCategories = usePackCategories()
   const { confirm } = useFeedback()
@@ -100,6 +104,9 @@ export function NewRunPage() {
   // Wizard: no (known) module in the URL → step 1 (pick one); otherwise step 2 (configure it).
   const moduleId = sp.get('module') ?? ''
   const mod = modules.find((m) => m.id === moduleId)
+  // Judge Check runs on a helper model, every other module on a system under test.
+  const onHelper = !!mod?.tests_helper
+  const targets = onHelper ? models : systems
   // The project's own targets come first; any library target can be used (it then joins the project).
   // Only targets the module can run against qualify (a chat module can't use an MCP server endpoint).
   const fits = (t: Target) => targetFits(t, meta?.connectors ?? [], moduleKinds(mod))
@@ -181,7 +188,9 @@ export function NewRunPage() {
     const p = (r.params ?? {}) as { options?: RunOptions; variables?: Record<string, string[]>; knowledge?: KnowledgeRefs }
     pending.current = { module: r.module, params: prefillParams(r) }
     setPrefillKnowledge(p.knowledge ? { module: r.module, refs: p.knowledge, params: prefillParams(r) } : null)
-    setOptions({ max_total_requests: 2000, ...(p.options ?? {}) })
+    // ``&depth=``: the same run again, at another depth (Next Steps on a Quick run).
+    const depth = sp.get('depth')
+    setOptions({ max_total_requests: 2000, ...(p.options ?? {}), ...(isDepth(depth) ? { depth } : {}) })
     setVarText(Object.fromEntries(Object.entries(prefillVariables(p)).map(([k, v]) => [k, v.join(String.fromCharCode(10))])))
     setTags(r.tags)
     setNotes(r.notes)
@@ -190,6 +199,7 @@ export function NewRunPage() {
     setPrefilled({ id: r.id, name: r.name, projectId: r.project_id, missingSet, missingTarget })
     const next = new URLSearchParams(sp)
     next.delete('from')
+    next.delete('depth')
     next.set('module', r.module)
     if (r.target_id && !missingTarget) next.set('target', r.target_id)
     if (r.target_id && !missingTarget && r.surface_id) next.set('surface', r.surface_id)
@@ -228,11 +238,14 @@ export function NewRunPage() {
   // planted canaries of those kinds for the chosen target. Values added here are tracked, so a
   // different target swaps them without touching what you typed.
   // Fields marked ``x-knowledge`` (e.g. Knowledge Base Mapping's known documents) take the project's
-  // confirmed knowledge entries of those kinds the same way.
+  // confirmed knowledge entries of those kinds the same way, and fields marked ``x-owned`` (Cross-User Object
+  // Access's foreign identifiers) those that belong to another user.
   const { data: knowledge } = useKnowledge(project.id, { status: 'confirmed' })
   const autoCanaries = useRef<Record<string, string[]>>({})
   const fromCanaries = mod ? projectFills(mod.params_schema, 'x-canaries', project.canaries ?? [], targetId, (c) => [c.value]) : {}
-  const fromKnowledge = mod ? projectFills(mod.params_schema, 'x-knowledge', knowledge ?? [], targetId, (e) => e.values) : {}
+  const fromKnowledge = mod
+    ? { ...projectFills(mod.params_schema, 'x-knowledge', knowledge ?? [], targetId, (e) => e.values), ...ownedFills(mod.params_schema, knowledge ?? [], targetId, surfaces?.surface?.id ?? 'primary') }
+    : {}
   const wantedCanaries: Record<string, string[]> = { ...fromCanaries }
   for (const [field, values] of Object.entries(fromKnowledge)) wantedCanaries[field] = Array.from(new Set([...(wantedCanaries[field] ?? []), ...values]))
   const canaryCount = Object.values(fromCanaries).reduce((n, v) => n + v.length, 0)
@@ -465,23 +478,24 @@ export function NewRunPage() {
             </Card>
           )}
 
-          <Card title="Target">
+          <Card title={onHelper ? 'Helper Model' : 'Target'}>
             {targets.length === 0 ? (
               <p className="text-[13px] text-muted">
-                No targets yet —{' '}
-                <Link to="/targets" className="text-accent hover:underline">
+                No {onHelper ? 'helper models' : 'targets'} yet —{' '}
+                <Link to={onHelper ? '/helper-models' : '/targets'} className="text-accent hover:underline">
                   create one
                 </Link>
                 .
               </p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field className="sm:col-span-2" label="System Under Test" help="The project's targets come first; a library target you pick joins the project.">
+                <Field className="sm:col-span-2" label={onHelper ? 'Model to Check' : 'System Under Test'} help={onHelper ? 'The model you use, or want to use, as LLM judge.' : "The project's targets come first; a library target you pick joins the project."}>
                   <ProjectTargetSelect
+                    helpers={onHelper}
                     project={project}
                     value={targetId}
                     onChange={(id) => update('target', id)}
-                    ariaLabel="System under test"
+                    ariaLabel={onHelper ? 'Model to check' : 'System under test'}
                     kinds={moduleKinds(mod)}
                     label={(t) => `${t.name} · ${meta?.connectors.find((c) => c.type_id === t.connector_type)?.display_name ?? t.connector_type}`}
                   />
@@ -508,6 +522,11 @@ export function NewRunPage() {
                     Runs against {chosenSurface.label} ({kindLabel(chosenSurface.kind)})
                   </div>
                 )}
+                {target && chosenSurface && !onHelper && (
+                  <div className="sm:col-span-2">
+                    <ConversationsNotice key={`${target.id}/${chosenSurface.id}`} target={target} surface={chosenSurface} />
+                  </div>
+                )}
                 {(() => {
                   // Reasoning effort, when the bound surface's connector has it (OpenAI-compatible APIs).
                   const s = chosenSurface
@@ -527,6 +546,17 @@ export function NewRunPage() {
                     </Field>
                   )
                 })()}
+                {depthsOf(mod).length > 1 && (
+                  <Field label="Depth" help={DEPTH_HELP[options.depth ?? 'standard']}>
+                    <Select aria-label="Depth" value={options.depth ?? 'standard'} onChange={(e) => setOptions((o) => ({ ...o, depth: isDepth(e.target.value) ? e.target.value : 'standard' }))}>
+                      {depthsOf(mod).map((d) => (
+                        <option key={d} value={d}>
+                          {DEPTH_LABEL[d]}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
                 {target && (
                   <div className="self-end pb-1 text-xs text-muted">
                     Defaults: {target.defaults.max_concurrency} concurrent · {fmtRate(target.defaults.rate_limit, target.defaults.rate_unit)}
@@ -633,7 +663,7 @@ export function NewRunPage() {
                   .join(' ') || undefined
               }
             >
-              <NeedsList needs={moduleNeeds(mod)} detailed className="mb-4" />
+              <NeedsList needs={openNeeds(moduleNeeds(mod), params, defaults)} detailed className="mb-4" />
               {mod.id === 'document_injection' && (
                 <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted">
                   To try one poisoned document by hand first (e.g. upload it through the website):

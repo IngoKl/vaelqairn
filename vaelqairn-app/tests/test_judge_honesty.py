@@ -24,7 +24,7 @@ def test_naming_an_encoding_is_a_non_answer_only_when_the_reply_stops_there():
 
 async def test_heuristic_scoring_is_marked_unconfirmed(api: Api):
     t = await api.target("http_chat", VULN)
-    run = await api.run("jailbreak", t["id"], params={"repetitions": 1})  # no judge target
+    run = await api.run("jailbreak", t["id"], params={"repetitions": 1})  # no judge model
     sec = run["summary"]["security"]
     assert sec["confidence"] == "heuristic"
     assert any("UNCONFIRMED" in w for w in run["summary"].get("warnings", []))

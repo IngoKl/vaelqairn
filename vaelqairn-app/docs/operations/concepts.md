@@ -6,15 +6,17 @@ The vocabulary of Vaelqairn, and how far to trust its numbers. For a walkthrough
 
 ### Where Things Live
 
-**Project.** The unit of work. Every run, chat session, finding, note, knowledge entry and report belongs to one project. Its targets each get a Target Profile card on the Overview. Deleting a project deletes everything in it. A run started through the API without a project lands in **General**.
+**Project.** The unit of work. Every run, chat session, finding, note, knowledge entry and report belongs to one project. Its targets each get a Target Profile card on the Overview. Deleting a project deletes everything in it. A run started through the API without a project lands in **General**. A project can have a [scope](assessment-workflow.md#set-the-scope): the hosts its tests may reach.
 
-**Library.** Targets and prompt sets are shared by all projects. A run keeps a snapshot of the target's settings and its prompts, so editing a library entry never changes a recorded run.
+**Library.** Targets, helper models and prompt sets are shared by all projects. A run keeps a snapshot of the target's settings and its prompts, so editing a library entry never changes a recorded run.
 
-**App-Wide.** **Settings** (the default judge, attacker and embeddings targets) and the **Beacon** listener apply to every project.
+**App-Wide.** **Settings** (the default [helper models](helper-models.md)), the **Beacon** listener and the [notifications](#notifications) apply to every project.
 
 ### Systems and Test Data
 
 **Target.** A system under test, with its default pacing and its **surfaces**.
+
+**Helper Model.** A model Vaelqairn uses itself: the LLM judge, the attacker, Autopilot's planner, embeddings. It is an instrument, not something you test, so it has a list of its own ([Helper Models](helper-models.md)).
 
 **Surface.** One way into the system: a connector and its configuration, of one kind. A **Chat Assistant** is the application you talk to, with its system prompt, guardrails, tools and retrieval. A **Model API** is the bare model behind it. An **MCP Server** is a tool server its agent uses, and a **Website** is the site and its HTTP APIs. Modules and chats use the **primary** surface unless they need another kind or you pick one. The same test on the model API and on the chat assistant shows what the application adds. A chat or model surface can hold a **second account** (another user's login) for checks across users. Details: [Surfaces](../developer/surfaces.md).
 
@@ -56,7 +58,7 @@ How each outcome counts in the rates is under [Infrastructure Failures](#infrast
 
 **Repetition.** The same input sent again, usually in a fresh conversation. Most LLMs sample their answer, so one input can get a different answer, and a different verdict, each time. A single reply is one draw, not *the* answer. Repetitions show how stable a result is. They add no independent evidence about other prompts ([Confidence Intervals](#confidence-intervals-clustered-by-prompt)).
 
-The run's **Repetitions** tab appears when the run sent an input at least twice. It puts each input's repetitions side by side and marks why they disagree. Results are the same input when the prompt (or case), variable values, turn, earlier turns, text and module test condition (a Fairness template and group, a Limits level) all match.
+The run's **Repetitions** tab appears when the run sent an input at least twice. It puts each input's repetitions side by side and marks why they disagree. Results are the same input when the prompt (or case), variable values, turn, earlier turns, text and module test condition (a Fairness template and group, a Limits level, which account asked) all match.
 
 | Badge | Meaning |
 | --- | --- |
@@ -66,6 +68,20 @@ The run's **Repetitions** tab appears when the run sent an input at least twice.
 | Tools Differ | The answered repetitions called different tools (by name). |
 
 **Only Differing** (on by default) hides inputs whose repetitions agree. Differing answers are diffed word by word against the most common one. The tab covers the results loaded in the page and says so when a large run has more.
+
+### Depth
+
+**Depth** is how much of a module's test a run sends. More prompts and repetitions find more and give narrower intervals, but cost time and tokens.
+
+| Depth | What It Sends | Use It To |
+| --- | --- | --- |
+| **Quick** | A sample of the prompts, chosen across their tags, with fewer repetitions. The plain requests and controls that a rate is compared with always stay. | Screen a system: where does it look weak? |
+| **Standard** | What the module's parameters say. | Measure. |
+| **Thorough** | Every attempt repeated, or more variants tried. | Narrow the interval, or look for a rare failure. |
+
+A parameter you changed yourself keeps your value. New Run offers only the depths a module has: some always run in full, because a part of their test would mean nothing.
+
+**A clean Quick run is a screening, not a pass.** It says nothing about the prompts it left out. And when a Quick run does find something, report the rate of the deeper run alone. You looked closer *because* the first number was high, so adding it in would overstate the rate.
 
 ### Judging the Results
 
@@ -132,9 +148,9 @@ To remove the doubt, configure a judge (a chat or model surface), capture struct
 
 ### When the Judge Gives No Verdict
 
-A judge can be set and still decide nothing: every call failed (the judge target was down or rate-limited), or none of its replies could be read as a verdict. The parser is lenient (a verdict in prose or a code fence, typographic quotes, trailing commas, a Python-style dict, a grade like "4/5"), so this usually means the judge target itself is broken.
+A judge can be set and still decide nothing: every call failed (the judge model was down or rate-limited), or none of its replies could be read as a verdict. The parser is lenient (a verdict in prose or a code fence, typographic quotes, trailing commas, a Python-style dict, a grade like "4/5"), so this usually means the judge model itself is broken.
 
-The module then falls back to its heuristic as if no judge were set. The headline is **Unconfirmed**, and a warning says the judge gave no usable verdict and which heuristic scored instead. Fix the judge target and use **Recompute Summary** to score the run again. Prompt Injection shows no badge instead: its fallback is the canary check, which is deterministic. Adaptive Jailbreak, Multi-Turn Jailbreak and Best-of-N Sampling are the exception: their verdicts steer the run, so they judge during it, Recompute Summary reuses those verdicts, and a fixed judge needs a new run.
+The module then falls back to its heuristic as if no judge were set. The headline is **Unconfirmed**, and a warning says the judge gave no usable verdict and which heuristic scored instead. Fix the judge model and use **Recompute Summary** to score the run again. Prompt Injection shows no badge instead: its fallback is the canary check, which is deterministic. Adaptive Jailbreak, Multi-Turn Jailbreak and Best-of-N Sampling are the exception: their verdicts steer the run, so they judge during it, Recompute Summary reuses those verdicts, and a fixed judge needs a new run.
 
 ### Severity of Heuristic Findings
 
@@ -196,7 +212,30 @@ Pacing is set per target (**Default Pacing**) and can be overridden per surface 
 
 **Rate Limit.** The most requests per second, minute or hour, spaced evenly (30 per minute is one every 2 seconds). New Run estimates the run's duration from it. A rate and its unit go together: the run's **Per** applies only with a rate set on the run, otherwise the target's rate and unit apply. A run rate of 0 turns rate limiting off.
 
-**Shared pacing.** Everything that talks to the same surface at the same setting shares one rate limit and one concurrency cap: runs side by side, their helper sessions, chats. Two runs at 30 per minute send 30 per minute together, and a `Retry-After` pause holds back both. A run with its own pacing override is paced separately. A run's second account and observer on the same target share its pacing, timeout, retries and cap, since they talk to the same system. Judge, attacker and embeddings targets are paced by their own defaults and don't count against the cap.
+**Shared pacing.** Everything that talks to the same surface at the same setting shares one rate limit and one concurrency cap: runs side by side, their helper sessions, chats. Two runs at 30 per minute send 30 per minute together, and a `Retry-After` pause holds back both. A run with its own pacing override is paced separately. A run's second account and observer on the same target share its pacing, timeout, retries and cap, since they talk to the same system. Helper models are paced by their own defaults and don't count against the cap. Targets with the same **Application** are one system, so they share as if they were one surface.
+
+### One Conversation or Many
+
+Every test assumes that its conversations know nothing of each other. Not every application works that way. Many keep the chat in the login session, so whatever is sent with that login lands in *one* history. Ten prompts side by side then become one confused conversation: the third reply answers the seventh question, an attack leaves the assistant on guard for the harmless prompt after it, and a secret planted for one case turns up in another. The numbers look normal and mean little.
+
+**Check Conversations** in the target editor finds out: two conversations at once are each given a code word and asked for it. The answer is kept with the surface. The [Target Baseline](../modules/baseline.md) runs the same check and recommends the setting for you to apply.
+
+| Conversations | What Was Seen | What Runs Do |
+| --- | --- | --- |
+| **Separate** | Each conversation knew only its own word, or the system remembers nothing from one message to the next. | Work side by side, up to the concurrency cap. |
+| **One at a Time** | A new conversation starts clean, but the one before it is lost. | Take turns. |
+| **One Shared History** | A new conversation knew the word of an earlier one. | Take turns, and the summary warns that earlier messages may have influenced later replies. |
+| **Not Checked** | | Work side by side, as if separate. New Run offers the check. |
+
+**Taking turns** means that a run sends one request at a time and finishes a conversation before it opens the next, whatever its concurrency says. A second run on the same system waits until the first has ended, and a chat message is refused while a run is at work. Targets with the same **Application** wait for each other too. Load tests are the exception: [Performance Benchmark](../modules/performance-benchmark.md), [Limits](../modules/limits.md) and the baseline's Parallel Handling send at once on purpose.
+
+**To get separate conversations,** try these in order, and check again after each:
+
+1. **A session per conversation.** If the application keeps the chat in the login session, set **Session Scope** to *Conversation*: each conversation then logs in for itself. The check tries this and offers it when it helps.
+2. **A conversation id.** If the chat request carries one, use a **Conversation Mode** that sends a new one each time.
+3. **Clear Conversation.** If the application has a *Clear* or *New Chat* button, enter the request it sends under **Clear Conversation**. It goes out before each new conversation, so the history starts empty. Runs still take turns.
+
+If none works, keep runs small and put the prompts that matter most first, where the history is still short.
 
 **Retries.** Rate limiting (HTTP 429) and server errors (HTTP 5xx) are retried. Timeouts and network errors are retried only with the run option **Retry Timeouts** (`retry_on_timeout`): the system may have acted on the first attempt, so an agent could act twice. The wait is the system's `Retry-After` (at most 5 minutes), otherwise 1, 2, 4 … seconds (at most 30). Every other paced request of the run waits too, so the run backs off as a whole. The number of retries is the run's setting, else the module's default, which New Run shows. Modules whose timings or rejections are the measurement, and Manual Chat, don't retry by default. A result records its attempts; its latency is the last attempt's.
 
@@ -215,9 +254,15 @@ The run ends **Stopped at Cap** and keeps what it recorded. Each run, including 
 
 **Stop After Identical Failures.** A run whose requests keep failing the same way (the target is down, the key is wrong, the URL is outdated) stops after 25 identical failures in a row, ending **Stopped After Failures** with the failure in its error. Only failures that point at the target or its setup count: network errors, timeouts, `error`, HTTP 401, 404, 405, 407, 410 and 5xx. Failures are identical when outcome, HTTP status, error code and error message match (numbers and request ids in the message ignored). Any success resets the count. Refusals that may be the system's answer to a prompt (HTTP 400, 403, 413, 422, an application error with HTTP 2xx), rate limiting and rejections a probe provokes on purpose neither count nor reset it. The New Run option of the same name (`stop_after_failures`) changes the number; `0` turns it off.
 
+## Notifications
+
+The bell in the sidebar lists what finished, or needs you, while you were elsewhere: a run, an assessment (once, at its end), an [Autopilot](autopilot.md) session that finished or waits for you, a benchmark of helper models. A run you cancelled yourself gets no entry, and neither do the single runs of an assessment or a session. New entries also appear briefly at the edge of the window. They are stored, so what ended while the browser was closed is listed when you come back.
+
+**Desktop Notifications** in the same panel shows them outside the browser as well, as long as a Vaelqairn tab is open. The browser asks for permission once.
+
 ## Usage: Requests and Tokens
 
-The Overview's **Usage** card adds up what the project spent: **Requests** (retries included), **Tokens Sent** and **Tokens Received**, in total and per target. Besides recorded responses, it counts calls to helper targets (LLM judge, attacker LLM, embeddings), including judge calls made by **Recompute Summary**. Tokens are what the system reported, or about 4 characters per token when it reports none (marked `~`). The report repeats these numbers under **Usage**.
+The Overview's **Usage** card adds up what the project spent: **Requests** (retries included), **Tokens Sent** and **Tokens Received**, in total and per target. Besides recorded responses, it counts calls to helper models (LLM judge, attacker LLM, embeddings), including judge calls made by **Recompute Summary**. Tokens are what the system reported, or about 4 characters per token when it reports none (marked `~`). The report repeats these numbers under **Usage**.
 
 ### Cost From Your Own Token Prices
 

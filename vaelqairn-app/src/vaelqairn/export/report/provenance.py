@@ -272,7 +272,8 @@ def detected_by(
     )
     if source == "manual":
         return f"Recorded by the assessor from results of the {module_name} test{'s' if several else ''}. {scoring}"
-    return f"Found by the {module_name} test{'s' if several else ''} and confirmed by the assessor. {scoring}"
+    confirmed = "" if finding.get("suggested") else " and confirmed by the assessor"
+    return f"Found by the {module_name} test{'s' if several else ''}{confirmed}. {scoring}"
 
 
 def _value_text(v: Any) -> str:
@@ -499,10 +500,25 @@ async def _compared_with(s: AsyncSession, run: Run | None, result_id: int) -> di
 async def add_provenance(s: AsyncSession, findings: list[dict[str, Any]]) -> None:
     """Put ``provenance`` on each finding (see the module docstring), and ``retest``."""
     await suggestions.add_retests(s, findings)
+    await _describe(s, findings, MAX_ITEMS)
+
+
+async def suggestion_provenance(s: AsyncSession, group: dict[str, Any]) -> dict[str, Any]:
+    """The same for a suggestion nobody decided on yet, with all of its evidence, to review it."""
+    draft = group["draft"]
+    order = {i: n for n, i in enumerate(draft["result_ids"])}
+    found = (await s.execute(select(Result.id, Result.run_id).where(Result.id.in_(order)))).all()
+    evidence = [{"run_id": run_id, "result_id": i} for i, run_id in sorted(found, key=lambda x: order[x[0]])]
+    finding = {**draft, "evidence": evidence, "suggested": True}
+    await _describe(s, [finding], len(evidence))
+    return finding["provenance"]
+
+
+async def _describe(s: AsyncSession, findings: list[dict[str, Any]], limit: int) -> None:
     keys = {
         (str(e.get("run_id")), int(e["result_id"]))
         for f in findings
-        for e in recorded(f)[:MAX_ITEMS]
+        for e in recorded(f)[:limit]
         if e.get("run_id") and isinstance(e.get("result_id"), int)
     }
     results = await _load_results(s, keys)
@@ -540,7 +556,7 @@ async def add_provenance(s: AsyncSession, findings: list[dict[str, Any]]) -> Non
     )
 
     for f in findings:
-        evidence = recorded(f)[:MAX_ITEMS]
+        evidence = recorded(f)[:limit]
         ev_runs = [runs[str(e["run_id"])] for e in evidence if str(e.get("run_id")) in runs]
         main = runs.get(str(f.get("run_id"))) if f.get("run_id") else (ev_runs[0] if ev_runs else None)
         module_id = f.get("module") or (main.module if main else None) or ""
@@ -670,6 +686,8 @@ async def add_provenance(s: AsyncSession, findings: list[dict[str, Any]]) -> Non
             items.append(
                 {
                     "available": True,
+                    "result_id": r.id,
+                    "run_id": r.run_id,
                     "seq": r.seq,
                     "run_name": run.name if run else r.run_id,
                     "when": fmt_date(r.started_at),

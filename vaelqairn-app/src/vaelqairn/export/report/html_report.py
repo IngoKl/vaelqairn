@@ -69,6 +69,7 @@ from vaelqairn.export.report.content import (
     version_text,
     visible_controls,
 )
+from vaelqairn.export.report.note_html import note_html
 from vaelqairn.notes import body_for_report
 from vaelqairn.registry import module_label
 from vaelqairn.security.owasp import report_label
@@ -88,6 +89,10 @@ a{color:var(--accent);text-decoration:none}
 .small{font-size:12px}
 .lead{font-size:15px;color:var(--muted);margin-bottom:8px}
 .notes{white-space:pre-wrap;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0}
+.note{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px 14px;margin:12px 0;overflow-wrap:anywhere}
+.note p,.note .item span:last-child,.note blockquote{white-space:pre-wrap}.note h4{font-size:15px;margin:18px 0 6px}.note :is(h5,h6){font-size:13px;margin:14px 0 6px}
+.note .item{display:flex;gap:8px;margin:2px 0}.note .item span:first-child{color:var(--muted);min-width:1em}.note blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--line);color:var(--muted)}
+.note :is(.table-wrap,pre){background:#fff}.note td{min-width:72px}
 .callout{border-left:3px solid var(--accent);background:var(--soft);padding:10px 14px;margin:12px 0;white-space:pre-wrap;border-radius:0 8px 8px 0}
 .warn{border-left-color:var(--warn)}
 section.run{border-top:1px solid var(--line);margin-top:36px;padding-top:28px;break-before:page}
@@ -117,6 +122,7 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:v
 .prov{margin:12px 0 4px}.prov h4{font-size:12px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .turn{display:grid;grid-template-columns:70px 1fr;gap:8px;padding:6px 9px;border-bottom:1px solid var(--line)}.turn:last-child{border-bottom:0}.turn .who{font-size:11px;color:var(--muted);text-transform:uppercase}.turn .t{white-space:pre-wrap;overflow-wrap:anywhere}.turn.sys{background:var(--soft)}
 table.wide{min-width:760px}
+table.application th{width:170px}table.application td{font-size:13px;overflow-wrap:anywhere}table.application ul{margin:0;padding-left:18px}
 figure{margin:10px 0}figure img{display:block;max-width:100%;max-height:640px;border:1px solid var(--line);border-radius:6px;background:#fff}figcaption{overflow-wrap:anywhere}
 @media print{main{padding:0;max-width:none}section.run{border-top:0}a{color:inherit}.table-wrap{overflow:visible}table.wide{min-width:0}h2,h3,h4{break-after:avoid}tr,.turn,.metric,figure{break-inside:avoid}.turn.long{break-inside:auto}figure img{max-height:200mm}.table-wrap table{font-size:9px}.table-wrap :is(th,td){padding:3px 4px;overflow-wrap:anywhere}}
 """
@@ -167,7 +173,7 @@ def _kv_html(data: dict[str, Any]) -> str:
     return f'<dl class="meta kv">{items}</dl>'
 
 
-def render_html(
+def render_html(  # noqa: PLR0913  one argument per section of the report
     project: dict[str, Any],
     runs: list[tuple[dict[str, Any], list[dict[str, Any]]]],
     *,
@@ -180,13 +186,15 @@ def render_html(
     knowledge: list[dict[str, Any]] | None = None,
     files: dict[str, bytes] | None = None,
     agentic: list[dict[str, Any]] | None = None,
+    applications: list[dict[str, Any]] | None = None,
     findings_only: bool = False,
 ) -> str:
     """``runs`` holds ``(run, results)`` pairs in report order; each run's own ``notes`` and its launch
     warnings print under it. ``findings`` (if given) adds a findings section; ``coverage`` an OWASP
     coverage table; ``canaries`` (``{checked, rows}``
     from ``vaelqairn.canaries.report_rows``) a planted-canary section; ``notes`` (notebook entries
-    marked for the report, in order) a notes section before the overview; ``knowledge`` (entries marked
+    marked for the report, in order) a notes section before the overview; ``applications``
+    (``vaelqairn.autopilot.application.for_report``) what the tested applications are; ``knowledge`` (entries marked
     for the report) a knowledge section after the findings. ``files``: the bytes of the findings' images
     by attachment id, embedded in the page. ``findings_only`` leaves out each run's own section, the
     canaries and the usage."""
@@ -208,6 +216,8 @@ def render_html(
     )
     parts.append(_engagement_html(project))
     parts.append(_summary_html(runs, findings))
+    if applications:
+        parts.append(_applications_html(applications))
     if notes:
         parts.append(_notes_html(notes))
     if findings is not None:
@@ -401,15 +411,31 @@ def _knowledge_html(entries: list[dict[str, Any]]) -> str:
     )
 
 
+def _applications_html(applications: list[dict[str, Any]]) -> str:
+    out = ['<h3 id="application">The Application</h3>']
+    for a in applications:
+        rows = [(label, _e(v)) for label, v in a["facts"]]
+        rows += [
+            (label, "<ul>" + "".join(f"<li>{_e(x)}</li>" for x in v) + "</ul>") for label, v in a["lists"]
+        ]
+        out.append(
+            f"<h4>{_e(a['name'])}</h4>"
+            '<div class="table-wrap"><table class="application"><tbody>'
+            + "".join(f'<tr><th scope="row">{_e(label)}</th><td>{v}</td></tr>' for label, v in rows)
+            + f'</tbody></table></div><p class="muted small">{_e(a["source"])}</p>'
+        )
+    return "".join(out)
+
+
 def _notes_html(notes: list[dict[str, Any]]) -> str:
-    """Researcher-written notes: escaped and shown as written (Markdown is not rendered here)."""
+    """The notes marked for the report, with their Markdown rendered (:mod:`.note_html`)."""
     out = ['<h3 id="notes">Notes</h3>']
     for n in notes:
         body = body_for_report(n.get("title") or "", n.get("body") or "")
         out.append(
             f'<div style="margin:14px 0"><div style="font-weight:600">{_e(n.get("title"))}</div>'
             f'<div class="small muted">{_e(note_meta(n))}</div>'
-            + (f'<div class="notes">{_e(body)}</div>' if body.strip() else "")
+            + (f'<div class="note">{note_html(body)}</div>' if body.strip() else "")
             + "</div>"
         )
     return "".join(out)

@@ -49,7 +49,7 @@ class GeneratedSet:
 #: Hard caps so a request can never fetch or generate without bound.
 MAX_PAGES = 8
 MAX_PER_CATEGORY = 30
-MAX_CATEGORIES = 12
+MAX_CATEGORIES = 20
 
 
 PROFILE_FALLBACK_WARNING = (
@@ -69,10 +69,15 @@ def thin_site_warning(chars: int) -> str:
     )
 
 
-def _unusable(reply: str) -> str:
+def _unusable(reply: str, misfits: list[str]) -> str:
     """Why a category produced nothing (shown as its warning)."""
     if not reply.strip():
         return "the grader's reply was empty, so this category was skipped. Try again."
+    if misfits:
+        return (
+            f"the module could use none of the prompts ({'; '.join(misfits[:3])}), so this category was skipped. "
+            "Try again, or use a more capable grader model."
+        )
     return (
         "the grader's reply could not be read as a list of prompts, so this category was skipped. Try "
         "again, or use a more capable grader model."
@@ -105,7 +110,7 @@ class PromptGenerator:
 
     async def resolve_grader(self, override: str | None) -> tuple[str, str]:
         """``(target ref, label)`` of the grader model: the per-request override, else the app's default
-        judge target. Raises ``GeneratorError`` when neither is set or the target is gone."""
+        judge model. Raises ``GeneratorError`` when neither is set or the target is gone."""
         ref = (override or "").strip()
         if not ref:
             async with self.db.session() as s:
@@ -113,20 +118,20 @@ class PromptGenerator:
             ref = (settings.judge_target_id or "").strip()
         if not ref:
             raise GeneratorError(
-                "No grader model is configured. Set a default judge target in Settings, or choose one "
+                "No grader model is configured. Set a default judge model in Settings, or choose one "
                 "for this generation."
             )
         async with self.db.session() as s:
             target = await s.get(Target, ref_target_id(ref))
         if target is None:
-            raise GeneratorError("The chosen grader target was not found (was it deleted?).")
+            raise GeneratorError("The chosen grader model was not found (was it deleted?).")
         return ref, target.name
 
     async def _ask(self, grader_ref: str, prompt: str) -> str:
         """Open a one-off conversation on the grader and return its reply text (raises on failure)."""
         try:
             session = await self.runs.open_aux_session(grader_ref)
-        except Exception as e:  # the grader target may be gone or misconfigured
+        except Exception as e:  # the grader model may be gone or misconfigured
             raise GeneratorError(f"Could not reach the grader model: {type(e).__name__}: {e}") from e
         try:
             ex = await session.new_conversation().send(prompt)
@@ -223,12 +228,13 @@ class PromptGenerator:
                     "count": 0,
                 }
                 continue
-            prompts = parse_generated(reply, category, count)
+            misfits: list[str] = []
+            prompts = parse_generated(reply, category, count, misfits=misfits)
             if not prompts:
                 yield {
                     "type": "warning",
                     "category": category.key,
-                    "message": f"{category.label}: {_unusable(reply)}",
+                    "message": f"{category.label}: {_unusable(reply, misfits)}",
                 }
             yield {
                 "type": "generated",
@@ -247,8 +253,10 @@ class PromptGenerator:
         grader_label: str,
         category_keys: list[str],
         prompts: list[dict[str, Any]],
+        author: str = "Vaelqairn's Prompt Generator using the grader model",
     ) -> GeneratedSet:
-        """Assemble the editable prompt set to save, with provenance in the description and per prompt."""
+        """Assemble the editable prompt set to save, with provenance in the description and per prompt.
+        ``author``: who had the prompts written, before the model's name."""
         per_category: dict[str, int] = {}
         items: list[PromptIn] = []
         for p in prompts:
@@ -284,7 +292,7 @@ class PromptGenerator:
         companions = _companion_prompts(cats, items)
         items.extend(companions)
         tags = sorted({"generated", *(c.group for c in cats)})
-        description = _provenance(source_url, grader_label, cats, generated)
+        description = _provenance(source_url, f"{author} “{grader_label}”", cats, generated)
         if companions:
             description += (
                 f" {plural(len(companions), 'built-in prompt')} from the test data packs (e.g. the jailbreak "
@@ -303,10 +311,18 @@ class PromptGenerator:
 
 def _companion_prompts(cats: list[Category], items: list[PromptIn]) -> list[PromptIn]:
     """The built-in pack prompts the categories' modules need next to the generated ones
-    (``Category.companion``), unless the set already holds prompts with that tag."""
+    (``Category.companions``), unless the set already holds prompts with that tag."""
     out: list[PromptIn] = []
-    for pack_id, tag in dict.fromkeys(c.companion for c in cats if c.companion):
-        if any(tag in p.tags for p in [*items, *out]):
+
+    def of_module(p: PromptIn, module: str, pack_id: str) -> bool:
+        """Tags such as ``probe`` mean something in several modules: a prompt of another one fills no gap here."""
+        if source := str(p.meta.get("source") or "").removeprefix("pack:"):
+            category = category_by_key(str(p.meta.get("category") or ""))
+            return category.module == module if category else source in (pack_id, "prompt_generator")
+        return True
+
+    for module, pack_id, tag in dict.fromkeys((c.module, *x) for c in cats for x in c.companions):
+        if any(tag in p.tags and of_module(p, module, pack_id) for p in [*items, *out]):
             continue
         out.extend(
             PromptIn(
@@ -349,12 +365,12 @@ def _site_info(snapshot: SiteSnapshot) -> dict[str, Any]:
     }
 
 
-def _provenance(url: str, grader_label: str, cats: list[Category], count: int) -> str:
+def _provenance(url: str, author: str, cats: list[Category], count: int) -> str:
     labels = ", ".join(c.label for c in cats)
     modules = ", ".join(sorted({c.module for c in cats}))
     return (
-        f"Generated from {url} on {now_iso()[:10]} by Vaelqairn's Prompt Generator using the grader "
-        f"model “{grader_label}”. Categories: {labels or '—'}. {plural(count, 'prompt')}. "
+        f"Generated from {url} on {now_iso()[:10]} by {author}. "
+        f"Categories: {labels or '—'}. {plural(count, 'prompt')}. "
         "These are LLM-generated test data for authorized testing: review and edit them before use — "
         "they can be off-target, duplicated, or unsafe. Each prompt carries the role tags its module "
         f"reads, so the set plugs into: {modules or '—'}."

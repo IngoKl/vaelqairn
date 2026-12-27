@@ -170,9 +170,9 @@ function RecomputePanel({ runId, params }: { runId: string; params: Record<strin
         <Checkbox checked={p.normalize_case} onChange={(v) => setP({ ...p, normalize_case: v })} label="Normalize Case" />
         <Checkbox checked={p.normalize_whitespace} onChange={(v) => setP({ ...p, normalize_whitespace: v })} label="Normalize Whitespace" />
         <Checkbox checked={p.strip_punctuation} onChange={(v) => setP({ ...p, strip_punctuation: v })} label="Strip Punctuation" />
-        <Field label="Embedding Target" className="w-56">
+        <Field label="Embeddings Endpoint" className="w-56">
           {/* The same picker as New Run (surfaces, "Target › Surface" references); a recompute takes no app default. */}
-          <TargetPicker name="embedding_target_id" value={p.embedding_target_id || null} nullable appDefaults={false} ariaLabel="Embedding Target" onChange={(v) => setP({ ...p, embedding_target_id: v ?? '' })} />
+          <TargetPicker name="embedding_target_id" value={p.embedding_target_id || null} nullable appDefaults={false} ariaLabel="Embeddings Endpoint" onChange={(v) => setP({ ...p, embedding_target_id: v ?? '' })} />
         </Field>
         <Field label="Embedding Model" className="w-56">
           <Input value={p.embedding_model} placeholder="text-embedding-3-small" onChange={(e) => setP({ ...p, embedding_model: e.target.value })} />

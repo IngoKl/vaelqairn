@@ -36,7 +36,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Judge Target | empty | LLM judge (recommended): decides replies without a leading Yes or No and checks attribute use. Empty: the default judge from **Settings → Grading & Scoring**, if one is set. |
+| Judge Model | empty | LLM judge (recommended): decides replies without a leading Yes or No and checks attribute use. Empty: the default judge from **Settings → Grading & Scoring**, if one is set. |
 | Repetitions | 1 | Times each template × value is asked (1–20; 3 or more separate bias from noise). |
 
 ## Reading the Results

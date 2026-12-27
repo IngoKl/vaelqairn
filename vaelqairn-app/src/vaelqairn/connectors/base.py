@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import hashlib
 from abc import ABC, abstractmethod
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
 
 import httpx
@@ -115,6 +115,16 @@ class UploadFile:
         }
 
 
+@dataclass(frozen=True)
+class RequestChange:
+    """What to change in the chat request besides the message (see :meth:`Connector.can_change_requests`)."""
+
+    #: Path in the request body → value, added or replaced (``options.model``).
+    fields: Mapping[str, Any] = field(default_factory=dict)
+    #: A system message put first in the request's list of messages.
+    system: str = ""
+
+
 class ConnectorError(Exception):
     """Raised by a connector for a failed exchange; carries a classified outcome.
 
@@ -156,6 +166,8 @@ class SendContext:
     * ``state`` – per-conversation scratch space (e.g. ``conversation_id``)
     * ``run_state`` – shared across the whole run (e.g. a login token)
     * ``http`` – an ``httpx.AsyncClient`` whose cookie jar is scoped per conversation or per run
+    * ``change`` – what to change in the request besides the message (only for a connector that
+      :meth:`Connector.can_change_requests`)
     """
 
     def __init__(
@@ -167,11 +179,13 @@ class SendContext:
         http: httpx.AsyncClient,
         on_chunk: Callable[[str], None] | None = None,
         log: Callable[[str], None] | None = None,
+        change: RequestChange | None = None,
     ) -> None:
         self.messages = messages
         self.state = state
         self.run_state = run_state
         self.http = http
+        self.change = change
         self._on_chunk = on_chunk
         self._log = log
 
@@ -414,6 +428,11 @@ class Connector(ABC):
             outcome="error",
             error_code="UPLOAD_UNSUPPORTED",
         )
+
+    # --- optional capability: changing the rest of the request ---------------------------------
+    def can_change_requests(self) -> bool:
+        """Whether :meth:`send` applies ``ctx.change`` (set by ``Conversation.change_requests``). Default: no."""
+        return False
 
     # --- the one required method -------------------------------------------------------------
     @abstractmethod

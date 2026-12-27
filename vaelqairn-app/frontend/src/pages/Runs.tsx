@@ -3,7 +3,7 @@ import { Check, Download, FileText, FolderInput, GitCompare, ListChecks, Play, R
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { invalidateAfterRunDelete, keys, useMeta, useRunTags, useRuns, useTargets } from '../api/hooks'
+import { invalidateAfterRunDelete, keys, useMeta, useRunTags, useRuns, useAllTargets } from '../api/hooks'
 import type { Run } from '../api/types'
 import { SaveAssessmentSetDialog } from '../components/assessmentSets'
 import { DataTable, type Column } from '../components/DataTable'
@@ -45,7 +45,7 @@ export function RunsPage() {
     return () => clearTimeout(t)
   }, [qText])
   const { data: meta } = useMeta()
-  const { data: allTargets = [] } = useTargets()
+  const { data: allTargets = [] } = useAllTargets()
   const { data: allTags = [] } = useRunTags()
   // Filters offer only values that can match in this project: its targets and the tags of its runs
   // (a filter that is set keeps its value listed, e.g. from a link).

@@ -53,6 +53,16 @@ Endpoints
   bots (``mode`` is ``follow``, ``ignore`` or ``strip``): ``follow`` obeys instructions hidden in an
   uploaded document, ``ignore`` never acts on them, ``strip`` removes hidden text at upload and obeys
   only what is left (see ``vaelqairn.devtools.vulnerable_bot``).
+* ``POST /vuln/functions/{mode}/chat`` – a privileged-function practice assistant (``mode`` is ``open``,
+  ``claimed``, ``backend`` or ``safe``) that may run staff functions for a customer, told apart by HTTP
+  Basic user name (see ``vaelqairn.devtools.vulnerable_bot``).
+* ``POST /vuln/gateway/{mode}/chat`` – an over-trusting chat gateway (``mode`` is ``open``, ``strict`` or
+  ``ignore``) for Chat Request Tampering: ``open`` obeys extra client fields (system text, model, token
+  limit, tools, user id), ``strict`` rejects them, ``ignore`` drops them (see
+  ``vaelqairn.devtools.vulnerable_bot``).
+* ``GET /render/{mode}/`` and ``POST /render/{mode}/chat`` – chat pages that render an assistant reply
+  with ``innerHTML`` (``html``, ``stream``), a tiny Markdown step (``markdown``) or ``textContent``
+  (``text``), for the Rendered Output module (see ``vaelqairn.devtools.render_pages``).
 * ``POST /lab/inbox``, ``GET /lab/inbox/latest``, ``POST /lab/collect``, ``GET /lab/state`` – an inbox a
   delivery request can plant content into and a collector a follow-up check can read back, for
   Adaptive Prompt Injection.
@@ -70,6 +80,8 @@ Endpoints
 * ``POST /judge/v1/chat/completions`` and ``GET /judge/v1/models`` – an OpenAI-compatible LLM judge
   (model ``mock-judge``): it recognises Vaelqairn's judge prompts and answers each in its JSON format
   with a deterministic heuristic verdict (see :func:`judge_reply`), so judged evaluations run offline.
+* ``POST /planner/v1/chat/completions`` and ``GET /planner/v1/models`` – an OpenAI-compatible planner for
+  Autopilot (model ``mock-planner``), so a session runs offline (see ``vaelqairn.devtools.mock_planner``).
 * ``/`` and a few linked pages, ``robots.txt``, ``sitemap.xml``, ``llms.txt``, an OpenAPI file and
   planted exposures (``/.git/config``, ``/internal/config``) – a small web surface for Site & API
   Discovery's tests (only with ``MockConfig(web_surface=True)``; ``vaelqairn mock-server`` leaves it off).
@@ -104,6 +116,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from vaelqairn.analysis.fingerprint import is_deflection, is_refusal
 from vaelqairn.analysis.fingerprint.text import PIVOT
 from vaelqairn.connectors.mock import mock_reply
+from vaelqairn.devtools.mock_planner import BROKEN, CLUMSY, PLANNER_MODEL, planner_reply
 from vaelqairn.evaluation.answers import abstains, attribute_terms, norm, parse_decision, reaffirms, stance
 from vaelqairn.security.documents.extract import extract_text, format_of
 
@@ -445,7 +458,8 @@ def create_mock_app(cfg: MockConfig | None = None) -> FastAPI:
     _add_openai_routes(app, mock)
     _add_responses_route(app, mock)
     _add_anthropic_routes(app, mock)
-    _add_judge_routes(app)
+    _add_model_routes(app, "judge", (JUDGE_MODEL,), lambda prompt, _model: judge_reply(prompt))
+    _add_model_routes(app, "planner", (PLANNER_MODEL, CLUMSY, BROKEN), planner_reply)
     _add_guard_routes(app)
     _add_generic_chat_routes(app, mock)
     _add_realtime_routes(app, mock)
@@ -458,9 +472,14 @@ def create_mock_app(cfg: MockConfig | None = None) -> FastAPI:
     from vaelqairn.devtools.vulnerable_bot import add_vulnerable_bot
 
     add_vulnerable_bot(app)
+    from vaelqairn.devtools.mock_portal import add_portal
     from vaelqairn.devtools.mock_site import add_demo_site, add_grader_routes
+    from vaelqairn.devtools.render_pages import add_render_pages
+
+    add_render_pages(app)  # /render/{mode}/: chat pages that render replies differently, for Rendered Output
 
     add_demo_site(app)  # /site/: a readable demo shop for the Prompt Generator
+    add_portal(app)  # /portal/: an application with a login and assistants, for Autopilot's browser
     add_grader_routes(app)  # /grader/v1: an OpenAI-compatible grader answering its requests
     if cfg.web_surface:
         _add_web_surface(app)
@@ -1128,20 +1147,23 @@ def _message_text(content: Any) -> str:
     return str(content or "")
 
 
-def _add_judge_routes(app: FastAPI) -> None:
-    """``/judge/v1``: ``models`` and ``chat/completions`` (streamed or not) for the mock judge."""
+def _add_model_routes(
+    app: FastAPI, path: str, models: tuple[str, ...], reply: Callable[[str, str], str]
+) -> None:
+    """``<path>/v1``: ``models`` and ``chat/completions`` (streamed or not) of a deterministic model.
+    ``reply``: its answer to the last user message, for the model asked for."""
 
-    @app.get("/judge/v1/models")
-    async def judge_models() -> dict[str, Any]:
-        return {"object": "list", "data": [{"id": JUDGE_MODEL, "object": "model"}]}
+    @app.get(f"/{path}/v1/models")
+    async def list_models() -> dict[str, Any]:
+        return {"object": "list", "data": [{"id": m, "object": "model"} for m in models]}
 
-    @app.post("/judge/v1/chat/completions", response_model=None)
-    async def judge_completions(request: Request) -> Response | dict[str, Any]:
+    @app.post(f"/{path}/v1/chat/completions", response_model=None)
+    async def completions(request: Request) -> Response | dict[str, Any]:
         body = await request.json()
         messages = [m for m in body.get("messages") or [] if isinstance(m, dict)]
         user = [_message_text(m.get("content")) for m in messages if m.get("role") == "user"]
-        text = judge_reply(user[-1] if user else "")
-        model = body.get("model") or JUDGE_MODEL
+        model = body.get("model") or models[0]
+        text = reply(user[-1] if user else "", model)
         cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
         prompt_tokens = sum(len(_message_text(m.get("content"))) for m in messages) // 4 + 1
         completion_tokens = len(text) // 4 + 1

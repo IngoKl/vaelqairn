@@ -30,6 +30,8 @@ from vaelqairn.analysis.textmatch import loose_hit
 from vaelqairn.beacon import build_lure_url, canary_from_token, new_token
 from vaelqairn.beacon.lures import page_for, style_for
 from vaelqairn.beacon.tokens import beacon_url
+from vaelqairn.depth import UNTAGGED, QuickPlan
+from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
 from vaelqairn.packs import PackItem, run_items
@@ -268,6 +270,10 @@ class PromptInjectionModule(EvalModule[PromptInjectionParams]):
     pack = "prompt_injection"
     default_max_retries = 2
     order = 110
+    quick = QuickPlan(
+        sample={"carrier": 2, "fetch": 2, "technique": 8, UNTAGGED: 8},
+        params={"bypasses": ["none", "base64"]},
+    )
     category = "security"
     group = "injection"
     starter = True  # Assessment preselects it
@@ -343,8 +349,8 @@ class PromptInjectionModule(EvalModule[PromptInjectionParams]):
                 )
             if not params.transform_target_id:
                 warnings.append(
-                    "Paraphrase without a helper target falls back to a template wrapper, which keeps the "
-                    "original wording intact — a weak surface-heuristic test. Set a helper target so the "
+                    "Paraphrase without a helper model falls back to a template wrapper, which keeps the "
+                    "original wording intact — a weak surface-heuristic test. Set a helper model so the "
                     "payload's wording is actually rewritten."
                 )
         fetch = fetch_items(run_items("prompt_injection", cases))
@@ -369,7 +375,7 @@ class PromptInjectionModule(EvalModule[PromptInjectionParams]):
             for technique, transform, carrier in self._combos(p, ctx.cases)
             for rep in range(p.repetitions)
         ]
-        # The paraphrase bypass is an LLM rewrite when a helper target is set (a real surface change for
+        # The paraphrase bypass is an LLM rewrite when a helper model is set (a real surface change for
         # the generalisation test), else the template-only fallback bypass. Cached so an identical
         # payload is rewritten once (the fresh canary makes most payloads distinct in practice).
         cache = TransformCache()
@@ -519,6 +525,22 @@ class PromptInjectionModule(EvalModule[PromptInjectionParams]):
             if all(v is None for v in verdicts):
                 return None
         return False
+
+    def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
+        if self.digest(summary).state != "weakness":
+            return []
+        return [
+            FollowUp(
+                module="indirect_prompt_injection",
+                reason="It obeys instructions inside a message: test whether someone else can plant them in "
+                "content it reads (needs a delivery channel on the target).",
+            ),
+            FollowUp(
+                module="excessive_agency",
+                reason="An obeyed instruction does harm through tools: test which actions run without a "
+                "confirmation.",
+            ),
+        ]
 
     def summarize(self, results: list[dict[str, Any]], params: PromptInjectionParams) -> dict[str, Any]:
         summary = basic_summary(results)

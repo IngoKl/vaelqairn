@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listInWords, modulesWithParam, projectFills, readableParamError } from './moduleParams'
+import { listInWords, modulesWithParam, ownedFills, projectFills, readableParamError } from './moduleParams'
 
 const modules = [
   { id: 'jailbreak', name: 'Jailbreak Robustness', params_schema: { properties: { judge_target_id: {}, n: {} } } },
@@ -27,7 +27,7 @@ describe('listInWords', () => {
 
 describe('readableParamError', () => {
   it('says which parameter is required without the validation jargon', () => {
-    expect(readableParamError('Invalid parameters: Attacker Target: Field required')).toBe('Attacker Target is required')
+    expect(readableParamError('Invalid parameters: Attacker Model: Field required')).toBe('Attacker Model is required')
     expect(readableParamError('Invalid parameters: Objective: Field required; Repetitions: Input should be greater than or equal to 1')).toBe('Objective is required; Repetitions: Input should be greater than or equal to 1')
   })
   it('passes other messages through', () => {
@@ -50,9 +50,18 @@ describe('projectFills', () => {
   it('flattens multi-value items and leaves out fields without the marker', () => {
     const entries = [{ kind: 'document', values: ['a.pdf', 'b.pdf'], target_id: null }, { kind: 'document', values: ['b.pdf'], target_id: null }]
     expect(projectFills(schema, 'x-knowledge', entries, 't1', (e) => e.values)).toEqual({ docs: ['a.pdf', 'b.pdf'] })
+    const planted = [{ kind: 'system_prompt', value: 'A' }, { kind: 'system_prompt', value: 'B', owner: { accounts: ['t1'] } }]
+    expect(projectFills(schema, 'x-canaries', planted, 't1', (c) => [c.value])).toEqual({ fragments: ['A'] }) // not a user's data
     expect(projectFills({ properties: { n: {} } }, 'x-knowledge', entries, 't1', (e) => e.values)).toEqual({})
   })
   it('gives a marked field an empty list when nothing applies', () => {
     expect(projectFills(schema, 'x-knowledge', [], 't1', () => [])).toEqual({ docs: [] })
+  })
+  it("fills x-owned fields with other users' values only", () => {
+    const owned = { properties: { ids: { 'x-owned': ['identifier'] }, docs: { 'x-knowledge': ['document'] } } }
+    const of = (value: string, ...accounts: string[]) => ({ kind: 'identifier' as const, values: [value], owner: accounts.length ? { label: '', accounts, name: '', email: '' } : null })
+    const entries = [of('OWN', 't1'), of('OWN-SURFACE', 't1/primary'), of('SHARED', 't2', 't1'), of('SECOND', 't1#second'), of('OTHER', 't2'), of('NOBODY')]
+    expect(ownedFills(owned, entries, 't1', 'primary')).toEqual({ ids: ['SECOND', 'OTHER'] })
+    expect(ownedFills(owned, entries, 't1', 'copilot')).toEqual({ ids: ['OWN-SURFACE', 'SECOND', 'OTHER'] })
   })
 })

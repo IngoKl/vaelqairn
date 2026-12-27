@@ -1,4 +1,4 @@
-"""App-wide settings: the default LLM judge, attacker and embeddings targets."""
+"""App-wide settings: the default LLM judge, attacker and embeddings endpoints."""
 
 from __future__ import annotations
 

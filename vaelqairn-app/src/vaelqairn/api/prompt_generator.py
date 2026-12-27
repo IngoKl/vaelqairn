@@ -32,7 +32,7 @@ class ProfileIn(BaseModel):
         ..., description="The target website to read (a bare host gets https://, one on this machine http://)"
     )
     grader_target_id: str | None = Field(
-        default=None, description="Grader model to use; empty = the default judge target in Settings"
+        default=None, description="Grader model to use; empty = the default judge model in Settings"
     )
     max_pages: int = Field(default=4, ge=1, le=8, description="Pages to fetch (home + same-origin links)")
 

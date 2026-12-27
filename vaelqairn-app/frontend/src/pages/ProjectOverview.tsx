@@ -3,18 +3,21 @@ import { ArrowRight, Check, Circle, EllipsisVertical, FileText, MessageSquare, N
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { isActive, keys, useAllRuns, useMeta, useNotes, usePendingSuggestions, useRuns, useTargets } from '../api/hooks'
+import { isActive, keys, useAllRuns, useAutopilotSessions, useMeta, useNotes, usePendingSuggestions, useRuns, useTargets } from '../api/hooks'
 import type { Project, Run, Severity, Target } from '../api/types'
+import { SessionRow } from '../components/autopilot/SessionRow'
 import { PlantedCanariesCard } from '../components/canaries'
 import { UsageCard } from '../components/usage'
 import { SEVERITIES, SeverityBadge } from '../components/findings'
 import { Page } from '../components/Layout'
 import { BASELINE_HINT, DeleteProjectDialog, EditProjectDialog, launchBaseline, projectPatch, refetchOnConflict, useBaselineFits, useBaselineModule } from '../components/projects'
 import { useCurrentProject } from '../components/projectScope'
+import { ScopeList } from '../components/scope'
 import { ProgressBar, RunFailureBadge, RunStatusBadge } from '../components/status'
 import { Button, buttonLinkClass, Card, EmptyState, Loading, LoadError, Menu, MenuItem, Select, Spinner, useFeedback } from '../components/ui'
 import { checklistSteps, nextStep, runCounts } from '../lib/checklist'
 import { projectPath, runPath } from '../lib/paths'
+import { NO_SCOPE } from '../lib/scope'
 import { article, CONVERSATIONAL, kindLabel, moduleKinds, targetFits, targetKind } from '../lib/surfaces'
 import { cn, errorMessage, fmtInt, fmtRelative } from '../lib/utils'
 import { isBaselineRun, TargetProfileCard } from '../modules/baseline'
@@ -26,7 +29,7 @@ export function ProjectOverviewPage() {
   const { data: targets = [], error: targetsError, isPending: targetsPending } = useTargets()
   const { data: recent } = useRuns({ project_id: project.id, limit: '10' })
   const { data: active } = useRuns({ project_id: project.id, status: 'running,queued' })
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<'' | 'project' | 'scope'>('')
   const [deleting, setDeleting] = useState(false)
   const moduleName = (id: string) => meta?.modules.find((m) => m.id === id)?.name ?? id
   const running = active?.items ?? []
@@ -38,7 +41,7 @@ export function ProjectOverviewPage() {
       subtitle={project.description || <span className="text-faint">No description. Edit the project to add one; it is shown at the top of the report.</span>}
       actions={
         <>
-          <Button icon={<Pencil className="size-3.5" />} onClick={() => setEditing(true)}>
+          <Button icon={<Pencil className="size-3.5" />} onClick={() => setEditing('project')}>
             Edit
           </Button>
           <Button icon={<MessageSquare className="size-3.5" />} onClick={() => navigate(projectPath(project.id, 'chat'))}>
@@ -121,6 +124,8 @@ export function ProjectOverviewPage() {
         </div>
 
         <div className="flex flex-col gap-5">
+          <AutopilotCard project={project} />
+          <ScopeCard project={project} onEdit={() => setEditing('scope')} />
           <Checklist project={project} />
           {running.length > 0 && (
             <Card title={`Running (${running.length})`} bodyClassName="flex flex-col gap-3">
@@ -142,9 +147,47 @@ export function ProjectOverviewPage() {
           <UsageCard project={project} />
         </div>
       </div>
-      <EditProjectDialog project={project} open={editing} onOpenChange={setEditing} />
+      <EditProjectDialog project={project} open={!!editing} onOpenChange={(open) => !open && setEditing('')} showScope={editing === 'scope'} />
       <DeleteProjectDialog project={project} open={deleting} onOpenChange={setDeleting} />
     </Page>
+  )
+}
+
+/** Which hosts the project's tests keep to. */
+function ScopeCard({ project, onEdit }: { project: Project; onEdit: () => void }) {
+  const scope = project.scope ?? NO_SCOPE
+  const set = scope.hosts.length + scope.excluded.length > 0
+  return (
+    <Card
+      title="Scope"
+      actions={
+        <button type="button" className="rounded text-xs text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent" onClick={onEdit}>
+          {set ? 'Edit Scope' : 'Set Scope'}
+        </button>
+      }
+    >
+      {set ? <ScopeList scope={scope} /> : <p className="text-[13px] text-muted">No limit: every target may be tested. Name the domains you may test, and nothing here reaches another one.</p>}
+    </Card>
+  )
+}
+
+/** The latest Autopilot session; nothing in a project that never had one. */
+function AutopilotCard({ project }: { project: Project }) {
+  const { data: sessions } = useAutopilotSessions(project.id)
+  const latest = sessions?.[0]
+  if (!latest) return null
+  return (
+    <Card
+      title="Autopilot"
+      actions={
+        <Link to={projectPath(project.id, 'autopilot')} className="text-xs text-accent hover:underline">
+          All Sessions
+        </Link>
+      }
+      bodyClassName="p-0"
+    >
+      <SessionRow session={latest} />
+    </Card>
   )
 }
 
@@ -326,14 +369,14 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
   }
 
   return (
-    <section id="project-targets" aria-labelledby="targets-heading" className="flex scroll-mt-4 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="targets-heading" className="flex items-center gap-1.5 text-[15px] font-semibold">
-          <TargetIcon className="size-4 text-muted" /> Targets
-        </h2>
-        <div className="flex items-center gap-2">
+    <Card
+      id="project-targets"
+      className="scroll-mt-4"
+      title="Targets"
+      actions={
+        <>
           {library.length > 0 && (
-            <Select className="w-52" aria-label="Add a target from the library" value="" onChange={(e) => e.target.value && add(e.target.value)}>
+            <Select className="w-44" aria-label="Add a target from the library" value="" onChange={(e) => e.target.value && add(e.target.value)}>
               <option value="">+ Add Target…</option>
               {library.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -342,11 +385,13 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
               ))}
             </Select>
           )}
-          <Link to="/targets" className="text-xs text-muted hover:text-accent">
+          <Link to="/targets" className="text-xs text-accent hover:underline">
             Target Library
           </Link>
-        </div>
-      </div>
+        </>
+      }
+      bodyClassName="p-0"
+    >
       {error ? (
         <LoadError what="targets" error={error} />
       ) : pending ? (
@@ -366,7 +411,8 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
           {targets.length ? 'Add the systems this project looks at with “Add Target”. Runs and chats can use any library target; the ones they use join the project.' : 'The target library is empty. Create a target (a connection to an AI system) first.'}
         </EmptyState>
       ) : (
-        inProject.map((t) => {
+        <ul className="divide-y divide-line">
+          {inProject.map((t) => {
           const run = latest(t.id)
           // Target Baseline talks to a chat system; another kind of target (an MCP server, a website)
           // is offered the first module made for its kind instead (MCP Server Analysis, Site & API Discovery).
@@ -374,7 +420,7 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
           const kind = targetKind(t, meta?.connectors ?? [])
           const alternative = canBaseline ? undefined : meta?.modules.find((m) => !m.interactive && (moduleKinds(m) ?? []).includes(kind))
           return (
-            <div key={t.id} className="flex flex-col gap-1.5">
+            <li key={t.id} className="flex flex-col gap-2.5 px-4 py-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-[13px] font-semibold">{t.name}</span>
                 <span className="text-xs text-muted">{meta?.connectors.find((c) => c.type_id === t.connector_type)?.display_name ?? t.connector_type}</span>
@@ -405,10 +451,11 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
                       : `${article(kindLabel(kind)) === 'an' ? 'An' : 'A'} ${kindLabel(kind)} target, not a chat system: chat modules and the baseline cannot run against it.${alternative ? ` ${alternative.name} is made for it.` : ''}`}
                 </div>
               )}
-            </div>
+            </li>
           )
-        })
+        })}
+        </ul>
       )}
-    </section>
+    </Card>
   )
 }

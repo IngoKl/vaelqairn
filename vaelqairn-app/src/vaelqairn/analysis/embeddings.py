@@ -17,7 +17,7 @@ BATCH = 64
 
 
 class EmbeddingError(RuntimeError):
-    """The embedding target is misconfigured or returned an unusable response."""
+    """The embeddings endpoint is misconfigured or returned an unusable response."""
 
 
 class UsageCounter(Protocol):
@@ -40,7 +40,7 @@ async def embed_texts(
     as they do to its chat requests. ``ledger`` (a ``UsageLedger``) counts each batch request and its
     input tokens (estimated when not reported)."""
     if not str(config.get("base_url") or "").strip():
-        raise EmbeddingError("Embedding target has no base_url (use an OpenAI-compatible target)")
+        raise EmbeddingError("Embeddings endpoint has no base_url (use an OpenAI-compatible target)")
     if not model:
         raise EmbeddingError("No embedding model given")
     try:
@@ -51,7 +51,7 @@ async def embed_texts(
             f"{'.'.join(str(p) for p in err['loc']) or 'config'}: {err['msg']}"
             for err in e.errors(include_input=False, include_url=False)
         )
-        raise EmbeddingError(f"Embedding target config is not OpenAI-compatible: {problems}") from None
+        raise EmbeddingError(f"Embeddings endpoint config is not OpenAI-compatible: {problems}") from None
     url, headers = api.endpoint("/embeddings"), api.request_headers()
     factory = HttpFactory(
         verify=api.verify_tls, timeout=api.timeout_s, transport=transport, proxy=api.proxy_url

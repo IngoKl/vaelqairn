@@ -73,6 +73,8 @@ class Surface:
     def effective_defaults(self, target_defaults: dict[str, Any] | None) -> dict[str, Any]:
         """The target's pacing defaults with this surface's overrides on top."""
         out = dict(target_defaults or {})
+        if not self.primary:  # what holds for the primary says nothing about another interface
+            out.pop("conversations", None)
         out.update({k: v for k, v in (self.defaults or {}).items() if v is not None})
         return out
 
@@ -325,6 +327,22 @@ def ref_target_id(ref: str) -> str:
     return parse_ref(ref)[0]
 
 
+def account_ref(target_id: str, surface_id: str, account: str = "primary") -> str:
+    """Who an exchange was sent as: ``"<target id>/<surface id>"``, with ``#second`` for the surface's second
+    account and ``#anonymous`` for a client that did not log in (``meta.identity.ref`` of a result)."""
+    return f"{target_id}/{surface_id}" + ("" if account == "primary" else f"#{account}")
+
+
+def same_account(ref: str, sent_as: str) -> bool:
+    """Whether an exchange sent as ``sent_as`` (:func:`account_ref`) belongs to the account ``ref`` names. A
+    ``ref`` without a surface means the account on any surface of the target."""
+    head, _, account = ref.partition("#")
+    tid, _, sid = head.partition("/")
+    sent_head, _, sent_account = sent_as.partition("#")
+    sent_tid, _, sent_sid = sent_head.partition("/")
+    return tid == sent_tid and account == sent_account and sid in ("", sent_sid)
+
+
 # --- writing -------------------------------------------------------------------------------------
 def write_surfaces(target: Any, surfaces: Sequence[Surface]) -> None:
     """Store ``surfaces`` (exactly one primary; derived ones are dropped): the primary's content goes
@@ -343,6 +361,29 @@ def write_surfaces(target: Any, surfaces: Sequence[Surface]) -> None:
     target.surfaces = [p.stored(), *(s.stored() for s in stored if not s.primary)]
 
 
+def set_conversations(target: Any, surface_id: str, handling: str) -> None:
+    """Note on the surface how it keeps conversations (the primary's goes to the target's defaults, where the
+    editor shows it)."""
+    stored = stored_surfaces(target)
+    if stored[0].id == surface_id:
+        target.defaults = {**(target.defaults or {}), "conversations": handling}
+        stored = [
+            replace(s, defaults=_without(s.defaults, "conversations")) if s.primary else s for s in stored
+        ]
+    else:
+        stored = [
+            replace(s, defaults={**(s.defaults or {}), "conversations": handling})
+            if s.id == surface_id
+            else s
+            for s in stored
+        ]
+    write_surfaces(target, stored)
+
+
+def _without(d: dict[str, Any] | None, key: str) -> dict[str, Any] | None:
+    return {k: v for k, v in (d or {}).items() if k != key} or None
+
+
 def make_primary(target: Any, surface_id: str) -> Surface:
     """Make a stored surface the primary (ids stay with their surfaces, so runs keep their meaning)."""
     stored = stored_surfaces(target)
@@ -351,5 +392,15 @@ def make_primary(target: Any, surface_id: str) -> Surface:
         raise SurfaceError("Surface not found (a derived surface must be copied to a surface first)")
     if hit.primary:
         return hit
-    write_surfaces(target, [replace(s, primary=s.id == surface_id) for s in stored])
+    # How conversations are kept belongs to the surface, not to the target: it moves with the role.
+    kept, own = (target.defaults or {}).get("conversations"), (hit.defaults or {}).get("conversations")
+    moved = []
+    for s in stored:
+        defaults = _without(s.defaults, "conversations") if s.primary or s is hit else s.defaults
+        if s.primary and kept:
+            defaults = {**(defaults or {}), "conversations": kept}
+        moved.append(replace(s, primary=s.id == surface_id, defaults=defaults))
+    if kept or own:
+        target.defaults = {**(target.defaults or {}), "conversations": own}
+    write_surfaces(target, moved)
     return replace(hit, primary=True)

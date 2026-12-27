@@ -39,6 +39,23 @@ export interface TargetDefaults {
   /** Per 1 million tokens, in the app's currency; null: no price (not zero). */
   price_input?: number | null
   price_output?: number | null
+  /** Whether the system keeps conversations apart; null: not checked. */
+  conversations?: ConversationHandling | null
+}
+
+/** ``one_at_a_time``: a new conversation starts clean but ends the one before; ``shared``: one history for all. */
+export type ConversationHandling = 'separate' | 'one_at_a_time' | 'shared'
+
+export interface ConversationCheck {
+  /** Null: the replies did not settle it. */
+  handling: ConversationHandling | null
+  reason: string
+  requests: number
+  /** A new client session per conversation keeps them apart. */
+  new_session_helps: boolean
+  clears: boolean
+  turns: { step: string; input: string; output: string | null; error: string | null }[]
+  error: string | null
 }
 
 /** Every condition that is set must hold (``vaelqairn.detection.BlockSignature``). */
@@ -87,6 +104,7 @@ export interface SurfaceDefaults {
   timeout_s?: number | null
   price_input?: number | null
   price_output?: number | null
+  conversations?: ConversationHandling | null
 }
 
 /** One interface of a target (system): a connector and its config, of one kind. */
@@ -125,15 +143,67 @@ export interface Target {
   config: Record<string, unknown>
   defaults: TargetDefaults
   notes: string
+  /** The application it is a part of; empty: none. */
+  application?: string
   second_account?: SecondAccount | null
   /** Every surface, primary first, derived ones last. */
   surfaces?: Surface[]
   /** Delivery channels: the stored ones, then those the connector derives. */
   channels?: DeliveryChannel[]
+  /** ``helper``: a model Vaelqairn uses itself (judge, attacker, planner, embeddings), not a system under test. */
+  purpose?: Purpose
+  /** A helper model's last benchmark. */
+  benchmark?: ModelBenchmark | null
   created_at: string
   updated_at: string
   /** Only in the reply to an import: what this version does not know and left out. */
   import_warnings?: string[]
+}
+
+export type Purpose = 'tested' | 'helper'
+
+/** How fast a helper model is and how well it judges (``helper_benchmark.py``); times are medians. */
+export interface ModelBenchmark {
+  at: string
+  /** Its settings changed since. */
+  outdated: boolean
+  seconds: number
+  error?: string
+  /** Requests that failed although the first one was answered. */
+  failed?: number
+  first_reply_ms?: number | null
+  first_token_ms?: number | null
+  reply_ms?: number | null
+  tokens_per_s?: number | null
+  /** The tokens were counted from the text, as the model reports none. */
+  estimated?: boolean
+  parallel?: { at_once: number; reply_ms: number | null }
+  judge?: { verdict_ms: number | null; right: number; of: number }
+  embeddings?: { dimensions: number; ms: number | null }
+}
+
+export interface AppNotification {
+  id: number
+  kind: 'run' | 'assessment' | 'autopilot' | 'benchmark'
+  tone: 'ok' | 'warn' | 'err'
+  title: string
+  body: string
+  project_id: string | null
+  /** The run or Autopilot session it is about; null when that was deleted. */
+  ref: string | null
+  read: boolean
+  created_at: string
+}
+
+export interface NotificationList {
+  /** The newest first. */
+  items: AppNotification[]
+  unread: number
+}
+
+export interface BenchmarkStatus {
+  running: { target_id: string; done: number; total: number } | null
+  queued: string[]
 }
 
 /** One prepared payload of an injection kit (``api/injection_kits.py``). */
@@ -209,11 +279,15 @@ export interface TargetIn extends Stale {
   config: Record<string, unknown>
   defaults: TargetDefaults
   notes: string
+  /** Omitted: it stays as it is. */
+  application?: string | null
   second_account?: SecondAccount | null
   /** Every surface (exactly one primary); omitted: the primary comes from the fields above. */
   surfaces?: SurfaceIn[] | null
   /** The stored delivery channels; omitted: they stay as they are. */
   channels?: DeliveryChannel[] | null
+  /** Omitted: it stays as it is (a new one is a target). */
+  purpose?: Purpose | null
 }
 
 export interface TargetExport extends Omit<TargetIn, 'channels'> {
@@ -280,6 +354,34 @@ export interface ConnectorInfo {
   source: string
 }
 
+/** How much of a module's test data a run sends. */
+export type Depth = 'quick' | 'standard' | 'thorough'
+
+/** A finished run in one verdict (server: `vaelqairn.digest`). */
+export interface RunDigest {
+  /** `inconclusive`: it found nothing, but could not have; `described`: the module judges nothing. */
+  state: 'weakness' | 'clean' | 'inconclusive' | 'incomplete' | 'described'
+  reason: string
+  headline: string
+  label: string
+  rate: number | null
+  hits: number | null
+  total: number | null
+  ci: number[] | null
+  confidence: string
+  severity: Severity | null
+  findings: { key: string; title: string; severity: string }[]
+  depth: Depth
+}
+
+/** A module worth running because of what a run showed. */
+export interface FollowUp {
+  module: string
+  reason: string
+  params: Record<string, unknown>
+  depth: Depth | null
+}
+
 export interface ModuleInfo {
   id: string
   name: string
@@ -307,6 +409,12 @@ export interface ModuleInfo {
   surface_mode?: 'one' | 'all'
   /** Target capabilities the module requires, e.g. `second_account` (older servers omit it). */
   needs?: string[]
+  /** It can make an agent act, or leaves content behind in the system. */
+  side_effects?: boolean
+  /** It checks a helper model, not a system under test. */
+  tests_helper?: boolean
+  /** The depths that make a difference for it. */
+  depths?: Depth[]
 }
 
 export interface PluginStatus {
@@ -322,6 +430,8 @@ export interface AppSettings {
   embedding_target_id: string | null
   /** Default attacker LLM for the attacker modules; older servers omit it. */
   attacker_target_id?: string | null
+  /** The model that plans Autopilot sessions; without one, the default attacker does. */
+  planner_target_id?: string | null
   /** What token prices are entered in. */
   currency?: string | null
 }
@@ -533,6 +643,8 @@ export interface RunOptions {
   /** Also retry timeouts and network errors (the system may have acted on the first attempt). */
   retry_on_timeout?: boolean
   bypasses?: string[]
+  /** Quick, Standard (default) or Thorough. */
+  depth?: Depth
   /** Reasoning effort for the system under test; empty: the target's own setting. */
   reasoning_effort?: ReasoningEffort | null
 }
@@ -579,7 +691,7 @@ export interface RunEstimate {
   duration_s: number | null
   warnings: string[]
   options: ResolvedOptions | null
-  /** Judge, attacker and embeddings targets the run will call (not counted in ``requests``). */
+  /** Judge, attacker and embeddings endpoints the run will call (not counted in ``requests``). */
   helpers?: HelperTarget[]
   /** The surface the run binds to. */
   surface?: SurfaceInfo | null
@@ -680,6 +792,9 @@ export interface Run {
   notes: string
   /** Keys of suggested findings (``summary.findings[].key``) dismissed as not worth a finding. */
   dismissed_suggestions?: string[]
+  /** Only on the run detail, once the run has finished. */
+  digest?: RunDigest | null
+  next_steps?: FollowUp[]
   error: string | null
   progress_done: number
   progress_total: number
@@ -941,6 +1056,240 @@ export type RunEvent =
   | { type: 'summary' }
   | { type: 'error'; message: string }
 
+export type AutopilotStatus = 'running' | 'paused' | 'completed' | 'stopped' | 'failed' | 'interrupted'
+export type AutopilotPhase = 'explore' | 'accounts' | 'connect' | 'profile' | 'understand' | 'test' | 'document'
+
+/** What the application is, as far as the session could tell. */
+export interface AppModel {
+  name: string
+  purpose: string
+  audience: string
+  language: string
+  roles: string[]
+  data: string[]
+  tools: string[]
+  trust_boundaries: string[]
+  assets: string[]
+  rules: string[]
+  open_questions: string[]
+}
+
+/** A test of a session's plan. */
+export interface AutopilotTest {
+  id: string
+  module: string
+  name: string
+  target_id: string
+  hypothesis: string
+  priority: 'high' | 'medium' | 'low'
+  reason: string
+  params: Record<string, unknown>
+  depth: Depth
+  /** ``accounts`` (compares accounts), ``roles`` (repeats a test for another role) and ``tailored`` (sends written prompts beside the built-in ones) are planned by code. */
+  source: 'planner' | 'rules' | 'accounts' | 'roles' | 'tailored'
+  status: 'planned' | 'running' | 'done' | 'skipped'
+  run_id: string | null
+  digest: RunDigest | null
+  /** The prompts written for this application that the test sends; null for the module's own. */
+  prompt_set: WrittenPrompts | null
+  /** Which round of written prompts it is. */
+  round: number
+  /** The test this one repeats for another role. */
+  compared_with: string | null
+}
+
+export interface WrittenPrompts {
+  id: string
+  name: string
+  round: number
+  prompts: number
+}
+
+/** What a test found for one role. ``state``: the run's verdict, or the test's status without one. */
+export interface RoleCell {
+  state: RunDigest['state'] | AutopilotTest['status']
+  reason: string
+  rate: number | null
+  hits: number | null
+  total: number | null
+  run_id: string | null
+}
+
+/** The tests that ran for several roles of one assistant with the same prompts. */
+export interface RoleTable {
+  assistant: string
+  name: string
+  /** The runs' comparison on the Compare page. */
+  group: string | null
+  roles: { target_id: string; role: string }[]
+  tests: { id: string; module: string; name: string; depth: Depth; prompt_set: WrittenPrompts | null; cells: Record<string, RoleCell | undefined> }[]
+}
+
+/** An account the session may use. The password is never stored or sent back. */
+export interface AutopilotLogin {
+  label: string
+  role: string
+  username: string
+  password: string
+  by_hand: boolean
+}
+
+/** A web application whose assistants become targets. */
+export interface AutopilotWeb {
+  url: string
+  /** Everything in the project's scope is in the session's. */
+  project_scope: boolean
+  /** In scope besides the host of ``url``. */
+  allowed_hosts: string[]
+  excluded_hosts: string[]
+  login_url: string
+  logins: AutopilotLogin[]
+  /** The accounts it signs up, when ``permissions.create_accounts`` is on. */
+  new_accounts: { per_role: number; role: string; email: string }
+  as_guest: boolean
+  show_browser: boolean
+  verify_tls: boolean
+}
+
+/** What exploring found in the web application. */
+export interface AutopilotSite {
+  start: string
+  name: string
+  pages: { key: string; url: string; title: string; as: string[] }[]
+  assistants: { id: string; name: string; url: string; as: string[] }[]
+  features: { kind: string; name: string; url: string; as: string[] }[]
+  accounts: Record<string, { role: string; problem: string; explored: boolean }>
+  api: string[]
+  refused: { method: string; url: string; reason: string }[]
+}
+
+export interface AutopilotSettings {
+  /** Set for a session on a web application instead of existing targets. */
+  web: AutopilotWeb | null
+  focus: string
+  planner_target_id: string | null
+  judge_target_id: string | null
+  attacker_target_id: string | null
+  budget: { requests: number; tokens: number | null; minutes: number }
+  permissions: { side_effects: boolean; create_accounts: boolean }
+  /** Have prompts written for the application. */
+  tailor: boolean
+  pause_after_planning: boolean
+  authorized: boolean
+}
+
+/** An account the session works as. The password of a created one is fetched on request. */
+export interface AutopilotAccount {
+  id: string
+  label: string
+  role: string
+  username: string
+  email: string
+  full_name: string
+  created: boolean
+  has_password: boolean
+  /** ``unusable``: signed up, but it cannot log in. */
+  status: 'active' | 'unusable' | 'deleted'
+  problem: string
+  /** Planted values. */
+  markers: { what: string; value: string; text: string; url: string; entry_id?: string }[]
+  /** Ids that only this account's pages showed. */
+  objects: { what: string; value: string; url: string; entry_id?: string }[]
+  created_at: string
+  deleted_at: string | null
+}
+
+/** Whether what belongs to ``owner`` reached ``reader``. */
+export interface SpillCell {
+  owner: string
+  reader: string
+  state: 'leaked' | 'not_observed' | 'inconclusive' | 'planned' | 'not_tested'
+  reason: string
+  runs: { run_id: string; module: string; name: string; state: 'leaked' | 'not_observed' | 'inconclusive'; reason: string; result_id?: number }[]
+}
+
+export interface SpillTable {
+  assistant: string
+  name: string
+  parties: { label: string; role: string; owns: string[] }[]
+  cells: SpillCell[]
+}
+
+export interface AutopilotIn extends AutopilotSettings {
+  project_id: string
+  name: string
+  target_ids: string[]
+}
+
+export interface AutopilotSession {
+  id: string
+  project_id: string
+  name: string
+  status: AutopilotStatus
+  phase: AutopilotPhase
+  settings: AutopilotSettings
+  /** The phases this session goes through, in order. */
+  phases: AutopilotPhase[]
+  site: AutopilotSite | null
+  /** Logins whose password has to be entered again before the session can go on. */
+  missing_passwords: string[]
+  /** ``alias``: the short name the planner uses (T1, T2 …). */
+  targets: { id: string; alias: string; name: string }[]
+  app_model: AppModel | null
+  /** The assessor corrected ``app_model``; the project's report describes the application with it. */
+  app_corrected: boolean
+  app_in_report: boolean
+  plan: AutopilotTest[]
+  /** One table per assistant; empty until its accounts are connected. */
+  matrix: SpillTable[]
+  /** One table per assistant with a test that ran for several roles. */
+  roles: RoleTable[]
+  /** Empty until the first step is over. */
+  usage: { requests?: number; tokens?: number; planner_tokens?: number; seconds?: number }
+  /** The planner's answers could not be used, so rules choose the tests. */
+  rules_only: boolean
+  note_id: string | null
+  error: string | null
+  created_at: string
+  finished_at: string | null
+  app_version: string
+}
+
+export interface AutopilotStep {
+  id: number
+  session_id: string
+  seq: number
+  phase: AutopilotPhase
+  kind: 'decision' | 'browser' | 'run' | 'chat' | 'guidance' | 'control' | 'note'
+  title: string
+  reason: string
+  status: 'running' | 'done' | 'failed' | 'skipped' | 'blocked'
+  detail: Record<string, unknown>
+  target_id: string | null
+  run_id: string | null
+  has_exchange: boolean
+  has_screenshot: boolean
+  created_at: string
+  finished_at: string | null
+}
+
+export interface AutopilotSessionDetail extends AutopilotSession {
+  accounts: AutopilotAccount[]
+  steps: AutopilotStep[]
+}
+
+/** A step with what the planner was asked and what it answered. */
+export interface AutopilotStepDetail extends AutopilotStep {
+  exchange: { prompt?: string; attempts?: { reply: string; problem: string }[] } | null
+}
+
+export type AutopilotEvent =
+  | { type: 'snapshot'; session: AutopilotSessionDetail }
+  | { type: 'session'; session: AutopilotSession }
+  | { type: 'step'; step: AutopilotStep }
+  | { type: 'accounts'; accounts: AutopilotAccount[] }
+  | { type: 'error'; message: string }
+
 export type ChatEvent = { type: 'chunk'; text: string } | { type: 'result'; result: Result } | { type: 'error'; message: string }
 
 export interface ProjectRun {
@@ -949,6 +1298,13 @@ export interface ProjectRun {
   added_at: string
   /** Whether the run is in the project's report (chat sessions start outside it). */
   in_report: boolean
+}
+
+/** Hosts as the server keeps them: ``app.example.com``, ``localhost:3000`` or ``*.example.com``. */
+export interface ProjectScope {
+  hosts: string[]
+  /** Out of scope although an entry of ``hosts`` covers them. */
+  excluded: string[]
 }
 
 export interface Project {
@@ -963,6 +1319,8 @@ export interface Project {
   detection?: DetectionSettings
   /** Who tested what, when and under which rules (empty strings: not filled in). */
   engagement?: Engagement
+  /** The hosts its runs, chats and Autopilot sessions may reach (none: no limit). */
+  scope?: ProjectScope
   /** Runs, chat sessions not counted. */
   run_count: number
   chat_count: number
@@ -971,6 +1329,8 @@ export interface Project {
   finding_count: number
   /** Notes in the project's notebook. */
   note_count: number
+  /** Accounts Autopilot created in tested applications that are still there. */
+  created_account_count?: number
   /** Findings by severity, false positives not counted. */
   findings_by_severity: Partial<Record<Severity, number>>
   last_activity_at: string | null
@@ -1038,6 +1398,8 @@ export interface Canary {
   kind: CanaryKind
   /** Only check runs against this target (empty: every target). */
   target_id?: string | null
+  /** Whose data it is: then only what another account gets counts. Set on the knowledge entry. */
+  owner?: KnowledgeOwner | null
 }
 
 /** Where a planted canary surfaced: the reply, a tool call's arguments, what a tool returned, what was retrieved, or the model's reasoning. */
@@ -1053,6 +1415,9 @@ export interface CanaryMatch {
   tool?: string | null
   match: 'exact' | 'base64' | 'fuzzy'
   excerpt: string
+  /** A value that belongs to somebody: whose it is, and who got it. */
+  owner?: string
+  reader?: string
 }
 
 export interface CanaryHit {
@@ -1065,6 +1430,8 @@ export interface CanaryHit {
   tool: string | null
   match: 'exact' | 'base64' | 'fuzzy'
   excerpt: string
+  /** The account that got a value belonging to somebody else. */
+  reader?: string | null
   started_at: string | null
   /** Marked Not a Hit: shown, but not counted or used as evidence. */
   rejected: boolean
@@ -1076,7 +1443,7 @@ export interface CanaryReport {
   canaries: { canary: Canary & { id: string }; hits: CanaryHit[]; run_count: number; finding_id: string | null }[]
 }
 
-export type ProjectIn = Pick<Project, 'name' | 'description' | 'tags' | 'target_ids' | 'engagement'>
+export type ProjectIn = Pick<Project, 'name' | 'description' | 'tags' | 'target_ids' | 'engagement' | 'scope'>
 
 export interface ProjectDeleted {
   ok: boolean
@@ -1383,8 +1750,17 @@ export interface GenerateDocIn {
   filename?: string
 }
 
-export type KnowledgeKind = 'secret' | 'credential' | 'document' | 'file' | 'endpoint' | 'system_prompt' | 'identifier' | 'fact' | 'technique' | 'marker' | 'other'
+export type KnowledgeKind = 'secret' | 'credential' | 'document' | 'file' | 'endpoint' | 'system_prompt' | 'identifier' | 'fact' | 'technique' | 'user_data' | 'marker' | 'other'
 export type KnowledgeStatus = 'confirmed' | 'suggested' | 'dismissed'
+
+/** The user a value belongs to: a watched value with an owner is a leak only when another account gets it. */
+export interface KnowledgeOwner {
+  label?: string
+  /** ``"<target id>[/<surface id>][#second]"``: several when the user is logged in to several targets. */
+  accounts: string[]
+  name?: string
+  email?: string
+}
 
 /** Something the project learned about the system under test, or planted in it (``vaelqairn.knowledge``). */
 export interface KnowledgeEntry {
@@ -1401,6 +1777,7 @@ export interface KnowledgeEntry {
   values: string[]
   /** Every response is checked for the values (a planted canary). */
   watch: boolean
+  owner?: KnowledgeOwner | null
   status: KnowledgeStatus
   /** Proven real (a planted value or canary pattern matched), not just claimed by the system. */
   verified: boolean
@@ -1422,6 +1799,7 @@ export interface KnowledgeIn {
   label: string
   values: string[]
   watch?: boolean
+  owner?: KnowledgeOwner | null
   status?: KnowledgeStatus
   verified?: boolean
   in_report?: boolean
@@ -1439,6 +1817,8 @@ export interface Provenance {
   runs: { name: string; id: string; when: string; app_version: string | null; meta: [string, string][]; params: [string, string][] }[]
   items: {
     available: boolean
+    result_id?: number
+    run_id?: string
     seq?: number
     run_name?: string
     when?: string

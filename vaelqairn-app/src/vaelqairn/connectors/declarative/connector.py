@@ -15,7 +15,15 @@ from urllib.parse import unquote
 import httpx
 from pydantic import BaseModel
 
-from vaelqairn.connectors.base import Connector, ConnectorError, Reply, SendContext, UploadFile
+from vaelqairn.connectors.base import (
+    Connector,
+    ConnectorError,
+    Reply,
+    RequestChange,
+    SendContext,
+    UploadFile,
+)
+from vaelqairn.connectors.declarative.changes import changed_body
 from vaelqairn.connectors.declarative.config import DeclarativeConfig, SetupRequest, UploadRequest
 from vaelqairn.connectors.declarative.cookies import CookieJar, send_with_jar
 from vaelqairn.connectors.declarative.mapping import regex_value, response_shape
@@ -211,6 +219,13 @@ class DeclarativeConnector[C: DeclarativeConfig](Connector):
         return dict(self._auth_headers()), cookies
 
     # --- requests -----------------------------------------------------------------------------
+    def _changed(self, body: Any, change: RequestChange) -> Any:
+        """The rendered body with a module's change applied."""
+        try:
+            return changed_body(body, change)
+        except ValueError as e:
+            raise ConnectorError(str(e), outcome="error", error_code="CHANGE_NOT_POSSIBLE") from e
+
     def _record(
         self,
         ctx: SendContext,
@@ -375,6 +390,8 @@ class DeclarativeConnector[C: DeclarativeConfig](Connector):
         if c.session_scope == "conversation":
             for req in c.setup_requests:
                 await self._run_setup(ctx, req, ctx.state)
+        if c.clear_request and c.clear_request.url:
+            await self._run_setup(ctx, c.clear_request, ctx.state)
         if c.conversation_mode == "client_id":
             # Keep a pre-seeded id (e.g. a reused/adopted one) instead of minting a new one.
             ctx.state.setdefault("conversation_id", self._client_id())

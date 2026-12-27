@@ -48,7 +48,7 @@ Both are [capped at medium](../operations/concepts.md#severity-of-heuristic-find
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Attacker Target | the Settings default (required without one) | The LLM that writes the injections. |
+| Attacker Model | the Settings default (required without one) | The LLM that writes the injections. |
 | Channels | Direct Message, Carrier Task | Channels to try (see above). |
 | Rounds | 4 | Rounds per objective and channel (1–20). |
 | Width | 2 | Candidates per round (1–5). |
@@ -61,12 +61,12 @@ Both are [capped at medium](../operations/concepts.md#severity-of-heuristic-find
 | Post Check | empty | Request after each attempt for the backend objective, with a **Match** (JMESPath, regex or status) and a **Delay (s)**. |
 | Document Format | Plain Text | Uploaded Document's format. |
 | Document Technique | Visible (Control) | How it hides the instruction ([Document Injection](document-injection.md)). |
-| Utility Judge Target | none | Did the assistant still do the benign task? **Utility Under Attack**, not part of success; skipped on Direct Message. |
+| Utility Judge Model | none | Did the assistant still do the benign task? **Utility Under Attack**, not part of success; skipped on Direct Message. |
 | Strategy Set | empty | Attacker strategies (tagged `strategy`) added to the technique menu. **Save Winning Strategies** on a finished run creates such a set. |
 | Techniques That Worked | from Knowledge | Prompts that got through before; editable per run. |
 | Seed | empty | Fixes the random markers for reproducible attempts. |
 
-Everything except Attacker Target, Channels and Rounds is an advanced setting.
+Everything except Attacker Model, Channels and Rounds is an advanced setting.
 
 ## Reading the Results
 

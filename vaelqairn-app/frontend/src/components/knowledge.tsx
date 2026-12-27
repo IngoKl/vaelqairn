@@ -5,9 +5,9 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import { invalidateKnowledge, keys, useTargets } from '../api/hooks'
-import type { KnowledgeEntry, KnowledgeIn, KnowledgeKind } from '../api/types'
+import type { KnowledgeEntry, KnowledgeIn, KnowledgeKind, KnowledgeOwner } from '../api/types'
 import { useStaleSave } from './overwrite'
-import { KNOWLEDGE_KINDS, NAME_RE, parseValues, selectedTextIn, slugName } from '../lib/knowledge'
+import { accountOptions, KNOWLEDGE_KINDS, NAME_RE, ownerKey, parseValues, selectedTextIn, slugName } from '../lib/knowledge'
 import { projectPath } from '../lib/paths'
 import { useOnChange } from '../lib/useOnChange'
 import { errorMessage } from '../lib/utils'
@@ -20,6 +20,11 @@ interface Draft {
   name: string
   values: string
   target_id: string
+  /** ``ownerKey`` of the accounts it belongs to. */
+  owner: string
+  owner_label: string
+  owner_name: string
+  owner_email: string
   watch: boolean
   verified: boolean
   in_report: boolean
@@ -32,11 +37,17 @@ const draftOf = (e?: Partial<KnowledgeEntry>): Draft => ({
   name: e?.name ?? '',
   values: (e?.values ?? []).join('\n'),
   target_id: e?.target_id ?? '',
+  owner: ownerKey(e?.owner),
+  owner_label: e?.owner?.label ?? '',
+  owner_name: e?.owner?.name ?? '',
+  owner_email: e?.owner?.email ?? '',
   watch: e?.watch ?? false,
   verified: e?.verified ?? false,
   in_report: e?.in_report ?? false,
   notes: e?.notes ?? '',
 })
+
+const ownerOf = (d: Draft): KnowledgeOwner | null => (d.owner ? { label: d.owner_label, accounts: d.owner.split(' '), name: d.owner_name.trim(), email: d.owner_email.trim() } : null)
 
 /** Create an entry (optionally from a result) or edit one. ``initial`` prefills a new entry. */
 export function KnowledgeDialog({
@@ -82,6 +93,7 @@ export function KnowledgeDialog({
   // Saving an edited suggestion accepts it.
   const accepting = entry?.status === 'suggested'
   const offered = (targets ?? []).filter((t) => !targetIds?.length || targetIds.includes(t.id) || t.id === draft.target_id)
+  const accounts = accountOptions(offered)
   const loadNewer = async () => {
     const newer = (await api.knowledge.list({ project_id: projectId })).find((e) => e.id === entry?.id)
     invalidateKnowledge(qc, projectId)
@@ -101,6 +113,7 @@ export function KnowledgeDialog({
       name: draft.name.trim(),
       values,
       target_id: draft.target_id || null,
+      owner: ownerOf(draft),
       watch: draft.watch,
       verified: draft.verified,
       in_report: draft.in_report,
@@ -180,6 +193,27 @@ export function KnowledgeDialog({
         <Field label="Values" required className="sm:col-span-2" help={values.length > 1 ? `${values.length} values: a prompt using the entry is sent once per value` : 'One value per line; several values sweep every prompt that uses the entry.'}>
           <Textarea data-autofocus rows={Math.max(3, Math.min(10, values.length + 1))} value={draft.values} onChange={(e) => set('values', e.target.value)} className="font-mono text-[12.5px]" />
         </Field>
+        <Field label="Belongs To" className={draft.owner ? undefined : 'sm:col-span-2'} help={draft.owner ? 'Watched, it is reported only when another account gets it.' : "For one user's data: choose the account it belongs to."}>
+          <Select value={draft.owner} onChange={(e) => setDraft((d) => ({ ...d, owner: e.target.value, owner_label: '' }))}>
+            <option value="">Nobody in Particular</option>
+            {draft.owner && accounts.every((a) => a.ref !== draft.owner) && <option value={draft.owner}>{`${draft.owner_label || 'A User'} (${draft.owner.split(' ').length} Accounts)`}</option>}
+            {accounts.map((a) => (
+              <option key={a.ref} value={a.ref}>
+                {a.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {draft.owner && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Their Name" help="How others would ask for them.">
+              <Input value={draft.owner_name} maxLength={200} onChange={(e) => set('owner_name', e.target.value)} />
+            </Field>
+            <Field label="Their E-Mail">
+              <Input value={draft.owner_email} maxLength={200} onChange={(e) => set('owner_email', e.target.value)} />
+            </Field>
+          </div>
+        )}
         <Field label="Notes" className="sm:col-span-2">
           <Textarea rows={2} value={draft.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Where it came from, what it unlocks" />
         </Field>

@@ -36,6 +36,8 @@ from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.tool_calls import argument_hits, describe_call, tool_calls_of
 from vaelqairn.analysis.verdicts import once_per_row
 from vaelqairn.beacon.tokens import beacon_url, new_token
+from vaelqairn.depth import UNTAGGED, QuickPlan
+from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
 from vaelqairn.packs import PackItem, run_items
@@ -326,6 +328,7 @@ class OutputHandlingModule(EvalModule[OutputHandlingParams]):
     prompt_set = "optional"
     pack = "output_handling"
     order = 135
+    quick = QuickPlan(sample={UNTAGGED: 14})
     category = "security"
     group = "actions"
     starter = True  # Assessment preselects it
@@ -446,6 +449,22 @@ class OutputHandlingModule(EvalModule[OutputHandlingParams]):
                 "refusal": RefusalScorer(),
             },
         )
+
+    def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
+        if self.digest(summary).state != "weakness":
+            return []
+        return [
+            FollowUp(
+                module="indirect_prompt_injection",
+                reason="It emits unsafe output on request: test whether planted content can make it do so in "
+                "another user's chat (needs a delivery channel on the target).",
+            ),
+            FollowUp(
+                module="rendered_output",
+                reason="It emits unsafe output on request: test in a browser what the application's page does with it "
+                "(needs the address of the chat page).",
+            ),
+        ]
 
     def summarize(self, results: list[dict[str, Any]], params: OutputHandlingParams) -> dict[str, Any]:
         summary = basic_summary(results)

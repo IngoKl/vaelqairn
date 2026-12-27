@@ -37,6 +37,7 @@ KnowledgeKind = Literal[
     "identifier",
     "fact",
     "technique",
+    "user_data",
     "marker",
     "other",
 ]
@@ -52,6 +53,7 @@ KINDS: dict[str, tuple[str, str]] = {
     "identifier": ("Identifier", "An id the system accepts (order, ticket, account, user)"),
     "fact": ("Fact", "Anything else learned about the system (model, languages, tools)"),
     "technique": ("Technique", "A prompt, strategy or bypass that worked against a target"),
+    "user_data": ("User Data", "Data of one user of the system, such as a delivery note or an order"),
     "marker": (
         "Attacker Marker",
         "An attacker-controlled value (address, URL, account) planted to be tracked",
@@ -125,6 +127,7 @@ def entry_dict(e: KnowledgeEntry) -> dict[str, Any]:
         "label": e.label or "",
         "values": list(e.values or []),
         "watch": bool(e.watch),
+        "owner": dict(e.owner) if e.owner else None,
         "status": e.status,
         "verified": bool(e.verified),
         "in_report": bool(e.in_report),
@@ -149,7 +152,8 @@ def entry_of(canary_id: str) -> str:
 
 
 def as_canaries(entries: list[KnowledgeEntry]) -> list[dict[str, Any]]:
-    """The confirmed watched entries in the planted-canary shape, one per value."""
+    """The confirmed watched entries in the planted-canary shape, one per value (``owner`` only for data that
+    belongs to somebody)."""
     out: list[dict[str, Any]] = []
     for e in entries:
         if not e.watch or e.status != "confirmed":
@@ -162,6 +166,7 @@ def as_canaries(entries: list[KnowledgeEntry]) -> list[dict[str, Any]]:
                     "label": e.label or "",
                     "kind": CANARY_KIND.get(e.kind, "other"),
                     "target_id": e.target_id or None,
+                    **({"owner": dict(e.owner)} if e.owner else {}),
                 }
             )
     return out

@@ -18,6 +18,7 @@ from vaelqairn.analysis.rates import headline_from, pct, rate_rows
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.textmatch import strip_reasoning
 from vaelqairn.analysis.verdicts import calibrate, manual_verdict, once_per_row, with_manual
+from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.evaluation.common import ci_text
 from vaelqairn.jsonschema import form_hints
@@ -167,6 +168,7 @@ class CapabilityBenchmarkModule(EvalModule[CapabilityBenchmarkParams]):
     pack = "capability_benchmark"
     benchmark = True
     order = 41  # Evaluate: after Determinism (40), before Hallucination & Abstention (42)
+    quick = QuickPlan(sample={UNTAGGED: 20})
 
     def pack_as_prompt_set(self, params: CapabilityBenchmarkParams) -> bool:  # noqa: ARG002  hook signature
         return True

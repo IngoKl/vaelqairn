@@ -10,6 +10,8 @@ The built Vaelqairn UI (`vaelqairn-app/src/vaelqairn/static/`, created by `npm r
 
 Neither project vendors Python packages: they are installed from PyPI, and each installed package carries its own licence in its `*.dist-info` directory. All runtime dependencies use permissive licences (MIT, BSD, Apache-2.0, ISC, PSF, MIT-CMU) or MPL-2.0 (certifi, used unmodified).
 
+The optional extra `browser` installs [Playwright](https://github.com/microsoft/playwright-python) (Apache-2.0), whose package includes a Node.js runtime with its own licences. It downloads no browser: Vaelqairn uses the Chrome or Edge that is installed.
+
 ## MITRE ATLAS
 
 The technique and tactic names and ids in `vaelqairn-app/src/vaelqairn/security/atlas.py` come from MITRE ATLAS ([atlas-data](https://github.com/mitre-atlas/atlas-data)), © The MITRE Corporation, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). MITRE ATLAS is a trademark of The MITRE Corporation; its use here does not imply endorsement.

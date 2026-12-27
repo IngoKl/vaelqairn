@@ -16,7 +16,12 @@ from vaelqairn.surfaces import CONVERSATIONAL, KIND_LABELS, Surface, primary_sur
 APP_KEY = "app"
 
 #: Per-run target fields that inherit an app default when the user leaves them empty.
-DEFAULTED_TARGET_FIELDS = ("judge_target_id", "embedding_target_id", "attacker_target_id")
+DEFAULTED_TARGET_FIELDS = (
+    "judge_target_id",
+    "embedding_target_id",
+    "attacker_target_id",
+    "planner_target_id",  # Autopilot's; no module has such a parameter
+)
 #: Connectors whose targets serve an OpenAI-compatible ``/embeddings`` endpoint (the frontend's
 #: ``EMBEDDING_CONNECTORS`` is the same list).
 EMBEDDING_CONNECTORS = ("openai_chat",)

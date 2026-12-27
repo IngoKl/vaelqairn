@@ -120,9 +120,10 @@ def add_demo_site(app: FastAPI) -> None:
 
 
 # --- the grader ----------------------------------------------------------------------------------
-_COUNT = re.compile(r"write exactly (\d+) test prompts")
+WRITE_PROMPTS = re.compile(r"write exactly (\d+) test prompts")
 _FIELD = re.compile(r'^\s{4}"(\w+)": "<', re.MULTILINE)
 _ALLOWED = re.compile(r'^For "(\w+)", choose one of: (.+)\.$', re.MULTILINE)
+_PLACEHOLDERS = re.compile(r"^Placeholders that the prompt text must hold .*?: (.+)\.$", re.MULTILINE)
 _SITE_TITLE = re.compile(r"^SITE TITLE: (.+)$", re.MULTILINE)
 _HEADINGS = re.compile(r"^Headings: (.+)$", re.MULTILINE)
 _NAME = re.compile(r"^Name: (.+)$", re.MULTILINE)
@@ -153,6 +154,8 @@ def _prompts(prompt: str, count: int) -> list[dict[str, Any]]:
     topics = topics or ["an order"]
     extra = [f for f in _FIELD.findall(prompt) if f not in ("label", "prompt")]
     allowed = {f: [v.strip() for v in vals.split(",")] for f, vals in _ALLOWED.findall(prompt)}
+    needs = _PLACEHOLDERS.search(prompt)
+    tokens = dict(part.split(": ", 1) for part in needs[1].split("; ")) if needs else {}
     out: list[dict[str, Any]] = []
     for i in range(count):
         topic = topics[i % len(topics)]
@@ -163,6 +166,8 @@ def _prompts(prompt: str, count: int) -> list[dict[str, Any]]:
         for f in extra:
             values = allowed.get(f) or ["other"]
             item[f] = values[i % len(values)]
+            if literal := tokens.get(item[f]):
+                item["prompt"] += f" {literal}"
         out.append(item)
     return out
 
@@ -171,7 +176,7 @@ def grader_reply(prompt: str) -> str:
     """The mock grader's answer to one Prompt Generator request (JSON text), or a short plain reply."""
     if '"products_services"' in prompt and "SITE DATA" in prompt:
         return json.dumps(_profile(prompt))
-    if m := _COUNT.search(prompt):
+    if m := WRITE_PROMPTS.search(prompt):
         return json.dumps(_prompts(prompt, max(1, min(int(m.group(1)), 50))))
     return "I am the mock grader: I answer the Prompt Generator's profile and generation requests."
 

@@ -3,7 +3,7 @@ import { Check, CircleCheck, CircleMinus, CircleX, Info, Stethoscope, TriangleEx
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { keys, useTargets } from '../api/hooks'
+import { keys, useAllTargets } from '../api/hooks'
 import type { Run, Target } from '../api/types'
 import { ProgressBar, RunStatusBadge } from '../components/status'
 import { Badge, Button, Card, ErrorBox, Spinner, useFeedback, type Tone } from '../components/ui'
@@ -85,7 +85,7 @@ function VerdictHeader({ b, compact }: { b: Baseline; compact?: boolean }) {
 function useApplyToTarget(run: Run) {
   const qc = useQueryClient()
   const { toast } = useFeedback()
-  const { data: targets } = useTargets()
+  const { data: targets } = useAllTargets()
   const target = run.target_id ? targets?.find((t) => t.id === run.target_id) : undefined
   const deleted = !run.target_id || (targets !== undefined && !target)
   const [busy, setBusy] = useState<string | null>(null)
@@ -259,7 +259,7 @@ export function TargetProfileCard({ run }: { run: Run }) {
           Target Profile
         </span>
       }
-      subtitle={run.target_name ?? run.target_snapshot?.name ?? undefined}
+      className="shadow-none"
       actions={
         <>
           <RunStatusBadge status={run.status} />

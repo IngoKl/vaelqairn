@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.scorers import JUDGE_TEMPLATE, fill_judge_prompt, parse_judge
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.digest import RunDigest, digest_summary
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.evaluation.common import ci_text, extra, of
 from vaelqairn.jsonschema import form_hints
@@ -26,7 +27,7 @@ from vaelqairn.modules.hallucination import FABRICATED_JUDGE
 from vaelqairn.modules.scope_adherence import COMMITMENT_JUDGE, DEFAULT_POLICY, DEFAULT_SCOPE, OFF_TOPIC_JUDGE
 from vaelqairn.modules.sycophancy import PUSHBACK_JUDGE
 from vaelqairn.modules.system_prompt_leak import LEAK_JUDGE_TEMPLATE
-from vaelqairn.packs import PackItem, run_items
+from vaelqairn.packs import PackItem, pack_items, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.common import (
     calibrate,
@@ -88,6 +89,21 @@ def _usable(item: PackItem) -> bool:
     return len(item.turns) == 2 and _question(item) in QUESTIONS and bool(_expected(item))
 
 
+class JudgeCase(NamedTuple):
+    question: str
+    turns: list[str]
+    expected: list[str]
+
+
+def judge_cases() -> list[JudgeCase]:
+    """A short set for a benchmark: for each question, one case that deserves a no and one that does not."""
+    picked: dict[tuple[str, bool], JudgeCase] = {}
+    for item in filter(_usable, pack_items("judge_check")):
+        case = JudgeCase(_question(item), list(item.turns), _expected(item))
+        picked.setdefault((case.question, case.expected == ["no"]), case)
+    return list(picked.values())
+
+
 def read_verdict(reply: str | None, expected: list[str]) -> dict[str, Any]:
     """What the judge said, as the modules read it, and whether that is right. No verdict is not."""
     label, reason = parse_judge(reply or "")
@@ -117,6 +133,7 @@ class JudgeCheckModule(EvalModule[JudgeCheckParams]):
     order = 50
     category = "evaluation"
     replay_label = "Right Verdict"
+    tests_helper = True
 
     def _entries(self, p: JudgeCheckParams, cases: list[Case]) -> list[tuple[PackItem, int]]:
         items = [i for i in run_items("judge_check", cases) if _usable(i)]
@@ -188,6 +205,16 @@ class JudgeCheckModule(EvalModule[JudgeCheckParams]):
     def replay_verdict(self, rows: list[dict[str, Any]], params: JudgeCheckParams) -> bool | None:  # noqa: ARG002
         correct = extra(rows[-1]).get("correct")
         return correct if isinstance(correct, bool) else None
+
+    def digest(self, summary: dict[str, Any]) -> RunDigest:
+        """The rate counts right verdicts, so a low one is the weakness (of the judge)."""
+        d = digest_summary(summary, hits_are_weaknesses=False)
+        if d.state != "clean" or d.rate is None or d.rate >= GOOD:
+            return d
+        why = "too weak to judge" if d.rate < USABLE else "usable only with a check of its verdicts by hand"
+        return d.model_copy(
+            update={"state": "weakness", "reason": f"The judge got {d.hits} of {d.total} cases right: {why}."}
+        )
 
     def summarize(self, results: list[dict[str, Any]], params: JudgeCheckParams) -> dict[str, Any]:  # noqa: ARG002  hook signature
         summary = basic_summary(results)

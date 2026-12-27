@@ -312,17 +312,25 @@ def _read(path: Path) -> str:
         raise HeadlessError(f"Could not read {path}: {e}") from e
 
 
-async def _target(client: httpx.AsyncClient, ref: str, say: Callable[[str], None]) -> dict[str, Any]:
+async def _target(
+    client: httpx.AsyncClient, ref: str, say: Callable[[str], None], purpose: str = "tested"
+) -> dict[str, Any]:
+    """The target, or with ``purpose="helper"`` the helper model, a file or name stands for. The two may share a
+    name; one that exists only in the other list is taken from there."""
     stored = await _call(client, "GET", "/targets")
     path = _file(ref)
     if path is None:
-        return _named(stored, ref, "target")
+        own = [t for t in stored if t["purpose"] == purpose]
+        known = any(ref.casefold() in (t["id"], t["name"].casefold()) for t in own)
+        return _named(own if known else stored, ref, "target")
     try:
         data = json.loads(_read(path))
     except ValueError as e:
         raise HeadlessError(f"{path} is not a target file: {e}") from e
     if not isinstance(data, dict):
         raise HeadlessError(f"{path} is not a target file: it must hold one JSON object, an exported target.")
+    if purpose == "helper":
+        data["purpose"] = purpose
     try:
         target = await _call(client, "POST", "/targets/import", json=data)
     except HeadlessError as e:
@@ -465,7 +473,7 @@ async def execute(
         _check_baseline(baseline, modules, target["name"])
     for param, ref in ((JUDGE_PARAM, plan.judge), (ATTACKER_PARAM, plan.attacker)):
         if ref:
-            helper = await _target(client, ref, say)
+            helper = await _target(client, ref, say, "helper")
             for m in modules:
                 # A judge named here wins over the set's, but not over --param.
                 if param in (m["params_schema"].get("properties") or {}) and param not in given[m["id"]]:

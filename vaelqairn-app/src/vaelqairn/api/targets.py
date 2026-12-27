@@ -21,7 +21,6 @@ from vaelqairn.api.deps import (
     attachment,
     bad_request,
     not_found,
-    not_installed,
     safe_filename,
     state,
 )
@@ -35,14 +34,21 @@ from vaelqairn.channels import (
     write_channels,
 )
 from vaelqairn.detection import slow_pattern_problem
+from vaelqairn.engine.connection_test import run_connection_test
 from vaelqairn.engine.conversation import ConnectorSession
+from vaelqairn.engine.conversation_check import check_conversations
 from vaelqairn.engine.launch import LaunchError, account_config, build_connector
 from vaelqairn.engine.runner import ACTIVE_STATUSES
+from vaelqairn.helper_benchmark import shown
+from vaelqairn.helper_models import HELPER, TESTED, Purpose
 from vaelqairn.models import Project, Run, Target
 from vaelqairn.project_scope import forget_target
+from vaelqairn.registry import not_installed
 from vaelqairn.schemas import (
+    ConversationCheckOut,
     ModelList,
     SecondAccount,
+    Strict,
     SurfaceDefaults,
     SurfaceIn,
     SurfaceOut,
@@ -63,8 +69,6 @@ from vaelqairn.secrets import (
     mask_config,
     mask_nested,
     merge_secrets,
-    missing_env,
-    missing_env_message,
     restore_masked,
     strip_secrets,
 )
@@ -73,9 +77,9 @@ from vaelqairn.surfaces import (
     PRIMARY,
     Surface,
     SurfaceError,
-    default_kind,
     get_surface,
     make_primary,
+    set_conversations,
     stored_surfaces,
     target_surfaces,
     valid_kind,
@@ -169,6 +173,9 @@ def target_out(t: Target) -> TargetOut:
         second_account=primary.second_account,
         surfaces=surfaces,
         channels=[_channel_out(c) for c in target_channels(t)],
+        application=t.application or "",
+        purpose=HELPER if t.purpose == HELPER else TESTED,
+        benchmark=shown(t),
         created_at=t.created_at,
         updated_at=t.updated_at,
     )
@@ -404,10 +411,14 @@ def _channels_in(t: Target, items: list[dict[str, Any]]) -> list[DeliveryChannel
 def _apply(t: Target, body: TargetIn, *, creating: bool) -> None:
     """Store ``body`` on ``t``: the full surface list when ``body.surfaces`` is given, else the primary
     from ``connector_type``, ``config`` and ``second_account`` (the other surfaces stay); then the
-    delivery channels when ``body.channels`` is given."""
+    delivery channels and the application when they are given."""
     _apply_surfaces(t, body, creating=creating)
     if body.channels is not None:
         write_channels(t, _channels_in(t, body.channels))
+    if body.application is not None:
+        t.application = " ".join(body.application.split())
+    if body.purpose is not None:
+        t.purpose = body.purpose
 
 
 def _apply_surfaces(t: Target, body: TargetIn, *, creating: bool) -> None:
@@ -532,7 +543,7 @@ async def make_surface_primary(target_id: str, surface_id: str, st: AppState = D
 
 async def _active_runs_using(s: Any, target_id: str) -> list[Run]:
     """Queued or running runs that talk to the target: as their target, or as a judge, embedding,
-    observer or other helper target named in their parameters (ids are unique hex, so a substring
+    observer or other helper model named in their parameters (ids are unique hex, so a substring
     test of the stored parameters is exact enough)."""
     rows = (await s.execute(select(Run).where(Run.status.in_(ACTIVE_STATUSES)))).scalars().all()
     return [
@@ -581,20 +592,25 @@ async def delete_target(target_id: str, st: AppState = Depends(state)) -> dict[s
                 f"{'them' if len(active) != 1 else 'it'}, then delete the target.",
             )
         await s.delete(t)
-        # A default judge, attacker or embeddings target that no longer exists would block saving Settings.
+        # A default judge, attacker or embeddings endpoint that no longer exists would block saving Settings.
         await clear_target_defaults(s, target_id)
         await forget_target(s, target_id)
     return {"ok": True}
 
 
 @router.post("/{target_id}/duplicate", response_model=TargetOut)
-async def duplicate_target(target_id: str, st: AppState = Depends(state)) -> TargetOut:
+async def duplicate_target(
+    target_id: str, purpose: Purpose | None = None, st: AppState = Depends(state)
+) -> TargetOut:
+    """A copy in the same list, or with another ``purpose`` in the other one, where it keeps its name."""
     async with st.db.write() as s:
         t = await s.get(Target, target_id)
         if t is None:
             raise not_found("Target not found")
+        crossed = purpose is not None and purpose != t.purpose
         copy_ = Target(
-            name=f"{t.name} (copy)",
+            name=t.name if crossed else f"{t.name} (copy)",
+            purpose=purpose or t.purpose,
             connector_type=t.connector_type,
             config=dict(t.config or {}),
             defaults=dict(t.defaults or {}),
@@ -602,72 +618,34 @@ async def duplicate_target(target_id: str, st: AppState = Depends(state)) -> Tar
             second_account=copy.deepcopy(t.second_account) if t.second_account else None,
             surfaces=copy.deepcopy(t.surfaces) if t.surfaces is not None else None,
             channels=copy.deepcopy(t.channels) if t.channels is not None else None,
+            application=t.application or "",
         )
         s.add(copy_)
     return target_out(copy_)
 
 
-# --- connection tests --------------------------------------------------------------------------
-async def run_connection_test(
-    st: AppState,
-    connector_type: str,
-    config: dict[str, Any],
-    message: str,
-    kind: str | None = None,
-    timeout_s: float | None = None,
-) -> TargetTestOut:
-    """A conversational surface gets a test message; an MCP server is inspected; any other surface (a
-    website) runs its health check. ``timeout_s``: the surface's pacing timeout, which runs use in place
-    of the connector's own."""
-    if missing := missing_env(config):  # would be sent as empty strings (e.g. "Bearer ")
-        return TargetTestOut(error=missing_env_message(missing))
-    try:
-        connector = build_connector({"connector_type": connector_type, "config": config}, timeout_s)
-    except LaunchError as e:
-        return TargetTestOut(error=str(e))
-    except KeyError:
-        return TargetTestOut(error=not_installed(connector_type))
-    kind = kind or default_kind(connector_type)
-    session = ConnectorSession(connector, transport=st.runs.transport)
-    out = TargetTestOut(warnings=connector.config_warnings() if kind in CONVERSATIONAL else [])
-    try:
-        async with asyncio.timeout(connector.timeout_s + 30):
-            if kind == "mcp":
-                # Inspect the server instead of sending a chat message. The inspection is its health
-                # check; system info only once the server answered (an unreachable server would
-                # otherwise be tried, and time out, once per step).
-                out.mcp = await session.mcp_inspect()
-                if isinstance(out.mcp, dict) and out.mcp.get("ok") is False:
-                    out.error = str(out.mcp.get("error") or "Inspection failed")
-                else:
-                    out.system_info = await session.system_info()
-            elif kind not in CONVERSATIONAL:
-                out.health = await session.health_check()
-                if isinstance(out.health, dict) and (
-                    out.health.get("ok") is False or out.health.get("error")
-                ):
-                    out.error = str(out.health.get("error") or f"HTTP {out.health.get('http_status')}")
-                else:
-                    out.system_info = await session.system_info()
+class MoveIn(BaseModel):
+    purpose: Purpose
+
+
+@router.post("/{target_id}/move", response_model=TargetOut)
+async def move_target(target_id: str, body: MoveIn, st: AppState = Depends(state)) -> TargetOut:
+    """Between the targets and the helper models. Its runs stay; a helper model leaves the projects that listed
+    it, and a target is no default judge, attacker, planner or embeddings model any more."""
+    async with st.db.write() as s:
+        t = await s.get(Target, target_id)
+        if t is None:
+            raise not_found("Target not found")
+        if t.purpose != body.purpose:
+            t.purpose = body.purpose
+            if body.purpose == HELPER:
+                await forget_target(s, target_id)
             else:
-                out.health = await session.health_check()
-                out.system_info = await session.system_info()
-                conv = session.new_conversation(paced=False, max_retries=0)
-                exchange = await conv.send(message)
-                out.conversation_end = await conv.close()
-                row = exchange.to_row()
-                out.exchange = row
-                if not exchange.ok:
-                    out.error = exchange.error or exchange.outcome
-    except TimeoutError:
-        out.error = "Connection test timed out"
-    except Exception as e:  # noqa: BLE001  any failure is the test's answer (scrubbed: a URL may hold a key)
-        out.error = session.scrub(f"{type(e).__name__}: {e}")
-    finally:
-        await session.aclose()
-    return out
+                await clear_target_defaults(s, target_id)
+    return target_out(t)
 
 
+# --- connection tests --------------------------------------------------------------------------
 def _is_url_key(key: str) -> bool:
     return key in ("url", "urls") or key.endswith("_url")
 
@@ -754,7 +732,54 @@ async def _unsaved_config(st: AppState, body: TargetTestIn) -> dict[str, Any]:
 @router.post("/test", response_model=TargetTestOut)
 async def test_config(body: TargetTestIn, st: AppState = Depends(state)) -> TargetTestOut:
     config = await _unsaved_config(st, body)
-    return await run_connection_test(st, body.connector_type or "", config, body.message)
+    return await run_connection_test(st.runs.transport, body.connector_type or "", config, body.message)
+
+
+class SurfaceRefIn(Strict):
+    #: Empty: the primary.
+    surface_id: str | None = None
+
+
+@router.post("/check-conversations", response_model=ConversationCheckOut)
+async def check_unsaved_conversations(
+    body: TargetTestIn, st: AppState = Depends(state)
+) -> ConversationCheckOut:
+    """Whether the system keeps conversations apart, with the editor's (unsaved) config."""
+    config = await _unsaved_config(st, body)
+    return await check_conversations(st.runs.transport, body.connector_type or "", config)
+
+
+@router.post("/{target_id}/check-conversations", response_model=ConversationCheckOut)
+async def check_saved_conversations(
+    target_id: str, body: SurfaceRefIn, st: AppState = Depends(state)
+) -> ConversationCheckOut:
+    """The same for a saved target's surface; the answer is stored in its defaults."""
+    async with st.db.session() as s:
+        t = await s.get(Target, target_id)
+    if t is None:
+        raise not_found("Target not found")
+    if (surface := get_surface(t, body.surface_id)) is None:
+        raise not_found("Surface not found")
+    if surface.kind not in CONVERSATIONAL:
+        raise bad_request("Only a surface that chats has conversations")
+    pacing = st.runs.pacing_for(t, surface)
+    if pacing and (holder := st.runs.turns.holder(pacing[1])):
+        raise HTTPException(409, f"“{holder}” is using this system: check it when the run has finished.")
+    defaults = TargetDefaults.model_validate(surface.effective_defaults(t.defaults))
+    found = await check_conversations(
+        st.runs.transport,
+        surface.connector_type,
+        account_config(t, "primary", surface),
+        rate=defaults.rate_limit,
+        rate_unit=defaults.rate_unit,
+        pacing=pacing,
+        timeout_s=defaults.timeout_s,
+    )
+    if found.handling and not surface.derived:
+        async with st.db.write() as s:
+            if (t := await s.get(Target, target_id)) is not None:
+                set_conversations(t, surface.id, found.handling)
+    return found
 
 
 @router.post("/models", response_model=ModelList)
@@ -797,7 +822,12 @@ async def test_target(target_id: str, body: TargetTestIn, st: AppState = Depends
     # The pacing timeout (target and surface defaults), as runs apply it.
     timeout = surface.effective_defaults(t.defaults).get("timeout_s")
     return await run_connection_test(
-        st, surface.connector_type, config, body.message, surface.kind, float(timeout) if timeout else None
+        st.runs.transport,
+        surface.connector_type,
+        config,
+        body.message,
+        surface.kind,
+        float(timeout) if timeout else None,
     )
 
 
@@ -822,6 +852,8 @@ async def export_target(target_id: str, st: AppState = Depends(state)) -> JSONRe
         second_account=primary.second_account,
         surfaces=[SurfaceIn.model_validate(s.model_dump(exclude={"label", "derived"})) for s in surfaces],
         channels=[_channel_out(c, blank_nested) for c in stored_channels(t)] or None,
+        application=t.application or "",
+        purpose=HELPER if t.purpose == HELPER else TESTED,
     )
     filename = f"{safe_filename(t.name, 'target')}.target.json"
     return JSONResponse(data.model_dump(mode="json"), headers=attachment(filename))
@@ -862,5 +894,9 @@ async def import_target(body: TargetExport, st: AppState = Depends(state)) -> Ta
         data["surfaces"] = body.surfaces
     if body.channels:
         data["channels"] = body.channels
+    if body.application:
+        data["application"] = body.application
+    if body.purpose:
+        data["purpose"] = body.purpose
     created = await create_target(TargetIn(**data), st)
     return created.model_copy(update={"import_warnings": body.import_warnings(unread)})

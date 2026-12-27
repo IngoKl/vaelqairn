@@ -430,11 +430,6 @@ function FindingDrawer({ finding, projectId, runIds, onClose }: { finding?: Find
               <p className="text-[13px] whitespace-pre-wrap">{finding.recommendation}</p>
             </section>
           )}
-          <RetestSection finding={finding} onMarkFixed={() => void setStatus('fixed')} />
-          <AttachmentsSection key={`files:${finding.id}`} finding={finding} />
-          <ManualEvidenceSection key={`hand:${finding.id}`} finding={finding} />
-          {recorded.length > 0 && <ProvenanceSection key={finding.id} findingId={finding.id} />}
-          <LinkedNotes about={{ finding_id: finding.id, label: finding.title }} query={{ finding_id: finding.id }} />
           <section className="flex flex-col gap-3">
             <h3 className="text-xs font-medium text-muted uppercase">Evidence From Runs ({recorded.length})</h3>
             {recorded.length === 0 && <p className="text-[13px] text-muted">No results attached.</p>}
@@ -474,6 +469,11 @@ function FindingDrawer({ finding, projectId, runIds, onClose }: { finding?: Find
               )
             })}
           </section>
+          <RetestSection finding={finding} onMarkFixed={() => void setStatus('fixed')} />
+          <AttachmentsSection key={`files:${finding.id}`} finding={finding} />
+          <ManualEvidenceSection key={`hand:${finding.id}`} finding={finding} />
+          {recorded.length > 0 && <ProvenanceSection key={finding.id} findingId={finding.id} />}
+          <LinkedNotes about={{ finding_id: finding.id, label: finding.title }} query={{ finding_id: finding.id }} />
         </div>
       )}
       {finding && <FindingDialog open={editing} onOpenChange={setEditing} finding={finding} />}

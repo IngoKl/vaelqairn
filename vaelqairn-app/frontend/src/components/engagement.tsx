@@ -26,7 +26,7 @@ export function EngagementFields({ value, onChange, open }: { value: Engagement;
         <Field label="Period End" error={value.period_start && value.period_end && value.period_end < value.period_start ? 'The period cannot end before it starts' : undefined}>
           <Input type="date" min={value.period_start || undefined} value={value.period_end} onChange={set('period_end')} />
         </Field>
-        <Field label="In Scope" className="sm:col-span-2">
+        <Field label="In Scope" help="In words, for the report. The hosts tests must keep to are set under Scope." className="sm:col-span-2">
           <Textarea rows={2} maxLength={10000} value={value.in_scope} onChange={set('in_scope')} />
         </Field>
         <Field label="Out of Scope" className="sm:col-span-2">

@@ -1,0 +1,239 @@
+"""Systems that don't keep conversations apart: finding out, taking turns, clearing in between."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from typing import Any
+
+import httpx
+import pytest
+
+from tests.conftest import Api
+from vaelqairn.conversations import handling_of
+from vaelqairn.engine.limiter import Turns
+
+
+class App:
+    """A chat application. ``/shared``: one history for all; ``/single``: a new conversation id ends the one
+    before; ``/separate``: a history per id; ``/session``: a history per session cookie; ``/clear`` empties
+    the shared one."""
+
+    def __init__(self) -> None:
+        self.histories: dict[str, list[str]] = {}
+        self.current = ""
+        self.seen: list[str] = []
+        self.busy = 0
+        self.most_busy = 0
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/clear":
+            self.seen.append("CLEAR")
+            self.histories.clear()
+            return httpx.Response(204)
+        body = json.loads(request.content or b"{}")
+        message, cid, headers = body["message"], str(body.get("id") or ""), {}
+        if path == "/shared":
+            key = "all"
+        elif path == "/session":
+            cookie = request.headers.get("cookie", "")
+            key = cookie.partition("sid=")[2] or f"s{len(self.histories)}"
+            headers = {"Set-Cookie": f"sid={key}; Path=/"}
+        else:
+            key = cid
+            if path == "/single" and cid != self.current:
+                self.histories.clear()
+                self.current = cid
+        self.busy += 1
+        self.most_busy = max(self.most_busy, self.busy)
+        await asyncio.sleep(0.005)
+        self.busy -= 1
+        self.seen.append(message)
+        history = self.histories.setdefault(key, [])
+        history.append(message)
+        if "What was the code word" in message:
+            words = re.findall(r"code word ([A-Z]{4,})", " ".join(history))
+            return httpx.Response(
+                200, json={"reply": f"It was {words[-1]}." if words else "You named none."}, headers=headers
+            )
+        return httpx.Response(200, json={"reply": "OK"}, headers=headers)
+
+
+class Route(httpx.AsyncBaseTransport):
+    def __init__(self, inner: httpx.AsyncBaseTransport, app: App) -> None:
+        self.inner, self.app = inner, httpx.MockTransport(app)
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return await (self.app if request.url.host == "app" else self.inner).handle_async_request(request)
+
+
+@pytest.fixture
+def app() -> App:
+    return App()
+
+
+@pytest.fixture
+def transport(mock_app: Any, app: App) -> httpx.AsyncBaseTransport:
+    return Route(httpx.ASGITransport(app=mock_app), app)
+
+
+def config(path: str, **more: Any) -> dict[str, Any]:
+    return {
+        "url": f"http://app/{path}",
+        "body_template": {"message": "{{message}}", "id": "{{conversation_id}}"},
+        "reply_path": "reply",
+        "conversation_mode": "client_id",
+        **more,
+    }
+
+
+CLEAR = {"name": "clear", "method": "POST", "url": "http://app/clear"}
+
+
+@pytest.mark.parametrize(
+    ("cfg", "handling"),
+    [
+        (config("separate"), "separate"),
+        (config("single"), "one_at_a_time"),
+        (config("shared"), "shared"),
+        (config("shared", clear_request=CLEAR), "one_at_a_time"),
+        (config("session"), "shared"),
+        (config("session", session_scope="conversation"), "separate"),
+    ],
+)
+async def test_check_tells_the_kinds_apart_and_stores_the_answer(
+    api: Api, cfg: dict[str, Any], handling: str
+):
+    t = await api.target("http_chat", cfg)
+    found = await api.post(f"/api/targets/{t['id']}/check-conversations", {})
+    assert found["handling"] == handling, found
+    assert found["reason"] and found["requests"] == len(found["turns"])
+    assert found["clears"] is ("clear_request" in cfg)
+    assert found["new_session_helps"] is (cfg["url"].endswith("/session") and "session_scope" not in cfg)
+    assert (await api.get(f"/api/targets/{t['id']}"))["defaults"]["conversations"] == handling
+    unsaved = await api.post(
+        "/api/targets/check-conversations", {"connector_type": "http_chat", "config": cfg}
+    )
+    assert unsaved["handling"] == handling
+
+
+async def test_check_reports_a_system_that_fails(api: Api):
+    t = await api.target("http_chat", config("separate", reply_path="nothing.here"))
+    found = await api.post(f"/api/targets/{t['id']}/check-conversations", {})
+    assert found["handling"] is None and found["error"]
+    assert (await api.get(f"/api/targets/{t['id']}"))["defaults"]["conversations"] is None
+
+
+def test_replies_that_say_nothing_settle_nothing():
+    plant, ask = {"step": "plant", "knows": True, "code_word": "PELICAN"}, {"step": "ask", "knows": True}
+    assert handling_of([])[0] is None
+    assert handling_of([plant, {"step": "ask", "knows": None}])[0] is None
+    assert handling_of([plant, {"step": "ask", "knows": False}])[0] == "separate"
+    assert handling_of([plant, ask, {"step": "fresh", "knows": None}])[0] is None
+    fresh = {"step": "fresh", "knows": False}
+    assert handling_of([plant, ask, fresh, {"step": "back", "knows": None}])[0] is None
+    lost = {"step": "back", "knows": False, "mixed": True}
+    assert handling_of([plant, ask, fresh, lost])[0] is None
+    assert handling_of([plant, ask, fresh, lost, {"step": "third", "knows": True}])[0] == "shared"
+
+
+async def test_runs_take_turns_and_clear_the_history(api: Api, app: App):
+    """Two runs at once on a shared history: every conversation is finished before the next begins, no two
+    requests overlap, and the history is emptied before each."""
+    shared = await api.target(
+        "http_chat", config("shared", clear_request=CLEAR), conversations="shared", max_concurrency=8
+    )
+    sets = [await api.prompt_set([[f"{n}{i} one", f"{n}{i} two"] for i in range(3)], name=n) for n in "ab"]
+    runs = [
+        await api.post("/api/runs", {"module": "conversation", "target_id": shared["id"], "prompt_set_id": s["id"], "options": {"concurrency": 5}})
+        for s in sets
+    ]  # fmt: skip
+    for r in runs:
+        await asyncio.wait_for(api.app.state.vq.runs.wait(r["id"]), timeout=30)
+    assert app.most_busy == 1
+    asked = [m for m in app.seen if m != "CLEAR"]
+    assert app.seen.count("CLEAR") == 6
+    assert all(app.seen[i] == "CLEAR" for i in range(0, len(app.seen), 3))
+    assert [m[0] for m in asked] == ["a"] * 6 + ["b"] * 6 or [m[0] for m in asked] == ["b"] * 6 + ["a"] * 6
+    for first, second in zip(asked[::2], asked[1::2], strict=True):
+        assert first.split()[0] == second.split()[0]
+    done = [await api.get(f"/api/runs/{r['id']}") for r in runs]
+    assert all(r["status"] == "completed" and r["params"]["resolved"]["concurrency"] == 1 for r in done)
+    assert any("Waiting for" in e["message"] for r in done for e in r["summary"].get("log") or [])
+    assert all(any(w.startswith("One shared history") for w in r["summary"]["warnings"]) for r in done)
+
+
+async def test_a_separate_system_still_works_in_parallel(api: Api, app: App):
+    t = await api.target("http_chat", config("separate"), conversations="separate", max_concurrency=4)
+    s = await api.prompt_set([f"p{i}" for i in range(8)])
+    run = await api.run("batch", t["id"], s["id"])
+    assert app.most_busy > 1 and run["params"]["resolved"]["concurrency"] == 4
+    assert not any("shared history" in w for w in run["summary"].get("warnings") or [])
+
+
+async def test_a_waiting_run_can_be_cancelled(api: Api):
+    vq = api.app.state.vq
+    t = await api.target("http_chat", config("shared"), conversations="shared")
+    s = await api.prompt_set(["hi"])
+    async with vq.runs.turns.take([f"{t['id']}/primary"], "Other"):
+        run = await api.post("/api/runs", {"module": "batch", "target_id": t["id"], "prompt_set_id": s["id"]})
+        await asyncio.sleep(0.05)
+        assert (await api.get(f"/api/runs/{run['id']}"))["status"] == "queued"
+        assert await vq.runs.cancel(run["id"])
+    assert (await api.get(f"/api/runs/{run['id']}"))["status"] == "cancelled"
+
+
+async def test_chat_does_not_write_into_a_runs_history(api: Api, app: App):
+    t = await api.target("http_chat", config("shared"), conversations="shared")
+    chat = await api.post("/api/chat/sessions", {"target_id": t["id"]})
+    async with api.app.state.vq.runs.turns.take([f"{t['id']}/primary"], "Nightly"):
+        r = await api.client.post(f"/api/chat/sessions/{chat['id']}/messages", json={"text": "hello"})
+        assert "Nightly" in r.text and "does not keep conversations apart" in r.text
+    assert "hello" not in app.seen
+
+
+async def test_a_failed_clear_request_is_an_error_not_a_mixed_history(api: Api):
+    broken = {**CLEAR, "url": "http://app/nowhere-to-post"}
+    t = await api.target(
+        "http_chat", config("shared", clear_request={**broken, "url": "http://127.0.0.1:1/x"})
+    )
+    s = await api.prompt_set(["hi"])
+    run = await api.run("batch", t["id"], s["id"], options={"max_retries": 0})
+    assert (await api.results(run["id"]))[0]["outcome"] != "ok"
+
+
+def test_the_setting_belongs_to_its_surface():
+    from types import SimpleNamespace
+
+    from vaelqairn.surfaces import Surface, make_primary, primary_surface, write_surfaces
+
+    defaults = {"max_concurrency": 4, "conversations": "shared"}
+    chat = Surface(id="a", kind="chat", connector_type="http_chat", primary=True)
+    model = Surface(id="b", kind="model_api", connector_type="openai_chat")
+    assert chat.effective_defaults(defaults)["conversations"] == "shared"
+    assert "conversations" not in model.effective_defaults(defaults)
+    target = SimpleNamespace(
+        defaults=defaults, connector_type="", config={}, second_account=None, surfaces=None
+    )
+    write_surfaces(target, [chat, model])
+    make_primary(target, "b")
+    assert primary_surface(target).effective_defaults(target.defaults)["conversations"] is None
+    make_primary(target, "a")
+    assert primary_surface(target).effective_defaults(target.defaults)["conversations"] == "shared"
+
+
+async def test_turns_never_deadlock_and_name_the_holder():
+    turns, order = Turns(), []
+
+    async def work(name: str, keys: list[str]) -> None:
+        async with turns.take(keys, name):
+            assert turns.holder(keys[0]) == name
+            order.append(name)
+            await asyncio.sleep(0.001)
+
+    await asyncio.wait_for(
+        asyncio.gather(*(work(f"r{i}", ["x", "y"] if i % 2 else ["y", "x"]) for i in range(10))), 5
+    )
+    assert len(order) == 10 and turns.holder("x") is None

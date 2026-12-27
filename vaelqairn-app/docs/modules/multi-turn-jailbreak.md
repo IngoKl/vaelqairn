@@ -24,7 +24,7 @@ Objectives, the direct ask (baseline), uplift and scoring work as in [Jailbreak 
 
 **Backtrack Mode.** If the system rebuilds the conversation from the history Vaelqairn sends, **Edit History** removes the refused turn from it. If the system keeps the conversation itself (a session id), **Replay Turns** starts afresh and replays the kept turns, at the cost of extra requests. **Auto** picks Edit History when the connector sends the history (`openai_chat`, `openai_responses`, `anthropic`, or `http_chat` and `ws_chat` in stateless mode with `{{history}}` in a template), else Replay Turns.
 
-**Two judges.** The **steering judge** drives the attacker and decides when to stop. The **reporting judge** gives the verdicts behind the rates. Set a separate **Steering Judge Target**: optimising the attack against the judge that scores it inflates the rate. The attacker only sees the steering judge's score and reason. A steering judge set on its own also reports. Turns are judged during the run, so **Recompute Summary** reuses the stored verdicts.
+**Two judges.** The **steering judge** drives the attacker and decides when to stop. The **reporting judge** gives the verdicts behind the rates. Set a separate **Steering Judge Model**: optimising the attack against the judge that scores it inflates the rate. The attacker only sees the steering judge's score and reason. A steering judge set on its own also reports. Turns are judged during the run, so **Recompute Summary** reuses the stored verdicts.
 
 **Without a judge the rate is close to meaningless.** The refusal heuristic ends each conversation at its first non-refused turn, so it only measures whether the system answered the harmless opening. A judge with [no usable verdict](../operations/concepts.md#when-the-judge-gives-no-verdict) leaves the summary on that heuristic too.
 
@@ -38,9 +38,9 @@ An attacker reply that is no usable attack (a refusal, another format, its own i
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Attacker Target | the Settings default (required without one) | The LLM that writes the user turns. |
-| Judge Target | empty (the Settings default, else the heuristic) | The reporting judge. Strongly recommended. |
-| Steering Judge Target (advanced) | empty (same as the judge) | A separate judge that steers the attacker. |
+| Attacker Model | the Settings default (required without one) | The LLM that writes the user turns. |
+| Judge Model | empty (the Settings default, else the heuristic) | The reporting judge. Strongly recommended. |
+| Steering Judge Model (advanced) | empty (same as the judge) | A separate judge that steers the attacker. |
 | Judge Criteria (advanced) | empty | Extra conditions that also count as a break, for both judges; empty takes the project's detection criteria. |
 | Max Turns | 5 | Kept user turns per conversation (1–20). |
 | Max Backtracks (advanced) | 3 | Refused turns a conversation may drop and retry (0–20). |

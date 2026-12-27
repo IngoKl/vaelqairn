@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronsUpDown, FileText, FolderKanban, GitCompare, GraduationCap, Layers, LayoutDashboard, ListChecks, MessageSquare, Moon, NotebookPen, Play, Plus, Radio, RotateCcw, Search, Settings, ShieldAlert, Sun, Target, TriangleExclamationPoint, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bot, BrainCircuit, Check, ChevronsUpDown, FileText, FolderKanban, GitCompare, GraduationCap, Layers, LayoutDashboard, ListChecks, MessageSquare, Moon, NotebookPen, Play, Plus, Radio, RotateCcw, Search, Settings, ShieldAlert, Sun, Target, TriangleExclamationPoint, type LucideIcon } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isRouteErrorResponse, Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType, useRouteError } from 'react-router'
@@ -8,6 +8,7 @@ import type { Project } from '../api/types'
 import { useLastProject } from '../lib/lastProject'
 import { parseProjectPath, PROJECT_PAGES, projectPath, switchProjectPath, type ProjectSection } from '../lib/paths'
 import { cn, errorMessage, isolate } from '../lib/utils'
+import { NotificationBell } from './notifications'
 import { Button, EmptyState, Kbd, Loading, Menu, MenuItem, MenuLabel, MenuSeparator } from './ui'
 
 interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number; live?: boolean }
@@ -16,6 +17,7 @@ interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; 
 const PROJECT_ICONS: Record<ProjectSection | '', LucideIcon> = {
   '': LayoutDashboard,
   'new-run': Play,
+  autopilot: Bot,
   runs: ListChecks,
   chat: MessageSquare,
   compare: GitCompare,
@@ -26,6 +28,7 @@ const PROJECT_ICONS: Record<ProjectSection | '', LucideIcon> = {
 }
 const LIBRARY: NavItem[] = [
   { to: '/targets', label: 'Targets', icon: Target },
+  { to: '/helper-models', label: 'Helper Models', icon: BrainCircuit },
   { to: '/prompt-sets', label: 'Prompt Sets', icon: Layers },
   { to: '/benchmarks', label: 'Benchmarks', icon: GraduationCap },
 ]
@@ -258,6 +261,7 @@ export function Layout() {
               <Kbd>Ctrl K</Kbd>
             </span>
           </button>
+          <NotificationBell />
         </div>
         <nav aria-label="Main" className="flex flex-1 flex-col overflow-y-auto px-2 py-2">
           <Section title="Project" first>

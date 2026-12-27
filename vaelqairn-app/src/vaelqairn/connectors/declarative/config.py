@@ -152,6 +152,7 @@ class DeclarativeConfig(Protocol):
     client_id_format: ClientIdFormat
     conversation_id_path: str
     session_init: SetupRequest | None
+    clear_request: SetupRequest | None
     setup_requests: list[SetupRequest]
     session_scope: SessionScope
     stream_mode: StreamMode

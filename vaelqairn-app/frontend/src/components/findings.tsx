@@ -3,10 +3,10 @@ import { Check, ShieldAlert, ShieldPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { keys, useClassification, useFindings, useMeta, useRetests, useSuggestions } from '../api/hooks'
-import type { AtlasCatalog, Finding, FindingIn, FindingStatus, FindingSuggestion, Meta, RetestCheck, Run, Severity, SuggestionGroup } from '../api/types'
+import { keys, useClassification, useFindings, useMeta, useRetests } from '../api/hooks'
+import type { AtlasCatalog, Finding, FindingIn, FindingStatus, Meta, RetestCheck, Severity, SuggestionGroup } from '../api/types'
 import { findingPath, projectPath, runDetailPath } from '../lib/paths'
-import { groupOf, groupRuns } from '../lib/suggestions'
+import { groupRuns } from '../lib/suggestions'
 import { ChipPicker, CvssFields } from './classification'
 import { useResetOnOpen } from '../lib/useOnChange'
 import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, Select, Textarea, type Tone, useFeedback, useGuardedClose } from './ui'
@@ -87,7 +87,8 @@ export function useSuggestionActions(projectId: string) {
       toast(`Could not restore the suggestion: ${errorMessage(e)}`, 'err')
     }
   }
-  const dismiss = async (group: SuggestionGroup, only?: string[]) => {
+  /** Whether it worked, as ``attach``. */
+  const dismiss = async (group: SuggestionGroup, only?: string[]): Promise<boolean> => {
     try {
       await set(group, true, only)
       toast(
@@ -100,26 +101,30 @@ export function useSuggestionActions(projectId: string) {
         'ok',
         10000,
       )
+      return true
     } catch (e) {
       toast(`Could not dismiss the suggestion: ${errorMessage(e)}`, 'err')
+      return false
     }
   }
-  const attach = async (group: SuggestionGroup) => {
-    if (!group.finding) return
+  const attach = async (group: SuggestionGroup): Promise<boolean> => {
+    if (!group.finding) return false
     try {
       const f = await api.findings.addSuggestion(group.finding.id, group.id)
       qc.invalidateQueries({ queryKey: keys.findings })
       qc.invalidateQueries({ queryKey: keys.anyFindingSources })
       toast(`Added to “${f.title}”, now ${f.evidence.length} evidence item${f.evidence.length === 1 ? '' : 's'}`, 'ok')
+      return true
     } catch (e) {
       toast(`Could not add the evidence: ${errorMessage(e)}`, 'err')
+      return false
     }
   }
   return { dismiss, restore, attach }
 }
 
 /** Default ATLAS techniques for a finding: its module's, else its OWASP category's (as the server does). */
-function defaultAtlas(atlas: AtlasCatalog | undefined, module: string | null | undefined, category: string | null | undefined): string[] {
+export function defaultAtlas(atlas: AtlasCatalog | undefined, module: string | null | undefined, category: string | null | undefined): string[] {
   if (!atlas) return []
   if (module && atlas.modules[module]) return atlas.modules[module]
   if (category && atlas.owasp[category]) return atlas.owasp[category]
@@ -469,107 +474,5 @@ export function AddToFindingDialog({ runId, resultIds, open, onOpenChange, onDon
         onSaved={() => onDone?.()}
       />
     </>
-  )
-}
-
-/** Suggested findings from the run's summary plus the findings already recorded for the run. */
-export function FindingsPanel({ run }: { run: Run }) {
-  const suggestions = (run.summary?.findings ?? []) as FindingSuggestion[]
-  const { data: findings = [] } = useFindings({ run_id: run.id })
-  const projectId = run.project_id ?? ''
-  const groups = useSuggestions(projectId)
-  const { data: meta } = useMeta()
-  const [draft, setDraft] = useState<Partial<FindingIn> | null>(null)
-  const { dismiss, restore, attach } = useSuggestionActions(projectId)
-  const tagged = new Set(run.summary?.manual?.tagged ?? [])
-  // A suggestion already added as one of this run's findings is listed once, as that finding (below).
-  // One added as another run's finding keeps its row, marked Added.
-  const recorded = new Set(findings.flatMap((f) => f.source.split('\n')))
-  const open = suggestions.filter((s) => !recorded.has(s.key))
-  if (!suggestions.length && !findings.length) return null
-  return (
-    <Card
-      title="Findings"
-      subtitle={suggestions.length ? "Suggested by this module: add the ones that hold up to the project's findings and dismiss the rest" : undefined}
-      actions={
-        run.project_id ? (
-          <Link to={projectPath(run.project_id, 'findings')} className="text-xs text-muted hover:text-accent">
-            All Findings →
-          </Link>
-        ) : undefined
-      }
-      bodyClassName="flex flex-col divide-y divide-line p-0"
-    >
-      {open.map((s) => {
-        const group = groups && groupOf(groups, run.id, s.key)
-        const added = !!groups && !group
-        const isDismissed = group?.state === 'dismissed'
-        const others = group ? groupRuns(group).length - 1 : 0
-        const resultIds = s.result_ids ?? []
-        const byYou = resultIds.filter((id) => tagged.has(id)).length
-        return (
-          // Wraps on a narrow screen: the actions move under the text instead of squeezing it to one word per line.
-          <div key={s.key} className={cn('flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3', isDismissed && 'opacity-60')}>
-            <ShieldAlert className={cn('mt-0.5 size-4 shrink-0', isDismissed ? 'text-muted' : 'text-warn')} />
-            <div className="min-w-0 flex-1 basis-56">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13px] font-medium">{s.title}</span>
-                <SeverityBadge severity={s.severity} />
-                {s.category_label && <OwaspBadge code={s.category} label={s.category_label} />}
-                <AtlasBadges ids={defaultAtlas(meta?.atlas, run.module, s.category)} atlas={meta?.atlas} />
-                {byYou > 0 && (
-                  <Badge tone="accent" title="Results you marked as hits on the Results tab">
-                    {byYou} Marked by You
-                  </Badge>
-                )}
-              </div>
-              <p className="mt-0.5 text-xs text-muted">{s.description}</p>
-              {!isDismissed && group?.dismissed_as && <p className="mt-1 text-xs text-warn">Dismissed earlier as {severityLabel(group.dismissed_as)}.</p>}
-              {others > 0 && !isDismissed && (
-                <p className="mt-1 text-xs text-muted">
-                  Also found by {others} other run{others === 1 ? '' : 's'}: one finding takes the evidence of all of them.
-                </p>
-              )}
-            </div>
-            {!groups ? null : added ? (
-              <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-ok">
-                <Check className="size-3.5" /> Added
-              </span>
-            ) : isDismissed ? (
-              <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">
-                Dismissed
-                <Button size="xs" variant="ghost" onClick={() => void restore(group, [s.key])}>
-                  Restore
-                </Button>
-              </span>
-            ) : (
-              <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                <Button size="sm" variant="ghost" title="Not worth a finding: stop listing it, also after a re-run" onClick={() => group && void dismiss(group, [s.key])}>
-                  Dismiss
-                </Button>
-                {group?.finding && (
-                  <Button size="sm" title={`Add this evidence to the finding “${group.finding.title}”`} onClick={() => void attach(group)}>
-                    Add to Finding
-                  </Button>
-                )}
-                <Button size="sm" variant={group?.finding ? 'ghost' : undefined} icon={<ShieldPlus className="size-3.5" />} onClick={() => group && setDraft(suggestionDraft(projectId, group, meta?.atlas))}>
-                  {group?.finding ? 'New Finding' : 'Add Finding'}
-                </Button>
-              </span>
-            )}
-          </div>
-        )
-      })}
-      {findings.map((f) => (
-        <Link key={f.id} to={findingPath(f)} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-surface-2">
-          <ShieldAlert className="size-4 shrink-0 text-muted" />
-          <span className="min-w-0 flex-1 basis-48 truncate text-[13px]">{f.title}</span>
-          <SeverityBadge severity={f.severity} />
-          <span className="text-xs text-muted" title={owaspTitle(meta, f.category)}>{categoryLabel(meta?.owasp, f.category)}</span>
-          <FindingStatusBadge status={f.status} />
-        </Link>
-      ))}
-      <FindingDialog open={!!draft} onOpenChange={(v) => !v && setDraft(null)} initial={draft ?? undefined} />
-    </Card>
   )
 }

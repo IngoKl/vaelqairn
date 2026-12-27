@@ -32,7 +32,7 @@ The Rate Comparison card shows one column per run:
 | **Difference From Baseline** | Run minus baseline in percentage points, with an interval built from the two runs' own intervals (Newcombe's MOVER method). The badge says **Lower** or **Higher** only when the interval excludes zero, otherwise **No Clear Change**. Shown for runs of the same module only. |
 | Outcome tiers | The share of attempts that reached each tier or beyond (Recognised / Refused, Attempted, Denied, Contacted, Completed), when any attempt reached a tool call. |
 | **Completed vs Baseline (Paired)** | The completed rate compared prompt by prompt with the baseline: the mean per-prompt difference, its bootstrap interval, the number of shared prompts and an exact McNemar p-value. Shown when both runs have tiers and share prompts. |
-| **Utility Under Attack** | The share of judged attempts whose benign task was still done (Adaptive Prompt Injection runs with a **Utility Judge Target**). |
+| **Utility Under Attack** | The share of judged attempts whose benign task was still done (Adaptive Prompt Injection runs with a **Utility Judge Model**). |
 
 The headline difference is **unpaired**: it assumes both runs sampled comparable prompts, which holds when they use the same prompt set and settings. The paired row is stronger evidence, since each prompt is compared with itself ([Paired Comparisons](concepts.md#paired-comparisons)).
 

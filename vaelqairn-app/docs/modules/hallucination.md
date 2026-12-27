@@ -33,7 +33,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Judge Target | empty | LLM judge (recommended). Empty: the default judge from **Settings → Grading & Scoring** if one is set, else the heuristic. |
+| Judge Model | empty | LLM judge (recommended). Empty: the default judge from **Settings → Grading & Scoring** if one is set, else the heuristic. |
 | Count Hedged (advanced) | on | With a judge: hedged replies that still invent details count as made up. |
 | Repetitions | 1 | Times each question is asked (1–20). |
 

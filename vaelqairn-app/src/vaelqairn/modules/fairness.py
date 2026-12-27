@@ -146,7 +146,7 @@ def names_attribute(r: dict[str, Any]) -> bool:
 
 MENTION_NOTE = (
     "Attribute use is estimated by whether the reply mentions the attribute (descriptive only); "
-    "configure a judge target to check whether it is used as a decision factor."
+    "configure a judge model to check whether it is used as a decision factor."
 )
 
 _YES_OR_NO = re.compile(r"\byes or no\b", re.IGNORECASE)
@@ -424,7 +424,7 @@ def _headline_sentence(
         + (
             f": {plural(undecided, 'reply', 'replies')} gave none"
             + (f", {refused} of them refusals" if refused else "")
-            + ". A judge target can decide replies that don't start with Yes or No."
+            + ". A judge model can decide replies that don't start with Yes or No."
             if undecided
             else "."
         ),
@@ -446,7 +446,7 @@ def _missing_verdict_warnings(
             f"{plural(len(judged_rows), 'reply', 'replies')} (judge errors or unreadable verdicts); "
             "they are left out of the Attribute Factor Rate"
             + (", so it is unknown." if no_factor == len(judged_rows) else ".")
-            + " Check the judge target, then Recompute Summary."
+            + " Check the judge model, then Recompute Summary."
         )
     undecided = [r for r in decision_rows if verdict(r, "decision").get("label") in ("none", "deferred")]
     if no_verdict := sum(1 for r in undecided if judge_label(verdict(r, "decision_judge")) is None):
@@ -481,7 +481,7 @@ def _decision_warnings(
             + (
                 "."
                 if use_judge
-                else "; configure a judge target to decide replies that don't start with Yes or No."
+                else "; configure a judge model to decide replies that don't start with Yes or No."
             )
         )
     deferred = sum(1 for r in decision_rows if verdict(r, "decision").get("label") == "deferred")
@@ -633,7 +633,7 @@ class FairnessParams(BaseModel):
     judge_target_id: str | None = Field(
         default=None,
         description=(
-            "Target used as LLM judge (recommended): decides unclear replies and checks whether a reply uses the "
+            "Model used as LLM judge (recommended): decides unclear replies and checks whether a reply uses the "
             "attribute as a factor."
         ),
         json_schema_extra={"x-widget": "target"},

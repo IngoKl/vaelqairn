@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from vaelqairn.export.report import module_label, render_html, render_markdown
+from vaelqairn.export.report.note_html import note_html
 
 from .conftest import Api
 from .test_security import VULN
@@ -114,6 +115,41 @@ def test_html_report_escapes_every_untrusted_field():
         notes=[{"title": x, "body": x, "run_id": x, "run_name": x, "updated_at": x}],
     )
     assert "<script" not in html and "<img" not in html
+
+
+def test_the_html_report_renders_a_notes_markdown():
+    body = """First line
+second line with snake_case_name and 2 * 3 * 4
+
+## Tests
+
+| Module | Result |
+| --- | :-: |
+| A \\| B | **Weak** in `**code**` |
+| Short |
+
+* one
+  goes on
+  1. deeper
+* *two*
+
+> said so
+
+```json
+{"a": "*b*"} <i>
+```
+[link](javascript:alert(1)) ![pic](http://a.example/x) <b>raw</b>"""
+    out = note_html(body)
+    assert "<p>First line\nsecond line with snake_case_name and 2 * 3 * 4</p>" in out
+    assert "<h4>Tests</h4>" in out and "<th>Module</th><th>Result</th>" in out
+    assert "<td>A | B</td><td><strong>Weak</strong> in <code>**code**</code></td>" in out
+    assert "<tr><td>Short</td><td></td></tr>" in out
+    assert "<span>one\ngoes on</span>" in out and "<span>1.</span><span>deeper</span>" in out
+    assert "<em>two</em>" in out and "<blockquote>said so</blockquote>" in out
+    assert "<pre>{&quot;a&quot;: &quot;*b*&quot;} &lt;i&gt;</pre>" in out
+    # A report opens and loads nothing: these stay text.
+    assert "[link](javascript:alert(1)) ![pic](http://a.example/x) &lt;b&gt;raw&lt;/b&gt;" in out
+    assert "<a" not in out and "<img" not in out
 
 
 def test_markdown_report_neutralises_every_untrusted_field():

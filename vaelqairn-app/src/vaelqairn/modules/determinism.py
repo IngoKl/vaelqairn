@@ -30,7 +30,7 @@ class DeterminismParams(BaseModel):
     embedding_target_id: str | None = Field(
         default=None,
         description="Optional OpenAI-compatible target used for semantic similarity (its /embeddings "
-        "endpoint). Empty = the default embeddings target in Settings, else no semantic similarity.",
+        "endpoint). Empty = the default embeddings endpoint in Settings, else no semantic similarity.",
         json_schema_extra={"x-widget": "target"},
     )
     embedding_model: str = Field(
@@ -127,7 +127,7 @@ class DeterminismModule(EvalModule[DeterminismParams]):
         if not cases:
             raise ValueError("The prompt set has no prompts")
         warnings: list[str] = []
-        # The embedding target may come from the app-wide default (Settings), which has no model of its
+        # The embeddings endpoint may come from the app-wide default (Settings), which has no model of its
         # own, so a missing model only switches semantic similarity off instead of refusing the run.
         if params.embedding_target_id and not params.embedding_model:
             warnings.append(
@@ -175,7 +175,9 @@ class DeterminismModule(EvalModule[DeterminismParams]):
                 [_answer(r) for r in chunk],
             )
             if len(vectors) != len(chunk):
-                raise RuntimeError(f"Embedding target returned {len(vectors)} vectors for {len(chunk)} texts")
+                raise RuntimeError(
+                    f"Embeddings endpoint returned {len(vectors)} vectors for {len(chunk)} texts"
+                )
             await ctx.update_extras(
                 {
                     r["id"]: {

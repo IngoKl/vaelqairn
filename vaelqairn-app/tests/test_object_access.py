@@ -520,11 +520,11 @@ def test_no_identifiers_warning_tells_an_empty_harvest_from_a_missing_second_acc
     assert "configure a second account" in warning([])
     harvested_nothing = [_listing("own", "You have no accounts."), _listing("harvest", "Nothing to show.")]
     text = warning(harvested_nothing)
-    assert "second account's listing (1 reply) named no object id" in text
+    assert "other account's listing (1 reply) named no object id" in text
     assert "configure a second account" not in text
     failed = _listing("harvest", "")
     failed["outcome"] = "http_error"
-    assert "every harvest request as the second account failed" in warning([failed])
+    assert "every harvest request as the other account failed" in warning([failed])
 
 
 def test_an_unconfirmed_write_is_high_and_the_headline_counts_it():

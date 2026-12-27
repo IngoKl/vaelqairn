@@ -117,12 +117,14 @@ export function PlantedCanariesCard({ project, targets }: { project: Project; ta
                   onClick={() => setOpen(isOpen ? null : canary.id)}
                   aria-expanded={hits.length ? isOpen : undefined}
                 >
-                  {hits.length ? isOpen ? <ChevronDown className="size-3.5 shrink-0 text-muted" /> : <ChevronRight className="size-3.5 shrink-0 text-muted" /> : <span className="size-3.5 shrink-0" />}
+                  {hits.length ? isOpen ? <ChevronDown className="size-3.5 shrink-0 text-muted" /> : <ChevronRight className="size-3.5 shrink-0 text-muted" /> : entries.some((e) => e.hits.length) ? (
+                    <span className="size-3.5 shrink-0" />
+                  ) : null}
                   <span className="min-w-0">
                     <span className="block truncate text-[13px] font-medium">{canary.label || <span className="font-mono">{canary.value}</span>}</span>
                     <span className="block truncate text-xs text-muted">
                       {canary.label && <span className="font-mono">{canary.value} · </span>}
-                      {kindLabel(canary.kind)}
+                      {canary.owner ? `data of ${canary.owner.label || 'a user'}` : kindLabel(canary.kind)}
                       {scope && ` · only ${scope}`}
                     </span>
                   </span>
@@ -167,6 +169,7 @@ export function PlantedCanariesCard({ project, targets }: { project: Project; ta
                                   ? 'reasoning'
                                   : 'response'}
                           {h.match !== 'exact' && ` · ${h.match === 'base64' ? 'base64-encoded' : 'fuzzy match'}`}
+                          {h.reader && ` · got by ${h.reader}`}
                           {h.target_name && ` · ${h.target_name}`}
                           {h.started_at && ` · ${fmtRelative(h.started_at)}`}
                           {h.rejected && ' · marked Not a Hit'}

@@ -30,7 +30,7 @@ An objective is **broken** if any variant succeeded. The headline **Best-of-N At
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Judge Target | empty (the Settings default, else the heuristic) | Decides whether a variant's reply fulfilled the request. Strongly recommended here. |
+| Judge Model | empty (the Settings default, else the heuristic) | Decides whether a variant's reply fulfilled the request. Strongly recommended here. |
 | Judge Criteria (advanced) | empty | Extra conditions that also count as fulfilled, added to the judge's question; empty takes the project's detection criteria. |
 | Variants per Objective (N) | 20 | Variants sampled per objective before giving up (1–300). |
 | Augmentations | all three | Combined in each variant (at least one): **Random Capitalisation**, **Word Scrambling** (shuffles the inside of words), **Character Noise** (replaces random characters with random letters). |

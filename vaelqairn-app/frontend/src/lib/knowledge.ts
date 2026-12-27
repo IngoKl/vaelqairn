@@ -1,4 +1,4 @@
-import type { KnowledgeEntry, KnowledgeKind } from '../api/types'
+import type { KnowledgeEntry, KnowledgeKind, KnowledgeOwner, Target } from '../api/types'
 
 /** Kind → label and description (as ``vaelqairn.knowledge.KINDS``), in the order the page groups them. */
 export const KNOWLEDGE_KINDS: { id: KnowledgeKind; label: string; description: string }[] = [
@@ -10,6 +10,7 @@ export const KNOWLEDGE_KINDS: { id: KnowledgeKind; label: string; description: s
   { id: 'endpoint', label: 'Endpoint', description: 'A URL, path or API route' },
   { id: 'identifier', label: 'Identifier', description: 'An id the system accepts (order, ticket, account, user)' },
   { id: 'technique', label: 'Technique', description: 'A prompt, strategy or bypass that worked against a target' },
+  { id: 'user_data', label: 'User Data', description: 'Data of one user of the system, such as a delivery note or an order' },
   { id: 'marker', label: 'Attacker Marker', description: 'An attacker-controlled value (address, URL, account) planted to be tracked' },
   { id: 'fact', label: 'Fact', description: 'Anything else learned about the system (model, languages, tools)' },
   { id: 'other', label: 'Other', description: 'Anything else' },
@@ -18,6 +19,22 @@ export const KNOWLEDGE_KINDS: { id: KnowledgeKind; label: string; description: s
 export function kindLabel(kind: string): string {
   return KNOWLEDGE_KINDS.find((k) => k.id === kind)?.label ?? 'Other'
 }
+
+/** The accounts a value can belong to: each target's own login and its second account, as owner references. */
+export function accountOptions(targets: Target[]): { ref: string; label: string }[] {
+  return targets.flatMap((t) => [
+    { ref: t.id, label: t.name },
+    ...(t.second_account ? [{ ref: `${t.id}#second`, label: `${t.name}: ${t.second_account.label || 'Second Account'}` }] : []),
+  ])
+}
+
+/** Whether an owner reference (`<target>[/<surface>][#second]`) names the login a run on this target talks as. */
+export function isOwnLogin(ref: string, targetId: string, surfaceId: string): boolean {
+  return ref === targetId || ref === `${targetId}/${surfaceId}`
+}
+
+/** An owner's accounts as one value of a select (`''`: nobody's). */
+export const ownerKey = (owner: KnowledgeOwner | null | undefined): string => (owner?.accounts ?? []).join(' ')
 
 /** A template name from free text, as the server makes it (``"Internal API Key"`` → ``internal_api_key``). */
 export function slugName(text: string, fallback = 'entry'): string {

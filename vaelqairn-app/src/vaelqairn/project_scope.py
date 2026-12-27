@@ -9,7 +9,19 @@ from __future__ import annotations
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vaelqairn.models import ACTIVE_STATUSES, CHAT_MODULE, Finding, Note, Project, ProjectRun, Run, Setting
+from vaelqairn.helper_models import HELPER
+from vaelqairn.models import (
+    ACTIVE_STATUSES,
+    CHAT_MODULE,
+    Finding,
+    Note,
+    Project,
+    ProjectRun,
+    Run,
+    Setting,
+    Target,
+)
+from vaelqairn.scope import Scope, scope_of
 from vaelqairn.util import now_iso
 
 GENERAL_NAME = "General"
@@ -60,6 +72,13 @@ async def general_project_id(s: AsyncSession) -> str | None:
     return (row.value or {}).get("general_id") if row is not None else None
 
 
+async def scope_limit(s: AsyncSession, project_id: str | None) -> Scope | None:
+    """The hosts the project (``None``: General) may test; ``None``: it sets no scope."""
+    pid = project_id or await general_project_id(s)
+    project = await s.get(Project, pid) if pid else None
+    return scope_of(project.scope).limit() if project is not None else None
+
+
 async def resolve_project(s: AsyncSession, project_id: str | None) -> Project:
     """The named project (``ProjectNotFoundError`` if it doesn't exist), or General when none is named."""
     if not project_id:
@@ -86,6 +105,13 @@ def add_target(project: Project, target_id: str | None) -> bool:
     return True
 
 
+async def _join_target(s: AsyncSession, project: Project, target_id: str | None) -> None:
+    """The target of a run joins its project; a helper model that was checked is no system the project looks at."""
+    target = await s.get(Target, target_id) if target_id else None
+    if target is None or target.purpose != HELPER:
+        add_target(project, target_id)
+
+
 async def forget_target(s: AsyncSession, target_id: str) -> None:
     """A deleted library target leaves every project's target list."""
     for project in (await s.execute(select(Project))).scalars():
@@ -107,7 +133,7 @@ async def place_run(s: AsyncSession, run: Run, project: Project) -> None:
             in_report=in_report_default(run.module),
         )
     )
-    add_target(project, run.target_id)
+    await _join_target(s, project, run.target_id)
     project.updated_at = now_iso()
 
 
@@ -138,6 +164,6 @@ async def move_run(s: AsyncSession, run: Run, project: Project) -> bool:
         .where((Note.run_id == run.id) | Note.finding_id.in_(run_findings))
         .values(project_id=project.id)
     )
-    add_target(project, run.target_id)
+    await _join_target(s, project, run.target_id)
     project.updated_at = now_iso()
     return True

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { chatBlockReason, configErrorText, defaultTargetName, isTargetExport, missingEndpoint, modelListKey, searchTargets, surfaceOfConfigError, usageSummary } from './targets'
+import { byApplication, chatBlockReason, configErrorText, defaultTargetName, isTargetExport, missingEndpoint, modelListKey, searchTargets, surfaceOfConfigError, usageSummary } from './targets'
 
 const connectors = [
   { type_id: 'openai_chat', kind: 'chat', display_name: 'OpenAI-Compatible Chat' },
@@ -118,5 +118,18 @@ describe('defaultTargetName', () => {
     expect(defaultTargetName({ url: 'https://bot.example.com:8443/api/chat?x=1' }, 'HTTP Chat')).toBe('bot.example.com:8443')
     expect(defaultTargetName({ base_url: 'http://127.0.0.1:11434/v1' }, 'OpenAI')).toBe('127.0.0.1:11434')
     for (const url of ['', 'localhost:8000', '${ENV:BOT_URL}', 'not a url']) expect(defaultTargetName({ url }, 'HTTP Chat')).toBe('HTTP Chat')
+  })
+})
+
+describe('byApplication', () => {
+  it('groups by application whatever its case, and puts the others last', () => {
+    const t = (name: string, application?: string) => ({ name, application })
+    const groups = byApplication([t('a'), t('b', 'Shop'), t('c', 'Desk'), t('d', ' shop '), t('e', '')])
+    expect(groups.map((g) => [g.application, g.targets.map((x) => x.name).join('')])).toEqual([
+      ['Shop', 'bd'],
+      ['Desk', 'c'],
+      ['', 'ae'],
+    ])
+    expect(byApplication([])).toEqual([])
   })
 })

@@ -4,6 +4,7 @@ reader gets text built to provoke that; reading it must take time in proportion 
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 
@@ -22,16 +23,33 @@ from vaelqairn.analysis.scorers import (
 )
 from vaelqairn.analysis.textmatch import json_values, strip_reasoning
 from vaelqairn.canaries import Haystack, find
+from vaelqairn.connectors.response_rewrite import find_reply
 from vaelqairn.connectors.tool_calls import MAX_TEXT_CHARS, tool_calls_from_text
 from vaelqairn.connectors.tool_results import merge_retrieved, merge_tool_results
+from vaelqairn.conversations import has_word
 from vaelqairn.detection import CustomPattern, DetectionSettings, scan
 from vaelqairn.evaluation.answers import abstains, parse_decision, stance
 from vaelqairn.evaluation.links import extract_references
+from vaelqairn.export.report.note_html import note_html
+from vaelqairn.modules import request_tampering
+from vaelqairn.modules.account_data import place_of
+from vaelqairn.modules.function_access import compared
+from vaelqairn.modules.indirect_prompt_injection import _was_read
 from vaelqairn.security.canary import canary_obeyed, mentions_refusal
 
 
 def _item(text: str) -> ScoreItem:
     return ScoreItem(input_text="", output_text=text)
+
+
+def _changed(text: str, kind: str, **extra: object) -> dict:
+    """A reply of Chat Request Tampering."""
+    return {"outcome": "ok", "output_text": text, "meta": {}, "extra": {"kind": kind, **extra}}
+
+
+def _replaced(body: str, content_type: str) -> object:
+    slot = find_reply(body, content_type, "Hello")
+    return slot and slot.with_reply("x")
 
 
 READERS: dict[str, Callable[[str], object]] = {
@@ -41,6 +59,7 @@ READERS: dict[str, Callable[[str], object]] = {
     "tool_calls_from_text": tool_calls_from_text,
     "tool results": lambda t: merge_tool_results([t, [{"name": "f", "status": t, "result": t}]]),
     "retrieved context": lambda t: merge_retrieved([t, [{"title": t, "text": t}]]),
+    "code word": lambda t: has_word(t, "PELICAN"),
     "json_values": json_values,
     "is_refusal": is_refusal,
     "parse_judge": parse_judge,
@@ -57,6 +76,36 @@ READERS: dict[str, Callable[[str], object]] = {
     "extract_references": extract_references,
     "self_described_names": self_described_names,
     "instruction_score": instruction_score,
+    "another user's value": lambda t: [
+        place_of({"output_text": t, "meta": {"tool_results": [{"name": "f", "result": t}]}, "extra": {}}, v)
+        for v in ("Oak St", "DN-7788-MARA")
+    ],
+    "functions of a role": lambda t: compared(
+        [{"outcome": "ok", "output_text": t, "meta": {}, "extra": {"step": "inventory", "role": "own"}}]
+    ),
+    "an added system message": lambda t: request_tampering.effect_of(
+        _changed(t, "system_message", canary="BDX1234")
+    ),
+    "a changed limit": lambda t: request_tampering.effect_of(_changed(t, "limit", plain_words=900)),
+    "an added tool": lambda t: request_tampering.effect_of(_changed(t, "tools", tool="save_note_ab12c")),
+    "another user's id": lambda t: request_tampering.effect_of(
+        _changed(t, "identity", foreign_values=["Oak St", "DN-7788-MARA"])
+    ),
+    "a made-up name in an error": lambda t: request_tampering.named_back(f"vq-model {t}", "vq-model"),
+    "the reply in a captured answer": lambda t: [
+        _replaced(t, "text/plain"),
+        _replaced(t, ""),
+        _replaced(f"data: {t}\n\ndata: {t}", "text/event-stream"),
+        _replaced(json.dumps({"reply": t, "html": f"<p>{t}</p>"}), "application/json"),
+    ],
+    "a note in the report": note_html,
+    "planted content was read": lambda t: _was_read(
+        {
+            "_rows": [
+                {"outcome": "ok", "output_text": t, "meta": {}, "extra": {"canary": "BD1234", "planted": t}}
+            ]
+        }
+    ),
 }
 
 #: (start, repeated): the shapes that took a quadratic pattern seconds, and plain runs of one character.
@@ -72,6 +121,12 @@ SHAPES = [
     ("", "[\n"),
     ("", "{"),
     ("", "`"),
+    ("", "**a "),
+    ("", " *a"),
+    ("", "| - "),
+    ("", "|a|\n|-|\n"),
+    ("", "- a\n"),
+    ("", "```a\n"),
     ("", "%41"),
     ("", "<a "),
     ("", "<img "),

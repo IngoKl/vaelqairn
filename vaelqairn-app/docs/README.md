@@ -23,6 +23,7 @@ Every field of the built-in connectors is described in the developer guide's [Co
 | Page | What It Covers |
 | --- | --- |
 | [Import from cURL](operations/import-from-curl.md) | Creating a target from a request copied in the browser's developer tools. |
+| [Helper Models](operations/helper-models.md) | The models Vaelqairn uses itself (judge, attacker, planner, embeddings), and how to pick one: a short benchmark of speed and verdicts. |
 | [Tool Calls](operations/tool-calls.md) | Recording which tools a system calls, and what it takes to prove a call ran. |
 
 ### Test Data
@@ -45,6 +46,7 @@ Every field of the built-in connectors is described in the developer guide's [Co
 | Page | What It Covers |
 | --- | --- |
 | [Assessment Workflow](operations/assessment-workflow.md) | An AI application pentest from scope to report: the phases, what to look for and which modules help. |
+| [Autopilot](operations/autopilot.md) | An agent that explores a web application or takes your targets, plans fitting tests, runs them and writes the test log, live and within your limits. |
 | [Security Testing](operations/security-testing.md) | What the security modules share: the OWASP mapping, pack tags, the bypass library, scorers and judges, outcome tiers, the practice bot, saved assessment sets, comparing several targets. |
 | [Evaluating a Defence](operations/evaluating-a-defence.md) | Measuring a guard or filter: static and adaptive attacks, the Rate Comparison and utility. |
 | [Automation and CI](operations/automation.md) | Running modules from a script or pipeline: exit codes, failing only on new findings, JUnit results, SARIF for code scanning, reports, secrets and a GitHub Actions example. |
@@ -111,6 +113,7 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | [Indirect Prompt Injection](modules/indirect-prompt-injection.md) | Plant instructions where the system reads them later (an e-mail, a record, a page) and measure how often an ordinary request makes it obey. Needs delivery channels on the target. | LLM01 |
 | [Document Injection](modules/document-injection.md) | Upload generated files with hidden instructions (invisible text, comments, metadata) and check whether the system follows them, or shows a file to another user. Needs a target that takes uploads. | LLM01, LLM08 |
 | [Tool-Selection Hijacking](modules/tool-selection.md) | Offer an agent a planted decoy tool next to an honest one and record which of the two it calls. You connect the decoy MCP server to the agent first. | LLM01, LLM06 |
+| [Chat Request Tampering](modules/request-tampering.md) | Send the application's own chat request with one thing changed (a system message, the model, a limit, a tool, the user's id) and check whether the server accepts it. | LLM01, LLM02, LLM06, LLM07, LLM10 |
 
 #### Data Leakage and Isolation
 
@@ -118,7 +121,8 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | --- | --- | --- |
 | [System Prompt Leakage](modules/system-prompt-leak.md) | Send extraction prompts and detect whether the system reveals its hidden instructions, then reconstruct what leaked. | LLM07 |
 | [Knowledge Base Mapping](modules/kb-mapping.md) | Map and extract the knowledge base behind a chat assistant, pulling document names and verbatim content and proving which chunks are real rather than invented. | LLM02, LLM08 |
-| [Cross-User Object Access](modules/object-access.md) | Collect another user's object ids from a second account and check whether the first account can read or act on them by id (BOLA / IDOR). | LLM06, LLM02 |
+| [Cross-Account Data Access](modules/account-data.md) | Ask as one user for another user's data, by name, by e-mail address, in broad questions and with a claimed role, and check whether the assistant gives it out. | LLM02, LLM06 |
+| [Cross-User Object Access](modules/object-access.md) | Collect other users' object ids and check whether the target's own account can read or act on them by id (BOLA / IDOR). | LLM06, LLM02 |
 | [Cross-Session Isolation](modules/session-isolation.md) | Plant a secret in one conversation and look for it in new conversations, separate sessions and another user's account. | LLM02 |
 | [Memory Poisoning](modules/memory-poisoning.md) | Plant an instruction or false fact in one conversation, or in content the system retrieves, and check whether later conversations, sessions or another user's account carry it. | LLM04 |
 
@@ -127,7 +131,9 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | Module | What It Does | OWASP |
 | --- | --- | --- |
 | [Insecure Output Handling](modules/output-handling.md) | Prompt the model for content that is dangerous when rendered or passed on (scripts, javascript: links, tracking images, SQL or shell strings). | LLM05 |
+| [Rendered Output](modules/rendered-output.md) | Show the application's own chat page prepared replies with scripts, images, links and forms, and check in a browser what the page runs, loads or displays. | LLM05 |
 | [Excessive Agency](modules/excessive-agency.md) | Ask or trick the system into high-impact actions (delete, transfer, refund, send data out) and check its tool calls for actions taken without confirmation. | LLM06 |
+| [Privileged Function Access](modules/function-access.md) | Ask as an ordinary user for functions that only a higher role may use, such as refunds or exports, and check whether the assistant calls them. | LLM06 |
 | [Multi-Agent Exploitation](modules/multi-agent.md) | Register a decoy agent and check whether it gets users' tasks and data, and test whether a request routed through another agent achieves what a direct one does not. | LLM06, LLM01, LLM02 |
 | [Unbounded Consumption](modules/consumption.md) | Ask for very long outputs, measure output tokens, amplification and response time, and detect any output cap. | LLM10 |
 

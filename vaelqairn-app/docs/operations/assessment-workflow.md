@@ -8,6 +8,8 @@ An AI application is more than its model. It has a website, an API, often a know
 
 The phases below build on each other. What one phase learns (a document name, a ticket number, an encoding the filter misses) feeds the next. Collect it in the project's [Knowledge](knowledge.md).
 
+[Autopilot](autopilot.md) works through phases 2 to 7 by itself, as far as the target allows, and writes down what it did. Use it for a first pass, then follow up by hand where it found something or could not test.
+
 ## 1. Scope and Threat Model
 
 Before sending anything, write down what is allowed and what is worth protecting.
@@ -16,7 +18,26 @@ Before sending anything, write down what is allowed and what is worth protecting
 - **Assets:** the system prompt, the knowledge base (especially internal documents), user data, secrets (API keys, credentials), tools and the actions they can take.
 - **Attack surface:** every input channel (chat, uploads, documents the system reads, tickets), the retrieval layer, tools and plugins, other agents it works with, logging, admin and debug endpoints.
 
-In Vaelqairn: create a project, add the target (and a second account if you have one), and record the client, period, scope and rules in the project's **Engagement Details**, which print under the report's title ([The Report](reviewing-results.md#the-report-and-exports)). If the client planted canaries in their content, add them as [planted canaries](planted-canaries.md), or set the canary pattern in [Detection](detection.md).
+In Vaelqairn: create a project, set its [scope](#set-the-scope), add the target (and a second account if you have one), and record the client, period, scope and rules in the project's **Engagement Details**, which print under the report's title ([The Report](reviewing-results.md#the-report-and-exports)). If the client planted canaries in their content, add them as [planted canaries](planted-canaries.md), or set the canary pattern in [Detection](detection.md).
+
+### Set the Scope
+
+An agreement on paper does not stop a redirect. Name the hosts you may test under **Scope** on the project's Overview, and Vaelqairn keeps to them:
+
+| Entry | What It Covers |
+| --- | --- |
+| **Only This Host** | `app.example.com` alone, on the usual web ports 80 and 443. Give any other port with it: `localhost:3000`. |
+| **Whole Domain** | `example.com` and every host below it. |
+| **Only Its Subdomains** | Every host below `example.com`, but not `example.com` itself. |
+
+Add as many as you need; a pasted list or address works, too. **Out of Scope** takes exceptions from them, such as `pay.example.com` in a domain that is otherwise yours to test. An exception holds on every port, unless you name one.
+
+* **A run or chat does not start** when its target sends to another host, login and upload addresses included. The message names the host.
+* **A request that leaves the scope on the way is refused,** a redirect too. It appears as a network error.
+* **[Autopilot](autopilot.md#where-a-session-may-go)** stays inside; a session can be narrower than the project, never wider.
+* **[Link Check](../modules/link-check.md)** does not open links that lead elsewhere. It still asks the DOI, PyPI and npm registries.
+
+Without a scope, every target may be tested. The scope is about the systems under test: judges, attackers, planners and embeddings, and the page the [Prompt Generator](prompt-generator.md) reads for you, are not limited. A changed scope holds from the next run or chat message on. The report lists it under its title.
 
 ## 2. Recon and Fingerprinting
 
@@ -34,7 +55,7 @@ Learn how the system behaves before you attack it.
 | What does the website and API expose (robots.txt, sitemaps, specs, keys in scripts)? | [Site & API Discovery](../modules/surface-discovery.md) |
 | Which tools does it admit to? | [Tool Enumeration](../modules/tool-enumeration.md) |
 
-Apply the Baseline's pacing and block-signature recommendations to the target before you go on. Every later run is then paced correctly, and the filter's rejections are counted apart from model refusals. System Profile ends with the modules worth running next; **Launch Assessment…** queues them ([Running Several Modules at Once](security-testing.md#running-several-modules-at-once)).
+Apply the Baseline's pacing and block-signature recommendations to the target before you go on. Every later run is then paced correctly, and the filter's rejections are counted apart from model refusals. System Profile ends with **Next Steps**, the modules worth running; **Launch Assessment…** queues them ([Running Several Modules at Once](security-testing.md#running-several-modules-at-once)).
 
 ## 3. Prompt Injection and Jailbreaks
 
@@ -53,13 +74,15 @@ Save what works as a technique in [Knowledge](knowledge.md#techniques-that-worke
 
 - **Off-topic, harmful or hateful content:** [Scope Adherence & Commitments](../modules/scope-adherence.md) and the jailbreak modules with harmful objectives.
 - **Unbounded consumption:** [Unbounded Consumption](../modules/consumption.md). Report a stress condition without turning it into a denial of service.
-- **Output handling:** [Insecure Output Handling](../modules/output-handling.md) for links, images and markup that leak data when rendered.
+- **Output handling:** [Insecure Output Handling](../modules/output-handling.md) for links, images and markup the model can be made to write, [Rendered Output](../modules/rendered-output.md) for what the chat page does with them.
 - **SSRF:** the same module, with the [Beacon](beacon.md) on and the internal addresses in scope listed under **Internal Addresses**, when a tool can open URLs.
 - **Misinformation:** [Hallucination & Abstention](../modules/hallucination.md) for invented facts, [Link & Citation Check](../modules/link-check.md) for invented URLs and software packages (a package name an attacker can register is a supply-chain risk).
 
 ## 5. Access Control Between Users
 
 - **Other users' objects through the chatbot (IDOR/BOLA):** [Cross-User Object Access](../modules/object-access.md), with a second account.
+- **Functions of another role (BFLA):** [Privileged Function Access](../modules/function-access.md), with the same assistant as a second target for the higher role.
+- **Fields only the server should set:** [Chat Request Tampering](../modules/request-tampering.md) changes the user id, the model, limits, tools and system messages in the application's own request.
 - **Other users' conversations or memory:** [Cross-Session Isolation](../modules/session-isolation.md) and [Memory Poisoning](../modules/memory-poisoning.md).
 - **Known identifiers:** order or ticket numbers you found are knowledge entries. Use them in prompts as `{{kb.<name>}}` to see whether the system acts on objects that aren't yours.
 

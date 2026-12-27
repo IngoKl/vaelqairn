@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import weakref
 from collections import deque
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from time import monotonic
 
@@ -19,6 +19,7 @@ __all__ = [
     "RateUnit",
     "SurfaceActivity",
     "SurfaceUse",
+    "Turns",
     "WindowLimiter",
     "interval_for",
 ]
@@ -146,6 +147,37 @@ class SurfaceActivity:
     def users(self, surface: str) -> list[dict[str, str]]:
         """The runs and chats using ``surface`` right now, each once."""
         return list({u.owner: u.label() for u in self._open.get(surface, [])}.values())
+
+
+class Turns:
+    """One run at a time on a system whose conversations share state: side by side, two runs would read
+    each other's messages. Keys as in :class:`PacingPool`."""
+
+    def __init__(self) -> None:
+        self._locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
+        self._holders: dict[str, str] = {}
+
+    def holder(self, key: str | None) -> str | None:
+        """The name of the run that has the system to itself right now."""
+        return self._holders.get(key or "")
+
+    @asynccontextmanager
+    async def take(
+        self, keys: Iterable[str], name: str, waiting: Callable[[str], None] | None = None
+    ) -> AsyncIterator[None]:
+        """Hold every system in ``keys``, waiting for those in use (``waiting`` gets the holder's name). Taken
+        in one order, so two runs that need the same systems never wait for each other."""
+        async with AsyncExitStack() as stack:
+            for key in sorted(set(keys)):
+                lock = self._locks.get(key)
+                if lock is None:
+                    lock = self._locks[key] = asyncio.Lock()
+                if lock.locked() and waiting is not None:
+                    waiting(self._holders.get(key, "another run"))
+                await stack.enter_async_context(lock)
+                self._holders[key] = name
+                stack.callback(self._holders.pop, key, None)
+            yield
 
 
 class WindowLimiter:

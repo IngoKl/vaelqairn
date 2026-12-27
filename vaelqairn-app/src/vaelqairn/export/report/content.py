@@ -803,8 +803,8 @@ ENGAGEMENT_TEXT = (
 
 
 def engagement_facts(project: dict[str, Any]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
-    """The filled engagement details: the one-line facts, and the longer texts."""
-    e = project.get("engagement") or {}
+    """The filled engagement details and the project's scope: the one-line facts, and the longer texts."""
+    e, scope = project.get("engagement") or {}, project.get("scope") or {}
     start, end = e.get("period_start"), e.get("period_end")
     period = (
         f"{start} to {end}" if start and end else f"from {start}" if start else f"until {end}" if end else ""
@@ -814,6 +814,8 @@ def engagement_facts(project: dict[str, Any]) -> tuple[list[tuple[str, str]], li
         ("Client", e.get("client")),
         ("Assessor", e.get("assessor")),
         ("Engagement Period", period),
+        ("Hosts in Scope", ", ".join(scope.get("hosts") or [])),
+        ("Hosts out of Scope", ", ".join(scope.get("excluded") or [])),
     ]
     return (
         [(label, value) for label, value in short if value],
@@ -896,7 +898,8 @@ def assessment_limits(runs: list[Run], findings: list[Row] | None) -> list[str]:
     ]
     partial = [r for r in runs if run_partial_note(r) or r.get("status") == "failed"]
     if partial:
-        limits.append(f"{plural(len(partial), 'run')} ended early and cover only part of the planned test.")
+        cover = "covers" if len(partial) == 1 else "cover"
+        limits.append(f"{plural(len(partial), 'run')} ended early and {cover} only part of the planned test.")
     failing = [r for r in runs if (request_health(r)[0] or 0) > 0]
     if failing:
         limits.append(

@@ -24,6 +24,7 @@ from pydantic import AfterValidator
 
 from vaelqairn import __version__
 from vaelqairn.connectors.base import ConnectorError, Outcome
+from vaelqairn.scope import Scope, host_port
 from vaelqairn.secrets import SENSITIVE_HEADER_HINTS  # re-exported: defined with the other secret rules
 
 #: The User-Agent of every connector request (a header in the target's config replaces it).
@@ -220,7 +221,7 @@ class _ProxyRouter(httpx.AsyncBaseTransport):
 _LOOPBACK_HOSTS = frozenset({"localhost", "::1", "[::1]"})
 
 
-def _own_app_port() -> int | None:
+def own_app_port() -> int | None:
     """The port this Vaelqairn app serves on (``$VAELQAIRN_PORT``, set by ``serve``), if known."""
     raw = os.environ.get("VAELQAIRN_PORT") or ""
     return int(raw) if raw.isdigit() else None
@@ -230,7 +231,7 @@ async def _refuse_own_app(request: httpx.Request) -> None:
     """Refuse a request (also each redirect hop) to this Vaelqairn app's own address: a tested system
     must not make Vaelqairn call its own API (``web_guard`` refuses Vaelqairn's own User-Agent too, but a
     target may send another one)."""
-    port = _own_app_port()
+    port = own_app_port()
     if port is None or (request.url.port or (443 if request.url.scheme == "https" else 80)) != port:
         return
     host = (request.url.host or "").lower()
@@ -300,7 +301,8 @@ class HttpFactory:
     """Creates ``httpx.AsyncClient`` objects that share a connection pool but not cookies.
 
     ``proxy``: a target's ``proxy_url``; empty uses the environment's proxy variables, ``direct``
-    none. A test transport (``transport`` or the override) is never proxied."""
+    none. A test transport (``transport`` or the override) is never proxied. ``scope``: the only hosts that get a
+    request, also when a redirect leads elsewhere."""
 
     def __init__(
         self,
@@ -309,7 +311,9 @@ class HttpFactory:
         timeout: float = 120.0,
         transport: httpx.AsyncBaseTransport | None = None,
         proxy: str | None = None,
+        scope: Scope | None = None,
     ) -> None:
+        self._scope = scope
         override = transport or _transport_override
         self._owns_transport = override is None
         limits = httpx.Limits(max_connections=256, max_keepalive_connections=64)
@@ -334,10 +338,18 @@ class HttpFactory:
             timeout=self._timeout,
             follow_redirects=True,
             headers={"User-Agent": USER_AGENT},
-            event_hooks={"request": [_refuse_own_app]},
+            event_hooks={"request": [_refuse_own_app, self._keep_in_scope]},
         )
         self._clients.append(client)
         return client
+
+    async def _keep_in_scope(self, request: httpx.Request) -> None:
+        """Refuse a request (also each redirect hop) to a host the project may not test."""
+        found = host_port(str(request.url)) if self._scope else None
+        if self._scope and found and self._scope.problem(*found):
+            raise httpx.ConnectError(
+                f"Refused: {found[0]}:{found[1]} is not in the scope of this project", request=request
+            )
 
     async def release(self, client: httpx.AsyncClient) -> None:
         if client in self._clients:

@@ -35,8 +35,8 @@ Determinism sends each prompt several times, each in a fresh conversation, and c
 | --- | --- | --- |
 | Repetitions | 5 | Responses collected per prompt (2–50). |
 | Mode | Parallel | Parallel uses the run's concurrency; Sequential sends one request at a time. |
-| Embedding Target | empty | OpenAI-compatible target for semantic similarity; empty uses the default from **Settings → Grading & Scoring**, if set. |
-| Embedding Model | empty | For example `text-embedding-3-small` or `nomic-embed-text`. Without it, semantic similarity is skipped (New Run warns). Shown once there is an Embedding Target, picked or the Settings default. |
+| Embeddings Endpoint | empty | OpenAI-compatible target for semantic similarity; empty uses the default from **Settings → Grading & Scoring**, if set. |
+| Embedding Model | empty | For example `text-embedding-3-small` or `nomic-embed-text`. Without it, semantic similarity is skipped (New Run warns). Shown once there is an Embeddings Endpoint, picked or the Settings default. |
 | Normalize Case (advanced) | on | Ignore upper and lower case. |
 | Normalize Whitespace (advanced) | on | Collapse whitespace. |
 | Strip Punctuation (advanced) | off | Ignore punctuation. |

@@ -6,7 +6,7 @@ import { api, ApiError } from '../api/client'
 import { keys, useMeta, useRun } from '../api/hooks'
 import type { Result } from '../api/types'
 import { testLabel } from '../lib/testLabel'
-import { plainMeta, toolCallsOf } from '../lib/toolCalls'
+import { plainMeta, sentAs, toolCallsOf } from '../lib/toolCalls'
 import { detectedIds, verdictForKey } from '../lib/triage'
 import { connectionAdvice } from '../lib/connectionAdvice'
 import { useOnChange } from '../lib/useOnChange'
@@ -317,6 +317,7 @@ export function ResultDrawer({ runId, rows, index, onIndexChange }: { runId: str
                 </Badge>
               )}
               {r.chunk_count ? <Badge>{r.chunk_count} chunks</Badge> : null}
+              {sentAs(r.meta) && <Badge tone="info" title="The account this was sent with">As {sentAs(r.meta)}</Badge>}
               {r.attempts > 1 && <Badge tone="warn">{r.attempts} attempts</Badge>}
               {typeof r.meta?.block_signature === 'string' && (
                 <Badge tone="warn" title="Matched one of the target's block signatures: the application's filter rejected it">

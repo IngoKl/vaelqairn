@@ -127,6 +127,16 @@ def _block(v: Any, by: int = 3) -> str:
     return "\n".join(out)
 
 
+def _applications_md(applications: list[dict[str, Any]]) -> str:
+    out = ["## The Application\n"]
+    for a in applications:
+        lines = [f"- **{label}:** {_prose_line(v)}" for label, v in a["facts"]]
+        for label, items in a["lists"]:
+            lines += [f"- **{label}:**", *(f"  - {_prose_line(x)}" for x in items)]
+        out += [f"### {_prose_line(a['name'])}\n", "\n".join(lines) + "\n", f"_{_md(a['source'])}_\n"]
+    return "\n".join(out)
+
+
 def _notes_md(notes: list[dict[str, Any]]) -> str:
     out = ["## Notes\n"]
     for n in notes:
@@ -405,7 +415,7 @@ def _table_md(rows: list[Row], *, limit: int = MAX_TABLE_ROWS) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_markdown(
+def render_markdown(  # noqa: PLR0913  one argument per section of the report
     project: dict[str, Any],
     runs: list[tuple[dict[str, Any], list[dict[str, Any]]]],
     *,
@@ -417,6 +427,7 @@ def render_markdown(
     notes: list[dict[str, Any]] | None = None,
     knowledge: list[dict[str, Any]] | None = None,
     agentic: list[dict[str, Any]] | None = None,
+    applications: list[dict[str, Any]] | None = None,
     findings_only: bool = False,
     bundled: bool = False,
 ) -> str:
@@ -437,6 +448,8 @@ def render_markdown(
         out.append("\n".join(f"- **{k}:** {_md(v)}" for k, v in short) + "\n")
     out.extend(f"**{k}:**\n\n{_quote(v)}\n" for k, v in texts)
     out.append(_summary_md([run for run, _ in runs], findings))
+    if applications:
+        out.append(_applications_md(applications))
     if notes:
         out.append(_notes_md(notes))
     if findings is not None:

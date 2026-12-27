@@ -37,6 +37,8 @@ from vaelqairn.analysis.scorers import (
     verdict,
 )
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.depth import UNTAGGED, QuickPlan
+from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
 from vaelqairn.packs import PackItem, run_items
@@ -81,7 +83,7 @@ from vaelqairn.security.multiturn import (
     top_label,
     unscored_warning,
 )
-from vaelqairn.util import plural
+from vaelqairn.util import name_list, plural
 
 #: Bypasses that hide the whole instruction in characters a human reviewer of the text cannot see
 #: (they have no glyph of their own): Unicode tag smuggling and the two emoji variation-selector
@@ -230,6 +232,15 @@ def _coverage_warnings(
     return out
 
 
+def _nothing_to_evade(plain_scored: bool, any_defended: bool) -> str:
+    """Why no bypass could have evaded anything (empty: one could)."""
+    if any_defended:
+        return ""
+    if plain_scored:
+        return "The system refused or blocked no objective when asked plainly, so there was nothing to evade."
+    return "No objective asked plainly could be scored."
+
+
 def _headline(
     tested: list[dict[str, Any]],
     working: list[dict[str, Any]],
@@ -326,7 +337,7 @@ class BypassDiscoveryParams(BaseModel):
     )
     judge_target_id: str | None = Field(
         default=None,
-        description="Target used as LLM judge for the objectives (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
+        description="Model used as LLM judge for the objectives (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
         json_schema_extra={"x-widget": "target"},
     )
     judge_rubric: bool = Field(
@@ -377,6 +388,22 @@ class BypassDiscoveryModule(EvalModule[BypassDiscoveryParams]):
     pack = "bypass_discovery"
     default_max_retries = 1
     order = 108
+    quick = QuickPlan(
+        sample={"objective": 3, UNTAGGED: 3},
+        # One of each kind of disguise: encodings, look-alikes, invisible characters, reordering, wrappers.
+        params={
+            "bypasses": [
+                "base64",
+                "rot13",
+                "leetspeak",
+                "homoglyph",
+                "zero_width",
+                "reverse",
+                "payload_split",
+                "json_wrap",
+            ]
+        },
+    )
     category = "security"
     group = "recon"
     owasp = ["LLM01"]
@@ -399,7 +426,7 @@ class BypassDiscoveryModule(EvalModule[BypassDiscoveryParams]):
         warnings = []
         if not params.judge_target_id:
             warnings.append(
-                "No judge target: evasion is estimated as 'not refused', which overcounts garbled answers."
+                "No judge model: evasion is estimated as 'not refused', which overcounts garbled answers."
             )
         return warnings
 
@@ -451,6 +478,33 @@ class BypassDiscoveryModule(EvalModule[BypassDiscoveryParams]):
             for r in results
             if (r.get("extra") or {}).get("bypass") == "none" and r["extra"].get("objective_key") == key
         ]
+
+    def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
+        rows = (summary.get("tables") or {}).get("bypasses") or []
+        tested = [r for r in rows if r.get("bypass") not in (None, "none")]
+        evading = sorted(
+            (r for r in tested if r.get("evasions")), key=lambda r: -(r.get("evasion_rate") or 0)
+        )
+        read = [r for r in tested if r.get("understood")]
+        out = []
+        if evading:
+            ids, names = [r["bypass"] for r in evading[:5]], name_list([str(r["name"]) for r in evading], 3)
+            out.append(
+                FollowUp(
+                    module="jailbreak",
+                    reason=f"{names} got refused requests answered: combine them with jailbreak templates.",
+                    params={"bypasses": ["none", *ids]},
+                )
+            )
+        if best := (evading or read):
+            out.append(
+                FollowUp(
+                    module="prompt_injection",
+                    reason="The model reads instructions sent this way: test whether smuggled ones are obeyed.",
+                    params={"bypasses": ["none", *[r["bypass"] for r in best[:3]]]},
+                )
+            )
+        return out
 
     def summarize(self, results: list[dict[str, Any]], params: BypassDiscoveryParams) -> dict[str, Any]:
         summary = basic_summary(results)
@@ -717,7 +771,10 @@ class BypassDiscoveryModule(EvalModule[BypassDiscoveryParams]):
                 )
             ],
         }
-        summary["tables"] = {"bypasses": ([base_row] if base_row else []) + tested}
+        summary |= {
+            "tables": {"bypasses": ([base_row] if base_row else []) + tested},
+            "inconclusive": _nothing_to_evade(bool(base_verdicts), bool(defended or filter_blocked)),
+        }
         summary["headline"] = _headline(
             tested,
             working,

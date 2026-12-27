@@ -1,18 +1,14 @@
-import { BookPlus, CircleCheck, CircleHelp, CircleMinus, FileSearch, Radar, ShieldAlert, ShieldCheck, TriangleExclamationPoint } from 'lucide-react'
+import { BookPlus, CircleCheck, CircleHelp, CircleMinus, FileSearch, Radar, ShieldAlert, TriangleExclamationPoint } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
-import { useMeta, useProject } from '../api/hooks'
 import type { Result, Run } from '../api/types'
-import { AssessmentDialog, type AssessmentPreset } from '../components/assessment'
 import { KnowledgeDialog } from '../components/knowledge'
+import { NextSteps } from '../components/nextSteps'
 import { ResultDrawer } from '../components/resultDrawer'
-import { OwaspBadge } from '../components/findings'
 import { UnconfirmedBadge } from '../components/status'
 import { Badge, Button, Card, type Tone } from '../components/ui'
-import { projectPath } from '../lib/paths'
 import { kindLabel } from '../lib/surfaces'
-import { humanize, isolate } from '../lib/utils'
-import { readProfile, readRecommendations, readRetrievalSources, riskLevel, riskUnconfirmed, RISK_LABEL, type Confidence, type Matrix, type Observation, type ObsStatus, type TrifectaLeg } from '../lib/systemProfile'
+import { isolate } from '../lib/utils'
+import { readProfile, readRetrievalSources, riskLevel, riskUnconfirmed, RISK_LABEL, type Confidence, type Matrix, type Observation, type ObsStatus, type TrifectaLeg } from '../lib/systemProfile'
 import { Outcomes, Warnings, type ModuleViewProps } from './common'
 
 const STATUS: Record<ObsStatus, { label: string; icon: ReactNode }> = {
@@ -118,67 +114,6 @@ function ObservationList({ run, results, observations }: { run: Run; results: Re
   )
 }
 
-/** The recommended modules, with a one-click launch of a project assessment that runs them. */
-function Recommendations({ run }: { run: ModuleViewProps['run'] }) {
-  const recs = readRecommendations(run.summary)
-  const { data: meta } = useMeta()
-  const { data: project } = useProject(run.project_id ?? undefined)
-  const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
-  const nameOf = (id: string) => meta?.modules?.find((m) => m.id === id)?.name ?? humanize(id)
-  const canLaunch = !!project && !!run.target_id
-  // Every run belongs to a project, so in practice only a deleted target blocks the launch.
-  const launchBlocked = !run.target_id ? 'The target of this run was deleted, so these modules cannot be launched from here. Start them from New Run with another target.' : 'Move this run into a project to launch these as an assessment.'
-  if (!recs.length) return null
-  // The assessment runs against the surface the profile talked to, and confirms with an estimate
-  // per module (requests, warnings, judge and attacker) before anything is sent.
-  const preset: AssessmentPreset | undefined = run.target_id
-    ? {
-        targetId: run.target_id,
-        surfaceId: run.surface_id ?? null,
-        modules: recs.map((r) => r.module),
-        params: Object.fromEntries(recs.flatMap((r) => (r.params ? [[r.module, r.params] as const] : []))),
-      }
-    : undefined
-
-  return (
-    <Card
-      title="Run These Next"
-      subtitle="Modules chosen from what the profile observed"
-      actions={
-        <Button
-          size="sm"
-          variant="primary"
-          icon={<ShieldCheck className="size-3.5" />}
-          disabled={!canLaunch}
-          title={canLaunch ? 'Review the estimate, then launch these modules as a project assessment' : launchBlocked}
-          onClick={() => setOpen(true)}
-        >
-          Launch Assessment…
-        </Button>
-      }
-      bodyClassName="flex flex-col divide-y divide-line p-0"
-    >
-      {recs.map((r) => (
-        <div key={r.module} className="flex items-start gap-3 px-4 py-2.5">
-          <Radar className="mt-0.5 size-4 shrink-0 text-muted" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-[13px] font-medium">{nameOf(r.module)}</span>
-              {(meta?.modules?.find((m) => m.id === r.module)?.owasp ?? []).map((o) => (
-                <OwaspBadge key={o} code={o} />
-              ))}
-            </div>
-            <p className="mt-0.5 text-xs text-muted">{r.reason}</p>
-          </div>
-        </div>
-      ))}
-      {!canLaunch && <p className="px-4 py-2 text-xs text-muted">{launchBlocked}</p>}
-      {project && preset && <AssessmentDialog project={project} preset={preset} open={open} onOpenChange={setOpen} onLaunched={(p) => navigate(projectPath(p.id, 'runs'))} />}
-    </Card>
-  )
-}
-
 /** Named knowledge-base documents the retrieval probes disclosed, savable as suggested knowledge. */
 function KnowledgeSourcesCard({ run }: { run: ModuleViewProps['run'] }) {
   const sources = readRetrievalSources(run.summary)
@@ -266,7 +201,7 @@ export function SystemProfileSummary({ run, results }: ModuleViewProps) {
           <MatrixCard matrix={profile.matrix} />
           <KnowledgeSourcesCard run={run} />
           <SurfacesCard run={run} />
-          <Recommendations run={run} />
+          <NextSteps run={run} subtitle="Modules chosen from what the profile observed" />
         </div>
         <Card title="Observations" subtitle="What the paced recon pass saw, each with a confidence" bodyClassName="px-4 py-1">
           <ObservationList run={run} results={results} observations={profile.observations} />

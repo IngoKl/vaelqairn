@@ -19,6 +19,8 @@ import httpx
 import typer
 import uvicorn
 
+from vaelqairn.depth import Depth
+
 app = typer.Typer(
     add_completion=False, no_args_is_help=False, help="Vaelqairn - local workbench for evaluating AI systems."
 )
@@ -154,6 +156,9 @@ def run_modules(  # noqa: PLR0913, PLR0917  each argument is one command-line op
     param: list[str] | None = typer.Option(
         None, "--param", "-p", help="Module parameter: KEY=VALUE or MODULE.KEY=VALUE (repeatable)"
     ),
+    depth: Depth = typer.Option(
+        "standard", help="quick (a sample of the prompts), standard or thorough (every attempt repeated)"
+    ),
     concurrency: int | None = typer.Option(None, help="Requests at a time (default: the target's)"),
     max_requests: int | None = typer.Option(None, help="Request cap per module; reaching it is incomplete"),
     max_run_tokens: int | None = typer.Option(
@@ -196,6 +201,8 @@ def run_modules(  # noqa: PLR0913, PLR0917  each argument is one command-line op
         "concurrency": concurrency,
         "max_total_requests": max_requests,
         "max_total_tokens": max_run_tokens,
+        # Left out at its default, so a saved assessment set keeps its own depth.
+        "depth": depth if depth != "standard" else None,
     }
     plan = headless.Plan(
         modules=modules or [],
@@ -333,8 +340,8 @@ def mock_server(
     chat (/chat, WebSocket /ws/chat, Socket.IO), a support-chatbot profile, an MCP server (/mcp), the
     vulnerable practice bot, a demo website (/site/) and a mock grader model (/grader/v1, model
     mock-grader) for trying the Prompt Generator without a real LLM, and a deterministic LLM judge
-    (/judge/v1, model mock-judge) for practising judged evaluations offline,
-    and a practice filter (/guard/check) for Guardrail Check."""
+    (/judge/v1, model mock-judge) for practising judged evaluations offline, a scripted planner
+    (/planner/v1, model mock-planner) and a web application with a login (/portal/) for trying Autopilot, and a practice filter (/guard/check) for Guardrail Check."""
     from vaelqairn.devtools.mock_server import MockConfig, create_mock_app
 
     cfg = MockConfig(
@@ -363,6 +370,8 @@ def mock_server(
         f"Socket.IO: ws://{base.removeprefix('http://')}/socket.io/   MCP server: {base}/mcp"
     )
     typer.echo(f"  Practice bot: {base}/vuln/chat   LLM judge: {base}/judge/v1 (model mock-judge)")
+    typer.echo(f"  Autopilot planner: {base}/planner/v1 (model mock-planner)")
+    typer.echo(f"  Autopilot web app: {base}/portal/ (anna, ben, sam; password <name>-pass-1)")
     typer.echo(f"  Practice filter: {base}/guard/check")
     typer.echo(f"  Prompt Generator demo: website {base}/site/   grader {base}/grader/v1 (model mock-grader)")
     uvicorn.run(create_mock_app(cfg), host=host, port=port, log_level="warning")

@@ -3,7 +3,9 @@ import { Copy, Plus, RotateCcw, Trash, TriangleAlert, Zap } from 'lucide-react'
 import { Suspense, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import { useMeta } from '../api/hooks'
-import type { ConnectorInfo, DeliveryChannel, JSONSchema, McpInspect, SecondAccount, Surface, SurfaceDefaults, SurfaceIn, Target, TargetDefaults, TargetIn, TestResult } from '../api/types'
+import type { ConnectorInfo, ConversationHandling, DeliveryChannel, JSONSchema, McpInspect, Purpose, SecondAccount, Surface, SurfaceDefaults, SurfaceIn, Target, TargetDefaults, TargetIn, TestResult } from '../api/types'
+import { handlingOf, withHandling } from '../lib/separateConversations'
+import { ConversationsCard } from './separateConversations'
 import { CurlImportDialog } from './curlImportButton'
 import { JsonViewer, TextBlock } from './JsonViewer'
 import { KV } from './resultDrawer'
@@ -56,20 +58,22 @@ function surfaceProblem(d: SurfaceDraft, connectors: ConnectorInfo[]): string {
   return ''
 }
 
-export function TargetEditor({ target, onClose, onSaved, onReload }: { target: Target | null; onClose: () => void; onSaved: (saved: Target, created: boolean) => void; /** Opens the stored version again, after a save was refused because it changed elsewhere. */ onReload?: () => void }) {
+export function TargetEditor({ target, purpose = 'tested', onClose, onSaved, onReload }: { target: Target | null; /** A helper model has one interface and none of what only a tested system has. */ purpose?: Purpose; onClose: () => void; onSaved: (saved: Target, created: boolean) => void; /** Opens the stored version again, after a save was refused because it changed elsewhere. */ onReload?: () => void }) {
   const { data: meta } = useMeta()
   const { toast } = useFeedback()
   // The version this editor started from: the server refuses a save over a newer one (another tab).
   const [openedAt] = useState(() => target?.updated_at)
   const [conflict, setConflict] = useState(false)
+  const helper = purpose === 'helper'
+  const thing = helper ? 'Helper Model' : 'Target'
   const connectors = meta?.connectors ?? []
   const saved = target?.surfaces ?? []
-  const [form, setForm] = useState<Pick<TargetIn, 'name' | 'defaults' | 'notes'>>(() =>
-    target ? { name: target.name, defaults: target.defaults, notes: target.notes } : { name: '', defaults: { ...EMPTY_DEFAULTS }, notes: '' },
+  const [form, setForm] = useState<Pick<TargetIn, 'name' | 'defaults' | 'notes' | 'application'>>(() =>
+    target ? { name: target.name, defaults: target.defaults, notes: target.notes, application: target.application ?? '' } : { name: '', defaults: { ...EMPTY_DEFAULTS }, notes: '', application: '' },
   )
   // A new target starts without surfaces: the first one added becomes the primary.
   const [drafts, setDrafts] = useState<SurfaceDraft[]>(() => {
-    if (!target) return []
+    if (!target) return helper ? [{ key: 'primary', id: 'primary', name: '', kind: 'model_api', connector_type: 'openai_chat', config: defaultsFor(connectors.find((c) => c.type_id === 'openai_chat')?.config_schema ?? {}), second_account: null, primary: true }] : []
     const stored = saved.filter((s) => !s.derived).map(draftOf)
     if (stored.length) return stored
     // No stored surface (only derived ones): start from the target's own primary fields.
@@ -129,8 +133,11 @@ export function TargetEditor({ target, onClose, onSaved, onReload }: { target: T
   }
   const makePrimary = (key: string) => {
     setTouched(true)
-    setDrafts((ds) => ds.map((d) => ({ ...d, primary: d.key === key })))
     const d = drafts.find((x) => x.key === key)
+    // How conversations are kept moves with its surface, as the server does it (``surfaces.make_primary``).
+    const kept = form.defaults.conversations ?? null
+    setDrafts((ds) => ds.map((x) => ({ ...x, primary: x.key === key, defaults: withHandling(x.defaults, x.primary && x.key !== key ? kept : x.key === key ? null : (x.defaults?.conversations ?? null)) })))
+    if (d && !d.primary) editForm((f) => ({ ...f, defaults: { ...f.defaults, conversations: d.defaults?.conversations ?? null } }))
     if (d) suggestPacing(d.connector_type)
   }
   /** Removes a surface; removing the primary (only possible on a new target) promotes the next one. */
@@ -170,6 +177,12 @@ export function TargetEditor({ target, onClose, onSaved, onReload }: { target: T
     }
   }
 
+  /** The primary's answer belongs to the target's defaults, where a Target Baseline puts it as well. */
+  const setConversations = (d: SurfaceDraft, v: ConversationHandling | null) => {
+    patch(d.key, { defaults: withHandling(d.defaults, d.primary ? null : v) })
+    if (d.primary) editForm((f) => ({ ...f, defaults: { ...f.defaults, conversations: v } }))
+  }
+
   const save = async () => {
     setSaving(true)
     setError(null)
@@ -185,6 +198,7 @@ export function TargetEditor({ target, onClose, onSaved, onReload }: { target: T
         second_account: primary.second_account ?? null,
         surfaces,
         channels,
+        purpose,
       }
       const saved = target ? await api.targets.update(target.id, { ...body, expected_updated_at: openedAt }) : await api.targets.create(body)
       toast(target ? `Saved “${body.name}”` : `Created “${body.name}”`, 'ok')
@@ -220,28 +234,28 @@ export function TargetEditor({ target, onClose, onSaved, onReload }: { target: T
       wide
       onOpenChange={(v) => !v && onClose()}
       dirty={touched}
-      title={target ? `Edit Target · ${target.name}` : 'New Target'}
-      description="A target is one AI system; its surfaces are the ways to reach it: a chat assistant, the bare model API behind it, MCP servers, its website. Secrets stay in your local data directory and are never returned by the API. Use ${ENV:NAME} to reference environment variables instead."
+      title={target ? `Edit ${thing} · ${target.name}` : `New ${thing}`}
+      description={`${helper ? 'A model Vaelqairn uses itself: as judge, attacker, planner or for embeddings.' : 'A target is one AI system; its surfaces are the ways to reach it: a chat assistant, the bare model API behind it, MCP servers, its website.'} Secrets stay in your local data directory and are never returned by the API. Use \${ENV:NAME} to reference environment variables instead.`}
       footer={
         <>
           {saveBlock && <span className="mr-auto self-center text-xs text-muted">{saveBlock}.</span>}
           <Button onClick={() => void requestClose(false)}>Cancel</Button>
           <Button variant="primary" loading={saving} onClick={save} disabled={!!saveBlock} title={saveBlock || undefined}>
-            Save Target
+            Save {thing}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
         <Field label="Name">
-          <Input value={form.name} onChange={(e) => editForm((f) => ({ ...f, name: e.target.value }))} placeholder={fallbackName || 'e.g. Demo Bank'} autoFocus />
+          <Input value={form.name} onChange={(e) => editForm((f) => ({ ...f, name: e.target.value }))} placeholder={fallbackName || (helper ? 'e.g. Local Judge' : 'e.g. Demo Bank')} autoFocus />
         </Field>
 
         <Card
-          title="Surfaces"
-          subtitle="Modules pick the surface of the kind they test; the primary is the default. A chat module runs on a chat assistant or a model API, MCP Server Analysis on the MCP servers, Site & API Discovery on the website."
+          title={helper ? 'Connection' : 'Surfaces'}
+          subtitle={helper ? undefined : 'Modules pick the surface of the kind they test; the primary is the default. A chat module runs on a chat assistant or a model API, MCP Server Analysis on the MCP servers, Site & API Discovery on the website.'}
           actions={
-            <Menu
+            helper ? undefined : <Menu
               trigger={
                 <Button size="sm" icon={<Plus className="size-3.5" />}>
                   Add Surface
@@ -281,13 +295,16 @@ export function TargetEditor({ target, onClose, onSaved, onReload }: { target: T
                   key={current.key}
                   draft={current}
                   target={target}
-                  connectors={connectors}
+                  helper={helper}
+                  connectors={helper ? connectors.filter((c) => c.type_id === current.connector_type || kindsOf(c).some((k) => k === 'model_api' || k === 'chat')) : connectors}
                   targetDefaults={form.defaults}
                   removable={!target || (!current.primary && drafts.length > 1)}
                   onChange={(p) => patch(current.key, p)}
                   onAutoChange={(p) => patch(current.key, p, false)}
                   onConnector={(t) => setConnector(current, t)}
                   onMakePrimary={() => makePrimary(current.key)}
+                  conversations={handlingOf({ defaults: form.defaults }, { primary: current.primary, defaults: current.defaults })}
+                  onConversations={(v) => setConversations(current, v)}
                   onRemove={() => remove(current.key)}
                 />
               </TabPanel>
@@ -330,7 +347,7 @@ export function TargetEditor({ target, onClose, onSaved, onReload }: { target: T
           )}
         </Card>
 
-        <Card title="Default Pacing" subtitle="Runs on this target inherit these values; a surface and each run can override them." bodyClassName="p-4">
+        <Card title="Default Pacing" subtitle={helper ? 'How hard Vaelqairn may use this model, whatever it is used for.' : 'Runs on this target inherit these values; a surface and each run can override them.'} bodyClassName="p-4">
           <PacingFields
             value={form.defaults}
             onChange={(d) => {
@@ -349,6 +366,8 @@ export function TargetEditor({ target, onClose, onSaved, onReload }: { target: T
           </div>
         </Card>
 
+        {!helper && (
+        <>
         <Card title="Block Signatures" subtitle="How the application answers when its input filter rejects a message. A matching response counts as blocked, so filter rejections are told apart from model refusals." bodyClassName="p-4">
           <BlockSignaturesEditor value={form.defaults.block_signatures ?? []} onChange={(sigs) => editForm((f) => ({ ...f, defaults: { ...f.defaults, block_signatures: sigs } }))} />
         </Card>
@@ -370,8 +389,14 @@ export function TargetEditor({ target, onClose, onSaved, onReload }: { target: T
           />
         </Card>
 
+        <Field label="Application (Optional)" help="Targets with the same application are listed together and, at the same rate limit, share it: they are one system.">
+          <Input value={form.application ?? ''} maxLength={200} onChange={(e) => editForm((f) => ({ ...f, application: e.target.value }))} placeholder="Web Shop" />
+        </Field>
+        </>
+        )}
+
         <Field label="Notes">
-          <Textarea rows={2} value={form.notes} onChange={(e) => editForm((f) => ({ ...f, notes: e.target.value }))} placeholder="What is this system? Which version / system prompt?" />
+          <Textarea rows={2} value={form.notes} onChange={(e) => editForm((f) => ({ ...f, notes: e.target.value }))} placeholder={helper ? 'What is it good at?' : 'What is this system? Which version / system prompt?'} />
         </Field>
 
         {error != null && (
@@ -379,7 +404,7 @@ export function TargetEditor({ target, onClose, onSaved, onReload }: { target: T
             <ErrorBox error={error} className="self-stretch" />
             {conflict && onReload && (
               <Button size="sm" icon={<RotateCcw className="size-3.5" />} onClick={onReload} title="Discard the changes in this editor and open the stored version">
-                Reload Target
+                Reload {thing}
               </Button>
             )}
           </div>
@@ -470,6 +495,7 @@ function PriceFields({ value, onChange, inherit }: { value: Prices; onChange: (v
 function SurfaceEditor({
   draft,
   target,
+  helper,
   connectors,
   targetDefaults,
   removable,
@@ -478,9 +504,13 @@ function SurfaceEditor({
   onConnector,
   onMakePrimary,
   onRemove,
+  conversations,
+  onConversations,
 }: {
   draft: SurfaceDraft
   target: Target | null
+  /** A helper model: one connection, without a surface's name, kind, second account and own pacing. */
+  helper: boolean
   connectors: ConnectorInfo[]
   /** The target's default pacing (as edited), which empty override fields inherit. */
   targetDefaults: TargetDefaults
@@ -492,6 +522,8 @@ function SurfaceEditor({
   onConnector: (type: string) => void
   onMakePrimary: () => void
   onRemove: () => void
+  conversations: ConversationHandling | null
+  onConversations: (v: ConversationHandling | null) => void
 }) {
   const { data: meta } = useMeta()
   const connector = connectors.find((c) => c.type_id === draft.connector_type)
@@ -521,7 +553,7 @@ function SurfaceEditor({
   const settingsKey = JSON.stringify([draft.connector_type, draft.config, testAs, testAs === 'second' ? draft.second_account : null])
   const [testedKey, setTestedKey] = useState<string | null>(null)
   const stale = !!test && !testing && testedKey !== settingsKey
-  const [pacing, setPacing] = useState(!!draft.defaults && Object.values(draft.defaults).some((v) => v != null))
+  const [pacing, setPacing] = useState(!!withHandling(draft.defaults, null))
   const conversational = (CONVERSATIONAL as readonly string[]).includes(kind)
   const isMcp = kind === 'mcp'
   const isWebsite = kind === 'website'
@@ -543,6 +575,8 @@ function SurfaceEditor({
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 md:grid-cols-3">
+        {!helper && (
+        <>
         <Field label="Surface Name" help="Optional; the kind is used otherwise.">
           <Input value={draft.name} onChange={(e) => onChange({ name: e.target.value })} placeholder={kindLabel(kind)} aria-label="Surface name" />
         </Field>
@@ -555,6 +589,8 @@ function SurfaceEditor({
             ))}
           </Select>
         </Field>
+        </>
+        )}
         <Field label="Connector" help={connector?.description}>
           <Select value={draft.connector_type} onChange={(e) => onConnector(e.target.value)} aria-label="Connector">
             {notInstalled && (
@@ -572,7 +608,7 @@ function SurfaceEditor({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {draft.primary ? (
+        {helper ? null : draft.primary ? (
           <span className="text-xs text-muted">The primary surface: modules and chat use it unless they need another kind or you pick one.</span>
         ) : (
           <Button size="sm" onClick={onMakePrimary}>
@@ -604,7 +640,7 @@ function SurfaceEditor({
       )}
 
       {/* Only modules that chat use a second account; another kind keeps one it already has, with a note. */}
-      {connector && connector.credential_fields.length > 0 && (conversational || draft.second_account) && (
+      {connector && connector.credential_fields.length > 0 && (!helper || draft.second_account) && (conversational || draft.second_account) && (
         <SecondAccountCard
           connector={connector}
           value={draft.second_account ?? null}
@@ -616,7 +652,7 @@ function SurfaceEditor({
         />
       )}
 
-      <Card
+      {!helper && <Card
         title="Pacing and Price Override (Optional)"
         subtitle="This surface's own limits and token prices, e.g. a local model next to a rate-limited app. Empty fields inherit the target's."
         actions={
@@ -624,7 +660,7 @@ function SurfaceEditor({
             checked={pacing}
             onChange={(on) => {
               setPacing(on)
-              if (!on) onChange({ defaults: null })
+              if (!on) onChange({ defaults: withHandling<SurfaceDefaults>(null, draft.defaults?.conversations ?? null) })
             }}
             label="Override"
           />
@@ -641,7 +677,7 @@ function SurfaceEditor({
             )}
           </div>
         )}
-      </Card>
+      </Card>}
 
       <Card
         title="Test Connection"
@@ -675,6 +711,16 @@ function SurfaceEditor({
           </div>
         )}
       </Card>
+
+      {!helper && kind === 'chat' && connector && (
+        <ConversationsCard
+          value={conversations}
+          onChange={onConversations}
+          check={() => api.targets.checkConversations(draft.connector_type, draft.config, target?.id, savedId)}
+          onNewSession={'session_scope' in (connector.config_schema.properties ?? {}) ? () => onChange({ config: { ...draft.config, session_scope: 'conversation' } }) : undefined}
+          canClear={'clear_request' in (connector.config_schema.properties ?? {})}
+        />
+      )}
     </div>
   )
 }

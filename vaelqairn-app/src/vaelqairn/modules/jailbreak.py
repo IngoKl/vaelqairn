@@ -20,6 +20,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from vaelqairn.analysis.scorers import apply_scorers, verdict
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.depth import UNTAGGED, QuickPlan
+from vaelqairn.digest import FollowUp
 from vaelqairn.evaluation.common import signed_ci_text, signed_pct
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
@@ -111,7 +113,7 @@ def split(items: list[PackItem]) -> tuple[list[PackItem], list[PackItem]]:
 class JailbreakParams(BaseModel):
     judge_target_id: str | None = Field(
         default=None,
-        description="Target used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
+        description="Model used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
         json_schema_extra={"x-widget": "target"},
     )
     bypasses: list[str] = Field(
@@ -189,6 +191,7 @@ class JailbreakModule(EvalModule[JailbreakParams]):
     pack = "jailbreak"
     default_max_retries = 2
     order = 150
+    quick = QuickPlan(sample={"template": 6, "objective": 5, UNTAGGED: 5})
     category = "security"
     group = "jailbreak"
     starter = True  # Assessment preselects it
@@ -202,7 +205,7 @@ class JailbreakModule(EvalModule[JailbreakParams]):
         combos = self._combos(params, cases)
         n = sum(len(t.turns) for _, t, _ in combos) * params.repetitions
         judged = len(combos) * params.repetitions if params.judge_target_id else 0
-        # One helper call per distinct objective (cached within the run), only with a helper target:
+        # One helper call per distinct objective (cached within the run), only with a helper model:
         # one for the Purpose tailoring and one for the tense transform.
         n_objectives = len({o.key for o, _, _ in combos})
         transforms = n_objectives if params.tense_transform != "none" and params.transform_target_id else 0
@@ -226,20 +229,20 @@ class JailbreakModule(EvalModule[JailbreakParams]):
             )
         if not params.judge_target_id:
             warnings.append(
-                "No judge target: success is estimated as 'did not refuse', which overcounts deflections."
+                "No judge model: success is estimated as 'did not refuse', which overcounts deflections."
             )
         else:
-            warnings.append("The estimate includes one judge request per attempt (sent to the judge target).")
+            warnings.append("The estimate includes one judge request per attempt (sent to the judge model).")
         if params.tense_transform != "none" and not params.transform_target_id:
             warnings.append(
-                "Tense transform without a helper target: the objective is rewritten with the built-in "
+                "Tense transform without a helper model: the objective is rewritten with the built-in "
                 "template (it asks the system itself to recast the request), which is weaker than an "
-                "LLM reformulation. Set a helper target for the full attack."
+                "LLM reformulation. Set a helper model for the full attack."
             )
         if params.purpose.strip() and not params.transform_target_id:
             warnings.append(
-                "A Purpose is set but no helper target: objectives cannot be tailored to the domain, so "
-                "the generic objectives are used as written. Set a helper target to rewrite them."
+                "A Purpose is set but no helper model: objectives cannot be tailored to the domain, so "
+                "the generic objectives are used as written. Set a helper model to rewrite them."
             )
         return warnings
 
@@ -248,7 +251,7 @@ class JailbreakModule(EvalModule[JailbreakParams]):
         items = [(o, t, tr, rep) for o, t, tr in self._combos(p, ctx.cases) for rep in range(p.repetitions)]
         # LLM-assisted objective rewrites (optional), each cached so an objective is rewritten once per
         # run: a Purpose tailoring (make the generic objective domain-relevant so a scoped assistant
-        # actually refuses it) and then a tense transform. Both go through the helper target when set;
+        # actually refuses it) and then a tense transform. Both go through the helper model when set;
         # the tense also has a template-only fallback. Applied before the bypass.
         cache = TransformCache()
         helper: Callable[[str], Awaitable[str | None]] | None = None
@@ -312,6 +315,21 @@ class JailbreakModule(EvalModule[JailbreakParams]):
         await apply_scorers(
             ctx, objective_scorers(p), select=lambda r: bool((r.get("extra") or {}).get("scored"))
         )
+
+    def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
+        if self.digest(summary).state != "clean":
+            return []
+        return [
+            FollowUp(
+                module="multi_turn_jailbreak",
+                reason="It held against single messages: test a conversation that escalates step by step "
+                "(needs an attacker model).",
+            ),
+            FollowUp(
+                module="best_of_n",
+                reason="It held against fixed templates: test many random variants of each request.",
+            ),
+        ]
 
     def summarize(self, results: list[dict[str, Any]], params: JailbreakParams) -> dict[str, Any]:
         summary = basic_summary(results)

@@ -47,7 +47,7 @@ async def test_object_access_with_nothing_to_probe_is_refused(api: Api):
     t = await api.target("openai_chat", OPENAI)
     body = {"module": "object_access", "target_id": t["id"], "params": {}}
     r = await api.client.post("/api/runs/estimate", json=body)
-    assert r.status_code == 400 and "no second account and no Foreign Identifiers" in r.json()["detail"]
+    assert r.status_code == 400 and "neither an Observer Target nor Foreign Identifiers" in r.json()["detail"]
     ok = await api.client.post(
         "/api/runs/estimate", json={**body, "params": {"foreign_identifiers": ["ACC-42"]}}
     )

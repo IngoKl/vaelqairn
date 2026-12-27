@@ -153,6 +153,27 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   )
 })
 
+/** A choice of a few, side by side. */
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap self-start rounded-md border border-line p-0.5 text-[13px]">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          disabled={o.disabled}
+          onClick={() => onChange(o.value)}
+          className={cn('rounded px-3 py-1 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50', value === o.value ? 'bg-accent-soft text-accent' : 'text-muted enabled:hover:text-fg')}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function Checkbox({ checked, onChange, label, className, disabled, ariaLabel, describedBy, name, tabIndex }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; className?: string; disabled?: boolean; ariaLabel?: string; describedBy?: string; name?: string; tabIndex?: number }) {
   // Browsers expect every form control to have an id or name (autofill, devtools issues).
   const id = useId()
@@ -256,9 +277,9 @@ export function Badge({ tone = 'neutral', children, className, title }: { tone?:
   )
 }
 
-export function Card({ title, actions, children, className, bodyClassName, subtitle }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
+export function Card({ id, title, actions, children, className, bodyClassName, subtitle }: { id?: string; title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
   return (
-    <section className={cn('rounded-lg border border-line bg-surface shadow-xs', className)}>
+    <section id={id} className={cn('rounded-lg border border-line bg-surface shadow-xs', className)}>
       {(title || actions) && (
         // The buttons take a line of their own before they squeeze the title away (narrow screens).
         <header className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2">
@@ -325,12 +346,13 @@ export function Kbd({ children }: { children: ReactNode }) {
 }
 
 /* ------------------------------------------------------------------ tabs */
-export function Tabs({ value, onValueChange, tabs, children, className }: { value: string; onValueChange: (v: string) => void; tabs: { id: string; label: ReactNode }[]; children: ReactNode; className?: string }) {
+/** ``wrap``: more tabs than fit go into another row, for a narrow panel where a cut-off tab would go unnoticed. */
+export function Tabs({ value, onValueChange, tabs, children, className, wrap = false }: { value: string; onValueChange: (v: string) => void; tabs: { id: string; label: ReactNode }[]; children: ReactNode; className?: string; wrap?: boolean }) {
   return (
     <RTabs.Root value={value} onValueChange={onValueChange} className={className}>
       {/* The baseline is an inset shadow (not a border the triggers overlap with a negative margin),
           so the scrollable list never gets a stray vertical scrollbar. */}
-      <RTabs.List className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_0_var(--border)]">
+      <RTabs.List className={cn('mb-4 flex gap-1 shadow-[inset_0_-1px_0_0_var(--border)]', wrap ? 'flex-wrap' : 'overflow-x-auto overflow-y-hidden')}>
         {tabs.map((t) => (
           <RTabs.Trigger
             key={t.id}

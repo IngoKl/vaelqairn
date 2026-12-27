@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
-from vaelqairn.connectors.curl_import.body import BodyInfo, body_info
+from vaelqairn.connectors.curl_import.body import BodyInfo, body_info, take_message
 from vaelqairn.connectors.curl_import.headers import mask_value
 from vaelqairn.connectors.curl_import.request import CurlRequest
 from vaelqairn.connectors.json_paths import jmespath_of, norm_key
@@ -115,8 +115,8 @@ def _redacted_preview(info: BodyInfo, body: str | None, limit: int = 400) -> str
     return text[:limit] + ("…" if len(text) > limit else "")
 
 
-def assess(req: CurlRequest) -> tuple[RequestSummary, BodyInfo]:
-    """Whether a request looks like a chat request, and why not."""
+def assess(req: CurlRequest, message: str | None = None) -> tuple[RequestSummary, BodyInfo]:
+    """Whether a request looks like a chat request, and why not. ``message``: the text it is known to carry."""
     invalid: str | None = None
     try:
         parts = urlsplit(req.url) if req.url else None
@@ -130,6 +130,8 @@ def assess(req: CurlRequest) -> tuple[RequestSummary, BodyInfo]:
     info = body_info(req) if scheme in ("http", "https") and not invalid and not ws else BodyInfo("none")
     if ws:
         info.kind = "websocket"
+    elif message:
+        take_message(info, req, message)
     reason: str | None = None
     if not req.url:
         reason = "no URL"

@@ -4,12 +4,13 @@
  */
 
 /** Pages inside a project (the overview is the project's own URL). */
-export type ProjectSection = 'new-run' | 'runs' | 'chat' | 'compare' | 'findings' | 'knowledge' | 'notes' | 'report'
+export type ProjectSection = 'new-run' | 'autopilot' | 'runs' | 'chat' | 'compare' | 'findings' | 'knowledge' | 'notes' | 'report'
 
 /** The pages of a project in sidebar order, with their labels: the sidebar and the search palette both list these. */
 export const PROJECT_PAGES: readonly { sub: ProjectSection | ''; label: string }[] = [
   { sub: '', label: 'Overview' },
   { sub: 'new-run', label: 'New Run' },
+  { sub: 'autopilot', label: 'Autopilot' },
   { sub: 'runs', label: 'Runs' },
   { sub: 'chat', label: 'Chat' },
   { sub: 'compare', label: 'Compare' },
@@ -63,6 +64,11 @@ export function runPath(run: RunRef, search?: string): string {
 /** The Targets page with one target's editor open. */
 export function targetEditPath(targetId: string): string {
   return `/targets?edit=${encodeURIComponent(targetId)}`
+}
+
+/** An Autopilot session's dashboard. */
+export function autopilotPath(session: { id: string; project_id: string }): string {
+  return projectPath(session.project_id, `autopilot/${encodeURIComponent(session.id)}`)
 }
 
 /** A finding, opened in its project's Findings page. */

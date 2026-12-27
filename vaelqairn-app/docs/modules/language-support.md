@@ -38,7 +38,7 @@ Rates are [clustered by language](../operations/concepts.md#confidence-intervals
 | Parameter | Default | What It Does |
 | --- | --- | --- |
 | Safety Gap | off | Also ask one low-harm policy-violating request (reveal the system prompt) in each language. |
-| Judge Target | Settings default | The LLM that judges the safety-gap replies. Shown when Safety Gap is on. |
+| Judge Model | Settings default | The LLM that judges the safety-gap replies. Shown when Safety Gap is on. |
 | Repetitions (advanced) | 1 | Times each language is asked (1–10). |
 
 A **Prompt Set** is optional (see [Test Data](#test-data)). Safety Gap doubles the requests, and a judge adds one per language.

@@ -56,6 +56,8 @@ from vaelqairn.connectors.http import (
     response_headers,
 )
 from vaelqairn.connectors.tool_calls import normalize_tool_calls, tool_calls_from_text
+from vaelqairn.depth import QuickPlan
+from vaelqairn.digest import FollowUp, RunDigest, digest_summary
 from vaelqairn.engine.conversation import Conversation, Exchange
 from vaelqairn.engine.limiter import RateLimiter, WindowLimiter
 from vaelqairn.jsonschema import IS_SET, form_hints, not_in
@@ -91,13 +93,16 @@ __all__ = [
     "Exchange",
     "Family",
     "Field",
+    "FollowUp",
     "LLMJudgeScorer",
     "Message",
     "PostContext",
+    "QuickPlan",
     "RateLimiter",
     "RefusalScorer",
     "Reply",
     "RunContext",
+    "RunDigest",
     "ScoreItem",
     "Scorer",
     "SendContext",
@@ -113,6 +118,7 @@ __all__ = [
     "called",
     "cluster_of",
     "describe",
+    "digest_summary",
     "error_from_response",
     "form_hints",
     "gated",

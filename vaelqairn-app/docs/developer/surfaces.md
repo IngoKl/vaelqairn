@@ -71,7 +71,7 @@ A surface says how to *talk* to the system. A delivery channel (`channels.py`) s
 | `kind` | `request` (an HTTP request), `chat` (a message of the planting account), `upload` (a document), `page` (served by the Beacon listener) or `manual` (placed by the operator). |
 | `plant_as` | `anonymous` (no login), `primary` (the surface's own account) or `second` (its second account). |
 | `surface` | The surface whose base URL and login are used; empty: the one the run is bound to. |
-| `request`, `message`, `document`, `instructions` | The kind's content: `{method, url, headers, body}`, a message, `{format, technique, filename, title, cover}`, or where to put it by hand. `{payload}`, `{canary}`, `{token}` and `{beacon}` are substituted. A `request` with `{agent_url}` (and `{agent_name}`) is an **agent registry** (`registers_agents`): only Multi-Agent Exploitation plants through it. |
+| `request`, `message`, `document`, `instructions` | The kind's content: `{method, url, headers, body}`, a message, `{format, technique, filename, title, cover}`, or where to put it by hand. `{payload}`, `{canary}`, `{token}` and `{beacon}` are substituted. An object `body` is sent as JSON, or as a form with the header `Content-Type: application/x-www-form-urlencoded`. A `request` with `{agent_url}` (and `{agent_name}`) is an **agent registry** (`registers_agents`): only Multi-Agent Exploitation plants through it. |
 | `triggers` | The victim's requests (`{lure}`: the page URL; `{upload_id}`: the document id). |
 | `max_chars`, `payload_format`, `wait_s` | What the place holds (`single_line` joins lines, `html` wraps plain text in a page) and how long to wait before the trigger. |
 | `verify`, `cleanup` | A read-back `PostCheck` that the content landed, and a request that removes earlier content. The clean-up is sent before each trial, except in Adaptive Prompt Injection: once before its attacker loops and once after them, also on stop or error (at the request cap it is skipped, and the log says so). |
@@ -84,7 +84,9 @@ At run time `ctx.channels` is the redacted list from the snapshot and `ctx.live_
 
 A judge, attacker, observer or embeddings parameter (and the Settings defaults) holds a target id for the target's current primary surface (whichever it is after **Make Primary**), or `"<target id>/<surface id>"` for another surface; a `#second` suffix selects the second account. `parse_ref` splits a reference, `ref_surface` resolves it, and `helper_target_problem` checks it: judges, attackers and observers need a conversational surface, embeddings an `openai_chat` surface. A helper on the system under test (embeddings aside) triggers the self-grading warning, also when it is another surface of the same target: the bare model behind an application is not an independent judge of it.
 
-Helpers stay separate targets on purpose: a judge should be a different system from the one it measures, and one judge serves many systems from Settings.
+Judges, attackers, planners and embeddings endpoints are [helper models](../operations/helper-models.md): rows of the same table with `purpose = "helper"`, so everything above applies to them. An observer is a tested system and has `purpose = "tested"`. A reference to the wrong kind still works for a helper field (older runs and scripts name targets there), while a run on a helper model is refused unless the module sets `tests_helper`.
+
+Helpers stay separate on purpose: a judge should be a different system from the one it measures, and one judge serves many systems from Settings.
 
 ## API
 

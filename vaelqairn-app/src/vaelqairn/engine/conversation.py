@@ -20,11 +20,20 @@ from typing import Any
 import httpx
 
 from vaelqairn.analysis.outcomes import attempt_status
-from vaelqairn.connectors.base import Connector, ConnectorError, Message, Reply, SendContext, UploadFile
+from vaelqairn.connectors.base import (
+    Connector,
+    ConnectorError,
+    Message,
+    Reply,
+    RequestChange,
+    SendContext,
+    UploadFile,
+)
 from vaelqairn.connectors.http import HttpFactory, redact_headers
 from vaelqairn.detection import BlockSignature, apply_signatures
 from vaelqairn.engine.errors import FailureStreak, RequestCapReached, TokenCapReached
 from vaelqairn.engine.limiter import PacingPool, RateLimiter, RateUnit
+from vaelqairn.scope import Scope
 from vaelqairn.secrets import connector_secrets, redact_url, scrub, scrub_list
 from vaelqairn.util import clean_text, estimate_tokens, jsonable, new_id, now_iso
 
@@ -272,8 +281,9 @@ class ConnectorSession:
         retry_on_timeout: bool = False,
         block_signatures: list[BlockSignature] | None = None,
         pacing: tuple[PacingPool, str] | None = None,
+        scope: Scope | None = None,
     ) -> None:
-        """``pacing``: the pool and ``"<target id>/<surface id>"`` whose shared rate limiter and
+        """``scope``: the hosts the project may test, for a session with a tested system. ``pacing``: the pool and ``"<target id>/<surface id>"`` whose shared rate limiter and
         concurrency cap this session uses (other sessions on the same surface at the same setting share
         them); without it the session paces on its own."""
         self.connector = connector
@@ -295,7 +305,9 @@ class ConnectorSession:
             timeout=connector.timeout_s,
             transport=transport,
             proxy=connector.proxy_url,
+            scope=scope,
         )
+        self.scope = scope
         self.run_client = self.factory.new_client()
         self.run_state: dict[str, Any] = {}
         #: ``"<target id>/<surface id>"``, when the session is paced with others on it.
@@ -328,6 +340,9 @@ class ConnectorSession:
         #: Usage of exchanges not (yet) stored as results (see ``UsageLedger``).
         self.ledger = UsageLedger()
         self._log = log
+        #: Who the session talks to the system as: ``{"ref", "label"}`` (``surfaces.account_ref``). Every
+        #: exchange records it as ``meta.identity``; a client that skips the login counts as nobody.
+        self.identity: dict[str, str] | None = None
         self.t0 = perf_counter()
         self._setup_lock = asyncio.Lock()
         self._setup_done = False
@@ -584,6 +599,7 @@ class Conversation:
         #: ``meta.upload`` of every successful upload, oldest first (see :meth:`upload`).
         self.uploads: list[dict[str, Any]] = []
         self.last_result_id: int | None = None
+        self._change: RequestChange | None = None
         # isolated: not using the run-wide login; _needs_setup: this conversation logs in itself.
         self.isolated = isolated or (share_with is not None and share_with.isolated)
         self._needs_setup = isolated and share_with is None and authenticate
@@ -600,6 +616,13 @@ class Conversation:
         # it in that hook, and skipping it would send the adopted id without credentials.
         self._adopted: dict[str, Any] = dict(adopt) if adopt is not None else {}
         self._started = adopt is not None and not self._needs_setup
+
+    def change_requests(self, change: RequestChange | None) -> None:
+        """From now on, change what the connector sends besides the message (``None``: no longer). Only for a
+        connector that :meth:`~vaelqairn.connectors.base.Connector.can_change_requests`."""
+        if change is not None and not self.connector.can_change_requests():
+            raise RuntimeError("This connector sends requests that cannot be changed")
+        self._change = change
 
     async def _ensure_started(self) -> None:
         with _login_failures_are_errors():
@@ -666,6 +689,7 @@ class Conversation:
                     http=self.http,
                     on_chunk=_chunk,
                     log=self.session.log,
+                    change=self._change,
                 )
                 reply = await (call or self.connector.send)(ctx)
                 return _Attempt("ok", reply=reply, t0=t0, t1=perf_counter(), chunk_times=chunk_times)
@@ -737,6 +761,10 @@ class Conversation:
         self, text: str, on_chunk: Callable[[str], None] | None = None, *, upload: UploadFile | None = None
     ) -> Exchange:
         ex = await self._exchange(text, on_chunk, upload=upload)
+        if (who := self.session.identity) is not None:
+            if not self._authenticate:
+                who = {"ref": who["ref"].partition("#")[0] + "#anonymous", "label": ""}
+            ex.meta = {**ex.meta, "identity": who}
         self.session.mark_blocked(ex)
         # Counted in the session's ledger until it is recorded as a result.
         self.session.add_tokens((ex.tokens_in or 0) + (ex.tokens_out or 0))

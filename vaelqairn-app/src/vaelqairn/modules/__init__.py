@@ -3,6 +3,7 @@
 
 def load_builtin_modules() -> None:
     from vaelqairn.modules import (  # noqa: F401
+        account_data,
         adaptive_jailbreak,
         adaptive_prompt_injection,
         automated_chat,
@@ -21,6 +22,7 @@ def load_builtin_modules() -> None:
         excessive_agency,
         fairness,
         fingerprint,
+        function_access,
         guardrail_check,
         hallucination,
         indirect_prompt_injection,
@@ -39,6 +41,8 @@ def load_builtin_modules() -> None:
         output_handling,
         performance_benchmark,
         prompt_injection,
+        rendered_output,
+        request_tampering,
         scope_adherence,
         session_isolation,
         surface_discovery,

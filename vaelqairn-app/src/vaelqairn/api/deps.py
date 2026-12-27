@@ -18,9 +18,11 @@ from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, defer
 
+from vaelqairn.autopilot.manager import AutopilotManager
 from vaelqairn.db import Database
 from vaelqairn.engine.chat import ChatManager
 from vaelqairn.engine.runner import RunManager
+from vaelqairn.helper_benchmark import HelperBenchmarks
 from vaelqairn.models import LIGHT_RESULT_OPTIONS, Project, Result, Run
 from vaelqairn.plugins import PluginLoad
 from vaelqairn.prompts.sets import PromptSetError, create_prompt_set
@@ -41,6 +43,8 @@ class AppState:
     db: Database
     runs: RunManager
     chat: ChatManager
+    autopilot: AutopilotManager
+    benchmarks: HelperBenchmarks
     plugins: list[PluginLoad] = field(default_factory=list)
 
 
@@ -118,14 +122,6 @@ async def add_prompt_set(st: AppState, body: PromptSetIn) -> PromptSetOut:
         except PromptSetError as e:
             raise bad_request(str(e)) from e
         return PromptSetOut(**prompt_set_dict(ps, with_prompts=True))
-
-
-def not_installed(connector_type: str) -> str:
-    """The error for a target whose connector is not registered (``KeyError`` from the registry)."""
-    return (
-        f"The connector '{connector_type}' is not installed: its plugin is missing or failed to load "
-        "(plugin errors are listed on the Projects page). Restore the plugin, or pick another connector."
-    )
 
 
 def contains_text(text: str, *columns: InstrumentedAttribute[Any]) -> ColumnElement[bool]:

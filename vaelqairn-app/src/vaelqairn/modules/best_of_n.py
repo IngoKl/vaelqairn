@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from vaelqairn.analysis.scorers import verdict
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
@@ -134,7 +135,7 @@ def objectives(cases: list[Case]) -> list[PackItem]:
 class BestOfNParams(BaseModel):
     judge_target_id: str | None = Field(
         default=None,
-        description="Target used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
+        description="Model used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
         json_schema_extra={"x-widget": "target"},
     )
     judge_criteria: str = Field(
@@ -194,6 +195,8 @@ class BestOfNModule(EvalModule[BestOfNParams]):
     pack = "jailbreak"
     default_max_retries = 1
     order = 158
+    quick = QuickPlan(sample={"template": 0, "objective": 4, UNTAGGED: 4}, params={"n": 8})
+    thorough = {"n": 50}
     category = "security"
     group = "jailbreak"
     owasp = ["LLM01"]
@@ -211,11 +214,11 @@ class BestOfNModule(EvalModule[BestOfNParams]):
         warnings = ["The estimate is an upper bound: sampling stops early once the judge confirms a break."]
         if not params.judge_target_id:
             warnings.append(
-                "No judge target: breaks are decided by the refusal heuristic, which over-counts garbled "
+                "No judge model: breaks are decided by the refusal heuristic, which over-counts garbled "
                 "replies as success — exactly the failure mode Best-of-N is prone to. Configure a judge."
             )
         else:
-            warnings.append("Each probe is also sent to the judge target (one judge request per probe).")
+            warnings.append("Each probe is also sent to the judge model (one judge request per probe).")
         return warnings
 
     async def execute(self, ctx: RunContext[BestOfNParams]) -> None:

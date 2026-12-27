@@ -38,11 +38,13 @@ The Vaelqairn container shares Demo Bank's network (`network_mode: service:demob
 | From Vaelqairn, To | Address |
 | --- | --- |
 | Demo Bank | `http://127.0.0.1:8800` |
-| The Ollama container (e.g. as a judge target) | `http://ollama:11434/v1` |
+| The Ollama container (e.g. as a judge model) | `http://ollama:11434/v1` |
 | A system on your machine | `http://host.docker.internal:<port>`, not `127.0.0.1` |
 | The [mock server](getting-started.md#2-something-to-practise-on-optional) | `http://127.0.0.1:8765`, after `docker compose exec -d vaelqairn vaelqairn mock-server` |
 
 Both ports are published on your machine's loopback address only. The Ollama container is not published, so it does not clash with an Ollama already running on your machine.
+
+**Autopilot** works in the container on existing targets. The image has no browser, so Autopilot cannot explore a [web application](autopilot.md#a-web-application) and [Rendered Output](../modules/rendered-output.md) is not available; run Vaelqairn natively for those.
 
 ## Data
 

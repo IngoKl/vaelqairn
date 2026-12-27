@@ -140,6 +140,14 @@ class WsChatConfig(BaseModel):
     session_init: SetupRequest | None = Field(
         None, description="HTTP init request for Conversation Mode Session Init"
     )
+    clear_request: SetupRequest | None = Field(
+        None,
+        title="Clear Conversation",
+        description=(
+            "Request sent before each new conversation to empty the history, e.g. what the app's Clear or New Chat "
+            "button sends. For systems that put everything into one conversation"
+        ),
+    )
     setup_requests: list[SetupRequest] = Field(
         default_factory=list, description="HTTP requests before connecting, e.g. a login (see Session Scope)"
     )

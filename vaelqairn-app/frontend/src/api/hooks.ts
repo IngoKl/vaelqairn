@@ -2,7 +2,8 @@ import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/reac
 import { useCallback, useMemo } from 'react'
 import { useFeedback } from '../components/ui'
 import { api } from './client'
-import type { ModuleInfo, Run, SuggestionGroup } from './types'
+import type { Target, ModuleInfo, Run, SuggestionGroup } from './types'
+import { sessionActive } from '../lib/autopilot'
 import { stillRunning } from '../lib/retest'
 import { suggestionSignature } from '../lib/suggestions'
 import { errorMessage } from '../lib/utils'
@@ -15,6 +16,8 @@ export const keys = {
   meta: ['meta'] as const,
   settings: ['settings'] as const,
   targets: ['targets'] as const,
+  modelBenchmarks: ['model-benchmarks'] as const,
+  notifications: ['notifications'] as const,
   promptSets: ['prompt-sets'] as const,
   promptSet: (id: string) => ['prompt-sets', id] as const,
   promptGenCategories: ['prompt-generator-categories'] as const,
@@ -74,6 +77,12 @@ export const keys = {
   usage: (projectId: string) => ['usage', projectId] as const,
   /** Under ``anyUsage``, so that what refreshes the project's refreshes the run's. */
   runUsage: (runId: string) => ['usage', 'run', runId] as const,
+  /** Every Autopilot query: the lists of sessions, single sessions, their steps. */
+  autopilot: ['autopilot'] as const,
+  autopilotBrowser: ['autopilot', 'browser'] as const,
+  autopilotSessions: (projectId: string) => ['autopilot', 'list', projectId] as const,
+  autopilotSession: (id: string) => ['autopilot', 'session', id] as const,
+  autopilotStep: (id: string, stepId: number) => ['autopilot', 'step', id, stepId] as const,
   /** Notes (prefix of every filtered notes query). */
   notes: ['notes'] as const,
   /** Search palette results (prefix of every ``[search, projectId, query]``). */
@@ -117,12 +126,44 @@ export function useSettings() {
   return useQuery({ queryKey: keys.settings, queryFn: api.settings.get, staleTime: 30_000 })
 }
 
+/** A project's Autopilot sessions, newest first; polled while one is at work. */
+export function useAutopilotSessions(projectId: string) {
+  return useQuery({
+    queryKey: keys.autopilotSessions(projectId),
+    queryFn: () => api.autopilot.list(projectId),
+    refetchInterval: (q) => (q.state.data?.some(sessionActive) ? 3000 : false),
+  })
+}
+
+export function useAutopilotSession(id: string | undefined) {
+  return useQuery({ queryKey: keys.autopilotSession(id ?? ''), queryFn: id ? () => api.autopilot.get(id) : skipToken })
+}
+
 export function useModule(id: string | undefined): ModuleInfo | undefined {
   const { data } = useMeta()
   return data?.modules.find((m) => m.id === id)
 }
 
+const tested = (all: Target[]) => all.filter((t) => t.purpose !== 'helper')
+const helpers = (all: Target[]) => all.filter((t) => t.purpose === 'helper')
+
+/** The systems under test. */
 export function useTargets() {
+  return useQuery({ queryKey: keys.targets, queryFn: api.targets.list, select: tested })
+}
+
+/** The models Vaelqairn uses itself: judges, attackers, planners, embeddings. */
+export function useHelperModels() {
+  return useQuery({ queryKey: keys.targets, queryFn: api.targets.list, select: helpers })
+}
+
+/** Asked also in a background tab, which is where a desktop notification is worth something. */
+export function useNotifications() {
+  return useQuery({ queryKey: keys.notifications, queryFn: api.notifications.list, refetchInterval: 5000, refetchIntervalInBackground: true })
+}
+
+/** Both, to look one up by its id. */
+export function useAllTargets() {
   return useQuery({ queryKey: keys.targets, queryFn: api.targets.list })
 }
 

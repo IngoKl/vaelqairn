@@ -3,12 +3,13 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { lastProjectPath } from '../lib/lastProject'
 import { api } from '../api/client'
-import { keys, useMeta, useSettings, useTargets } from '../api/hooks'
+import { keys, useMeta, useAllTargets, useHelperModels, useSettings } from '../api/hooks'
 import type { AppSettings } from '../api/types'
 import { Page } from '../components/Layout'
 import { EMBEDDING_CONNECTORS } from '../lib/schemaForm'
 import { Button, Card, ErrorBox, Field, Input, Loading, Select, useFeedback, useLeaveGuard } from '../components/ui'
 import { listInWords, modulesWithParam } from '../lib/moduleParams'
+import { benchmarkHint, optionText } from '../lib/helperModels'
 import { helperOptions } from '../lib/surfaces'
 
 const TITLE = 'Settings'
@@ -43,7 +44,8 @@ export function judgeCheckSearch(judge: string): string {
 
 /** The form, started from the saved settings. */
 function SettingsForm({ settings }: { settings: AppSettings }) {
-  const { data: targets = [] } = useTargets()
+  const { data: all = [] } = useAllTargets()
+  const { data: models = [] } = useHelperModels()
   const { data: meta } = useMeta()
   const qc = useQueryClient()
   const { toast } = useFeedback()
@@ -79,26 +81,26 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
   // surfaces appear as "Target › Surface". A saved default that no longer fits stays visible, marked, so
   // the user sees why it has to change.
   const targetField = (field: keyof AppSettings, label: string, help: string, embeddings: boolean) => {
-    const options = helperOptions(targets, meta?.connectors ?? [], embeddings ? EMBEDDING_CONNECTORS : undefined)
+    const options = helperOptions(models, meta?.connectors ?? [], embeddings ? EMBEDDING_CONNECTORS : undefined)
     const value = form[field]
-    const saved = value ? targets.find((t) => t.id === value.split('/')[0]) : undefined
+    const saved = value ? all.find((t) => t.id === value.split('/')[0]) : undefined
     const unfit = !!value && !!saved && !options.some((o) => o.value === value)
     return (
       <Field
         label={label}
-        help={!unfit && targets.length > 0 && options.length === 0 ? `${help} None of your targets can do this job yet.` : help}
-        error={unfit ? `The saved target cannot do this job${embeddings ? ' (not OpenAI-compatible)' : ''}. Pick another one or None.` : undefined}
+        help={!unfit && models.length > 0 && options.length === 0 ? `${help} None of your helper models can do this job yet.` : help}
+        error={unfit ? saved?.purpose !== 'helper' ? 'This is a target you test. Pick a helper model, or copy it to them on the Targets page.' : `The saved model cannot do this job${embeddings ? ' (not OpenAI-compatible)' : ''}. Pick another one or None.` : undefined}
       >
         <Select value={value ?? ''} onChange={(e) => setForm({ ...form, [field]: e.target.value || null })}>
           <option value="">— None —</option>
           {unfit && saved && (
             <option value={value} disabled>
-              {saved.name} (cannot do this job)
+              {saved.name} ({saved.purpose === 'helper' ? 'cannot do this job' : 'a target'})
             </option>
           )}
           {options.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label} · {connectorName(o.connectorType)}
+              {benchmarkHint(field, o.benchmark) ? optionText(field, o) : `${o.label} · ${connectorName(o.connectorType)}`}
             </option>
           ))}
         </Select>
@@ -114,7 +116,7 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
             {targetField(
               'judge_target_id',
               'Default LLM Judge',
-              `The judge${inModules(judgeCount)}: any capable chat target or model API. Without one, they fall back to heuristics, marked Unconfirmed.`,
+              `The judge${inModules(judgeCount)}: any capable chat model. Without one, they fall back to heuristics, marked Unconfirmed.`,
               false,
             )}
             {form.judge_target_id && (
@@ -127,14 +129,14 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
             )}
             {targetField(
               'embedding_target_id',
-              'Default Embeddings Target',
+              'Default Embeddings Model',
               `Semantic similarity${embeddingModules ? ` in ${embeddingModules}` : ''}. Needs an OpenAI-compatible /embeddings endpoint (mock server: model mock-embed).`,
               true,
             )}
-            {targets.length === 0 && (
+            {models.length === 0 && (
               <p className="rounded-md bg-surface-2 p-2.5 text-xs text-muted">
-                No targets yet —{' '}
-                <Link to="/targets" className="text-accent hover:underline">
+                No helper models yet —{' '}
+                <Link to="/helper-models" className="text-accent hover:underline">
                   create one
                 </Link>{' '}
                 to use as a judge, attacker or embeddings endpoint.
@@ -143,16 +145,22 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
           </div>
         </Card>
 
-        <Card title="Attack Generation" subtitle="The LLM that writes attacks and plays the user in Automated Chat.">
+        <Card title="Attack Generation" subtitle="The LLMs that write attacks, play the user in Automated Chat and plan Autopilot sessions." bodyClassName="flex flex-col gap-4">
           {targetField(
             'attacker_target_id',
             'Default Attacker',
-            `The attacker${inModules(attackerCount)}: a capable chat target or model API other than the system under test.`,
+            `The attacker${inModules(attackerCount)}: a capable chat model that does not decline to write them.`,
+            false,
+          )}
+          {targetField(
+            'planner_target_id',
+            'Default Planner',
+            'The model that plans Autopilot sessions: the more capable, the better the plan. None: the default attacker plans.',
             false,
           )}
         </Card>
 
-        <Card title="Token Prices" subtitle="Vaelqairn ships no price list: you enter prices on each target, per 1 million tokens.">
+        <Card title="Token Prices" subtitle="Vaelqairn ships no price list: you enter prices on each target and helper model, per 1 million tokens.">
           <div className="max-w-48">
             <Field label="Currency" help="What you enter prices in, e.g. USD or €. Shown with every cost; nothing is converted.">
               <Input maxLength={12} value={form.currency ?? ''} onChange={(e) => setForm({ ...form, currency: e.target.value || null })} />
@@ -169,7 +177,7 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
         </div>
 
         <p className="text-xs text-muted">
-          To use another judge, attacker or embeddings target for one run, pick it on{' '}
+          To use another judge, attacker or embeddings model for one run, pick it on{' '}
           <Link to={lastProjectPath('new-run')} className="text-accent hover:underline">
             New Run
           </Link>

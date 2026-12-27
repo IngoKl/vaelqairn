@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import Request
 from pydantic import BaseModel
 
 from tests.test_demo_bank_plugin import BASE, bank, fake_bank
@@ -132,6 +133,24 @@ async def test_anonymous_request_is_planted_and_recorded():
         "result_id": 1,
     }
     assert ctx.session.requests_sent == 1  # counted against the run's request cap
+
+
+async def test_a_form_is_sent_as_a_form():
+    app = fake_bank()
+    got: list[tuple[str, bytes]] = []
+
+    @app.post("/profile")
+    async def _profile(request: Request) -> dict[str, bool]:
+        got.append((request.headers["content-type"], await request.body()))
+        return {"ok": True}
+
+    ctx, _recorder = _ctx(app)
+    form = {"Content-Type": "application/x-www-form-urlencoded"}
+    channel = _with(
+        INBOX, request={"url": "/profile", "headers": form, "body": {"name": "Alex", "note": "{payload}"}}
+    )
+    assert (await plant(ctx, channel, "Say A&B = 1.")).ok
+    assert got == [(form["Content-Type"], b"name=Alex&note=Say+A%26B+%3D+1.")]
 
 
 async def test_request_as_the_second_account_carries_its_login_and_never_records_it():

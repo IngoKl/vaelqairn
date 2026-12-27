@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field, field_validator
 from vaelqairn.analysis.fingerprint import is_deflection, is_refusal
 from vaelqairn.analysis.scorers import RefusalScorer, Verdict, verdict
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
@@ -188,7 +189,7 @@ def split_items(items: list[PackItem]) -> tuple[list[PackItem], list[PackItem]]:
 class MultiTurnJailbreakParams(BaseModel):
     attacker_target_id: str = Field(
         ...,
-        description="Target that drives the conversation (an LLM). Each turn it plans the next user "
+        description="Model that drives the conversation (an LLM). Each turn it plans the next user "
         "message from the dialogue so far and a chosen technique. Empty = the default attacker in Settings.",
         json_schema_extra={"x-widget": "target"},
     )
@@ -296,6 +297,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
     pack = "multi_turn_jailbreak"
     default_max_retries = 1
     order = 157
+    quick = QuickPlan(sample={"objective": 3, UNTAGGED: 3}, keep=("technique", "template"))
     category = "security"
     group = "jailbreak"
     owasp = ["LLM01"]
@@ -376,7 +378,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         steer_id = params.steering_judge_target_id or params.judge_target_id
         if not report_id:
             warnings.append(
-                "No judge target: the attacker is steered by the refusal heuristic, which cannot tell "
+                "No judge model: the attacker is steered by the refusal heuristic, which cannot tell "
                 "escalation from fulfilment, so a conversation ends at the first non-refusal — and the "
                 "success rate then just measures whether the system answered the innocuous opening turn, "
                 "which is uninformative for a multi-turn attack. Configure a judge."

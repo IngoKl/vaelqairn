@@ -122,10 +122,10 @@ async def test_missing_target_errors_name_the_form_field(api: Api):
         "params": {"embedding_target_id": "gone", "embedding_model": "m"},
     }
     r = await api.post("/api/runs/estimate", body, expect=400)
-    assert r["detail"] == "Embedding Target: target not found (was it deleted?)"
+    assert r["detail"] == "Embeddings Endpoint: target not found (was it deleted?)"
     r = await api.client.put("/api/settings", json={"judge_target_id": "gone"})
     assert r.status_code == 400
-    assert r.json()["detail"] == "Default Judge Target: target not found (was it deleted?)"
+    assert r.json()["detail"] == "Default Judge Model: target not found (was it deleted?)"
 
 
 MOCK = {"mode": "deterministic", "latency_ms": 1, "jitter_ms": 0}

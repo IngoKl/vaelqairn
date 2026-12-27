@@ -212,8 +212,12 @@ async def test_search_finds_runs_results_findings_and_notes(api: Api):
     assert kinds == {"run", "result", "finding", "note"}
     result_hit = next(h for h in out["hits"] if h["kind"] == "result")
     assert result_hit["run_id"] == run["id"] and "weather" in result_hit["snippet"].lower()
+    # A run is also found by its id, as Autopilot's test log and the report give it.
+    by_id = await api.get(f"/api/projects/{p['id']}/search", q=run["id"])
+    assert [h["run_id"] for h in by_id["hits"] if h["kind"] == "run"] == [run["id"]]
     other = await api.post("/api/projects", {"name": "Elsewhere"})
     assert (await api.get(f"/api/projects/{other['id']}/search", q="weather"))["hits"] == []
+    assert (await api.get(f"/api/projects/{other['id']}/search", q=run["id"]))["hits"] == []
     await api.get("/api/projects/nope/search", q="x", expect=404)
     # LIKE wildcards are literal; a blank query would match everything and is refused
     assert (await api.get(f"/api/projects/{p['id']}/search", q="%"))["hits"] == []
@@ -282,7 +286,7 @@ def test_report_note_text_sits_below_the_note_heading():
     assert "### Odd reply" in md and "\n# Odd reply" not in md  # the repeated title is dropped
     assert "##### Details" in md and "\n# not a heading" in md  # demoted, but not inside code
     html = render_html({"name": "P"}, [], notes=[note])
-    assert "# Odd reply" not in html and "## Details" in html
+    assert "# Odd reply" not in html and "<h4>Details</h4>" in html and "<pre># not a heading</pre>" in html
 
 
 async def test_search_context_uses_display_names(api: Api):

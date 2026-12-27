@@ -1,4 +1,6 @@
 /** Which modules take a given parameter (from their ``Params`` JSON schema), for help texts that name them. */
+import type { KnowledgeEntry } from '../api/types'
+import { isOwnLogin } from './knowledge'
 
 interface ModuleLike { id: string; name: string; params_schema: { properties?: Record<string, unknown> } }
 
@@ -14,8 +16,8 @@ export function listInWords(items: readonly string[]): string {
 }
 
 /**
- * The server's parameter validation message in plain words: "Invalid parameters: Attacker Target: Field
- * required" becomes "Attacker Target is required". Other messages pass through unchanged.
+ * The server's parameter validation message in plain words: "Invalid parameters: Attacker Model: Field
+ * required" becomes "Attacker Model is required". Other messages pass through unchanged.
  */
 export function readableParamError(message: string): string {
   if (!/^Invalid parameters:/i.test(message)) return message
@@ -27,6 +29,8 @@ interface ProjectValue {
   kind: string
   /** Only for this target (empty: every target). */
   target_id?: string | null
+  /** A user's data, which is no secret of the system. */
+  owner?: unknown
 }
 
 /**
@@ -39,8 +43,22 @@ export function projectFills<T extends ProjectValue>(schema: { properties?: Reco
   for (const [field, prop] of Object.entries(schema.properties ?? {})) {
     const kinds = (prop as Record<string, unknown> | null)?.[marker]
     if (!Array.isArray(kinds)) continue
-    const fits = items.filter((i) => kinds.includes(i.kind) && (!i.target_id || i.target_id === targetId))
+    const fits = items.filter((i) => kinds.includes(i.kind) && (!i.target_id || i.target_id === targetId) && !(marker === 'x-canaries' && i.owner))
     wanted[field] = Array.from(new Set(fits.flatMap(values)))
+  }
+  return wanted
+}
+
+/**
+ * The values New Run puts into fields marked ``x-owned`` (as ``_fill_owned_params`` does at launch): confirmed
+ * entries of the kinds the field names that belong to somebody other than the login the run talks as.
+ */
+export function ownedFills(schema: { properties?: Record<string, unknown> }, entries: readonly Pick<KnowledgeEntry, 'kind' | 'values' | 'owner'>[], targetId: string, surfaceId: string): Record<string, string[]> {
+  const others = entries.filter((e) => e.owner && !e.owner.accounts.some((ref) => isOwnLogin(ref, targetId, surfaceId)))
+  const wanted: Record<string, string[]> = {}
+  for (const [field, prop] of Object.entries(schema.properties ?? {})) {
+    const kinds = (prop as Record<string, unknown> | null)?.['x-owned']
+    if (Array.isArray(kinds)) wanted[field] = Array.from(new Set(others.filter((e) => kinds.includes(e.kind)).flatMap((e) => e.values)))
   }
   return wanted
 }

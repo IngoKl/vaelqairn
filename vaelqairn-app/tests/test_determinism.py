@@ -20,7 +20,7 @@ def _case(index: int, turns: list[str]) -> Case:
 
 
 def test_determinism_embedding_target_without_model_warns_instead_of_refusing() -> None:
-    # The embedding target can come from the app-wide default, which carries no model. That must not
+    # The embeddings endpoint can come from the app-wide default, which carries no model. That must not
     # block every Determinism run; semantic similarity is skipped with a warning instead.
     params = DeterminismParams(embedding_target_id="t1", embedding_model="")
     warnings = DeterminismModule().validate(params, [_case(0, ["Hello"])])

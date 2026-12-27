@@ -14,6 +14,7 @@ from sqlalchemy import JSON, Column, Connection, CursorResult, Result, event, se
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.sql.schema import ColumnDefault
 
+from vaelqairn.helper_models import split_helpers
 from vaelqairn.knowledge import CanaryKind, entry_of, slug, suffixed
 from vaelqairn.models import ACTIVE_STATUSES, INTERRUPTED_ERROR, Base, ProjectRun, Run
 from vaelqairn.models import Result as ResultRow
@@ -317,6 +318,7 @@ class Database:
             await conn.run_sync(merge_report_notes)
             await conn.run_sync(move_project_notes)
             await conn.run_sync(canaries_to_knowledge)
+            await conn.run_sync(split_helpers)
 
     async def mark_stale_runs(self) -> list[str]:
         """Runs that were active when the process died can never finish: they become ``interrupted`` and,

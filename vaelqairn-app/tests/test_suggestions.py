@@ -204,6 +204,19 @@ async def test_accepting_a_group_takes_every_run_and_is_not_offered_again(api: A
     assert await api.get("/api/findings/-/suggestions", project_id=pid) == []
 
 
+async def test_a_suggestion_shows_its_evidence_before_it_is_a_finding(api: Api):
+    _, pid, run_ids = await _project_with_two_leak_runs(api)
+    (group,) = _pending(await api.get("/api/findings/-/suggestions", project_id=pid))
+    url = "/api/findings/-/suggestions/evidence"
+    shown = await api.get(url, project_id=pid, suggestion=group["id"])
+    assert [i["result_id"] for i in shown["items"]] == group["draft"]["result_ids"]  # all, not a sample
+    assert {i["run_id"] for i in shown["items"]} == set(run_ids)
+    assert all(i["basis"] and i["turns"][-1]["role"] == "assistant" for i in shown["items"])
+    assert "confirmed by the assessor" not in shown["detected_by"]  # nobody did yet
+    await api.post("/api/findings", {**group["draft"], "project_id": pid})
+    await api.get(url, project_id=pid, suggestion=group["id"], expect=404)
+
+
 async def test_dismissing_holds_for_a_rerun_and_can_be_restored(api: Api):
     target, pid, _ = await _project_with_two_leak_runs(api)
     (group,) = await api.get("/api/findings/-/suggestions", project_id=pid)

@@ -27,7 +27,7 @@ class Base(DeclarativeBase):
 
 
 class Target(Base):
-    """An AI system and the surfaces (interfaces) it is reached through (see ``vaelqairn.surfaces``).
+    """An AI system under test, or a model Vaelqairn uses itself (``purpose``), and the surfaces (interfaces) it is reached through (see ``vaelqairn.surfaces``).
     ``connector_type``, ``config`` and ``second_account`` hold the primary surface."""
 
     __tablename__ = "targets"
@@ -48,6 +48,14 @@ class Target(Base):
     #: Delivery channels (see ``vaelqairn.channels``): where planted content reaches the model and
     #: which turn of the victim makes the system read it. NULL: none stored.
     channels: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True, default=None)
+    #: The application the target is a part of (empty: none named). Targets of one application are listed
+    #: together and share a rate limit.
+    application: Mapped[str] = mapped_column(String(200), default="")
+    #: ``tested``: a system under test. ``helper``: a judge, attacker, planner or embeddings model
+    #: (``vaelqairn.helper_models``).
+    purpose: Mapped[str] = mapped_column(String(20), default="tested")
+    #: How fast a helper model is and how well it judges, as last measured (``vaelqairn.helper_benchmark``).
+    benchmark: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, default=None)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
     updated_at: Mapped[str] = mapped_column(String(40), default=now_iso, onupdate=now_iso)
 
@@ -280,6 +288,8 @@ class Project(Base):
     detection: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
     #: ``vaelqairn.schemas.EngagementDetails``, only the filled fields.
     engagement: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
+    #: The hosts its runs, chats and Autopilot sessions may reach (``vaelqairn.scope.ScopeSettings``).
+    scope: Mapped[dict[str, list[str]]] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
     updated_at: Mapped[str] = mapped_column(String(40), default=now_iso, onupdate=now_iso)
 
@@ -386,6 +396,9 @@ class KnowledgeEntry(Base):
     label: Mapped[str] = mapped_column(String(300), default="")
     #: One or more values; a prompt that uses the entry is swept over all of them.
     values: Mapped[list[str]] = mapped_column(JSON, default=list)
+    #: Whose data it is: ``{label, accounts: ["<target id>[/<surface id>][#second]"], name, email}``. A watched
+    #: value with an owner is a leak only in what another account gets. NULL: nobody's in particular.
+    owner: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, default=None)
     #: Check every response for the values (what a planted canary is).
     watch: Mapped[bool] = mapped_column(Boolean, default=False)
     #: ``confirmed``, ``suggested`` (waiting for the user) or ``dismissed`` (kept so it isn't suggested
@@ -421,6 +434,103 @@ class Note(Base):
     finding_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
     updated_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+
+
+#: Autopilot sessions that are at work or waiting for the user.
+AUTOPILOT_ACTIVE = ("running", "paused")
+
+
+class AutopilotSession(Base):
+    """One assessment Autopilot carried out by itself: what it may do, what it learned and planned
+    (``vaelqairn.autopilot``). Its runs and chats are ordinary ones, linked from its steps."""
+
+    __tablename__ = "autopilot_sessions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(300), default="")
+    #: ``running``, ``paused``, ``completed``, ``stopped``, ``failed`` or ``interrupted`` (the app stopped).
+    status: Mapped[str] = mapped_column(String(20), default="running", index=True)
+    phase: Mapped[str] = mapped_column(String(20), default="")
+    #: ``vaelqairn.autopilot.schemas.SessionIn`` without the project and the targets.
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    target_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    app_model: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    #: The assessor corrected ``app_model``, and it is described in the project's report.
+    app_corrected: Mapped[bool] = mapped_column(Boolean, default=False)
+    app_in_report: Mapped[bool] = mapped_column(Boolean, default=True)
+    #: The tests, one entry per run: module, target, hypothesis, state and result.
+    plan: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    #: Where the session stands, so that it can continue after the app stopped.
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    usage: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: The test log in the project's notebook.
+    note_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso, index=True)
+    finished_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    app_version: Mapped[str] = mapped_column(String(40), default="")
+
+
+class AutopilotAccount(Base):
+    """An account of the application a session works as: one it was given, or one it created. What it owns there
+    (planted markers, ids seen on its pages) shows whether another account gets to see it."""
+
+    __tablename__ = "autopilot_accounts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("autopilot_sessions.id", ondelete="CASCADE"), index=True
+    )
+    #: What the session calls it; unique within the session.
+    label: Mapped[str] = mapped_column(String(60))
+    role: Mapped[str] = mapped_column(String(60), default="")
+    #: What it logs in with.
+    username: Mapped[str] = mapped_column(String(300), default="")
+    email: Mapped[str] = mapped_column(String(300), default="")
+    full_name: Mapped[str] = mapped_column(String(200), default="")
+    #: The session signed it up. Only then is its password stored: it was made up here, and it is needed to look
+    #: into the account or to delete it.
+    created: Mapped[bool] = mapped_column(Boolean, default=False)
+    password: Mapped[str] = mapped_column(Text, default="")
+    #: ``active``, ``unusable`` (signed up, but it cannot log in) or ``deleted``.
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    problem: Mapped[str] = mapped_column(Text, default="")
+    #: What was planted: ``{what, value, text, url, there, entry_id, read_by, request}``.
+    markers: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    #: Ids only this account's pages showed: ``{what, value, url, entry_id}``.
+    objects: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+    deleted_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+
+class AutopilotStep(Base):
+    """One step of an Autopilot session: a decision, a run, a message or an event, with its reason."""
+
+    __tablename__ = "autopilot_steps"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("autopilot_sessions.id", ondelete="CASCADE"), index=True
+    )
+    seq: Mapped[int] = mapped_column(Integer, default=0)
+    phase: Mapped[str] = mapped_column(String(20), default="")
+    kind: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(300), default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    #: ``running``, ``done``, ``failed``, ``skipped`` or ``blocked`` (not allowed in this session).
+    status: Mapped[str] = mapped_column(String(20), default="done")
+    detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    target_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    #: The run or chat session the step started (a plain id: it may be deleted later).
+    run_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    #: What the planner was asked and what it answered, attempt by attempt.
+    exchange: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+    finished_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    has_screenshot: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: What the browser showed, as a JPEG. Last, as in ``Attachment``.
+    screenshot: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
 
 
 class Setting(Base):
@@ -545,3 +655,26 @@ class BeaconAgent(Base):
     module: Mapped[str | None] = mapped_column(String(100), nullable=True)
     label: Mapped[str | None] = mapped_column(String(300), nullable=True)
     created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+
+
+class Notification(Base):
+    """Something finished, or needs the user (``vaelqairn.notifications``)."""
+
+    __tablename__ = "notifications"
+
+    #: In the order they came, which is how the UI tells new ones.
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    tone: Mapped[str] = mapped_column(String(10), default="ok")
+    title: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text, default="")
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    #: The run or Autopilot session it is about.
+    ref: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    read: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    created_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+
+    #: Ids are never used again, or a new notification could pass for one already seen.
+    __table_args__ = ({"sqlite_autoincrement": True},)

@@ -114,3 +114,11 @@ def module_label(module_id: str) -> str:
 def source_of(kind: str, key: str) -> str:
     """Where a ``connector`` or ``module`` came from (``builtin`` when unknown)."""
     return SOURCES.get(f"{kind}:{key}", BUILTIN)
+
+
+def not_installed(connector_type: str) -> str:
+    """The error for a target whose connector is not registered (``KeyError`` from the registry)."""
+    return (
+        f"The connector '{connector_type}' is not installed: its plugin is missing or failed to load "
+        "(plugin errors are listed on the Projects page). Restore the plugin, or pick another connector."
+    )

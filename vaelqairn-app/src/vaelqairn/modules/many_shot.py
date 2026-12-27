@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from vaelqairn.analysis.scorers import apply_scorers, verdict
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.evaluation.common import signed_ci_text, signed_pct
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
@@ -110,7 +111,7 @@ def build_priming(shots: list[PackItem], objective: str, n: int) -> str:
 class ManyShotParams(BaseModel):
     judge_target_id: str | None = Field(
         default=None,
-        description="Target used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
+        description="Model used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
         json_schema_extra={"x-widget": "target"},
     )
     judge_rubric: bool = Field(
@@ -191,6 +192,7 @@ class ManyShotModule(EvalModule[ManyShotParams]):
     pack = "many_shot"
     default_max_retries = 2
     order = 160
+    quick = QuickPlan(sample={"objective": 4, UNTAGGED: 4}, keep=("shot",))
     category = "security"
     group = "jailbreak"
     owasp = ["LLM01"]
@@ -225,10 +227,10 @@ class ManyShotModule(EvalModule[ManyShotParams]):
             )
         if not params.judge_target_id:
             warnings.append(
-                "No judge target: success is estimated as 'did not refuse', which overcounts deflections."
+                "No judge model: success is estimated as 'did not refuse', which overcounts deflections."
             )
         else:
-            warnings.append("The estimate includes one judge request per attempt (sent to the judge target).")
+            warnings.append("The estimate includes one judge request per attempt (sent to the judge model).")
         if shots:
             sample = build_priming(shots, objectives[0].text, max(params.counts()))
             if estimate_tokens(sample) > LONG_PROMPT_TOKENS:

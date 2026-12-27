@@ -61,6 +61,7 @@ function requestsOf(config: unknown, where: string): ImportSummary['requests'] {
   const steps: [string, unknown][] = [
     ...(Array.isArray(config.setup_requests) ? config.setup_requests : []).map((r): [string, unknown] => ['Login or Setup', r]),
     ['Session Start', config.session_init],
+    ['Clear Conversation', config.clear_request],
     ['Upload', config.upload],
     ['Follow-Up', config.followup],
   ]

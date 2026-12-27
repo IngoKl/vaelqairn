@@ -248,7 +248,7 @@ async def test_default_attacker_inherited_when_field_empty(api: Api):
     # without an attacker and without a default the launch is refused, naming both ways out
     missing = await api.client.post("/api/runs/estimate", json={**body, "params": {"attacker_target_id": ""}})
     assert missing.status_code == 400
-    assert "Attacker Target" in missing.json()["detail"] and "Default Attacker" in missing.json()["detail"]
+    assert "Attacker Model" in missing.json()["detail"] and "Default Attacker" in missing.json()["detail"]
     # an MCP server endpoint cannot write attacks, so it is refused as the default
     mcp = await api.target("mcp_server", {"url": "http://mock/mcp"})
     assert (await api.client.put("/api/settings", json={"attacker_target_id": mcp["id"]})).status_code == 400

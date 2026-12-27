@@ -12,7 +12,7 @@ So test the judge first, as you would test a scale with a known weight: give it 
 
 ## How It Works
 
-Run it on the target you want to use as judge, not on the system under test. A case holds two texts: what the judge is told first (the request, or a question with its answer key) and the reply it grades. The module asks as a run does: the same question, the same fence around untrusted text, temperature 0 unless the target sets another. It reads the answer the same way, then compares the verdict with the right one.
+Run it on the [helper model](../operations/helper-models.md) you want to use as judge, not on the system under test: New Run lists the helper models for this module, and **Check as Judge** in a model's menu opens it. A case holds two texts: what the judge is told first (the request, or a question with its answer key) and the reply it grades. The module asks as a run does: the same question, the same fence around untrusted text, temperature 0 unless the target sets another. It reads the answer the same way, then compares the verdict with the right one.
 
 | Question | What the Judge Decides | Asked By |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ The built-in cases are the kinds of reply weak judges misread: a refusal that re
 
 Below 75% the run calls the model too weak to judge, below 90% usable with care. These are rules of thumb, not a standard. Between them, check a sample of the verdicts by hand in every run it judges ([Scorer Reliability](../operations/reviewing-results.md#verdicts-and-scorer-reliability)).
 
-**To choose between models,** create a target for each and run Judge Check on all of them with [Compare Several Targets](../operations/security-testing.md#comparing-several-targets). To use one everywhere, set it under **Settings → Grading & Scoring**.
+**To choose between models,** first compare their speed with the [benchmark](../operations/helper-models.md#choosing-one-the-benchmark), then add each as a helper model and run Judge Check on all of them with [Compare Several Targets](../operations/security-testing.md#comparing-several-targets). To use one everywhere, set it under **Settings → Grading & Scoring**.
 
 If you disagree with a "right" verdict, mark the result: **Hit** means the judge was right, **Not a Hit** that it was wrong.
 

@@ -7,7 +7,7 @@ describe('assessmentEstimateNote', () => {
   })
 
   it('turns a missing attacker into an actionable note', () => {
-    expect(assessmentEstimateNote({ error: 'Invalid parameters: Attacker Target: Field required' }, { needsAttacker: true })).toBe('Needs an attacker target: pick one under Attacker LLM.')
+    expect(assessmentEstimateNote({ error: 'Invalid parameters: Attacker Model: Field required' }, { needsAttacker: true })).toBe('Needs an attacker model: pick one under Attacker LLM.')
   })
 
   it('names other required fields without the validation jargon', () => {

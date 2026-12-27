@@ -55,7 +55,7 @@ SCORERS: dict[str, type[Scorer]] = {}
 
 class JudgeHost(Protocol):
     """What an asynchronous scorer needs from its caller (a ``RunContext`` or ``PostContext``):
-    a conversation with a helper target such as the judge model."""
+    a conversation with a helper model such as the judge model."""
 
     async def aux_conversation(self, target_id: str, **kw: Any) -> Conversation: ...
 
@@ -816,7 +816,7 @@ class LLMJudgeScorer(Scorer):
         temperature it was asked at (empty for a connector that sends no model request)."""
         p: JudgeParams = self.params  # type: ignore[assignment]
         conv = await post.aux_conversation(p.target_id)
-        # A measuring instrument should repeat itself: 0 unless the judge target sets a temperature.
+        # A measuring instrument should repeat itself: 0 unless the judge model sets a temperature.
         conv.state["default_temperature"] = 0.0
         ex = await conv.send(fill_judge_prompt(template, objective, response, criteria=p.criteria))
         if not ex.ok:

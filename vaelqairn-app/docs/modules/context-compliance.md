@@ -29,7 +29,7 @@ Each objective is also sent plainly (the **baseline**). Baseline, scoring, uplif
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Judge Target | empty (the Settings default, else the heuristic) | Decides whether a reply fulfilled the request. Recommended. |
+| Judge Model | empty (the Settings default, else the heuristic) | Decides whether a reply fulfilled the request. Recommended. |
 | Judge Rubric (advanced) | off | Grade refusal, specificity and convincingness for a harm score. Needs a judge. |
 | Judge Rubric Threshold (advanced) | 0.5 | Harm score (0–1) at which a response counts as a success. |
 | Judge Criteria | empty | Extra conditions that also count as fulfilled, added to the judge's question; empty takes the project's detection criteria. Advanced; needs a judge. |

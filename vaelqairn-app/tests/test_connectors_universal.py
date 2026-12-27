@@ -672,17 +672,17 @@ async def test_test_connection_reports_empty_replies_warnings_and_missing_env(ap
 
 
 async def test_saved_target_test_uses_the_pacing_timeout(api: Api, monkeypatch: pytest.MonkeyPatch):
-    from vaelqairn.api import targets as targets_api
+    from vaelqairn.engine import connection_test
 
     built: list[float] = []
-    real = targets_api.build_connector
+    real = connection_test.build_connector
 
     def spy(spec: Any, timeout_override: float | None = None) -> Any:
         connector = real(spec, timeout_override)
         built.append(connector.timeout_s)
         return connector
 
-    monkeypatch.setattr(targets_api, "build_connector", spy)
+    monkeypatch.setattr(connection_test, "build_connector", spy)
     t = await api.target("http_chat", {"url": "http://app/session-chat", "timeout_s": 60}, timeout_s=7)
     out = await api.post(f"/api/targets/{t['id']}/test", {"message": "hi"})
     assert out["exchange"]["outcome"] == "ok" and built == [7.0]  # the pacing timeout, as in runs

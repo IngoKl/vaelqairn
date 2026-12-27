@@ -435,8 +435,8 @@ async def test_refusals_of_one_result(api) -> None:
 
     assert "beacon" in await with_row(beacon={"token": "t"})
     assert "planted" in await with_row(delivery={"channel": "c"})
-    assert "second account" in await with_row(account="Bob")
-    assert "second account" in await with_row(phase="cross_user")
+    assert "another account" in await with_row(account="Bob")
+    assert "another account" in await with_row(phase="cross_user")
     assert (await plan(api, run["id"], row["id"]))["refusal"] == ""
     assert (await api.client.delete(f"/api/targets/{target['id']}")).status_code == 200
     assert "no longer exists" in await refusal(api, run, row["id"])

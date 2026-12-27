@@ -62,7 +62,7 @@ def _without_ids(value: Any) -> Any:
 
 
 async def _settings(api: Api, runs: list[dict[str, Any]], helpers: dict[str, str]) -> list[dict[str, Any]]:
-    """The stored snapshots of the runs, ids and times aside and helper targets read as one name."""
+    """The stored snapshots of the runs, ids and times aside and helper models read as one name."""
     out = []
     async with api.app.state.vq.db.session() as s:
         for run in runs:
@@ -243,7 +243,7 @@ async def test_a_file_cannot_choose_addresses_switch_on_side_effects_or_press_ha
 def test_no_address_or_request_of_a_module_travels_in_a_set():
     """A parameter added later that holds a URL or host must be listed as belonging to one target."""
     for module_id, cls in registry.MODULES.items():
-        for name, prop in assessment_sets._properties(module_id).items():
+        for name, prop in assessment_sets.module_properties(module_id).items():
             field = cls.Params.model_fields.get(name)
             default = (
                 None if field is None or field.is_required() else field.get_default(call_default_factory=True)
@@ -252,7 +252,7 @@ def test_no_address_or_request_of_a_module_travels_in_a_set():
             if holds_url or (
                 prop.get("type") != "boolean" and re.search(r"url|hosts|domain|server|webhook|endpoint", name)
             ):
-                assert assessment_sets._bound(name, prop), f"{module_id}.{name}"
+                assert assessment_sets.target_bound(name, prop), f"{module_id}.{name}"
 
 
 async def test_a_file_nested_past_any_setting_is_refused(api: Api):

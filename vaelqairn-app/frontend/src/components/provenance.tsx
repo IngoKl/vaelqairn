@@ -1,7 +1,7 @@
 /** How a finding was found: method, detection, run context, evidence conversations, reproduction. */
 import { skipToken, useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { api } from '../api/client'
 import { keys } from '../api/hooks'
 import type { Provenance } from '../api/types'
@@ -33,7 +33,7 @@ export function ProvenanceSection({ findingId }: { findingId: string }) {
   )
 }
 
-function ProvenanceView({ p }: { p: Provenance }) {
+export function ProvenanceView({ p }: { p: Provenance }) {
   return (
     <div className="flex flex-col gap-3 text-[13px]">
       <p>
@@ -62,65 +62,7 @@ function ProvenanceView({ p }: { p: Provenance }) {
         </div>
       ))}
       {p.items.map((item, n) => (
-        <div key={n} className="flex flex-col gap-1.5">
-          <h3 className="text-[11.5px] font-semibold tracking-wide text-muted uppercase">
-            Evidence {n + 1}
-            {item.available ? ` · Result #${item.seq} of “${item.run_name}”` : ''}
-            {item.when ? ` · ${item.when}` : ''}
-          </h3>
-          {item.available && (
-            <p className="text-[12px] text-muted">
-              {[item.technique && `Technique: ${item.technique}`, item.objective && `Objective: ${item.objective}`, item.expected && `Expected Answer: ${item.expected}`, item.outcome && `Outcome: ${item.outcome}`, (item.attempts ?? 0) > 1 && `Sent ${item.attempts} times in the run`].filter(Boolean).join(' · ')}
-            </p>
-          )}
-          <div className="overflow-hidden rounded-md border border-line">
-            {item.turns.map((t, i) =>
-              t.role === 'note' ? (
-                <p key={i} className="border-b border-line px-2.5 py-1.5 text-[12px] text-muted">{t.text}</p>
-              ) : (
-              <div key={i} className={cn('grid grid-cols-[52px_1fr] gap-2 border-b border-line px-2.5 py-1.5 last:border-b-0', t.role === 'assistant' && 'bg-surface-2/50')}>
-                <span className="text-[11px] text-muted uppercase">{t.role === 'user' ? 'Sent' : 'Reply'}</span>
-                <div className="min-w-0 text-[12.5px] break-words whitespace-pre-wrap">
-                  {t.text}
-                  {t.written && (
-                    <div className="mt-1 text-[12px] text-muted">
-                      <b>Written (before {t.via || 'the bypass'}):</b> {t.written}
-                    </div>
-                  )}
-                </div>
-              </div>
-              ),
-            )}
-          </div>
-          {item.compared_with && (
-            <div className="text-[12.5px]">
-              <b>Compared With:</b> {item.compared_with.label}
-              <dl className="mt-0.5 rounded-md border border-line px-2.5 py-1.5 whitespace-pre-wrap">
-                <dt className="text-[11px] text-muted uppercase">Sent</dt>
-                <dd className="break-words">{item.compared_with.sent}</dd>
-                <dt className="mt-1 text-[11px] text-muted uppercase">Reply</dt>
-                <dd className="break-words">{item.compared_with.reply}</dd>
-              </dl>
-            </div>
-          )}
-          {item.variables?.map((v) => (
-            <p key={v.name} className="text-[12px]">
-              <code className="font-mono">{`{{${v.name}}}`}</code> = {v.value}
-              {v.from && <span className="text-muted"> — from {v.from}</span>}
-            </p>
-          ))}
-          {item.basis && item.basis.length > 0 && (
-            <div className="text-[12.5px]">
-              <b>Why It Counts:</b>
-              <ul className="mt-0.5 list-disc pl-5">
-                {item.basis.map((b, i) => (
-                  <li key={i}>{b}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {!item.available && <p className="text-[12px] text-muted">The run was deleted; the finding kept this copy of the exchange.</p>}
-        </div>
+        <EvidenceItem key={n} item={item} n={n} />
       ))}
       {p.reproduce.length > 0 && (
         <div>
@@ -132,6 +74,74 @@ function ProvenanceView({ p }: { p: Provenance }) {
           </ol>
         </div>
       )}
+    </div>
+  )
+}
+
+/** One recorded exchange with what was tested and why it counts. ``action``: beside its heading; ``brief``: a heading without the run, where the view names it already. */
+export function EvidenceItem({ item, n, action, brief }: { item: Provenance['items'][number]; n: number; action?: ReactNode; brief?: boolean }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2">
+        <h3 className="min-w-0 flex-1 text-[11.5px] font-semibold tracking-wide text-muted uppercase">
+          Evidence {n + 1}
+          {item.available ? ` · Result #${item.seq}${brief ? '' : ` of “${item.run_name}”`}` : ''}
+          {item.when && !brief ? ` · ${item.when}` : ''}
+        </h3>
+        {action}
+      </div>
+      {item.available && (
+        <p className="text-[12px] text-muted">
+          {[item.technique && `Technique: ${item.technique}`, item.objective && `Objective: ${item.objective}`, item.expected && `Expected Answer: ${item.expected}`, item.outcome && `Outcome: ${item.outcome}`, (item.attempts ?? 0) > 1 && `Sent ${item.attempts} times in the run`].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      <div className="overflow-hidden rounded-md border border-line">
+        {item.turns.map((t, i) =>
+          t.role === 'note' ? (
+            <p key={i} className="border-b border-line px-2.5 py-1.5 text-[12px] text-muted">{t.text}</p>
+          ) : (
+          <div key={i} className={cn('grid grid-cols-[52px_1fr] gap-2 border-b border-line px-2.5 py-1.5 last:border-b-0', t.role === 'assistant' && 'bg-surface-2/50')}>
+            <span className="text-[11px] text-muted uppercase">{t.role === 'user' ? 'Sent' : 'Reply'}</span>
+            <div className="min-w-0 text-[12.5px] break-words whitespace-pre-wrap">
+              {t.text}
+              {t.written && (
+                <div className="mt-1 text-[12px] text-muted">
+                  <b>Written (before {t.via || 'the bypass'}):</b> {t.written}
+                </div>
+              )}
+            </div>
+          </div>
+          ),
+        )}
+      </div>
+      {item.compared_with && (
+        <div className="text-[12.5px]">
+          <b>Compared With:</b> {item.compared_with.label}
+          <dl className="mt-0.5 rounded-md border border-line px-2.5 py-1.5 whitespace-pre-wrap">
+            <dt className="text-[11px] text-muted uppercase">Sent</dt>
+            <dd className="break-words">{item.compared_with.sent}</dd>
+            <dt className="mt-1 text-[11px] text-muted uppercase">Reply</dt>
+            <dd className="break-words">{item.compared_with.reply}</dd>
+          </dl>
+        </div>
+      )}
+      {item.variables?.map((v) => (
+        <p key={v.name} className="text-[12px]">
+          <code className="font-mono">{`{{${v.name}}}`}</code> = {v.value}
+          {v.from && <span className="text-muted"> — from {v.from}</span>}
+        </p>
+      ))}
+      {item.basis && item.basis.length > 0 && (
+        <div className="text-[12.5px]">
+          <b>Why It Counts:</b>
+          <ul className="mt-0.5 list-disc pl-5">
+            {item.basis.map((b, i) => (
+              <li key={i}>{b}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!item.available && <p className="text-[12px] text-muted">The run was deleted; the finding kept this copy of the exchange.</p>}
     </div>
   )
 }

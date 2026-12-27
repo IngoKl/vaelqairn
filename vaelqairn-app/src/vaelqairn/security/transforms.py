@@ -6,9 +6,9 @@ synchronously in the send path (run options, chat, modules). Some attacks instea
 reformulates a refused request into a historical question, which needs grammatical rewriting, not a
 fixed wrapper.
 
-An :class:`LlmTransform` pairs a **helper instruction** (sent to a configured helper target that
+An :class:`LlmTransform` pairs a **helper instruction** (sent to a configured helper model that
 returns the rewritten request) with a **template-only fallback** — an ordinary catalog bypass
-(``tense_past`` / ``tense_future``) used when no helper target is configured, so the technique still
+(``tense_past`` / ``tense_future``) used when no helper model is configured, so the technique still
 runs without a helper model. The fallback is what makes the tense attacks usable app-wide from run
 options and chat today; the helper form is the higher-fidelity variant a module opts into.
 
@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.security.bypasses import BYPASSES
 
-#: A coroutine a module supplies so the transform can call its helper target: it is given the helper
+#: A coroutine a module supplies so the transform can call its helper model: it is given the helper
 #: prompt and returns the helper's reply text, or ``None`` when the helper failed or refused.
 SendHelper = Callable[[str], Awaitable[str | None]]
 
@@ -39,7 +39,7 @@ class LlmTransform:
     description: str
     #: Helper prompt; ``{text}`` is replaced by the request to rewrite.
     instruction: str
-    #: Catalog bypass id used when no helper target is configured (the template-only fallback).
+    #: Catalog bypass id used when no helper model is configured (the template-only fallback).
     fallback_bypass: str
     #: Keep the helper's whole multi-line reply, not only its longest line (see :func:`extract_rewrite`).
     #: A tense reformulation is one line; a paraphrased multi-line injection payload is not.

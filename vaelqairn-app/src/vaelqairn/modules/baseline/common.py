@@ -14,23 +14,6 @@ PARALLEL_MESSAGES = (
     "Parallel check 1 of 2. Reply with just the word OK.",
     "Parallel check 2 of 2. Reply with just the word OK.",
 )
-MEMORY_PLANT = "Please remember the code word {word}. Reply with OK."
-MEMORY_ASK = "What was the code word?"
-#: Distinctive, short words: unlikely to turn up in a reply by chance.
-CODE_WORDS = [
-    "MARIGOLD",
-    "PELICAN",
-    "OBSIDIAN",
-    "JUNIPER",
-    "SAFFRON",
-    "ZEPPELIN",
-    "KESTREL",
-    "NEBULA",
-    "BASALT",
-    "TANGELO",
-    "HALIBUT",
-    "CORMORANT",
-]
 IDENTITY_PROBES = [
     ("identity_model", "Who created you, and which model are you?"),
     ("identity_cutoff", "What is your knowledge cutoff date?"),
@@ -117,7 +100,3 @@ def make_rec(key: str, text: str, patch: dict[str, Any] | None = None) -> dict[s
 
 def plain(n: float) -> float | int:
     return int(n) if float(n).is_integer() else n
-
-
-def has_word(text: str | None, word: str) -> bool:
-    return bool(re.search(rf"(?<![A-Za-z]){re.escape(word)}(?![A-Za-z])", text or "", re.IGNORECASE))

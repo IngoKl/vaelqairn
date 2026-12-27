@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from vaelqairn import registry
 from vaelqairn.api.deps import AppState, bad_request, contains_text, not_found, state
@@ -63,7 +63,7 @@ async def search(
     limit: int = Query(8, ge=1, le=50, description="Hits per kind"),
     st: AppState = Depends(state),
 ) -> SearchOut:
-    """Case-insensitive text search: run names and notes, result inputs, outputs and annotations, finding
+    """Case-insensitive text search: run names, notes and (whole) ids, result inputs, outputs and annotations, finding
     titles and texts, note titles and texts, knowledge entries. Newest first, at most ``limit`` hits of each kind."""
     query = q.strip()
     if not query:  # would match everything
@@ -75,7 +75,10 @@ async def search(
         runs = (
             await s.execute(
                 select(Run)
-                .where(Run.project_id == project_id, contains_text(query, Run.name, Run.notes))
+                .where(
+                    Run.project_id == project_id,
+                    or_(contains_text(query, Run.name, Run.notes), Run.id == query.lower()),
+                )
                 .order_by(Run.created_at.desc())
                 .limit(limit)
             )

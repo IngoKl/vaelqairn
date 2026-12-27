@@ -16,6 +16,7 @@ interface ProjectRef { id: string; name: string; last_activity_at?: string | nul
 const APP_PAGES: [string, string][] = [
   ['/', 'All Projects'],
   ['/targets', 'Targets'],
+  ['/helper-models', 'Helper Models'],
   ['/prompt-sets', 'Prompt Sets'],
   ['/benchmarks', 'Benchmarks'],
   ['/beacon', 'Beacon'],

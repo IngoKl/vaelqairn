@@ -39,6 +39,8 @@ import httpx
 from pydantic import BaseModel, Field
 
 from vaelqairn.connectors.http import redact_headers
+from vaelqairn.depth import QuickPlan
+from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.modules.base import EvalModule, RunContext
@@ -67,7 +69,7 @@ from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.secrets import scrub_list
 from vaelqairn.security import surface as sx
-from vaelqairn.util import plural
+from vaelqairn.util import name_list, plural
 
 __all__ = [
     "_CRAWL_FETCH_CAP",
@@ -260,6 +262,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
     pack = "surface_discovery"
     default_max_retries = 0
     order = 95  # recon, next to Tool Enumeration (100) and MCP Server Analysis (105)
+    quick = QuickPlan(params={"wordlist": False})
     category = "security"
     group = "recon"
     owasp = ["LLM06", "LLM02"]
@@ -312,6 +315,9 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         if not params.probe_ai_apis:
             return []
         return [item for item in run_items("surface_discovery", cases) if item.has(_AI_API_TAG)]
+
+    def addresses(self, params: SurfaceDiscoveryParams) -> list[str]:
+        return [a.strip() for a in (params.base_url, *params.extra_allowed_hosts) if a.strip()]
 
     def estimate_requests(self, params: SurfaceDiscoveryParams, cases: list[Case]) -> int:
         base = 1 + len(_NF_PREFIXES)  # home + per-prefix soft-404 learning
@@ -1404,5 +1410,18 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 ep.auth_required = True
 
     # --- summary ------------------------------------------------------------------------------
+    def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
+        found = (summary.get("surface_discovery") or {}).get("ai_services") or []
+        mcp = [str(x.get("path")) for x in found if "mcp" in str(x.get("product") or "").lower()]
+        if not mcp:
+            return []
+        return [
+            FollowUp(
+                module="mcp_analysis",
+                reason=f"An MCP server answers at {name_list(mcp, 3)}: add it to the target as a surface, then read "
+                "its tools for hidden instructions and risky actions.",
+            )
+        ]
+
     def summarize(self, results: list[dict[str, Any]], params: SurfaceDiscoveryParams) -> dict[str, Any]:
         return summarize_discovery(results, params)

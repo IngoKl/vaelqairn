@@ -9,6 +9,8 @@ import './index.css'
 
 // Every page is its own chunk, loaded on first visit (the layout shows a spinner meanwhile), so the
 // first load doesn't parse charts, editors and module views it doesn't need yet.
+const AutopilotPage = lazy(() => import('./pages/Autopilot').then((m) => ({ default: m.AutopilotPage })))
+const AutopilotSessionPage = lazy(() => import('./pages/AutopilotSession').then((m) => ({ default: m.AutopilotSessionPage })))
 const BenchmarksPage = lazy(() => import('./pages/Benchmarks').then((m) => ({ default: m.BenchmarksPage })))
 const BenchmarkEditorPage = lazy(() => import('./pages/Benchmarks').then((m) => ({ default: m.BenchmarkEditorPage })))
 const BeaconPage = lazy(() => import('./pages/Beacon').then((m) => ({ default: m.BeaconPage })))
@@ -26,6 +28,7 @@ const PromptSetsPage = lazy(() => import('./pages/PromptSets').then((m) => ({ de
 const RunDetailPage = lazy(() => import('./pages/RunDetail').then((m) => ({ default: m.RunDetailPage })))
 const RunsPage = lazy(() => import('./pages/Runs').then((m) => ({ default: m.RunsPage })))
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
+const HelperModelsPage = lazy(() => import('./pages/HelperModels').then((m) => ({ default: m.HelperModelsPage })))
 const TargetsPage = lazy(() => import('./pages/Targets').then((m) => ({ default: m.TargetsPage })))
 
 const queryClient = new QueryClient({
@@ -55,6 +58,8 @@ const router = createBrowserRouter([
             children: [
               { index: true, element: <ProjectOverviewPage /> },
               { path: 'new-run', element: <NewRunPage /> },
+              { path: 'autopilot', element: <AutopilotPage /> },
+              { path: 'autopilot/:sessionId', element: <AutopilotSessionPage /> },
               { path: 'runs', element: <RunsPage /> },
               { path: 'runs/:runId', element: <RunDetailPage /> },
               { path: 'chat', element: <ChatPage /> },
@@ -69,6 +74,7 @@ const router = createBrowserRouter([
           },
           // The shared library and app-wide pages.
           { path: 'targets', element: <TargetsPage /> },
+          { path: 'helper-models', element: <HelperModelsPage /> },
           { path: 'prompt-sets', element: <PromptSetsPage /> },
           { path: 'prompt-sets/:id', element: <PromptSetEditorPage /> },
           { path: 'benchmarks', element: <BenchmarksPage /> },

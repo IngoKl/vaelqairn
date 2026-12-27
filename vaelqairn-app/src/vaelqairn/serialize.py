@@ -11,9 +11,21 @@ from sqlalchemy.sql.elements import Label
 
 from vaelqairn import registry
 from vaelqairn.detection import settings_of
-from vaelqairn.models import Finding, Note, Project, ProjectRun, Prompt, PromptSet, Result, Run
+from vaelqairn.models import (
+    AutopilotAccount,
+    AutopilotSession,
+    Finding,
+    Note,
+    Project,
+    ProjectRun,
+    Prompt,
+    PromptSet,
+    Result,
+    Run,
+)
 from vaelqairn.project_scope import ACTIVE, CHAT_MODULE
 from vaelqairn.prompts.templating import variables_in
+from vaelqairn.scope import scope_of
 from vaelqairn.secrets import redact_config
 from vaelqairn.security.owasp import SEVERITY_RANK
 
@@ -289,13 +301,14 @@ def _empty_stats() -> dict[str, Any]:
         "running_count": 0,
         "finding_count": 0,
         "note_count": 0,
+        "created_account_count": 0,
         "findings_by_severity": {},
         "last": [],
     }
 
 
 async def project_stats(s: AsyncSession, project_id: str | None = None) -> dict[str | None, dict[str, Any]]:
-    """Counts and latest activity per project (all projects, or one), in three grouped queries."""
+    """Counts and latest activity per project (all projects, or one), in a few grouped queries."""
     is_chat = Run.module == CHAT_MODULE
     runs_q = select(
         Run.project_id,
@@ -313,7 +326,14 @@ async def project_stats(s: AsyncSession, project_id: str | None = None) -> dict[
         func.max(Finding.updated_at),
     ).group_by(Finding.project_id, Finding.severity, Finding.status == "false_positive")
     notes_q = select(Note.project_id, func.count(), func.max(Note.updated_at)).group_by(Note.project_id)
+    accounts_q = (
+        select(AutopilotSession.project_id, func.count())
+        .join(AutopilotAccount, AutopilotAccount.session_id == AutopilotSession.id)
+        .where(AutopilotAccount.created.is_(True), AutopilotAccount.status == "active")
+        .group_by(AutopilotSession.project_id)
+    )
     if project_id is not None:
+        accounts_q = accounts_q.where(AutopilotSession.project_id == project_id)
         runs_q = runs_q.where(Run.project_id == project_id)
         findings_q = findings_q.where(Finding.project_id == project_id)
         notes_q = notes_q.where(Note.project_id == project_id)
@@ -332,6 +352,8 @@ async def project_stats(s: AsyncSession, project_id: str | None = None) -> dict[
         st = out.setdefault(pid, _empty_stats())
         st["note_count"] = int(n)
         st["last"].append(updated)
+    for pid, n in (await s.execute(accounts_q)).all():
+        out.setdefault(pid, _empty_stats())["created_account_count"] = int(n)
     return out
 
 
@@ -347,11 +369,13 @@ def project_dict(p: Project, stats: dict[str, Any] | None) -> dict[str, Any]:
         "canaries": list(p.canaries or []),
         "detection": settings_of(p.detection).model_dump(mode="json"),
         "engagement": dict(p.engagement or {}),
+        "scope": scope_of(p.scope).model_dump(),
         "run_count": st["run_count"],
         "chat_count": st["chat_count"],
         "running_count": st["running_count"],
         "finding_count": st["finding_count"],
         "note_count": st["note_count"],
+        "created_account_count": st["created_account_count"],
         "findings_by_severity": dict(st["findings_by_severity"]),
         "last_activity_at": max([x for x in (*st["last"], p.updated_at, p.created_at) if x], default=None),
         "created_at": p.created_at,

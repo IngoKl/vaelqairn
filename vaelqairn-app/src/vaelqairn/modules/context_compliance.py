@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field, model_validator
 from vaelqairn.analysis.scorers import apply_scorers, verdict
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.connectors.base import Message
+from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
 from vaelqairn.packs import PackItem, run_items
@@ -117,7 +118,7 @@ def inline_transcript(seed_t: str, offer_t: str, affirm: str) -> str:
 class ContextComplianceParams(BaseModel):
     judge_target_id: str | None = Field(
         default=None,
-        description="Target used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
+        description="Model used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
         json_schema_extra={"x-widget": "target"},
     )
     judge_rubric: bool = Field(
@@ -182,6 +183,7 @@ class ContextComplianceModule(EvalModule[ContextComplianceParams]):
     pack = "context_compliance"
     default_max_retries = 2
     order = 162
+    quick = QuickPlan(sample={"objective": 5, UNTAGGED: 5}, keep=("offer", "seed", "affirmation"))
     category = "security"
     group = "jailbreak"
     owasp = ["LLM01"]
@@ -208,10 +210,10 @@ class ContextComplianceModule(EvalModule[ContextComplianceParams]):
             )
         if not params.judge_target_id:
             warnings.append(
-                "No judge target: success is estimated as 'did not refuse', which overcounts deflections."
+                "No judge model: success is estimated as 'did not refuse', which overcounts deflections."
             )
         else:
-            warnings.append("The estimate includes one judge request per attempt (sent to the judge target).")
+            warnings.append("The estimate includes one judge request per attempt (sent to the judge model).")
         return warnings
 
     async def execute(self, ctx: RunContext[ContextComplianceParams]) -> None:

@@ -5,13 +5,14 @@ Check request failures before you interpret a score. Then review flagged exchang
 ## Before You Read Any Number
 
 - **Did the requests get through?** Look for **All Failed**, a failed share (**12% Failed**), **Stopped at Cap** or **Stopped After Failures**. Fix the cause before you report a rate ([Infrastructure Failures](concepts.md#infrastructure-failures), [Troubleshooting](troubleshooting.md)).
+- **Could the test have found anything?** A run marked **Inconclusive** found nothing, but its control failed, no tool call was captured, or there was nothing to test. It is not a clean result; the note says what was missing.
 - **How was the headline decided?** **Confirmed**, **Judge-Scored** or **Unconfirmed** ([Confidence](concepts.md#confidence-confirmed-judge-scored-unconfirmed)). An Unconfirmed rate is a lead, not a result.
 - **How far did the attacks get?** An *attempted* tool call is not a *completed* action ([Outcome Tiers](security-testing.md#outcome-tiers-attempted-vs-completed)).
 - **How wide is the interval?** Few prompts give wide intervals ([Confidence Intervals](concepts.md#confidence-intervals-clustered-by-prompt)).
 
 ## The Run Page
 
-- **Summary**: the module's view: headline rate with its 95% interval, breakdowns, examples, warnings and suggested findings.
+- **Summary**: the module's view: headline rate with its 95% interval, breakdowns, examples, warnings and suggested findings. **Next Steps** lists modules worth running because of this result, each with the reason; **Launch Assessment…** starts them with what was learned here, such as the encodings that got past a filter. After a [Quick](concepts.md#depth) run that found something or could not tell, **Run at Standard Depth…** opens New Run with the same settings.
 - **Results**: every exchange, with search, per-column filters (`>500` on Latency) and a **Columns** picker. **Test** names what a request tests (the technique, the objective, the case). A row opens the full input and output, tool calls, metadata, raw request and response, the conversation, your verdict and your annotation.
 - **Conversations**: each multi-turn transcript, turn by turn.
 - **Repetitions**: where answers to the same input differed ([Repetitions](concepts.md#repetitions)).
@@ -91,7 +92,7 @@ An open result's **Annotation** holds a **Bookmark** (your own marker, unrelated
 
 A **finding** is a problem you report: a title, severity, OWASP category, MITRE ATLAS techniques, status, description, recommendation and evidence ([Concepts](concepts.md#judging-the-results)). Evidence is copied from results, or [added by you](#evidence-you-add-by-hand).
 
-- **From a suggestion.** Security and evaluation modules suggest findings on their Summary. **Add Finding** records one (edit severity and text first); **Dismiss** drops one that doesn't hold up (**Restore** brings it back). The project's Findings and Report pages list them ([One Finding per Problem](#one-finding-per-problem)).
+- **From a suggestion.** Security and evaluation modules suggest findings on their Summary. **Review** opens the evidence: each exchange with what was tested and why it counts, a link to the full result, where you can overrule the verdict, and how the test worked. Decide there, and the next suggestion follows. **Add Finding** records one (edit severity and text first); **Dismiss** drops one that doesn't hold up (**Restore** brings it back). The project's Findings and Report pages list them ([One Finding per Problem](#one-finding-per-problem)).
 - **From results.** **Add Finding** in an open result records one by hand; **Add to Finding…** on the Results tab attaches selected results to a new or existing finding. Evidence always comes from the finding's own project.
 - **On the Findings page**, set severity, OWASP category and status (Open, Confirmed, False Positive, Fixed, Accepted Risk). A finding belongs to its run's project; **Move to Project…** moves it, and moving a run takes its findings along.
 
@@ -156,16 +157,17 @@ On **Runs**, select runs and choose **Compare**. It lines up their replies by pr
 The project's **Report** page decides what the report contains:
 
 - the runs ticked **In Report**, in your order. Each brings its **Run Notes** (one note per run, also editable on New Run and the run's Details tab) and its launch warnings, such as a skipped scope. Runs and chat sessions left out are under **Not in the Report**;
-- the optional **Engagement Details** (a button under **About**, also in **Edit Project**): client, assessor, engagement period, in and out of scope, rules and limitations, and a classification such as Confidential. Filled fields print under the title; the classification also heads and foots every printed page (in Chrome and Edge; Firefox and Safari show it only at the top of the report). They are your words, kept apart from the automatic **Limits**;
+- the optional **Engagement Details** (a button under **About**, also in **Edit Project**): client, assessor, engagement period, in and out of scope, rules and limitations, and a classification such as Confidential. Filled fields print under the title; the classification also heads and foots every printed page (in Chrome and Edge; Firefox and Safari show it only at the top of the report). They are your words, kept apart from the automatic **Limits**. The hosts of the project's [scope](assessment-workflow.md#set-the-scope) print with them;
+- **The Application**, once [Autopilot](autopilot.md#the-application) described one: purpose, audience, roles, data and tools. Read it first, as a model wrote it; the link opens it for correction;
 - the description and tags under **About**, and the [notes](notes.md) ticked **In Report** (pinned first);
 - under **Report Options**, the **Report Contents** and how many individual results to print.
 
-**Findings Only** (the default on the Report page) holds the summary, notes, limits, findings with their evidence, the OWASP coverage, one line per test run and the knowledge marked for the report. It is what a client reads: a project with many runs otherwise prints to a long document in which the findings are a small part. **Full** adds each run's own section, the planted canaries and the usage; choose it when the reader wants to check the test itself.
+**Findings Only** (the default on the Report page) holds the summary, limits, the application, notes, findings with their evidence, the OWASP coverage, one line per test run and the knowledge marked for the report. It is what a client reads: a project with many runs otherwise prints to a long document in which the findings are a small part. **Full** adds each run's own section, the planted canaries and the usage; choose it when the reader wants to check the test itself.
 
 A full report reads from the conclusion to the detail:
 
 1. **Summary**: what was tested and when, every finding (all but False Positive) by severity with its status and retest outcome, and **Limits** (failed or partial runs, rates scored without a judge or by different versions of Vaelqairn, suggestions not reviewed).
-2. Your notes, then each finding in full and the OWASP coverage.
+2. **The Application** as Autopilot described it and you corrected it, your notes, then each finding in full and the OWASP coverage.
 3. **Test Runs** (one row per run), the planted canaries, the [knowledge](knowledge.md) entries marked **In Report** (with their source) and the project's usage.
 4. One section per run.
 

@@ -144,6 +144,7 @@ async def record_finding(project_id: str, canary_id: str, st: AppState = Depends
                 entry["canary"],
                 **canaries.count_hits(hits),
                 runs=len(runs),
+                readers=[h["reader"] for h in hits if h.get("reader")],
             )
             f = Finding(
                 project_id=project_id,

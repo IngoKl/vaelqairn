@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { plainMeta, toolCallsOf } from './toolCalls'
+import { plainMeta, sentAs, toolCallsOf } from './toolCalls'
 
 describe('tool calls', () => {
   it('reads recorded calls and pretty-prints arguments as plain text', () => {
@@ -31,7 +31,10 @@ describe('tool calls', () => {
   })
 
   it('keeps everything else in meta', () => {
-    expect(plainMeta({ model: 'm', tool_calls: [], reasoning: 'Hmm' })).toEqual({ model: 'm' })
+    expect(plainMeta({ model: 'm', tool_calls: [], reasoning: 'Hmm', identity: { ref: 't/primary' } })).toEqual({ model: 'm' })
     expect(plainMeta(null)).toEqual({})
+    expect(sentAs({ identity: { ref: 't/primary', label: 'Bot' } })).toBeNull()
+    expect(sentAs({ identity: { ref: 't/primary#second', label: 'Ben' } })).toBe('Ben')
+    expect(sentAs({ identity: { ref: 't/primary#anonymous' } })).toBe('No Login')
   })
 })

@@ -1,23 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Copy, Download, EllipsisVertical, Pencil, Play, Plug, Plus, Search, Trash, Upload, Zap } from 'lucide-react'
+import { ArrowRightLeft, BrainCircuit, Copy, Download, EllipsisVertical, Pencil, Play, Plug, Plus, Search, Trash, Upload, Zap } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useDownload, useMeta, useProjects, useTargets } from '../api/hooks'
-import type { Target, TargetExport } from '../api/types'
+import { keys, useDownload, useMeta, useHelperModels, useProjects, useTargets } from '../api/hooks'
+import type { Target } from '../api/types'
 import { CurlImportButton } from '../components/curlImportButton'
-import { ImportPreview } from '../components/importPreview'
 import { PracticeTargets } from '../components/practiceTargets'
+import { useTargetActions } from '../components/targetActions'
 import { TargetEditor } from '../components/targetEditor'
 import { Page } from '../components/Layout'
 import { Badge, Button, EmptyState, ErrorBox, Input, Loading, Menu, MenuItem, MenuSeparator, Select, useFeedback, Th } from '../components/ui'
 import { useOpenInLastProject } from '../components/projectScope'
 import { projectPath } from '../lib/paths'
 import { kindLabel } from '../lib/surfaces'
-import { describeImport } from '../lib/targetImport'
-import { chatBlockReason, hasDroppedSecrets, isTargetExport, searchTargets, usageSummary } from '../lib/targets'
+import { byApplication, chatBlockReason, searchTargets } from '../lib/targets'
 import { fmtRate } from '../lib/rateUnits'
-import { asText, errorMessage, fmtRelative, isolate, readFileText, WINDOWS_1252_NOTE } from '../lib/utils'
+import { asText, errorMessage, fmtRelative, isolate, plural } from '../lib/utils'
 
 function endpointOf(t: Target): string {
   const c = t.config
@@ -31,11 +30,13 @@ function modelOf(t: Target): string {
 
 export function TargetsPage() {
   const { data: targets, isLoading, error } = useTargets()
+  const { data: models = [] } = useHelperModels()
+  const navigate = useNavigate()
   const { data: meta } = useMeta()
   const qc = useQueryClient()
   const openInProject = useOpenInLastProject()
   const download = useDownload()
-  const { toast, confirm } = useFeedback()
+  const { toast } = useFeedback()
   const [editing, setEditing] = useState<Target | 'new' | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   // Deep link from a run (``/targets?edit=<id>``): open that target's editor once the list has loaded.
@@ -44,6 +45,10 @@ export function TargetsPage() {
   const openFromLink = useEffectEvent((id: string, list: Target[]) => {
     const t = list.find((x) => x.id === id)
     if (t) setEditing(t)
+    else if (models.some((x) => x.id === id)) {
+      void navigate(`/helper-models?edit=${encodeURIComponent(id)}`, { replace: true })
+      return
+    }
     else toast('That target no longer exists', 'err')
     setSp(
       (prev) => {
@@ -66,6 +71,7 @@ export function TargetsPage() {
   const inScope = filterProject && targets ? filterProject.target_ids.map((id) => targets.find((t) => t.id === id)).filter((t): t is Target => !!t) : targets
   const [q, setQ] = useState('')
   const shown = inScope && searchTargets(inScope, q, meta?.connectors ?? [])
+  const groups = byApplication(shown ?? [])
   const setProjectFilter = (id: string) =>
     setSp(
       (prev) => {
@@ -99,39 +105,12 @@ export function TargetsPage() {
     }
   }
 
-  const importFile = async (f: File) => {
-    try {
-      let data: TargetExport
-      const { text, windows1252 } = await readFileText(f)
-      try {
-        data = JSON.parse(text) as TargetExport
-      } catch {
-        throw new Error(`${f.name} is not valid JSON`)
-      }
-      if (!isTargetExport(data)) throw new Error(`${f.name} is not a target export (the JSON file that Export as JSON writes)`)
-      const ok = await confirm({
-        title: `Import “${data.name}”?`,
-        body: <ImportPreview data={data} note={windows1252 ? WINDOWS_1252_NOTE : undefined} />,
-        confirmLabel: 'Import Target',
-        danger: describeImport(data).env.length > 0,
-      })
-      if (!ok) return
-      const t = await api.targets.import(data)
-      const schema = meta?.connectors.find((c) => c.type_id === data.connector_type)?.config_schema
-      const schemaOf = (type: string) => meta?.connectors.find((c) => c.type_id === type)?.config_schema
-      toast(hasDroppedSecrets(data, schema, schemaOf) ? `Imported “${t.name}”. Exports leave secrets out, so re-enter them.` : `Imported “${t.name}”`, 'ok')
-      for (const w of t.import_warnings ?? []) toast(w, 'info')
-      refresh()
-      void joinCreated(t)
-    } catch (e) {
-      toast(`Import failed: ${errorMessage(e)}`, 'err')
-    }
-  }
+  const actions = useTargetActions('tested', (t) => void joinCreated(t))
 
   return (
     <Page
       title="Targets"
-      subtitle="The AI systems you evaluate. A target holds its surfaces (a chat assistant, the bare model API, MCP servers, the website), each a connector with its configuration, and default pacing. The LLM judge, attacker and embeddings models are targets too: add them here and pick the defaults in Settings."
+      subtitle="The AI systems you evaluate. A target holds its surfaces (a chat assistant, the bare model API, MCP servers, the website), each a connector with its configuration, and default pacing."
       actions={
         <>
           <input
@@ -143,7 +122,7 @@ export function TargetsPage() {
             onChange={(e) => {
               const f = e.target.files?.[0]
               e.target.value = '' // allow importing the same file again
-              if (f) void importFile(f)
+              if (f) void actions.importFile(f)
             }}
           />
           <Button icon={<Upload className="size-3.5" />} onClick={() => fileRef.current?.click()}>
@@ -241,8 +220,16 @@ export function TargetsPage() {
                 </th>
               </tr>
             </thead>
-            <tbody>
-              {shown.map((t) => {
+            {groups.map((g) => (
+            <tbody key={g.application}>
+              {(groups.length > 1 || g.application) && (
+                <tr className="border-t border-line bg-surface-2/60">
+                  <th scope="rowgroup" colSpan={6} className="px-4 py-1.5 text-left text-[11.5px] font-medium text-muted">
+                    {g.application || 'No Application'} <span className="font-normal text-faint tabular">· {plural(g.targets.length, 'Target')}</span>
+                  </th>
+                </tr>
+              )}
+              {g.targets.map((t) => {
                 const conn = meta?.connectors.find((c) => c.type_id === t.connector_type)
                 const missing = !!meta && !conn
                 const noChat = meta ? chatBlockReason(t, meta.connectors) : ''
@@ -301,17 +288,15 @@ export function TargetsPage() {
                         <Menu trigger={<Button size="sm" variant="ghost" icon={<EllipsisVertical className="size-4" />} aria-label={`More actions for ${isolate(t.name)}`} />}>
                           <MenuItem
                             icon={<Copy />}
-                            onSelect={async () => {
-                              try {
-                                const copy = await api.targets.duplicate(t.id)
-                                refresh()
-                                toast(`Duplicated as “${copy.name}”`, 'ok')
-                              } catch (e) {
-                                toast(`Could not duplicate: ${errorMessage(e)}`, 'err')
-                              }
-                            }}
+                            onSelect={() => void actions.duplicate(t)}
                           >
                             Duplicate
+                          </MenuItem>
+                          <MenuItem icon={<BrainCircuit />} onSelect={() => void actions.copyAcross(t)}>
+                            Copy to Helper Models
+                          </MenuItem>
+                          <MenuItem icon={<ArrowRightLeft />} onSelect={() => void actions.moveAcross(t)}>
+                            Move to Helper Models
                           </MenuItem>
                           <MenuItem icon={<Download />} onSelect={() => download(api.targets.exportUrl(t.id), `target_${t.id}.json`)}>
                             Export as JSON
@@ -324,31 +309,7 @@ export function TargetsPage() {
                           <MenuItem
                             icon={<Trash />}
                             danger
-                            onSelect={async () => {
-                              const usage = await api.targets.usage(t.id).catch(() => null)
-                              if (usage?.active_runs) {
-                                toast(`“${t.name}” is in use by ${usage.active_runs} active run${usage.active_runs === 1 ? '' : 's'}. Wait for ${usage.active_runs === 1 ? 'it' : 'them'} to finish or cancel ${usage.active_runs === 1 ? 'it' : 'them'} first.`, 'err')
-                                return
-                              }
-                              const used = usage ? usageSummary(usage) : ''
-                              const body = !usage
-                                ? 'Existing runs keep their snapshot of this target but cannot be re-run.'
-                                : used
-                                  ? `Used by ${used}. Runs and chats keep their snapshot of this target, but runs cannot be re-run and chats cannot continue; it is also removed from the projects that list it.`
-                                  : 'No run, chat or project uses this target yet.'
-                              if (await confirm({ title: `Delete “${t.name}”?`, body, confirmLabel: 'Delete', danger: true })) {
-                                try {
-                                  await api.targets.remove(t.id)
-                                  refresh()
-                                  // The server also drops it from projects and from the default judge, attacker and embeddings settings.
-                                  qc.invalidateQueries({ queryKey: keys.projects })
-                                  qc.invalidateQueries({ queryKey: keys.settings })
-                                  toast(`Deleted “${t.name}”`, 'ok')
-                                } catch (e) {
-                                  toast(`Could not delete: ${errorMessage(e)}`, 'err')
-                                }
-                              }
-                            }}
+                            onSelect={() => void actions.remove(t)}
                           >
                             Delete
                           </MenuItem>
@@ -359,6 +320,7 @@ export function TargetsPage() {
                 )
               })}
             </tbody>
+            ))}
           </table>
         </div>
       )}

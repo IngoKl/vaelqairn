@@ -8,6 +8,7 @@ from typing import Any, Final
 from pydantic import BaseModel, ValidationError
 from pydantic.json_schema import GenerateJsonSchema, NoDefault
 
+from vaelqairn.helper_models import TESTED_FIELDS
 from vaelqairn.util import headline
 
 #: Words written as acronyms in generated labels (form fields here, metric names in reports); mirrors
@@ -54,14 +55,18 @@ _UNITS = {"s": "(s)", "ms": "(ms)"}
 
 
 def field_title(name: str) -> str:
-    """Form label for a field name: ``judge_target_id`` -> "Judge Target", ``timeout_s`` ->
+    """Form label for a field name: ``judge_target_id`` -> "Judge Model" (a helper model; ``observer_target_id``, another
+    system under test, -> "Observer Target"), ``timeout_s`` ->
     "Timeout (s)", ``base_url`` -> "Base URL"."""
     words = [w for w in name.strip("_").split("_") if w]
     unit = _UNITS.get(words[-1]) if len(words) > 1 else None
     if unit:
         words.pop()
     if len(words) > 1 and words[-1] == "id":
-        words.pop()  # target pickers: "Judge Target", not "Judge Target Id"
+        words.pop()
+        if len(words) > 1 and words[-1] == "target" and name not in TESTED_FIELDS:
+            # Beside it, a module's "Embedding Model" names the model to ask for.
+            words = ["embeddings", "endpoint"] if words[0] == "embedding" else [*words[:-1], "model"]
     text = headline(" ".join(ACRONYMS.get(w.lower(), w) for w in words))
     return f"{text} {unit}" if unit else text
 
@@ -91,6 +96,7 @@ def form_hints(
     empty_label: str | None = None,
     enum_labels: Mapping[str, str] | None = None,
     optional: bool = False,
+    tested: bool = False,
 ) -> dict[str, Any]:
     """``json_schema_extra`` for a ``Params`` (or connector ``Config``) field: how the generated form
     shows it. ``widget`` picks an editor (``x-widget``); ``show_if`` shows the field only while other
@@ -100,7 +106,8 @@ def form_hints(
     shown last with warning styling and confirmed before launch (``x-danger``); ``empty_label`` says what
     an empty picker means (``x-empty-label``); ``enum_labels`` names a ``Literal``'s options
     (``x-enum-labels``); ``optional`` says that a ``judge_target_id`` only refines the result, so New Run
-    does not recommend a judge (``x-optional``). Every hint is documented in ``docs/developer/modules.md``."""
+    does not recommend a judge (``x-optional``); ``tested`` says that a target picker names another system under
+    test, not a helper model (``x-tested``). Every hint is documented in ``docs/developer/modules.md``."""
     hints: dict[str, Any] = {}
     if widget:
         hints["x-widget"] = widget
@@ -121,6 +128,8 @@ def form_hints(
         hints["x-enum-labels"] = dict(enum_labels)
     if optional:
         hints["x-optional"] = True
+    if tested:
+        hints["x-tested"] = True
     return hints
 
 

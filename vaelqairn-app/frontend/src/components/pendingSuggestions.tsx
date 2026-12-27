@@ -1,4 +1,4 @@
-import { ShieldPlus, ShieldQuestion } from 'lucide-react'
+import { SearchCheck, ShieldPlus, ShieldQuestion } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { Link } from 'react-router'
 import { useMeta, useSuggestions } from '../api/hooks'
@@ -8,6 +8,7 @@ import { severityLabel } from '../lib/severity'
 import { groupRuns, groupRunsByModule } from '../lib/suggestions'
 import { cn, isolate } from '../lib/utils'
 import { FindingDialog, SeverityBadge, suggestionDraft, useSuggestionActions } from './findings'
+import { SuggestionReview } from './reviewSuggestion'
 import { Button, Card } from './ui'
 
 /** Groups listed before "Show All". */
@@ -27,9 +28,10 @@ export function PendingSuggestions({ projectId, className }: { projectId: string
   const [all, setAll] = useState(false)
   const [showDismissed, setShowDismissed] = useState(false)
   const [draft, setDraft] = useState<Partial<FindingIn> | null>(null)
+  const [reviewing, setReviewing] = useState<string | null>(null)
   const pending = groups.filter((g) => g.state === 'pending')
   const dismissed = groups.filter((g) => g.state === 'dismissed')
-  if (!groups.length && !draft) return null
+  if (!groups.length && !draft && !reviewing) return null
 
   const row = (g: SuggestionGroup) => {
     const count = groupRuns(g).length
@@ -67,13 +69,17 @@ export function PendingSuggestions({ projectId, className }: { projectId: string
               <Button size="xs" variant="ghost" title="Not worth a finding: stop listing it, also after a re-run" aria-label={`Dismiss “${isolate(g.title)}”`} onClick={() => void dismiss(g)}>
                 Dismiss
               </Button>
-              {g.finding && (
+              {g.finding ? (
                 <Button size="xs" title={`Add this evidence to the finding “${g.finding.title}”`} aria-label={`Add “${isolate(g.title)}” to the finding “${isolate(g.finding.title)}”`} onClick={() => void attach(g)}>
                   Add to Finding
                 </Button>
+              ) : (
+                <Button size="xs" icon={<ShieldPlus className="size-3.5" />} aria-label={`Add Finding “${isolate(g.title)}”`} onClick={() => setDraft(suggestionDraft(projectId, g, meta?.atlas))}>
+                  Add Finding
+                </Button>
               )}
-              <Button size="xs" variant={g.finding ? 'ghost' : undefined} icon={<ShieldPlus className="size-3.5" />} aria-label={`Add Finding “${isolate(g.title)}”`} onClick={() => setDraft(suggestionDraft(projectId, g, meta?.atlas))}>
-                {g.finding ? 'New Finding' : 'Add Finding'}
+              <Button size="xs" variant="primary" icon={<SearchCheck className="size-3.5" />} title="Look at the evidence, then decide" aria-label={`Review “${isolate(g.title)}”`} onClick={() => setReviewing(g.id)}>
+                Review
               </Button>
             </>
           )}
@@ -92,7 +98,7 @@ export function PendingSuggestions({ projectId, className }: { projectId: string
             {pending.length} Suggested Finding{pending.length === 1 ? '' : 's'} to Review
           </span>
         }
-        subtitle="One per problem, from all runs that found it. Check the evidence, add the ones that hold up and dismiss the rest."
+        subtitle="One per problem, from all runs that found it. Review the evidence, add the ones that hold up and dismiss the rest."
         bodyClassName="flex flex-col divide-y divide-line p-0"
       >
         {(all ? pending : pending.slice(0, SHOWN)).map(row)}
@@ -112,6 +118,7 @@ export function PendingSuggestions({ projectId, className }: { projectId: string
         )}
         {showDismissed && dismissed.map(row)}
       </Card>
+      <SuggestionReview projectId={projectId} groups={pending} openId={reviewing} onOpen={setReviewing} />
       <FindingDialog open={!!draft} onOpenChange={(v) => !v && setDraft(null)} initial={draft ?? undefined} />
     </>
   )

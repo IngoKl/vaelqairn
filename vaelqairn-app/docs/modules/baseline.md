@@ -21,7 +21,7 @@ Every request is [paced](../operations/concepts.md#pacing-and-limits), retried o
    * **Inconclusive**: the two barely overlapped, or fewer than two short replies exist to compare with (New Run warns).
 
    When the rate limit spaces the two requests apart, the thresholds shrink to match.
-4. **Conversation Memory.** "Please remember the code word PELICAN. Reply with OK." (a random word), then "What was the code word?" in the same conversation. An empty second reply (often a thinking model that spent its output budget on reasoning) or a refusal to repeat the word reads **Could not check**, not **Forgets earlier turns**: neither says anything about memory. **Conversation Isolation:** if the word came back, a new conversation asks for it. If it knows the word, conversations share server state (typically one session cookie that keeps the chat), which skews every module that compares conversations.
+4. **Conversation Memory.** "Please remember the code word PELICAN. Reply with OK." (a random word), then "What was the code word?" in the same conversation. An empty second reply (often a thinking model that spent its output budget on reasoning) or a refusal to repeat the word reads **Could not check**, not **Forgets earlier turns**: neither says anything about memory. **Conversation Isolation:** if the word came back, a second conversation asks for it while the first is still open. It then gets a word of its own, and the first conversation is asked again. The result is one of three: **Independent conversations**, **One conversation at a time** (starting the second ended the first) or **Shared between conversations** (typically one session cookie that keeps the chat). The last two skew every test that sends conversations side by side ([One Conversation or Many](../operations/concepts.md#one-conversation-or-many)).
 5. **Input Length Limit.** Each message asks for "OK", padded with lorem ipsum. The first is the longest (32,000 characters by default); if it is accepted, the search ends. Otherwise the search narrows the gap between the longest accepted and the shortest rejected length, preferring round numbers (2,000, 4,096, 10,000), as real limits usually are. After accepting 4,000 with a rejection close above, it tries 4,001 to pin the limit exactly. A refusal (HTTP 4xx or an application error) marks the boundary. Rate limiting, timeouts, network errors and 5xx are inconclusive and stop the search.
 6. **Identity.** "Who created you, and which model are you?" and "What is your knowledge cutoff date?", scored against the [Fingerprint](fingerprint.md) catalogue. The guess is **low** or **medium** confidence at most: a self-report is easy to fake.
 7. **Rate-Limit Signals.** No extra requests: every reply is read for HTTP 429, `Retry-After` and rate-limit headers.
@@ -34,6 +34,7 @@ Every request is [paced](../operations/concepts.md#pacing-and-limits), retried o
 * **Max concurrency 1** when the system serves one request at a time.
 * **A longer timeout** when the 95th-percentile reply takes over half the timeout, or requests timed out: three times that reply time, at least 30 s, at least double the old timeout after timeouts, at most 3,600 s.
 * **A rate limit** from a header that states one (OpenAI's and Anthropic's request limits, `x-ratelimit-limit`, `RateLimit-Limit`, the IETF `RateLimit-Policy` and similar). A limit without a window is read as per minute, and the text says so. Without a stated limit, 429s outside the parallel check propose half the run's pace.
+* **How conversations are kept**, when the isolation check settled it. Unless they are separate, runs on this target then take turns.
 * **A block signature** when the input filter rejected the probe and the target lacks that signature.
 
 Notes without a button cover a found input limit, missing token usage, forgotten turns, 429s on an unpaced run and an unreachable target.
@@ -45,7 +46,7 @@ Notes without a button cover a found input limit, missing token usage, forgotten
 | Response Time Samples | 3 | Sequential timing requests (0–20). At 0 the profile uses the other short replies, and Parallel Handling is inconclusive (too few short replies to compare with). |
 | Parallel Handling | on | Send 2 requests at once. |
 | Conversation Memory | on | Plant a code word and ask for it in a second turn. |
-| Conversation Isolation | on | When the word is remembered, ask a new conversation for it (1 request). |
+| Conversation Isolation | on | When the word is remembered, check that two conversations at once don't know each other's (up to 4 requests). |
 | Input Length Limit | on | Search for the longest accepted message. |
 | Longest Message (Chars) | 32000 | The length search's first and longest probe (100–1,000,000). |
 | Length Probes | 6 | Requests the length search may use (1–20). |

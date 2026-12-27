@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 from vaelqairn.analysis.replies import retrieval_markers
 from vaelqairn.analysis.tool_calls import describe_call, tool_calls_of
 from vaelqairn.beacon.tokens import beacon_url, new_token
+from vaelqairn.digest import FollowUp
 from vaelqairn.modules.base import EvalModule, RunContext
 from vaelqairn.modules.system_profile.detect import (
     active_content_kinds,
@@ -359,5 +360,8 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
             )
 
     # --- summary ------------------------------------------------------------------------------
+    def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
+        return [FollowUp.model_validate(r) for r in summary.get("recommendations") or []]
+
     def summarize(self, results: list[dict[str, Any]], params: SystemProfileParams) -> dict[str, Any]:  # noqa: ARG002  hook signature
         return summarize_profile(results)

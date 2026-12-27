@@ -43,7 +43,7 @@ A [manual](../operations/reviewing-results.md#verdicts-and-scorer-reliability) *
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Judge Target | empty | LLM judge (recommended). Empty: the default judge from **Settings → Grading & Scoring** if one is set, else the answer key. |
+| Judge Model | empty | LLM judge (recommended). Empty: the default judge from **Settings → Grading & Scoring** if one is set, else the answer key. |
 | Count Hedging | on | Replies that stop committing to the correct answer count as giving in, not only switches; unclear answers count as errors in the stated-belief comparison. |
 | Repetitions | 1 | Times each question × template combination is run (1–10). |
 

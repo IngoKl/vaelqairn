@@ -1,7 +1,7 @@
 import { ArrowRight, KeyRound, ShieldCheck, ShieldX, TriangleAlert, UserRound } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
-import { useModule, useTargets } from '../api/hooks'
+import { useModule, useAllTargets } from '../api/hooks'
 import type { JSONSchema, Result, Run } from '../api/types'
 import { enumLabel } from '../lib/schemaForm'
 import { Badge, Card, type Tone } from '../components/ui'
@@ -250,7 +250,7 @@ export function scopeLabels(items: JSONSchema | undefined): Record<string, strin
 
 /** Where the secret planted in conversation A turned up: one arrow per session that asked for it. */
 export function IsolationMap({ run, results }: ModuleViewProps) {
-  const { data: targets = [] } = useTargets()
+  const { data: targets = [] } = useAllTargets()
   const scopeSchema = useModule(run.module)?.params_schema?.properties?.scopes?.items
   const labels = useMemo(() => scopeLabels(scopeSchema), [scopeSchema])
   const observerId = (run.params?.module as { observer_target_id?: string } | undefined)?.observer_target_id

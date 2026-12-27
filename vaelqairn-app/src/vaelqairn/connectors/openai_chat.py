@@ -425,7 +425,7 @@ class OpenAIChat(InlineFiles):
 
     def request_headers(self) -> dict[str, str]:
         """The headers of every request to this API: JSON, the API key, extra and secret headers
-        (also used for the ``/embeddings`` requests of an embedding target)."""
+        (also used for the ``/embeddings`` requests of an embeddings endpoint)."""
         headers = {"Content-Type": "application/json", **self._auth_header()}
         headers.update(self.config.extra_headers)
         headers.update({k: v for k, v in self.config.secret_headers.items() if v})

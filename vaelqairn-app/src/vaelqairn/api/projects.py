@@ -30,6 +30,7 @@ from vaelqairn.api.deps import (
 )
 from vaelqairn.api.runs import launch_in_order
 from vaelqairn.attachments import IMAGE_TYPES, assign_paths
+from vaelqairn.autopilot import application
 from vaelqairn.db import rowcount
 from vaelqairn.engine.launch import LaunchError, PlannedRun, add_run, plan_run
 from vaelqairn.export.exporters import RunsArchive
@@ -45,6 +46,7 @@ from vaelqairn.export.report import (
 from vaelqairn.export.report.provenance import add_provenance, describe_sources
 from vaelqairn.export.sarif import MEDIA_TYPE as SARIF_TYPE
 from vaelqairn.export.sarif import sarif_bytes
+from vaelqairn.helper_models import HELPER
 from vaelqairn.jsonschema import form_schema
 from vaelqairn.knowledge import entry_dict, project_entries
 from vaelqairn.models import (
@@ -79,6 +81,7 @@ from vaelqairn.schemas import (
     ProjectUsage,
     RunCreate,
 )
+from vaelqairn.scope import scope_of
 from vaelqairn.serialize import project_dict, project_findings, project_memberships, project_stats
 from vaelqairn.target_matrix import group_tag, new_group_id
 from vaelqairn.usage import project_usage, reprice
@@ -92,6 +95,7 @@ EDITABLE = {
     "tags": "tags",
     "target_ids": "targets",
     "engagement": "engagement details",
+    "scope": "scope",
 }
 REPORT_CSP = (
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; "
@@ -106,6 +110,9 @@ async def _check_targets(s: AsyncSession, target_ids: list[str]) -> list[str]:
         found = set((await s.execute(select(Target.id).where(Target.id.in_(ids)))).scalars())
         if missing := [t for t in ids if t not in found]:
             raise bad_request(f"Unknown target(s): {', '.join(missing)}")
+        helpers = select(Target.name).where(Target.id.in_(ids), Target.purpose == HELPER)
+        if names := (await s.execute(helpers)).scalars().all():
+            raise bad_request(f"A project lists targets, not helper models: {', '.join(names)}")
     return ids
 
 
@@ -133,6 +140,7 @@ async def create_project(body: ProjectIn, st: AppState = Depends(state)) -> Proj
             description=body.description,
             tags=body.tags,
             target_ids=await _check_targets(s, body.target_ids),
+            scope=body.scope.model_dump(),
         )
         s.add(p)
         await s.flush()
@@ -171,6 +179,7 @@ async def patch_project(project_id: str, body: ProjectPatch, st: AppState = Depe
         p = await project_or_404(s, project_id)
         stored = {f: getattr(p, f) for f in EDITABLE}
         stored["engagement"] = EngagementDetails(**(p.engagement or {})).model_dump()
+        stored["scope"] = scope_of(p.scope).model_dump()
         changed = [f for f, seen in (body.expected or {}).items() if f in EDITABLE and stored[f] != seen]
         if changed:
             raise HTTPException(
@@ -205,6 +214,8 @@ async def delete_project(project_id: str, st: AppState = Depends(state)) -> Proj
         ).all()
     if any(status in ACTIVE or st.runs.is_active(rid) for rid, _, status in rows):
         raise HTTPException(status_code=409, detail="Stop the running runs first")
+    if st.autopilot.busy(project_id):
+        raise HTTPException(status_code=409, detail="Stop the Autopilot session first")
     for rid, module, _ in rows:
         if module == CHAT_MODULE:
             await st.chat.close(rid)
@@ -511,7 +522,10 @@ async def report(
     extras["usage"] = await project_usage(st.db, project_id)
     async with st.db.session() as s:
         notes = await project_notes(s, project_id)
-    extras["notes"] = [n for n in notes if n["in_report"]]
+        applications, printed = await application.for_report(
+            s, project_id, [n for n in notes if n["in_report"]]
+        )
+    extras["applications"], extras["notes"] = applications, printed
     async with st.db.session() as s:
         rows = await project_entries(s, project_id, statuses=("confirmed",))
         texts = await describe_sources(s, [dict(e.source or {}) for e in rows])
@@ -547,6 +561,7 @@ async def report(
         "app_version": __version__,
         "exported_at": now_iso(),
         **pdict,
+        "applications": applications,
         "runs": [
             {"run_id": rd["id"], "name": rd["name"], "notes": rd.get("notes") or ""} for rd, _ in loaded
         ],

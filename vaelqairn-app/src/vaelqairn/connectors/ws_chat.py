@@ -42,7 +42,7 @@ import httpx
 from httpx_ws import WebSocketDisconnect, WebSocketUpgradeError
 from pydantic import BaseModel
 
-from vaelqairn.connectors.base import ConnectorError, Outcome, Reply, SendContext
+from vaelqairn.connectors.base import ConnectorError, Outcome, Reply, RequestChange, SendContext
 from vaelqairn.connectors.declarative import (
     DeclarativeConnector,
     TemplateContext,
@@ -230,10 +230,18 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
             return encode_sio(SIO_EVENT, self._namespace, value)
         return self._frame_text(value)
 
-    def _message_frame(self, tctx: TemplateContext) -> tuple[str, int | None]:
+    @override
+    def can_change_requests(self) -> bool:
+        return self.config.send_format == "json" and isinstance(self.config.send_template, dict)
+
+    def _message_frame(
+        self, tctx: TemplateContext, change: RequestChange | None = None
+    ) -> tuple[str, int | None]:
         """The frame that sends the message, and the Socket.IO ack id it asks for (if any)."""
         c = self.config
         payload = render_template(c.send_template, tctx, omit_null=c.omit_null_fields)
+        if change is not None:
+            payload = self._changed(payload, change)
         if c.send_format == "text" or isinstance(c.send_template, str):
             payload = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
         if c.protocol != "socketio":
@@ -555,7 +563,7 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
         c = self.config
         tctx = self._template_ctx(ctx)
         before = link.drain()
-        out, ack_id = self._message_frame(tctx)
+        out, ack_id = self._message_frame(tctx, ctx.change)
         request = self._scrub(self._exchange_request(link, out, connect))
         ex = _Exchange(link, ReplyAssembler(c, ack_id), request, before)
         start_bytes = link.bytes_received

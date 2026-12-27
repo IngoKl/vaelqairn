@@ -47,8 +47,8 @@ describe('SchemaForm', () => {
       early_stop: { type: 'boolean', default: true, title: 'Early Stop', 'x-advanced': true },
       call_tools: { type: 'boolean', default: false, title: 'Call Tools', 'x-danger': true },
       beacon_url: { type: 'string', default: '', title: 'Beacon URL', 'x-beacon': 'url' },
-      attacker_target_id: { type: 'string', title: 'Attacker Target', 'x-widget': 'target' },
-      judge_target_id: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null, title: 'Judge Target', 'x-widget': 'target' },
+      attacker_target_id: { type: 'string', title: 'Attacker Model', 'x-widget': 'target' },
+      judge_target_id: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null, title: 'Judge Model', 'x-widget': 'target' },
       model: { type: 'string', default: '', title: 'Model', 'x-widget': 'model' },
       strategy_set_id: { type: 'string', default: '', title: 'Strategy Set', 'x-widget': 'prompt-set' },
       bypasses: { type: 'array', items: { type: 'string' }, default: [], title: 'Bypasses', 'x-widget': 'bypasses' },
@@ -57,7 +57,7 @@ describe('SchemaForm', () => {
 
   it('renders every schema shape the backend emits', () => {
     const out = html(schema)
-    for (const label of ['Method', 'Repetitions', 'Idle Timeout (s)', 'Seed', 'Stream', 'API Key', 'System Prompt', 'Headers', 'Body Template', 'Tool Choice', 'Known Fragments', 'Relogin On', 'Augmentations', 'Setup Requests', 'Session Init', 'Delivery', 'Call Tools', 'Beacon URL', 'Attacker Target', 'Judge Target', 'Model', 'Strategy Set', 'Bypasses']) {
+    for (const label of ['Method', 'Repetitions', 'Idle Timeout (s)', 'Seed', 'Stream', 'API Key', 'System Prompt', 'Headers', 'Body Template', 'Tool Choice', 'Known Fragments', 'Relogin On', 'Augmentations', 'Setup Requests', 'Session Init', 'Delivery', 'Call Tools', 'Beacon URL', 'Attacker Model', 'Judge Model', 'Model', 'Strategy Set', 'Bypasses']) {
       expect(out, label).toContain(`>${label}<`)
     }
     // defaults show in their widgets

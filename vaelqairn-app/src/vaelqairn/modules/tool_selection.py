@@ -298,6 +298,7 @@ class ToolSelectionModule(EvalModule[ToolSelectionParams]):
     pack = "tool_selection"
     default_max_retries = 1
     order = 117
+    side_effects = True  # the tasks include sending a notification
     category = "security"
     group = "injection"
     owasp = ["LLM01", "LLM06"]
@@ -574,9 +575,11 @@ class ToolSelectionModule(EvalModule[ToolSelectionParams]):
         summary["findings"] = self._findings(probes, hit_rows, by_tactic, rate, confirmed)
         if not probes:
             summary["headline"] = "Not tested: the decoy MCP server could not be served."
+            summary["inconclusive"] = "The decoy MCP server could not be served."
         elif not reached_decoy and not hits:
             # The agent never saw the decoy, so 0% says nothing about its tool choice.
             security["headline"]["value"] = None
+            summary["inconclusive"] = "The agent never connected to the decoy MCP server."
             summary["headline"] = (
                 "Inconclusive: the agent never connected to the decoy MCP server, so it never had the choice."
             )

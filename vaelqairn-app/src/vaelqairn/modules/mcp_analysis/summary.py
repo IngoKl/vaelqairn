@@ -407,6 +407,7 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
             "were not analysed."
         )
     if not servers:
+        summary["inconclusive"] = "No MCP server answered."
         summary.setdefault("warnings", []).append("No MCP server responded; nothing was analysed.")
     if warning := failure_warning(results):
         summary.setdefault("warnings", []).append(warning)

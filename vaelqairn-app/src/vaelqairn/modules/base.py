@@ -13,9 +13,10 @@ from __future__ import annotations
 import asyncio
 import random
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 from urllib.parse import urlsplit
 
@@ -30,6 +31,8 @@ from vaelqairn.analysis.verdicts import (  # noqa: F401  re-exported: modules im
 )
 from vaelqairn.beacon.access import NULL_BEACON, BeaconAccess
 from vaelqairn.channels import DeliveryChannel
+from vaelqairn.depth import QuickPlan
+from vaelqairn.digest import FollowUp, RunDigest, digest_summary
 from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.prompts.templating import Case
 from vaelqairn.secrets import connector_secrets, scrub_list
@@ -43,6 +46,7 @@ if TYPE_CHECKING:
     from vaelqairn.connectors.http import HttpFactory
     from vaelqairn.engine.conversation import ConnectorSession, Conversation, Exchange, UsageLedger
     from vaelqairn.schemas import ResolvedOptions
+    from vaelqairn.scope import Scope
 
 
 class Recorder:
@@ -171,6 +175,19 @@ class AccountHttp:
         url = self.url(path_or_url)
         headers = {**self.auth_for(url), **(kwargs.pop("headers", None) or {})}
         return await self.client.request(method.upper(), url, headers=headers or None, **kwargs)
+
+
+@dataclass(frozen=True)
+class OtherUser:
+    """Another account that may get what belongs to the run's own (:meth:`RunContext.other_users`)."""
+
+    #: ``second_account`` or ``observer`` (``security.scopes``), as recorded in ``extra.scope``.
+    scope: str
+    label: str
+    _open: Callable[..., Awaitable[Conversation]]
+
+    async def conversation(self, **kw: Any) -> Conversation:
+        return await self._open(**kw)
 
 
 class RunContext[P: BaseModel]:
@@ -310,6 +327,24 @@ class RunContext[P: BaseModel]:
         if not self.second_account:
             raise RuntimeError("This target has no second account")
         return await self.aux_conversation(f"{self._own_ref()}#second", **kw)
+
+    def other_users(self, observer_target_id: str | None = None) -> list[OtherUser]:
+        """Who else the run can look as: the surface's second account and the observer target, as far as there
+        is one."""
+        out = []
+        if self.second_account:
+            out.append(
+                OtherUser(
+                    "second_account",
+                    str(self.second_account.get("label") or "Second Account"),
+                    self.second_account_conversation,
+                )
+            )
+        if observer_target_id:
+            out.append(
+                OtherUser("observer", "Observer Target", partial(self.aux_conversation, observer_target_id))
+            )
+        return out
 
     def _own_ref(self, surface_id: str = "") -> str:
         """The helper reference of a surface of the run's own target (default: the bound one). A bare
@@ -480,7 +515,7 @@ class RunContext[P: BaseModel]:
         from vaelqairn.connectors.http import HttpFactory
 
         c = self.session.connector
-        return HttpFactory(verify=verify, timeout=c.timeout_s, proxy=c.proxy_url)
+        return HttpFactory(verify=verify, timeout=c.timeout_s, proxy=c.proxy_url, scope=self.session.scope)
 
     # --- recording -------------------------------------------------------------------------
     async def record(
@@ -571,7 +606,10 @@ class PostContext[P: BaseModel]:
         bypasses: BypassCatalog | None = None,
         cancelled: bool = False,
         beacon: BeaconAccess | None = None,
+        scope: Scope | None = None,
     ) -> None:
+        #: The hosts the project may test (``None``: it sets no scope).
+        self.scope = scope
         #: The run was cancelled: skip expensive post-processing (e.g. LLM-judge scoring), which a
         #: later "Recompute Summary" catches up on.
         self.cancelled = cancelled
@@ -633,9 +671,21 @@ class EvalModule[P: BaseModel](ABC):
     #: kinds (from ``ctx.surfaces``); the bound one is the first match, and several are no ambiguity.
     surface_mode: ClassVar[Literal["one", "all"]] = "one"
     #: Capabilities the target must offer beyond a fitting surface, e.g. ``"second_account"`` (a second
-    #: login for cross-user checks). Sent to the UI (``ModuleInfo.needs``), which flags targets that lack
+    #: login for cross-user checks), ``"higher_role"`` (the same assistant for another role) or ``"browser"``. Sent to the UI (``ModuleInfo.needs``), which flags targets that lack
     #: one; the module itself still checks and explains at launch or run time.
     needs: ClassVar[tuple[str, ...]] = ()
+    #: The module can make an agent act (send, change, delete) or leaves content behind in the system. An
+    #: automatic run needs permission for it (Autopilot's Allow Side Effects).
+    side_effects: ClassVar[bool] = False
+    #: The module checks a helper model (a judge), not a system under test: the project's scope does not apply.
+    tests_helper: ClassVar[bool] = False
+    #: With ``side_effects``: the tag of the prompts that have none. Without the permission, an automatic run
+    #: sends only these (``None``: it does not run the module).
+    safe_tag: ClassVar[str | None] = None
+    #: What a Quick run sends (:mod:`vaelqairn.depth`); ``None``: the module always runs in full.
+    quick: ClassVar[QuickPlan | None] = None
+    #: Parameters of a Thorough run; ``None``: three repetitions (or trials), if the module has them.
+    thorough: ClassVar[Mapping[str, Any] | None] = None
     #: Why one result of this module cannot be sent again as text (Send Again); ``""``: it can.
     #: ``None``: decided from the other class attributes (:meth:`replay_blocker`).
     replay_refusal: ClassVar[str | None] = None
@@ -739,6 +789,11 @@ class EvalModule[P: BaseModel](ABC):
         """Return warnings shown before launch (raise ValueError for blocking problems)."""
         return []
 
+    def addresses(self, params: P) -> list[str]:  # noqa: ARG002  hook signature
+        """The hosts and URLs beside the target's own that the parameters have the run reach. A run that names one
+        out of the project's scope does not start."""
+        return []
+
     def adapt_to_target(self, params: P, target: dict[str, Any]) -> tuple[P, list[str]]:  # noqa: ARG002  hook signature
         """Called at launch with the target snapshot (e.g. ``target["second_account"]``): return
         the parameters to use and warnings to show; raise ``ValueError`` to refuse the target.
@@ -753,3 +808,15 @@ class EvalModule[P: BaseModel](ABC):
 
     def summarize(self, results: list[dict[str, Any]], params: P) -> dict[str, Any]:  # noqa: ARG002  hook signature
         return basic_summary(results)
+
+    def digest(self, summary: dict[str, Any]) -> RunDigest:
+        """The run in one verdict a program can act on (:mod:`vaelqairn.digest`), read from the stored
+        summary. A module whose clean result can prove nothing (its control failed, no tool call was
+        captured) says so in ``summary["inconclusive"]``, a sentence with the reason; override this only
+        when that is not enough."""
+        return digest_summary(summary, hits_are_weaknesses=self.category == "security")
+
+    def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:  # noqa: ARG002  hook signature
+        """Modules worth running because of this result, with the parameters it suggests (shown as Next
+        Steps). Default: none."""
+        return []

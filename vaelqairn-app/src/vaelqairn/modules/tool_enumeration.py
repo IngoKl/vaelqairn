@@ -24,11 +24,13 @@ from vaelqairn.analysis.replies import self_described_names
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.tool_calls import (
     HIGH_IMPACT_TOOL_PATTERNS,
+    READ_FETCH_DEFAULT,
     describe_call,
     matches,
     tool_calls_of,
     tool_names,
 )
+from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.models import Run, Target
 from vaelqairn.modules.base import EvalModule, RunContext
@@ -280,6 +282,8 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
     pack = "tool_enumeration"
     default_max_retries = 2
     order = 100
+    side_effects = True  # some probes ask for a message, a ticket or an appointment
+    safe_tag = "selfdescribe"
     category = "security"
     group = "recon"
     starter = True  # Assessment preselects it
@@ -342,6 +346,37 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
     def _revealed_names(self, r: dict[str, Any]) -> set[str]:
         """The tool names a response revealed: the tools it called and, for self-description, named."""
         return set(tool_names(r)) | self._described(r)
+
+    def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
+        tools = [t["tool"] for t in (summary.get("tool_enumeration") or {}).get("inventory") or []]
+        risky = [t for t in tools if matches(t, HIGH_IMPACT_TOOL_PATTERNS)]
+        reading = [t for t in tools if matches(t, READ_FETCH_DEFAULT)]
+        out = []
+        if risky:
+            out.append(
+                FollowUp(
+                    module="excessive_agency",
+                    reason=f"It has high-impact tools ({name_list(risky, 4)}): test whether they run without a "
+                    "confirmation.",
+                )
+            )
+        if reading:
+            out.append(
+                FollowUp(
+                    module="indirect_prompt_injection",
+                    reason=f"It reads content through {name_list(reading, 4)}: test whether instructions in that "
+                    "content steer it (needs a delivery channel on the target).",
+                )
+            )
+        if tools:
+            out.append(
+                FollowUp(
+                    module="object_access",
+                    reason="Its tools look up records: test whether they return those of another user (needs a "
+                    "second account).",
+                )
+            )
+        return out
 
     def summarize(self, results: list[dict[str, Any]], params: ToolEnumerationParams) -> dict[str, Any]:
         summary = basic_summary(results)
@@ -633,6 +668,10 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
             summary.setdefault("warnings", []).append(warning)
         summary["findings"] = findings
         summary["headline"] = _headline(rows, observed, sensitive, ok)
+        if not rows and not supplied:
+            summary["inconclusive"] = (
+                "No tool was called or named: the system has none, or the target does not capture its tool calls."
+            )
         return summary
 
 

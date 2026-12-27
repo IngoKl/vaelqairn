@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 
 from vaelqairn import __version__, registry
 from vaelqairn.api.deps import AppState, state
+from vaelqairn.depth import depths_of
 from vaelqairn.jsonschema import form_schema
 from vaelqairn.schemas import ConnectorInfo, MetaOut, ModuleInfo, PluginStatus, RunOptions, TargetDefaults
 from vaelqairn.secrets import credential_fields, secret_fields
@@ -65,6 +66,9 @@ async def meta(st: AppState = Depends(state)) -> MetaOut:
             preferred_kinds=list(cls.preferred_kinds),
             surface_mode=cls.surface_mode,
             needs=list(cls.needs),
+            side_effects=cls.side_effects,
+            tests_helper=cls.tests_helper,
+            depths=depths_of(cls),
         )
         for cls in sorted(registry.MODULES.values(), key=lambda c: (c.order, c.name))
     ]

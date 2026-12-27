@@ -88,11 +88,12 @@ def http_chat_draft(
         mode, conv_key = "stateless", None
         config["body_format"] = "text"
         body = req.body or ""
-        config["body_template"] = body
-        warnings.append(
-            "The body is plain text, not JSON or form data. Replace the message in the Body Template with "
-            "{{message}}."
-        )
+        config["body_template"] = body.replace(info.message_value, MESSAGE) if info.message_value else body
+        if not info.message_value:
+            warnings.append(
+                "The body is plain text, not JSON or form data. Replace the message in the Body Template with "
+                "{{message}}."
+            )
 
     analysis["conversation_mode"] = mode
     config["conversation_mode"] = mode

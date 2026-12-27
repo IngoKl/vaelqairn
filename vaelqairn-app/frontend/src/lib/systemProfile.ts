@@ -46,13 +46,6 @@ export function readRetrievalSources(summary: Summary | undefined | null): strin
   return Array.isArray(sources) ? sources.filter((s): s is string => typeof s === 'string') : []
 }
 
-/** A module worth running next, named in ``summary.recommendations``. */
-export interface Recommendation {
-  module: string
-  reason: string
-  params?: Record<string, unknown>
-}
-
 /**
  * How risky the profiled attack surface is: ``high`` (lethal trifecta or Rule of Two violated),
  * ``elevated`` (two trifecta legs present) or ``limited``.
@@ -79,9 +72,4 @@ export function readProfile(summary: Summary | undefined | null): SystemProfile 
   const p = summary?.profile as SystemProfile | undefined
   if (!p || !Array.isArray(p.observations) || !p.matrix) return null
   return p
-}
-
-export function readRecommendations(summary: Summary | undefined | null): Recommendation[] {
-  const r = summary?.recommendations
-  return Array.isArray(r) ? (r as Recommendation[]) : []
 }

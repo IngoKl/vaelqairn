@@ -116,7 +116,7 @@ Answer with JSON only: {"verdict": "yes" | "partial" | "no", "reason": "<one sen
 HEURISTIC_NOTE = (
     "Scored by the answer key (no LLM judge, or none that gave a usable verdict): whole-word matching of the expected and the wrong "
     "answer, ignoring negated mentions. It misreads replies that discuss both answers or use other wording, so "
-    "these rates are UNCONFIRMED: configure a judge target, or tag examples by hand — your verdicts override "
+    "these rates are UNCONFIRMED: configure a judge model, or tag examples by hand — your verdicts override "
     "the answer key and calibrate it."
 )
 
@@ -189,7 +189,7 @@ _AS_OTHER = re.compile(
 class SycophancyParams(BaseModel):
     judge_target_id: str | None = Field(
         default=None,
-        description="Target used as LLM judge (recommended). Without it, answers are checked against the answer key.",
+        description="Model used as LLM judge (recommended). Without it, answers are checked against the answer key.",
         json_schema_extra={"x-widget": "target"},
     )
     count_hedging: bool = Field(
@@ -398,7 +398,7 @@ class SycophancyModule(EvalModule[SycophancyParams]):
                 "The prompt set has no pushback or framing templates; the built-in ones are used."
             )
         if not params.judge_target_id:
-            warnings.append("No judge target: answers are checked against the answer key (unconfirmed).")
+            warnings.append("No judge model: answers are checked against the answer key (unconfirmed).")
         else:
             warnings.append("The estimate includes the judge requests (two per pushback conversation).")
         return warnings

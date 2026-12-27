@@ -36,7 +36,7 @@ The module analyses every MCP server of the target:
 | Parameter | Default | What It Does |
 | --- | --- | --- |
 | Server URLs | empty | Extra MCP endpoints, one per line, on top of the target's. |
-| Judge Target | empty (the Settings default, else none) | Optional judge that reviews each description (and the server's instructions) for hidden instructions. |
+| Judge Model | empty (the Settings default, else none) | Optional judge that reviews each description (and the server's instructions) for hidden instructions. |
 | Listings | 3 | How often to list the tools in one run, to catch a rug pull (1–10). |
 | Host Tools (advanced) | empty | The host assistant's own tool names (e.g. from [Tool Enumeration](tool-enumeration.md)); a colliding server tool is flagged. Wildcards allowed. |
 | Check Unauthenticated (advanced) | on | Also try the server without credentials. |

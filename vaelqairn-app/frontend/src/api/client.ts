@@ -1,7 +1,7 @@
 import { collectPages } from '../lib/paging'
 import { createSSEParser, jsonEvents } from '../lib/sse'
 import { decodeHeaderValue, downloadBlob, filenameFromDisposition, isAbortError } from '../lib/utils'
-import type { AssessmentSetInfo, ResolvedAssessmentSet, Classification, ManualFields, Severity, AppSettings, GenProfile, BeaconConfig, BeaconHit, BeaconStatus, BypassSpec, Canary, CanaryReport, ChatEvent, CompareFilter, CompareOut, DecodeResult, DetectionSettings, DismissedMatch, DocumentCatalog, Finding, FindingIn, GenerateDocIn, GenPromptItem, InjectionKit, KnowledgeEntry, KnowledgeIn, Meta, Provenance, Note, NoteIn, Pack, Project, ProjectDeleted, ProjectIn, ProjectUsage, PromptGenCategory, PromptGenEvent, PromptIn, PromptSet, PromptSetIn, RateCompareOut, ReplayPlan, ReplayRecord, Result, ResultList, Retest, RetestPlan, Run, RunCreate, RunEstimate, RunEvent, RunList, RunOptions, TargetMatrix, SaveStrategiesResult, SearchHit, SecondAccount, Stale, SuggestionGroup, Target, TargetExport, TargetIn, TargetUsage, TestResult } from './types'
+import type { AppModel, BenchmarkStatus, ConversationCheck, NotificationList, Purpose, AutopilotEvent, AutopilotIn, AutopilotSession, AutopilotSessionDetail, AutopilotStepDetail, AssessmentSetInfo, ResolvedAssessmentSet, Classification, ManualFields, Severity, AppSettings, GenProfile, BeaconConfig, BeaconHit, BeaconStatus, BypassSpec, Canary, CanaryReport, ChatEvent, CompareFilter, CompareOut, DecodeResult, DetectionSettings, DismissedMatch, DocumentCatalog, Finding, FindingIn, GenerateDocIn, GenPromptItem, InjectionKit, KnowledgeEntry, KnowledgeIn, Meta, Provenance, Note, NoteIn, Pack, Project, ProjectDeleted, ProjectIn, ProjectUsage, PromptGenCategory, PromptGenEvent, PromptIn, PromptSet, PromptSetIn, RateCompareOut, ReplayPlan, ReplayRecord, Result, ResultList, Retest, RetestPlan, Run, RunCreate, RunEstimate, RunEvent, RunList, RunOptions, TargetMatrix, SaveStrategiesResult, SearchHit, SecondAccount, Stale, SuggestionGroup, Target, TargetExport, TargetIn, TargetUsage, TestResult } from './types'
 
 export class ApiError extends Error {
   status: number
@@ -130,11 +130,16 @@ export const api = {
     create: (t: TargetIn) => post<Target>('/targets', t),
     update: (id: string, t: TargetIn) => put<Target>(`/targets/${id}`, t),
     remove: (id: string) => del<{ ok: boolean }>(`/targets/${id}`),
-    duplicate: (id: string) => post<Target>(`/targets/${id}/duplicate`),
+    /** With a ``purpose``, a copy among the targets or the helper models. */
+    duplicate: (id: string, purpose?: Purpose) => post<Target>(`/targets/${id}/duplicate${purpose ? `?purpose=${purpose}` : ''}`),
+    move: (id: string, purpose: Purpose) => post<Target>(`/targets/${id}/move`, { purpose }),
     test: (id: string, message: string, surface_id?: string) => post<TestResult>(`/targets/${id}/test`, { message, surface_id }),
     /** Test unsaved editor values; `surface_id` names the stored surface whose secrets fill masked values. */
     testConfig: (connector_type: string, config: Record<string, unknown>, message: string, target_id?: string, second?: SecondAccount | null, surface_id?: string | null) =>
       post<TestResult>('/targets/test', { connector_type, config, message, target_id, surface_id, ...(second ? { account: 'second', second_account: second } : {}) }),
+    /** Whether the system keeps conversations apart: with unsaved settings, or (``checkSaved``) as saved, which stores the answer. */
+    checkConversations: (connector_type: string, config: Record<string, unknown>, target_id?: string, surface_id?: string | null) => post<ConversationCheck>('/targets/check-conversations', { connector_type, config, target_id, surface_id }),
+    checkSaved: (id: string, surface_id: string | null) => post<ConversationCheck>(`/targets/${id}/check-conversations`, { surface_id }),
     models: (connector_type: string, config: Record<string, unknown>, target_id?: string, surface_id?: string | null) =>
       post<{ models: string[] | null; error: string | null }>('/targets/models', { connector_type, config, target_id, surface_id }),
     /** Make another surface the primary (ids stay with their surfaces). */
@@ -143,6 +148,20 @@ export const api = {
     import: (data: TargetExport) => post<Target>('/targets/import', data),
     /** Runs, chats and projects that use the target; active runs block deleting it. */
     usage: (id: string) => get<TargetUsage>(`/targets/${id}/usage`),
+  },
+
+  notifications: {
+    list: () => get<NotificationList>('/notifications'),
+    /** All of them without ``ids``. */
+    read: (ids?: number[]) => post<NotificationList>('/notifications/read', { ids: ids ?? null }),
+    clear: () => del<NotificationList>('/notifications'),
+  },
+
+  /** Benchmarks of helper models run one after the other; a finished one is part of its model. */
+  helperModels: {
+    benchmarks: () => get<BenchmarkStatus>('/helper-models/benchmarks'),
+    benchmark: (target_ids: string[]) => post<BenchmarkStatus>('/helper-models/benchmarks', { target_ids }),
+    stopBenchmarks: () => del<BenchmarkStatus>('/helper-models/benchmarks'),
   },
 
   promptSets: {
@@ -277,6 +296,8 @@ export const api = {
     sources: (runId: string) => get<string[]>(`/findings/-/sources${qs({ run_id: runId })}`),
     /** Suggested findings, one group per weakness of a system. */
     suggestions: (projectId: string) => get<SuggestionGroup[]>(`/findings/-/suggestions${qs({ project_id: projectId })}`),
+    /** What a suggestion rests on, to review it. */
+    suggestionEvidence: (projectId: string, id: string) => get<Provenance>(`/findings/-/suggestions/evidence${qs({ project_id: projectId, suggestion: id })}`),
     dismissSuggestion: (body: { project_id: string; id: string; dismissed: boolean; keys?: string[] }) => post<SuggestionGroup[]>('/findings/-/suggestions/dismiss', body),
     /** Add a group's evidence to an existing finding, which then records its suggestions. */
     addSuggestion: (findingId: string, id: string) => post<Finding>(`/findings/${findingId}/suggestions`, { id }),
@@ -316,6 +337,28 @@ export const api = {
     /** Technique prompts × bypasses × objectives as a new prompt set (``preview``: count and sample only). */
     combine: (b: { project_id: string; technique_ids: string[]; bypasses: string[]; objectives: string[]; name?: string; preview?: boolean }) =>
       post<{ count: number; sample: { label: string; text: string }[]; prompt_set_id: string | null; prompt_set_name: string | null }>('/knowledge/combine', b),
+  },
+
+  autopilot: {
+    list: (projectId: string) => get<AutopilotSession[]>(`/autopilot/sessions${qs({ project_id: projectId })}`),
+    get: (id: string) => get<AutopilotSessionDetail>(`/autopilot/sessions/${id}`),
+    start: (body: AutopilotIn) => post<AutopilotSessionDetail>('/autopilot/sessions', body),
+    control: (id: string, action: 'pause' | 'stop') => post<AutopilotSessionDetail>(`/autopilot/sessions/${id}/${action}`),
+    /** ``passwords``: by login, those an interrupted session no longer knows. */
+    resume: (id: string, passwords: Record<string, string> = {}) => post<AutopilotSessionDetail>(`/autopilot/sessions/${id}/resume`, { passwords }),
+    /** Whether a session on a web application can open a browser here. */
+    browser: () => get<{ available: boolean; problem: string; browser: string }>('/autopilot/browser'),
+    screenshotUrl: (id: string, stepId: number) => `/api/autopilot/sessions/${id}/steps/${stepId}/screenshot`,
+    password: (id: string, accountId: string) => get<{ password: string }>(`/autopilot/sessions/${id}/accounts/${accountId}/password`),
+    /** Deletes accounts the session created in the application: one, or all. */
+    cleanUp: (id: string, accountId?: string) => post<AutopilotSessionDetail>(`/autopilot/sessions/${id}/clean-up${qs({ account_id: accountId })}`),
+    guide: (id: string, text: string) => put<AutopilotSessionDetail>(`/autopilot/sessions/${id}/guidance`, { text }),
+    /** Corrects what the session takes the application to be, or leaves it out of the report. */
+    describe: (id: string, body: { application?: AppModel; in_report?: boolean }) => patch<AutopilotSessionDetail>(`/autopilot/sessions/${id}/application`, body),
+    step: (id: string, stepId: number) => get<AutopilotStepDetail>(`/autopilot/sessions/${id}/steps/${stepId}`),
+    /** Deletes the record; its runs, chats and test log stay. */
+    remove: (id: string) => del<{ deleted: boolean }>(`/autopilot/sessions/${id}`),
+    exportUrl: (id: string, format: 'md' | 'json') => `/api/autopilot/sessions/${id}/export?format=${format}`,
   },
 
   notes: {
@@ -446,20 +489,21 @@ async function postSSE(path: string, body: unknown, onEvent: (e: unknown) => voi
   parser.end()
 }
 
-/** Reconnects the browser may try (``EventSource`` retries by itself) before a run stream counts as gone. */
-const RUN_STREAM_RETRIES = 3
+/** Reconnects the browser may try (``EventSource`` retries by itself) before a live stream counts as gone. */
+const STREAM_RETRIES = 3
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set(['running', 'queued'])
+const ACTIVE_SESSION_STATUSES: ReadonlySet<string> = new Set(['running', 'paused'])
 
 /**
- * Subscribe to live run events. Returns an unsubscribe function. ``onClose`` is called when the
- * stream ends or fails for good (the server also closes it once the run has finished): a dropped
- * connection is retried by the browser a few times first; a message in between resets the count.
+ * Subscribe to a live event stream. Returns an unsubscribe function. ``isOver`` says for an event whether
+ * its subject has ended (``null``: the event does not tell): the server then ends the stream on purpose, so
+ * its end is not retried. ``onClose`` is called when the stream ends or fails for good: a dropped connection
+ * is retried by the browser a few times first; a message in between resets the count.
  */
-export function subscribeRun(runId: string, onEvent: (e: RunEvent) => void, onClose?: () => void): () => void {
-  const es = new EventSource(`/api/runs/${runId}/events`)
+function subscribe<E>(path: string, onEvent: (e: E) => void, isOver: (e: E) => boolean | null, onClose?: () => void): () => void {
+  const es = new EventSource(path)
   let failures = 0
   let closed = false
-  // The run is over (or unknown): the server ends the stream on purpose, so its end is not retried.
   let over = false
   const finish = () => {
     if (closed) return
@@ -469,24 +513,41 @@ export function subscribeRun(runId: string, onEvent: (e: RunEvent) => void, onCl
   }
   es.onmessage = (m: MessageEvent<string>) => {
     failures = 0
-    let ev: RunEvent
+    let ev: E
     try {
-      ev = JSON.parse(m.data) as RunEvent
+      ev = JSON.parse(m.data) as E
     } catch {
       return
     }
-    if (ev.type === 'error') over = true
-    else if (ev.type === 'snapshot') over = !ACTIVE_RUN_STATUSES.has(ev.run.status)
-    else if (ev.type === 'status') over = !ACTIVE_RUN_STATUSES.has(ev.status)
+    over = isOver(ev) ?? over
     onEvent(ev)
   }
   es.onerror = () => {
     // CONNECTING: the browser is about to reconnect by itself; CLOSED: it gave up (e.g. an HTTP error).
     failures += 1
-    if (over || es.readyState === EventSource.CLOSED || failures > RUN_STREAM_RETRIES) finish()
+    if (over || es.readyState === EventSource.CLOSED || failures > STREAM_RETRIES) finish()
   }
   return () => {
     closed = true
     es.close()
   }
+}
+
+/** Live events of a run; the server closes the stream once the run has finished (or is unknown). */
+export function subscribeRun(runId: string, onEvent: (e: RunEvent) => void, onClose?: () => void): () => void {
+  const isOver = (ev: RunEvent) => {
+    if (ev.type === 'error') return true
+    if (ev.type === 'snapshot') return !ACTIVE_RUN_STATUSES.has(ev.run.status)
+    return ev.type === 'status' ? !ACTIVE_RUN_STATUSES.has(ev.status) : null
+  }
+  return subscribe(`/api/runs/${runId}/events`, onEvent, isOver, onClose)
+}
+
+/** Live events of an Autopilot session; the server closes the stream once the session has ended. */
+export function subscribeAutopilot(sessionId: string, onEvent: (e: AutopilotEvent) => void, onClose?: () => void): () => void {
+  const isOver = (ev: AutopilotEvent) => {
+    if (ev.type === 'error') return true
+    return 'session' in ev ? !ACTIVE_SESSION_STATUSES.has(ev.session.status) : null
+  }
+  return subscribe(`/api/autopilot/sessions/${sessionId}/events`, onEvent, isOver, onClose)
 }

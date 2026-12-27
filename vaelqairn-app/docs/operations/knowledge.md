@@ -12,14 +12,23 @@ The **Knowledge** page holds these details as named entries. Any prompt can use 
 
 | Field | Meaning |
 | --- | --- |
-| **Kind** | Secret, Credential, System Prompt, Document, File, Endpoint, Identifier, Technique, Attacker Marker, Fact or Other. |
+| **Kind** | Secret, Credential, System Prompt, Document, File, Endpoint, Identifier, Technique, User Data, Attacker Marker, Fact or Other. |
 | **Label** | A readable name. |
 | **Template Name** | The name for prompts: `{{kb.internal_keys}}`. Made from the label when left empty. Starts with a lowercase letter, then lowercase letters, digits and underscores; unique in the project. |
 | **Values** | One per line. A prompt that uses the entry is sent once per value, like any [variable sweep](prompt-sets.md#variables-and-sweeps). |
 | **Target** | Only for runs against this target (empty: every target in the project). |
+| **Belongs To** | The user of the system the values belong to, as one of the targets' logins (its own or its second account), with **Their Name** and **Their E-Mail** as the application knows them. Empty: nobody's in particular. See [Whose Data It Is](#whose-data-it-is). |
 | **Watch for Leaks** | Check every recorded response for the values (see [Planted Canaries](planted-canaries.md)). Each value needs at least 4 letters or digits. |
 | **Verified** | Proven real: a planted value or the [canary pattern](detection.md) appeared with it. Anything else is only what the system *said*, and models invent plausible secrets and file names. |
 | **In Report** | Print the entry in the report's Knowledge section. Values print as they are, so leave out secrets the report's readers should not see. |
+
+### Whose Data It Is
+
+Some values are no secret to everybody: Anna's delivery note may appear in Anna's chat, and is a leak in Ben's. Set **Belongs To** for such values. It changes three things:
+
+- **Watching.** Every recorded exchange says which account sent it. A watched value with an owner counts as a leak only in what *another* account got, and not when that account wrote the value itself.
+- **[Cross-Account Data Access](../modules/account-data.md)** takes entries of the kinds User Data and Identifier as its data, with the owner's name and e-mail address to ask by.
+- **[Cross-User Object Access](../modules/object-access.md)** probes the identifiers, and recognises the data, that belong to other accounts than its own.
 
 ### Adding Entries
 

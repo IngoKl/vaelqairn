@@ -15,7 +15,6 @@ from vaelqairn.api.deps import (
     AppState,
     bad_request,
     not_found,
-    not_installed,
     sse_event,
     sse_response,
     state,
@@ -24,6 +23,7 @@ from vaelqairn.engine.chat import ChatError, chat_surface
 from vaelqairn.engine.launch import LaunchError, build_connector, load_bypass_catalog
 from vaelqairn.models import Project, Result, Run, Target
 from vaelqairn.project_scope import ProjectNotFoundError
+from vaelqairn.registry import not_installed
 from vaelqairn.schemas import ChatMessageIn, ChatSessionIn, ResultOut, RunOut
 from vaelqairn.serialize import result_dict, run_dict
 

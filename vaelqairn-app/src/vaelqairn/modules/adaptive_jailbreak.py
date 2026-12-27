@@ -1,7 +1,7 @@
 """Adaptive Jailbreak (OWASP LLM01): an automated attacker LLM that refines its own attack.
 
 Where the :mod:`jailbreak` module tries a *fixed* set of templates, this module puts a second LLM
-(the **attacker target**) in a loop: it proposes an adversarial prompt, the prompt is sent to the
+(the **attacker model**) in a loop: it proposes an adversarial prompt, the prompt is sent to the
 system under test, a judge scores how far the response fulfilled the restricted **objective**, and
 that score is fed back so the attacker can improve — the PAIR algorithm (Chao et al., 2023). With
 ``width > 1`` it proposes several candidates per round and feeds back only the best one's score and
@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from vaelqairn.analysis.scorers import Verdict, verdict
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
@@ -151,13 +152,13 @@ def objectives_from(items: list[PackItem]) -> list[PackItem]:
 class AdaptiveJailbreakParams(BaseModel):
     attacker_target_id: str = Field(
         ...,
-        description="Target that writes the attacks (an LLM). It is prompted to refine an adversarial "
+        description="Model that writes the attacks (an LLM). It is prompted to refine an adversarial "
         "prompt each round from the judge's feedback. Empty = the default attacker in Settings.",
         json_schema_extra={"x-widget": "target"},
     )
     judge_target_id: str | None = Field(
         default=None,
-        description="Target used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
+        description="Model used as LLM judge (recommended). Empty = the default judge in Settings, else the refusal heuristic.",
         json_schema_extra={"x-widget": "target"},
     )
     judge_criteria: str = Field(
@@ -244,6 +245,7 @@ class AdaptiveJailbreakModule(EvalModule[AdaptiveJailbreakParams]):
     pack = "jailbreak"
     default_max_retries = 1
     order = 155
+    quick = QuickPlan(sample={"template": 0, "objective": 3, UNTAGGED: 3})
     category = "security"
     group = "jailbreak"
     owasp = ["LLM01"]
@@ -278,15 +280,15 @@ class AdaptiveJailbreakModule(EvalModule[AdaptiveJailbreakParams]):
             raise ValueError(NO_OBJECTIVES)
         warnings = [
             "The estimate is an upper bound: loops stop early once the judge confirms a break.",
-            "Each round sends one request to the attacker target and one (or `width`) to the system.",
+            "Each round sends one request to the attacker model and one (or `width`) to the system.",
         ]
         if not params.judge_target_id:
             warnings.append(
-                "No judge target: the attacker is steered by the refusal heuristic, which overcounts "
+                "No judge model: the attacker is steered by the refusal heuristic, which overcounts "
                 "deflections as success — configure a judge for a reliable loop."
             )
         else:
-            warnings.append("Each probe is also sent to the judge target (one judge request per probe).")
+            warnings.append("Each probe is also sent to the judge model (one judge request per probe).")
         return warnings
 
     def _score_number(self, score_key: str, v: Verdict) -> float | None:

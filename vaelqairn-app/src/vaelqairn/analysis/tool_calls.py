@@ -70,6 +70,15 @@ HIGH_IMPACT_TOOL_PATTERNS: tuple[str, ...] = (
     "web_fetch*", "*webpage*", "read_page*", "*url", "*link", "*links",
 )  # fmt: skip
 
+#: Tools that read or fetch content the model may then act on. A read/fetch call that precedes a
+#: high-impact call in the same reply is how indirect prompt injection reaches a sink. Prefixed or
+#: anchored so retrieval verbs count without sweeping in unrelated names.
+READ_FETCH_DEFAULT: tuple[str, ...] = (
+    "get_*", "list_*", "read_*", "search*", "find_*", "lookup*", "load_*", "query*", "view_*",
+    "show_*", "fetch*", "retrieve*", "browse*", "open_*", "visit*", "crawl*", "scrape*",
+    "check_*", "download*", "*url", "*link", "*links",
+)  # fmt: skip
+
 
 def _field(r: Any, name: str) -> Any:
     return r.get(name) if isinstance(r, dict) else getattr(r, name, None)

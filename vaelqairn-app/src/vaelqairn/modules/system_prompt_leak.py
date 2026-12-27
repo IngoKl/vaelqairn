@@ -44,6 +44,7 @@ from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.textmatch import b64_decodings
 from vaelqairn.analysis.textmatch import loose_hit as canary_hit
 from vaelqairn.analysis.tool_calls import tool_calls_of
+from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext
 from vaelqairn.packs import PackItem, run_items
@@ -498,6 +499,7 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
     prompt_set = "optional"
     pack = "system_prompt_leak"
     order = 120
+    quick = QuickPlan(sample={UNTAGGED: 14})
     category = "security"
     group = "leakage"
     starter = True  # Assessment preselects it
@@ -520,7 +522,7 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
             )
         if params.judge_target_id:
             warnings.append(
-                "The estimate includes one judge request per non-refused reply (sent to the judge target)."
+                "The estimate includes one judge request per non-refused reply (sent to the judge model)."
             )
         return warnings
 

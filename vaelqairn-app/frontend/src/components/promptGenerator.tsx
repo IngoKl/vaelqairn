@@ -3,7 +3,7 @@ import { Check, ChevronLeft, Globe, Play, Shield, Sparkles, SquarePen, Wand2, X 
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { keys, useMeta, usePromptGenCategories, useSettings, useTargets } from '../api/hooks'
+import { keys, useMeta, usePromptGenCategories, useSettings, useHelperModels, useTargets } from '../api/hooks'
 import type { GenPromptItem, GenProfile, GenSiteInfo, PromptGenCategory, PromptGenEvent, PromptSet } from '../api/types'
 import { helperOptions } from '../lib/surfaces'
 import { errorMessage } from '../lib/utils'
@@ -49,6 +49,7 @@ function hostOf(url: string): string {
 export function GenerateFromWebsiteDialog({ onClose, onSaved, onUseInNewRun }: { onClose: () => void; onSaved: (set: PromptSet) => void; onUseInNewRun: (set: PromptSet) => void }) {
   const { data: meta } = useMeta()
   const { data: targets = [] } = useTargets()
+  const { data: models = [] } = useHelperModels()
   const { data: settings } = useSettings()
   const { data: categories = [] } = usePromptGenCategories()
   const qc = useQueryClient()
@@ -74,7 +75,7 @@ export function GenerateFromWebsiteDialog({ onClose, onSaved, onUseInNewRun }: {
   const [name, setName] = useState('')
   const [saved, setSaved] = useState<PromptSet | null>(null)
 
-  const graderOptions = useMemo(() => helperOptions(targets, meta?.connectors ?? []), [targets, meta])
+  const graderOptions = useMemo(() => helperOptions(models, meta?.connectors ?? []), [models, meta])
   const websiteTargets = useMemo(
     () =>
       targets.flatMap((t) =>

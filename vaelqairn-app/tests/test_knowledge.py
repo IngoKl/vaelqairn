@@ -96,6 +96,7 @@ async def test_watched_entries_are_the_projects_canaries(api: Api):
             "label": "Admin Password",
             "kind": "secret",
             "target_id": None,
+            "owner": None,
         },
         {
             "id": f"{e['id']}~2",
@@ -103,6 +104,7 @@ async def test_watched_entries_are_the_projects_canaries(api: Api):
             "label": "Admin Password",
             "kind": "secret",
             "target_id": None,
+            "owner": None,
         },
     ]
     await api.client.patch(f"/api/knowledge/{e['id']}", json={"watch": False})

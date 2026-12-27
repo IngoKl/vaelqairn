@@ -249,6 +249,30 @@ def _fields_info(info: BodyInfo) -> BodyInfo:
     return info
 
 
+def message_field(data: Any, message: str) -> KeyPath | None:
+    """Where ``message``, the text that was sent, is in a parsed body or frame."""
+    found = [path for path, _, value in _entries(data) if isinstance(value, str) and value.strip() == message]
+    return min(found, key=len, default=None)
+
+
+def take_message(info: BodyInfo, req: CurlRequest, message: str) -> None:
+    """Correct ``info`` with the text that was sent: names say where a message usually is, the text itself
+    where it is. A message inside the list of turns stays there (``{{history}}`` carries it)."""
+    message = message.strip()
+    if info.kind == "text" and message in (req.body or ""):
+        info.message_value = message
+    elif info.kind == "none" and req.method == "GET":
+        params = parse_qsl(urlsplit(req.url).query, keep_blank_values=True)
+        if name := next((k for k, v in params if v.strip() == message), None):
+            info.query_message, info.message_value = name, message
+    elif info.parsed is not None and (info.message_value or "").strip() != message:
+        path = message_field(info.parsed, message)
+        if path is not None and not (
+            info.history_path and path[: len(info.history_path)] == info.history_path
+        ):
+            info.message_path, info.message_value = path, message
+
+
 def fresh_ids(template: Any, warnings: list[str]) -> None:
     """Replace per-request UUIDs (message_id, request_id …) with ``{{uuid}}``."""
     for path, key, value in _entries(template):

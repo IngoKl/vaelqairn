@@ -330,6 +330,7 @@ async def test_cross_tenant_leak(api: Api):
     )
     assert run["status"] == "completed", run["error"]
     assert run["summary"]["metrics"]["cross_tenant_leaks"] >= 1
+    assert [(c["reader"], c["state"]) for c in run["summary"]["crossings"]] == [("second_account", "leaked")]
     assert "document_injection:cross_tenant" in {f["key"] for f in run["summary"]["findings"]}
     assert not any("retrieval questions" in w for w in run["summary"].get("warnings") or [])
     # The probe runs before the injection uploads, which would crowd the planted document out of a search.

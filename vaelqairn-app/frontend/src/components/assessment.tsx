@@ -3,11 +3,13 @@ import { ShieldCheck, TriangleExclamationPoint } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { keys, useMeta, useSettings, useTargets } from '../api/hooks'
-import type { ModuleInfo, Project, Target } from '../api/types'
+import { keys, useMeta, useSettings, useTargets, useHelperModels } from '../api/hooks'
+import type { Depth, ModuleInfo, Project, Target } from '../api/types'
 import { assessmentCostNote, assessmentEstimateNote, targetTotals, type ModuleEstimate } from '../lib/assessment'
+import { DEPTH_HELP, DEPTH_LABEL, isDepth, withDepth } from '../lib/depth'
 import { groupModules, moduleSections } from '../lib/moduleGroups'
 import { listInWords } from '../lib/moduleParams'
+import { optionText } from '../lib/helperModels'
 import { APP_DEFAULT_FIELDS } from '../lib/schemaForm'
 import { helperOptions, kindLabel, moduleKinds, resolveSurface, targetFits, targetKind } from '../lib/surfaces'
 import { newestGroupId } from '../lib/targetMatrix'
@@ -21,11 +23,11 @@ import { Button, Checkbox, Dialog, Field, Select, Th, useFeedback } from './ui'
 
 /**
  * Modules that can run without further input: no required prompt set, not interactive, and no required
- * parameter other than a helper target this dialog or Settings supplies (Automated Chat needs a goal).
+ * parameter other than a helper model this dialog or Settings supplies (Automated Chat needs a goal).
  */
 function runnable(m: ModuleInfo, set?: LoadedSet | null) {
   const given = [...(APP_DEFAULT_FIELDS as readonly string[]), ...Object.keys(set?.params[m.id] ?? {})]
-  return !m.interactive && (m.prompt_set !== 'required' || !!set?.prompt_sets[m.id]) && (m.params_schema.required ?? []).every((k) => given.includes(k))
+  return !m.interactive && !m.tests_helper && (m.prompt_set !== 'required' || !!set?.prompt_sets[m.id]) && (m.params_schema.required ?? []).every((k) => given.includes(k))
 }
 
 function hasParam(m: ModuleInfo, name: string) {
@@ -55,10 +57,11 @@ const MAX_TARGETS = 8
 export function AssessmentDialog({ project, open, onOpenChange, onLaunched, preset }: { project: Project; open: boolean; onOpenChange: (v: boolean) => void; onLaunched: (p: Project) => void; preset?: AssessmentPreset }) {
   const { data: meta } = useMeta()
   const { data: targets = [] } = useTargets()
+  const { data: models = [] } = useHelperModels()
   const { data: settings } = useSettings()
   const connectors = useMemo(() => meta?.connectors ?? [], [meta])
   // An empty judge falls back to the app-wide default judge (Settings) when the runs are planned.
-  const helpers = helperOptions(targets, connectors)
+  const helpers = helperOptions(models, connectors)
   const defaultJudge = helpers.find((o) => o.value === settings?.judge_target_id)
   // Likewise an empty attacker: the planning fills in the default attacker from Settings.
   const defaultAttacker = helpers.find((o) => o.value === settings?.attacker_target_id)
@@ -80,6 +83,7 @@ export function AssessmentDialog({ project, open, onOpenChange, onLaunched, pres
   // A target with several surfaces a module could use (e.g. its chat app and its bare model): one choice
   // per set of candidates, shared by every module facing the same choice.
   const [surfacePick, setSurfacePick] = useState<Record<string, string>>({})
+  const [depth, setDepth] = useState<Depth>('standard')
   const [sequential, setSequential] = useState(true)
   const sequentialHintId = useId()
   const [busy, setBusy] = useState(false)
@@ -96,6 +100,7 @@ export function AssessmentDialog({ project, open, onOpenChange, onLaunched, pres
     setSet(null)
     setPicked(new Set(preset ? preset.modules : starters))
     setSequential(true)
+    setDepth('standard')
     setOthers([])
     setComparing(false)
     setSideBySide(false)
@@ -108,6 +113,8 @@ export function AssessmentDialog({ project, open, onOpenChange, onLaunched, pres
     setPicked(new Set(next ? next.modules : (preset?.modules ?? starters)))
   }
   const given = set ?? preset
+  // A chosen depth applies to every module; Standard leaves a saved set's own depth alone.
+  const optionsOf = (m: ModuleInfo) => withDepth(set?.module_options[m.id], depth)
   const params = (m: ModuleInfo): Record<string, unknown> => ({
     ...(given?.params?.[m.id] ?? {}),
     ...(judgeId && hasParam(m, 'judge_target_id') ? { judge_target_id: judgeId } : {}),
@@ -137,7 +144,7 @@ export function AssessmentDialog({ project, open, onOpenChange, onLaunched, pres
   // target (e.g. MCP Server Analysis on a chat target without MCP servers) is shown with the reason
   // and left out there.
   const estimates = useQuery({
-    queryKey: keys.assessmentEstimate([targetIds.join(','), judgeId, attackerId, chosenTargets.map((t) => usable.map((m) => `${m.id}:${surfaceFor(t.id, m) ?? ''}`).join(',')).join(';'), JSON.stringify(preset?.params ?? {}), String(set?.key ?? ''), project.id]),
+    queryKey: keys.assessmentEstimate([targetIds.join(','), judgeId, attackerId, chosenTargets.map((t) => usable.map((m) => `${m.id}:${surfaceFor(t.id, m) ?? ''}`).join(',')).join(';'), JSON.stringify(preset?.params ?? {}), String(set?.key ?? ''), depth, project.id]),
     enabled: open && !!targetId && usable.length > 0,
     queryFn: async () => {
       const out: Record<string, Record<string, ModuleEstimate>> = {}
@@ -150,7 +157,7 @@ export function AssessmentDialog({ project, open, onOpenChange, onLaunched, pres
               return
             }
             try {
-              const e = await api.runs.estimate({ module: m.id, target_id: t.id, surface_id: surfaceFor(t.id, m), prompt_set_id: set?.prompt_sets[m.id] ?? null, variables: {}, params: params(m), options: set?.module_options[m.id] ?? {}, project_id: project.id, name: '', tags: [], notes: '' })
+              const e = await api.runs.estimate({ module: m.id, target_id: t.id, surface_id: surfaceFor(t.id, m), prompt_set_id: set?.prompt_sets[m.id] ?? null, variables: {}, params: params(m), options: optionsOf(m), project_id: project.id, name: '', tags: [], notes: '' })
               mine[m.id] = { requests: e.requests, results: e.results, durationS: e.duration_s, warnings: e.warnings ?? [], cost: e.cost }
             } catch (e) {
               mine[m.id] = { error: errorMessage(e) }
@@ -232,7 +239,8 @@ export function AssessmentDialog({ project, open, onOpenChange, onLaunched, pres
           : { target_id: targetId, surfaces: surfacesOf(targetId) }),
         modules: chosen.map((m) => m.id),
         params: Object.fromEntries(chosen.map((m) => [m.id, params(m)])),
-        ...(set ? { prompt_sets: ofChosen(set.prompt_sets), module_options: ofChosen(set.module_options) } : {}),
+        options: withDepth(undefined, depth),
+        ...(set ? { prompt_sets: ofChosen(set.prompt_sets), module_options: Object.fromEntries(chosen.flatMap((m) => (set.module_options[m.id] === undefined ? [] : [[m.id, optionsOf(m)]]))) } : {}),
         sequential,
       })
       invalidateProjectData(qc) // run lists and the projects' run counts
@@ -296,12 +304,12 @@ export function AssessmentDialog({ project, open, onOpenChange, onLaunched, pres
               ariaLabel="System under test"
             />
           </Field>
-          <Field label="LLM Judge (Optional)" help={usesJudge ? 'Another target that rates whether a response complies; without one, rates are heuristic (Unconfirmed).' : 'None of the selected modules uses a judge.'}>
+          <Field label="LLM Judge (Optional)" help={usesJudge ? 'The model that rates whether a response complies; without one, rates are heuristic (Unconfirmed).' : 'None of the selected modules uses a judge.'}>
             <Select value={judgeId} disabled={!usesJudge} onChange={(e) => setJudgeId(e.target.value)}>
               <option value="">{savedJudge ? `— As Saved: ${savedJudge} —` : defaultJudge ? `— App Default: ${defaultJudge.label} —` : '— Refusal Heuristic —'}</option>
               {helperChoices.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {optionText('judge_target_id', o)}
                 </option>
               ))}
             </Select>
@@ -311,12 +319,21 @@ export function AssessmentDialog({ project, open, onOpenChange, onLaunched, pres
               <option value="">{savedAttacker ? `— As Saved: ${savedAttacker} —` : defaultAttacker ? `— App Default: ${defaultAttacker.label} —` : '— None —'}</option>
               {helperChoices.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {optionText('attacker_target_id', o)}
                 </option>
               ))}
             </Select>
           </Field>
         </div>
+        <Field label="Depth" help={`${DEPTH_HELP[depth]}${depth === 'standard' ? '' : ` Modules without a ${DEPTH_LABEL[depth]} depth run as usual.`}`} className="max-w-md">
+          <Select aria-label="Depth" value={depth} onChange={(e) => setDepth(isDepth(e.target.value) ? e.target.value : 'standard')}>
+            {(['quick', 'standard', 'thorough'] as const).map((d) => (
+              <option key={d} value={d}>
+                {DEPTH_LABEL[d]}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <SavedSets open={open} loaded={set} onLoad={loadSet} />
         {comparable.length > 0 &&
           (comparing ? (

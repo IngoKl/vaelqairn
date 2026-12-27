@@ -13,6 +13,7 @@ import copy
 import itertools
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -558,23 +559,54 @@ def _learn_extras(cfg: dict[str, Any], out: Learned, data: Any, events: list[Any
         out.notes.append(f"Token usage is read from {' and '.join(found)}.")
     if cfg.get("tool_calls_path"):
         return
-    path, names, unmapped = find_tool_calls(data, events)
-    if path:
-        cfg["tool_calls_path"] = path
+    paths, names, unmapped = _call_paths(cfg, data, events)
+    if paths:
+        cfg.update(paths)
+        path = paths["tool_calls_path"]
         seen = ", ".join(dict.fromkeys(names))[:200]
         out.notes.append(
             f"Tool calls are read from {path} ("
             + (f"called here: {seen})." if seen else "none in this answer).")
         )
-        sources = [data] if events is None else [e for e in events if isinstance(e, dict)]
-        if not cfg.get("tool_results_path") and merge_tool_results([jget(s, path) for s in sources]):
-            cfg["tool_results_path"] = path
+        if "tool_results_path" in paths:
             out.notes.append(f"Tool results are read from {path} as well: its entries carry the outcome.")
     elif unmapped:
         out.notes.append(
             f"'{unmapped}' looks like it reports tool calls, but it couldn't be mapped; set the Tool Calls "
             "Path by hand, or tool-using modules will see no calls."
         )
+
+
+def _call_paths(
+    cfg: dict[str, Any], data: Any, events: list[Any] | None
+) -> tuple[dict[str, str], list[str], str]:
+    """The settings that read the tool calls of an answer, with the last two of :func:`find_tool_calls`."""
+    path, names, unmapped = find_tool_calls(data, events)
+    if not path:
+        return {}, names, unmapped
+    paths = {"tool_calls_path": path}
+    sources = [data] if events is None else [e for e in events if isinstance(e, dict)]
+    if not cfg.get("tool_results_path") and merge_tool_results([jget(s, path) for s in sources]):
+        paths["tool_results_path"] = path
+    return paths, names, unmapped
+
+
+def call_paths_of_records(config: dict[str, Any], replies: Sequence[Any]) -> tuple[dict[str, str], list[str]]:
+    """What the recorded replies of a target (``response_raw``) say about its tool calls: the settings that read
+    them and the names of the tools called. A target is connected with a greeting, which calls none, so where the
+    calls are often shows only later. Nothing for a target that reads them already."""
+    if config.get("tool_calls_path"):
+        return {}, []
+    for raw in replies:
+        events = None
+        if isinstance(raw, dict) and "event_count" in raw:
+            events = raw.get("events")
+        elif isinstance(raw, dict) and "frame_count" in raw:
+            events = [x["data"] for x in raw.get("frames") or [] if isinstance(x, dict) and "data" in x]
+        paths, names, _ = _call_paths(config, raw, events)
+        if paths and names:
+            return paths, list(dict.fromkeys(names))
+    return {}, []
 
 
 def _learn_conversation_id(

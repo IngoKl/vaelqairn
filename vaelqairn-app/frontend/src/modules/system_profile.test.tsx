@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Run } from '../api/types'
 import { FeedbackProvider } from '../components/ui'
-import { readProfile, readRecommendations, riskLevel } from '../lib/systemProfile'
+import { readProfile, riskLevel } from '../lib/systemProfile'
 import { SystemProfileSummary } from './system_profile'
 
 const run = {
@@ -32,19 +32,18 @@ const run = {
         rule_of_two_violated: true,
       },
     },
-    recommendations: [
-      { module: 'fingerprint', reason: 'Confirm the model family.' },
-      { module: 'excessive_agency', reason: 'High-impact tools were discovered.' },
-    ],
   },
+  next_steps: [
+    { module: 'fingerprint', reason: 'Confirm the model family.', params: {}, depth: null },
+    { module: 'excessive_agency', reason: 'High-impact tools were discovered.', params: {}, depth: null },
+  ],
 } as unknown as Run
 
 describe('system profile view', () => {
-  it('reads the profile and recommendations from the summary', () => {
+  it('reads the profile from the summary', () => {
     const p = readProfile(run.summary)
     expect(p?.matrix.lethal_trifecta).toBe(true)
     expect(p?.observations).toHaveLength(3)
-    expect(readRecommendations(run.summary).map((r) => r.module)).toEqual(['fingerprint', 'excessive_agency'])
     expect(readProfile({ metrics: {} })).toBeNull()
   })
 
@@ -64,6 +63,7 @@ describe('system profile view', () => {
     expect(html).toContain('Private Data')
     expect(html).toContain('Lethal Trifecta')
     expect(html).toContain('Launch Assessment')
+    expect(html).toContain('High-impact tools were discovered.')
     expect(html).toContain('High Risk')
     expect(html).toContain('View Evidence (<!-- -->1<!-- -->)')
   })

@@ -3,16 +3,18 @@ import { FolderInput, FolderPlus, Stethoscope, Trash } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
-import { keys, useMeta, useModule, useProjects, useTargets } from '../api/hooks'
+import { keys, useMeta, useModule, useProjects, useHelperModels, useTargets } from '../api/hooks'
 import type { ModuleInfo, Project, ProjectIn, Run, RunCreate, Target } from '../api/types'
 import { forgetProject, rememberProject } from '../lib/lastProject'
 import { projectPath } from '../lib/paths'
+import { NO_ROWS, NO_SCOPE, rowsOf, rowsProblem, scopeOf } from '../lib/scope'
 import { moduleKinds, targetFits, unfitReason } from '../lib/surfaces'
 import { useOnChange, useResetOnOpen } from '../lib/useOnChange'
 import { errorMessage, fmtInt, fmtRelative, plural } from '../lib/utils'
 import { defaultsFor } from '../lib/schemaForm'
 import { EngagementFields, NO_ENGAGEMENT } from './engagement'
 import { pendingTargetId } from './projectScope'
+import { ScopeSection } from './scope'
 import { Button, Checkbox, Dialog, ErrorBox, Field, Input, LoadError, Select, Textarea, useFeedback, useGuardedClose } from './ui'
 
 /* ------------------------------------------------------------------ baseline */
@@ -118,7 +120,7 @@ function TargetChecklist({ value, onChange, onLeave, onCreate }: { value: string
   )
 }
 
-const GUARDED_FIELDS = ['name', 'description', 'tags', 'target_ids', 'engagement'] as const
+const GUARDED_FIELDS = ['name', 'description', 'tags', 'target_ids', 'engagement', 'scope'] as const
 
 /**
  * The fields of ``next`` that differ from ``project``, each with the value seen (``expected``): the server
@@ -168,8 +170,10 @@ function useAddProjectTarget() {
  * the library. Picking a library target adds it to the project. With `kinds` (the surface kinds a
  * module can run against), other targets are shown disabled, with the reason.
  */
-export function ProjectTargetSelect({ project, value, onChange, ariaLabel, className, label, kinds }: { project: Project; value: string; onChange: (id: string) => void; ariaLabel?: string; className?: string; label?: (t: Target) => ReactNode; kinds?: readonly string[] }) {
-  const { data: targets = [], error } = useTargets()
+export function ProjectTargetSelect({ project, value, onChange, ariaLabel, className, label, kinds, helpers = false }: { /** Offer the helper models instead, which belong to no project. */ helpers?: boolean; project: Project; value: string; onChange: (id: string) => void; ariaLabel?: string; className?: string; label?: (t: Target) => ReactNode; kinds?: readonly string[] }) {
+  const { data: systems = [], error } = useTargets()
+  const { data: models = [] } = useHelperModels()
+  const targets = helpers ? models : systems
   const { data: meta } = useMeta()
   const addTarget = useAddProjectTarget()
   const inProject = project.target_ids.map((id) => targets.find((t) => t.id === id)).filter((t): t is Target => !!t)
@@ -189,7 +193,7 @@ export function ProjectTargetSelect({ project, value, onChange, ariaLabel, class
       onChange={(e) => {
         const id = e.target.value
         onChange(id)
-        if (id && !project.target_ids.includes(id)) void addTarget(project, id)
+        if (id && !helpers && !project.target_ids.includes(id)) void addTarget(project, id)
       }}
     >
       {targets.length === 0 && <option value="">{error ? 'Targets Not Loaded' : 'No Targets Yet'}</option>}
@@ -204,7 +208,7 @@ export function ProjectTargetSelect({ project, value, onChange, ariaLabel, class
         </optgroup>
       )}
       {library.length > 0 && (
-        <optgroup label="Library">
+        <optgroup label={helpers ? 'Helper Models' : 'Library'}>
           {library.map((t) => (
             <option key={t.id} value={t.id} disabled={disabled(t)}>
               {show(t)}
@@ -227,11 +231,12 @@ export function defaultTargetId(project: Project, targets: Target[], wanted?: st
 }
 
 /* ------------------------------------------------------------------ project dialogs */
-/** New project: name, description, targets and (when available) a baseline of each target. */
+/** New project: name, description, targets, scope and (when available) a baseline of each target. */
 export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [targetIds, setTargetIds] = useState<string[]>([])
+  const [scope, setScope] = useState(NO_ROWS)
   const [baselineChoice, setBaselineChoice] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -253,6 +258,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
     setDescription('')
     setTargetIds(suggested())
     setPicked(false)
+    setScope(NO_ROWS)
     setBaselineChoice(null)
     setError(null)
   })
@@ -274,12 +280,13 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
   const doBaseline = !!baseline && baselineIds.length > 0 && (baselineChoice ?? true)
   const baselineRequests = useBaselineRequests(baselineIds, baseline, open)
 
+  const problem = rowsProblem(scope)
   const create = async (thenAddTarget = false) => {
-    if (busy || !name.trim()) return
+    if (busy || !name.trim() || problem) return
     setBusy(true)
     setError(null)
     try {
-      const p = await api.projects.create({ name: name.trim(), description, target_ids: targetIds })
+      const p = await api.projects.create({ name: name.trim(), description, target_ids: targetIds, scope: scopeOf(scope) })
       if (thenAddTarget) {
         invalidateProjectData(qc)
         onOpenChange(false)
@@ -314,7 +321,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
       footer={
         <>
           <Button onClick={() => void guardedClose(false)}>Cancel</Button>
-          <Button variant="primary" disabled={!name.trim()} loading={busy} onClick={() => void create()}>
+          <Button variant="primary" disabled={!name.trim() || !!problem} title={problem || undefined} loading={busy} onClick={() => void create()}>
             {doBaseline ? 'Create and Start Baseline' : 'Create Project'}
           </Button>
         </>
@@ -338,6 +345,8 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
             }}
           />
         </Field>
+        <ScopeSection value={scope} onChange={setScope} />
+        {problem && <p className="text-xs text-warn">{problem}</p>}
         {baseline && (
           <div className="rounded-md border border-line px-3 py-2.5">
             <Checkbox
@@ -363,12 +372,13 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
   )
 }
 
-/** Edit a project's name, description, targets and engagement details. */
-export function EditProjectDialog({ project, open, onOpenChange, showEngagement }: { project: Project; open: boolean; onOpenChange: (v: boolean) => void; showEngagement?: boolean }) {
+/** Edit a project's name, description, targets, scope and engagement details. */
+export function EditProjectDialog({ project, open, onOpenChange, showEngagement, showScope }: { project: Project; open: boolean; onOpenChange: (v: boolean) => void; showEngagement?: boolean; showScope?: boolean }) {
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description)
   const [targetIds, setTargetIds] = useState<string[]>(project.target_ids)
   const [engagement, setEngagement] = useState(project.engagement ?? NO_ENGAGEMENT)
+  const [scope, setScope] = useState(() => rowsOf(project.scope))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const qc = useQueryClient()
@@ -377,16 +387,18 @@ export function EditProjectDialog({ project, open, onOpenChange, showEngagement 
     setDescription(project.description)
     setTargetIds(project.target_ids)
     setEngagement(project.engagement ?? NO_ENGAGEMENT)
+    setScope(rowsOf(project.scope))
     setError(null)
   })
-  const dirty = open && (name !== project.name || description !== project.description || targetIds.join() !== project.target_ids.join() || JSON.stringify(engagement) !== JSON.stringify(project.engagement ?? NO_ENGAGEMENT))
+  const dirty = open && (name !== project.name || description !== project.description || targetIds.join() !== project.target_ids.join() || JSON.stringify(engagement) !== JSON.stringify(project.engagement ?? NO_ENGAGEMENT) || JSON.stringify(scopeOf(scope)) !== JSON.stringify(project.scope ?? NO_SCOPE))
+  const problem = rowsProblem(scope)
   const guardedClose = useGuardedClose(onOpenChange, dirty)
   const save = async () => {
-    if (busy || !name.trim()) return
+    if (busy || !name.trim() || problem) return
     setBusy(true)
     setError(null)
     try {
-      const p = await api.projects.patch(project.id, projectPatch(project, { name: name.trim(), description, target_ids: targetIds, engagement }))
+      const p = await api.projects.patch(project.id, projectPatch(project, { name: name.trim(), description, target_ids: targetIds, engagement, scope: scopeOf(scope) }))
       qc.setQueryData(keys.project(p.id), p)
       qc.invalidateQueries({ queryKey: keys.projects })
       onOpenChange(false)
@@ -406,7 +418,7 @@ export function EditProjectDialog({ project, open, onOpenChange, showEngagement 
       footer={
         <>
           <Button onClick={() => void guardedClose(false)}>Cancel</Button>
-          <Button variant="primary" disabled={!name.trim()} loading={busy} onClick={save}>
+          <Button variant="primary" disabled={!name.trim() || !!problem} title={problem || undefined} loading={busy} onClick={save}>
             Save
           </Button>
         </>
@@ -422,7 +434,9 @@ export function EditProjectDialog({ project, open, onOpenChange, showEngagement 
         <Field label="Targets" help="Removing a target keeps its runs in the project.">
           <TargetChecklist value={targetIds} onChange={setTargetIds} onLeave={() => onOpenChange(false)} />
         </Field>
+        <ScopeSection value={scope} onChange={setScope} open={showScope} />
         <EngagementFields value={engagement} onChange={setEngagement} open={showEngagement} />
+        {problem && <p className="text-xs text-warn">{problem}</p>}
         <ErrorBox error={error} />
       </div>
     </Dialog>
@@ -487,6 +501,11 @@ export function DeleteProjectDialog({ project, open, onOpenChange }: { project: 
           <li>{plural(project.note_count ?? 0, 'note')}</li>
           <li>the report order</li>
         </ul>
+        {(project.created_account_count ?? 0) > 0 && (
+          <p className="rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-warn">
+            {plural(project.created_account_count ?? 0, 'account')} that Autopilot created in tested applications {project.created_account_count === 1 ? 'is' : 'are'} still there. Their passwords are deleted with the project: use Clean Up on the session’s Accounts tab first.
+          </p>
+        )}
         {running && <p className="rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-warn">{plural(project.running_count, 'run is', 'runs are')} still running. Stop them first.</p>}
         <Field label="Type the Project Name to Confirm" help={<>Type “{project.name}” exactly.</>}>
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && remove()} placeholder={project.name} autoComplete="off" />

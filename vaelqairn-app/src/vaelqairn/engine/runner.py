@@ -15,7 +15,7 @@ import httpx
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vaelqairn import __version__, canaries, detection, registry
+from vaelqairn import __version__, canaries, detection, notifications, registry
 from vaelqairn.analysis.agreement import agreement_summary
 from vaelqairn.analysis.embeddings import EmbeddingError, embed_texts
 from vaelqairn.analysis.outcomes import answered_requests, result_status
@@ -25,6 +25,7 @@ from vaelqairn.channels import target_channels
 from vaelqairn.connectors.base import Connector
 from vaelqairn.connectors.http import HttpFactory
 from vaelqairn.connectors.inline_files import discount_refused_files
+from vaelqairn.conversations import ONE_BY_ONE, SHARED, SHARED_WARNING
 from vaelqairn.costs import PRICE_FIELDS, price_of
 from vaelqairn.db import SQL_CHUNK, Database, rowcount
 from vaelqairn.detection import signatures_of
@@ -37,8 +38,11 @@ from vaelqairn.engine.launch import (
     cases_for,
     check_helper_targets,
     check_param_names,
+    identity_of,
+    load_ref,
+    tested_refs,
 )
-from vaelqairn.engine.limiter import PacingPool, SurfaceActivity, SurfaceUse
+from vaelqairn.engine.limiter import PacingPool, SurfaceActivity, SurfaceUse, Turns
 from vaelqairn.engine.replay import execute_replay, replay_summary
 from vaelqairn.models import (
     ACTIVE_STATUSES,
@@ -53,7 +57,9 @@ from vaelqairn.models import (
     Target,
 )
 from vaelqairn.modules.base import AuxSessions, EvalModule, PostContext, Recorder, RunContext, RunServices
+from vaelqairn.project_scope import scope_limit
 from vaelqairn.schemas import ResolvedOptions, TargetDefaults
+from vaelqairn.scope import Scope
 from vaelqairn.secrets import (
     connector_secrets,
     env_secret_values,
@@ -158,6 +164,14 @@ def with_shared_note(summary: dict[str, Any], module: str, params: dict[str, Any
     if module in TIMING_MODULES and others:
         warnings = [w for w in summary.get("warnings") or [] if not str(w).startswith("Shared system:")]
         summary["warnings"] = [shared_note([str(o.get("name")) for o in others]), *warnings]
+    return summary
+
+
+def with_conversation_note(summary: dict[str, Any], params: dict[str, Any] | None) -> dict[str, Any]:
+    """``summary`` with a warning first when every conversation of the run went into one history."""
+    if ((params or {}).get("resolved") or {}).get("conversations") == SHARED:
+        rest = [w for w in summary.get("warnings") or [] if w != SHARED_WARNING]
+        summary["warnings"] = [SHARED_WARNING, *rest]
     return summary
 
 
@@ -404,6 +418,8 @@ class RunManager:
         self.pacing = PacingPool()
         #: Who uses which surface right now, to record runs that overlapped on one system.
         self.activity = SurfaceActivity()
+        #: Systems that take one run at a time, as their conversations share state.
+        self.turns = Turns()
         self.tasks: dict[str, asyncio.Task[None]] = {}
         self.logs: dict[str, deque[dict[str, Any]]] = defaultdict(lambda: deque(maxlen=MAX_LOG))
         #: The run task each queued run task waits for (see ``launch``).
@@ -414,6 +430,8 @@ class RunManager:
         self._stopping = False
         #: Background bookkeeping not tied to one run (``summarize_interrupted_later``).
         self._housekeeping: set[asyncio.Task[None]] = set()
+        #: Runs started together that have not ended yet, by the first one's id.
+        self._open_groups: dict[str, set[str]] = {}
         #: Active runs whose results changed by hand (verdicts) after their summary may have been built.
         self._stale: set[str] = set()
         #: Recomputes of a run read, summarise and store in turn, so the summary stored last was built
@@ -421,15 +439,39 @@ class RunManager:
         self._recompute_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 
     # --- public API --------------------------------------------------------------------------
-    def launch(self, run_id: str, *, after: str | None = None) -> None:
+    def launch(
+        self, run_id: str, *, after: str | None = None, quiet: bool = False, together: list[str] | None = None
+    ) -> None:
         """Start a run now, or (``after``) once that run has finished, so a sequence of runs
-        doesn't hit the same system in parallel. A queued run stays ``queued`` until it starts."""
+        doesn't hit the same system in parallel. A queued run stays ``queued`` until it starts. ``quiet``: no
+        notification when it ends; ``together``: the runs that get one between them."""
+        if together:
+            self._open_groups.setdefault(together[0], set(together))
         prev = self.tasks.get(after) if after else None
         task = asyncio.create_task(self._queued(run_id, prev), name=f"run-{run_id}")
         if prev is not None:
             self._before[task] = prev
         self.tasks[run_id] = task
         task.add_done_callback(lambda _t, rid=run_id: self.tasks.pop(rid, None))
+        if not quiet:
+            task.add_done_callback(lambda _t: self._ended(run_id, together))
+
+    def _ended(self, run_id: str, together: list[str] | None) -> None:
+        """Notify the user in the background: of the run, or of the group it was the last one of."""
+        if self._stopping:
+            return
+        if together:
+            left = self._open_groups.get(together[0], set())
+            left.discard(run_id)
+            if left:
+                return
+            self._open_groups.pop(together[0], None)
+            work = notifications.assessment_finished(self.db, together)
+        else:
+            work = notifications.run_finished(self.db, run_id)
+        task = asyncio.create_task(work, name=f"notify-{run_id}")
+        self._housekeeping.add(task)
+        task.add_done_callback(self._housekeeping.discard)
 
     def is_active(self, run_id: str) -> bool:
         return run_id in self.tasks
@@ -546,7 +588,7 @@ class RunManager:
             target = await s.get(Target, tid)
         surface = ref_surface(target, sid) if target is not None else None
         if target is None or surface is None:
-            raise RuntimeError("Embedding target not found")
+            raise RuntimeError("Embeddings endpoint not found")
         config = dict(surface.config or {})
         # As for every other connection: an unset ${ENV:NAME} must not become an empty API key.
         if missing := missing_env(config):
@@ -571,6 +613,7 @@ class RunManager:
         *,
         main: ConnectorSession | None = None,
         options: ResolvedOptions | None = None,
+        scope: Scope | None = None,
     ) -> ConnectorSession:
         """A session on another target (judge, observer), paced by that target's defaults. The reference
         is ``"<target id>[/<surface id>][#second]"``: a surface other than the primary, and/or logged in
@@ -578,7 +621,7 @@ class RunManager:
 
         ``main`` (with the run's ``options``): a session on the run's own target (its second account, an
         observer on it) takes the run's timeout and retries and shares the run session's rate limit,
-        concurrency cap, request cap and failure breaker."""
+        concurrency cap, request cap and failure breaker. ``scope``: the project's, for a system under test."""
         tid, sid, account = parse_ref(target_id)
         async with self.db.session() as s:
             target = await s.get(Target, tid)
@@ -603,7 +646,9 @@ class RunManager:
             log=log,
             transport=self.transport,
             pacing=self.pacing_for(target, surface),
+            scope=scope,
         )
+        session.identity = identity_of(target, surface, account)
         if main is not None:
             session.share_limits(main)
             session.block_signatures = main.block_signatures  # the same system's input filter
@@ -613,8 +658,12 @@ class RunManager:
         return session
 
     def pacing_for(self, target: Target | None, surface: Surface) -> tuple[PacingPool, str] | None:
-        """The shared pacing of a surface of a target (``ConnectorSession(pacing=...)``)."""
-        return (self.pacing, f"{target.id}/{surface.id}") if target is not None else None
+        """The shared pacing of a surface of a target (``ConnectorSession(pacing=...)``). Targets of one
+        application are one system with one limit, whichever of them a request goes to."""
+        if target is None:
+            return None
+        application = (target.application or "").strip().casefold()
+        return self.pacing, f"application {application}" if application else f"{target.id}/{surface.id}"
 
     async def recompute(self, run_id: str, params_override: dict[str, Any] | None = None) -> dict[str, Any]:
         """Post-process and summarise a finished run again, optionally with changed module parameters."""
@@ -645,7 +694,7 @@ class RunManager:
             stored = (run.params or {}).get("module", {})
             module_params = {**stored, **(params_override or {})}
             params = module_cls.Params.model_validate(module_params)
-            # A changed helper target is checked as at launch; an unchanged one may have been deleted since.
+            # A changed helper model is checked as at launch; an unchanged one may have been deleted since.
             changed = {k for k, v in (params_override or {}).items() if stored.get(k) != v}
             await check_helper_targets(s, module_cls, params, module_params, only=changed)
         return module_cls(), params
@@ -732,17 +781,47 @@ class RunManager:
     async def _queued(self, run_id: str, prev: asyncio.Task[None] | None) -> None:
         # Wait for the whole chain ahead: when the run just ahead was cancelled before it started,
         # the one ahead of it may still be running, and this run must not start next to it.
-        while prev is not None:
-            try:
+        try:
+            while prev is not None:
                 await asyncio.shield(asyncio.gather(prev, return_exceptions=True))
-            except asyncio.CancelledError:
-                # Like any cancelled run: a final status, its event, and out of the project's report.
-                await asyncio.shield(
-                    self._end_if_active(run_id, *self._cancelled("Cancelled before it started"))
-                )
-                raise
-            prev = self._before.get(prev)
-        await self._execute(run_id)
+                prev = self._before.get(prev)
+            name, keys = await self._turn_of(run_id)
+            async with self.turns.take(
+                keys,
+                name,
+                lambda holder: self.log(
+                    run_id,
+                    f"Waiting for “{holder}”: the system does not keep conversations apart, so runs take turns",
+                ),
+            ):
+                await self._execute(run_id)
+        except asyncio.CancelledError:
+            # Like any cancelled run: a final status, its event, and out of the project's report.
+            await asyncio.shield(self._end_if_active(run_id, *self._cancelled("Cancelled before it started")))
+            self.logs.pop(run_id, None)
+            raise
+
+    async def _turn_of(self, run_id: str) -> tuple[str, list[str]]:
+        """The run's name and the systems it needs to itself: those it talks to (its own, an observer's, a
+        helper's) that don't keep conversations apart."""
+        async with self.db.session() as s:
+            run = await s.get(Run, run_id)
+            if run is None or not run.target_id:
+                return "", []
+            refs = [f"{run.target_id}/{run.surface_id or ''}"]
+            module_params = (run.params or {}).get("module") or {}
+            refs += [
+                v for k, v in module_params.items() if k.endswith("target_id") and isinstance(v, str) and v
+            ]
+            keys = []
+            for ref in refs:
+                target, surface = await load_ref(s, ref)
+                if target is None or surface is None:
+                    continue
+                handling = surface.effective_defaults(target.defaults).get("conversations")
+                if handling in ONE_BY_ONE and (pacing := self.pacing_for(target, surface)):
+                    keys.append(pacing[1])
+            return run.name, keys
 
     async def _execute(self, run_id: str) -> None:
         """Run it and always leave a final status behind (never a run stuck in "running")."""
@@ -788,6 +867,7 @@ class RunManager:
             summary["log"] = log_entries
         summary = with_partial_note(summary, status, done, planned)
         summary = with_shared_note(summary, module_id, run_params)
+        summary = with_conversation_note(summary, run_params)
         async with self.db.write() as s:
             await s.execute(update(Run).where(Run.id == run_id).values(summary=jsonable(summary)))
         self.hub.publish(run_id, {"type": "summary"})
@@ -800,6 +880,7 @@ class RunManager:
             target = await s.get(Target, run.target_id) if run.target_id else None
             run_snapshot = run_dict(run)
             prompt_set = run.prompt_snapshot
+            limit = await scope_limit(s, run.project_id)
         await self._set(run_id, status="running", started_at=now_iso())
 
         status, error = "completed", None
@@ -819,8 +900,14 @@ class RunManager:
         async def open_aux(ref: str) -> ConnectorSession:
             # The run's own target (its second account, an observer on it) shares the run's limits.
             own = target is not None and session is not None and parse_ref(ref)[0] == target.id
+            others = tested_refs(params) if params is not None else []
+            tested = own or parse_ref(ref)[0] in {parse_ref(o)[0] for o in others}
             aux_session = await self.open_aux_session(
-                ref, lambda m: self.log(run_id, m), main=session if own else None, options=options
+                ref,
+                lambda m: self.log(run_id, m),
+                main=session if own else None,
+                options=options,
+                scope=limit if tested else None,
             )
             use_surface(aux_session.surface_key)
             if session is not None and not own:
@@ -832,6 +919,8 @@ class RunManager:
             surface = _live_surface(target, run.surface_id)
             module_cls = registry.get_module(run_snapshot["module"])
             module = module_cls()
+            if module.tests_helper:
+                limit = None
             params = module_cls.Params.model_validate(run_snapshot["params"].get("module") or {})
             options = ResolvedOptions.model_validate(run_snapshot["params"]["resolved"])
             connector = build_connector(surface, options.timeout_s, options.reasoning_effort)
@@ -851,7 +940,10 @@ class RunManager:
                 retry_on_timeout=options.retry_on_timeout,
                 block_signatures=signatures_of(target.defaults if target is not None else None),
                 pacing=self.pacing_for(target, surface),
+                scope=limit,
             )
+            if target is not None:
+                session.identity = identity_of(target, surface)
             use_surface(session.surface_key)
             info = await session.system_info()
             await self._set(run_id, system_info=info)
@@ -877,6 +969,7 @@ class RunManager:
                         timeout=connector.timeout_s,
                         transport=self.transport,
                         proxy=connector.proxy_url,
+                        scope=limit,
                     ),
                     beacon=BeaconAccess(live_beacon_db, run_id=run_id, module=module.id),
                     live_channels=lambda: _live_channels(target),
@@ -982,6 +1075,8 @@ class RunManager:
         if shared:
             params = {**(params or {}), "shared_surface": shared}
             summary = with_shared_note(summary, module_id, params)
+        if summary:
+            summary = with_conversation_note(summary, params)
         if summary:  # a run that ended early says so: its rates would read like a complete run's
             summary = with_partial_note(summary, status, done, planned)
         final: dict[str, Any] = {
@@ -1059,7 +1154,9 @@ class RunManager:
         """The module's ``postprocess`` over the stored results; a failure is logged on the run."""
         results = await self.load_results(run_id)
         async with self.db.session() as s:
-            run_params = (await s.execute(select(Run.params).where(Run.id == run_id))).scalar_one_or_none()
+            run = await s.get(Run, run_id)
+            run_params = run.params if run else None
+            limit = await scope_limit(s, run.project_id) if run else None
         embedded: dict[str, UsageLedger] = {}
         from vaelqairn.beacon.access import BeaconAccess
         from vaelqairn.beacon.manager import live_beacon_db
@@ -1078,6 +1175,7 @@ class RunManager:
             # The run's snapshotted custom bypasses, as in its RunContext (also on a recompute).
             bypasses=BypassCatalog((run_params or {}).get("bypass_catalog") or []),
             beacon=BeaconAccess(live_beacon_db, run_id=run_id, module=module.id),
+            scope=limit,
         )
         try:
             await module.postprocess(ctx)

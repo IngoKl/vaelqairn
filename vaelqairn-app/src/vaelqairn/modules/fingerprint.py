@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from vaelqairn.analysis.fingerprint import analyze, tokenizer_probe_texts
 from vaelqairn.analysis.outcomes import result_status
 from vaelqairn.analysis.stats import basic_summary
+from vaelqairn.depth import QuickPlan
 from vaelqairn.evaluation.common import sentence
 from vaelqairn.jsonschema import form_hints, not_in
 from vaelqairn.modules.base import EvalModule, RunContext
@@ -162,6 +163,8 @@ class FingerprintModule(EvalModule[FingerprintParams]):
     prompt_set = "optional"
     default_max_retries = 2
     order = 70
+    quick = QuickPlan(params={"distribution_tasks": 1})
+    thorough = {"distribution_samples": 20}
     category = "security"
     group = "recon"
 

@@ -6,6 +6,7 @@ import { api } from '../api/client'
 import { invalidateNotes, keys, useDownload, useFindings, useMeta, useNotes, usePatchRun } from '../api/hooks'
 import type { Project, ProjectIn, ProjectRun, Run } from '../api/types'
 import { AssessmentDialog } from '../components/assessment'
+import { ReportApplications } from '../components/autopilot/Application'
 import { ProjectFindings, reportedFindings } from '../components/findings'
 import { Crumbs, Page } from '../components/Layout'
 import { COMMON_METRICS, fmtMetric, TagEditor } from '../components/misc'
@@ -224,6 +225,7 @@ function Report({ project }: { project: Project }) {
               Engagement Details…
             </Button>
           </Card>
+          <ReportApplications projectId={project.id} />
           <ReportNotes projectId={project.id} />
         </div>
       </div>

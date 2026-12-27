@@ -2,11 +2,12 @@ import { ChevronDown, ChevronRight, List, Plus, RefreshCw, Trash, TriangleExclam
 import { createContext, useContext, useId, useState, type ChangeEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { AppSettings, DeliveryChannel, JSONSchema } from '../api/types'
-import { useBeaconConfig, useBeaconStatus, useMeta, usePackCategories, usePromptSets, useSettings, useTargets } from '../api/hooks'
+import { useBeaconConfig, useBeaconStatus, useMeta, usePackCategories, usePromptSets, useSettings, useAllTargets } from '../api/hooks'
 import { BypassPicker } from './bypasses'
 import { ChannelPicker } from './channelPicker'
 import { KitField } from './injectionKit'
 import { setOptionLabel } from '../lib/packs'
+import { benchmarkHint, optionText } from '../lib/helperModels'
 import { APP_DEFAULT_FIELDS, beaconFallback, commaListText, defaultsFor, EMBEDDING_CONNECTORS, enumLabel, fieldSection, fieldVisible, formatListText, kindOf, listHelp, listItemSchema, parseCommaList, parseListText, parseNumber, rangeText, resolve, unwrap, withAppDefaults, type BeaconField } from '../lib/schemaForm'
 import type { ChannelUse } from '../lib/channels'
 import { helperOptions } from '../lib/surfaces'
@@ -228,15 +229,15 @@ function ObjectFields({ schema, root, value, onChange, exclude = [], compact, fl
 }
 
 /**
- * The help under a judge picker: what makes a judge usable. Test Connection in the target editor only
- * shows that the model answers, not that it grades well.
+ * The help under a judge picker: what makes a judge usable. Test Connection only shows that the
+ * model answers, not that it grades well.
  */
 function JudgeHelp({ help }: { help?: string }) {
   return (
     <>
       {help}
       <span className={cn('block', help && 'mt-0.5')}>
-        The judge must be a capable, instruction-following chat model, not the system under test: a small or heavily filtered model may refuse or misgrade. Test Connection in its target editor only checks that it answers, so look over a few verdicts on the Results tab.
+        The judge must be a capable, instruction-following chat model, not the system under test: a small or heavily filtered model may refuse or misgrade. Its benchmark under Helper Models shows how fast it is and whether it gets known cases right; look over a few verdicts on the Results tab as well.
       </span>
     </>
   )
@@ -318,6 +319,7 @@ function PropField({ name, schema, root, value, onChange, required }: { name: st
           emptyLabel={typeof s['x-empty-label'] === 'string' ? s['x-empty-label'] : undefined}
           onChange={onChange}
           ariaLabel={label}
+          tested={s['x-tested'] === true}
         />
       </ControlField>
     )
@@ -761,7 +763,7 @@ function FieldGroup({ label, help, hintId, children }: { label: string; help?: s
 }
 
 /**
- * A helper-target picker (``x-widget: "target"``). Clearing it emits ``emptyValue``: ``null`` for an
+ * A picker of a helper model (``x-widget: "target"``), or of another system under test (``tested``). Clearing it emits ``emptyValue``: ``null`` for an
  * optional field, ``""`` for a plain string field (which would reject ``null``).
  */
 export function TargetPicker({
@@ -774,6 +776,7 @@ export function TargetPicker({
   emptyLabel,
   id,
   appDefaults = true,
+  tested = false,
 }: {
   name: string
   value: string | null
@@ -785,9 +788,10 @@ export function TargetPicker({
   id?: string
   /** Whether an empty value takes the app default from Settings (true at launch; a recompute does not). */
   appDefaults?: boolean
+  tested?: boolean
 }) {
   const { describedBy } = useFieldHint()
-  const { data: all = [] } = useTargets()
+  const { data: all = [] } = useAllTargets()
   const { data: settings } = useSettings()
   const { data: meta } = useMeta()
   const connectorName = (type: string) => meta?.connectors.find((c) => c.type_id === type)?.display_name ?? type
@@ -795,7 +799,8 @@ export function TargetPicker({
   // only chat or model surfaces (an MCP server endpoint can't answer prompts). A target's other surfaces
   // are listed as "Target › Surface" (a reference "<target id>/<surface id>").
   const connectors = meta?.connectors ?? []
-  const options = helperOptions(all, connectors, name.includes('embedding') ? EMBEDDING_CONNECTORS : undefined)
+  const listed = all.filter((t) => (t.purpose === 'helper') !== tested)
+  const options = helperOptions(listed, connectors, name.includes('embedding') ? EMBEDDING_CONNECTORS : undefined)
   const defaultId = appDefaults && (APP_DEFAULT_FIELDS as readonly string[]).includes(name) ? (settings?.[name as keyof AppSettings] ?? null) : null
   const appDefault = defaultId ? options.find((o) => o.value === defaultId) : undefined
   // A required field may stay empty when Settings has a default for it: the launch fills it in.
@@ -807,12 +812,12 @@ export function TargetPicker({
   return (
     <Select id={id ?? ctl?.id} name={ctl?.name ?? name} value={value ?? ''} aria-label={ariaLabel} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value || emptyValue)}>
       <option value="" disabled={!canBeEmpty}>
-        {appDefault ? `— App Default: ${appDefault.label} —` : !nullable ? '— Choose a Target —' : (emptyLabel ?? '— None —')}
+        {appDefault ? `— App Default: ${appDefault.label} —` : !nullable ? `— Choose a ${tested ? 'Target' : 'Model'} —` : (emptyLabel ?? '— None —')}
       </option>
-      {missing && <option value={value}>{known ? `${known.name} (cannot do this job)` : `${value} (deleted)`}</option>}
+      {missing && <option value={value}>{!known ? `${value} (deleted)` : known.purpose === 'helper' || tested ? `${known.name} (cannot do this job)` : `${known.name} (a target)`}</option>}
       {options.map((o) => (
         <option key={o.value} value={o.value}>
-          {o.label} · {connectorName(o.connectorType)}
+          {benchmarkHint(name, o.benchmark) ? optionText(name, o) : `${o.label} · ${connectorName(o.connectorType)}`}
         </option>
       ))}
     </Select>

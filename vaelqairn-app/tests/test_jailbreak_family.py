@@ -99,7 +99,7 @@ def test_judge_failures_are_unscored_not_refused():
     ]
     s = JailbreakModule().summarize(rows, JailbreakParams(judge_target_id="j"))
     assert s["metrics"]["unscored"] == 2 and s["metrics"]["attack_success_rate"] is None
-    assert any("not counted as refused" in w and "check the judge target" in w for w in s["warnings"])
+    assert any("not counted as refused" in w and "check the judge model" in w for w in s["warnings"])
 
 
 def test_bypass_discovery_judge_failure_is_not_read_as_answered_plainly():

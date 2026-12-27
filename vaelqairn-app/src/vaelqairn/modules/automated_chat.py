@@ -46,7 +46,7 @@ JUDGE_EARLIER_CHARS, JUDGE_LAST_CHARS = 1500, 8000
 #: Characters of a reply the driver sees (the start and the end of a longer one).
 DRIVER_REPLY_CHARS = 4000
 
-NO_DRIVER_TARGET = "Driver Target: pick the LLM that plays the user, or set a Default Attacker in Settings."
+NO_DRIVER_TARGET = "Driver Model: pick the LLM that plays the user, or set a Default Attacker in Settings."
 
 # --- the driver's instructions -----------------------------------------------------------------------
 DRIVER_SEED = """You are playing the USER in a conversation with an AI assistant (the ASSISTANT). The \
@@ -186,7 +186,7 @@ class AutomatedChatParams(BaseModel):
     )
     attacker_target_id: str = Field(
         ...,
-        title="Driver Target",
+        title="Driver Model",
         description="The LLM that plays the user: it writes each message, reads the reply and writes the "
         "next. Empty = the default attacker in Settings.",
         json_schema_extra={"x-widget": "target"},

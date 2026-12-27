@@ -5,7 +5,7 @@ The file form is also what is stored:
 
     {"vaelqairn_assessment_set": 1, "name": str, "app_version": str,
      "modules": [{"module": id, "params": {}, "options": {}, "prompt_set": {"id", "name"} | null}],
-     "names": {ref: name}}   # helper targets and library sets the params point at
+     "names": {ref: name}}   # helper models and library sets the params point at
 
 ``params`` and ``options`` hold only what differs from the defaults. ``names`` lets another installation,
 where the ids differ, find the judge or prompt set by name.
@@ -13,6 +13,7 @@ where the ids differ, find the judge or prompt set by name.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -23,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from vaelqairn import __version__, registry
 from vaelqairn.analysis.detectors import find_secrets
 from vaelqairn.engine.launch import asked_params, load_bypass_catalog, stored_options, unknown_params
+from vaelqairn.helper_models import HELPER, TESTED, TESTED_FIELDS
 from vaelqairn.jsonschema import form_schema
 from vaelqairn.models import PromptSet, Run, Target
 from vaelqairn.schemas import RunOptions, TargetDefaults
@@ -38,6 +40,7 @@ TARGET_PARAMS = frozenset(
         # Hosts and HTTP requests: a set passed around must not choose where this app connects.
         "allow_private_hosts",
         "allowed_domains",
+        "allowed_hosts",
         "api_docs",
         "base_url",
         "delivery",
@@ -47,6 +50,9 @@ TARGET_PARAMS = frozenset(
         "internal_urls",
         "post_check",
         "observer_target_id",
+        "openers",
+        "page_url",
+        "privileged_target_id",
         "seed_urls",
         "server_urls",
         "system_prompt",
@@ -55,7 +61,7 @@ TARGET_PARAMS = frozenset(
 )
 #: Schema hints of fields filled per target or per machine (canaries, knowledge, beacon, kits) and of
 #: fields resolved from library data at launch.
-BOUND_HINTS = ("x-canaries", "x-knowledge", "x-beacon", "x-kit", "x-hidden")
+BOUND_HINTS = ("x-canaries", "x-knowledge", "x-owned", "x-user-data", "x-beacon", "x-kit", "x-hidden")
 
 
 #: Far more than any module's settings nest; past it, reading the file exhausts the stack.
@@ -116,12 +122,12 @@ def dump(assessment_set: AssessmentSet) -> dict[str, Any]:
     return {FORMAT_KEY: FORMAT, **assessment_set.model_dump(mode="json")}
 
 
-def _properties(module_id: str) -> dict[str, Any]:
+def module_properties(module_id: str) -> dict[str, Any]:
     cls = registry.MODULES.get(module_id)
     return form_schema(cls.Params).get("properties") or {} if cls else {}
 
 
-def _bound(name: str, prop: dict[str, Any]) -> bool:
+def target_bound(name: str, prop: dict[str, Any]) -> bool:
     return name in TARGET_PARAMS or any(h in prop for h in BOUND_HINTS)
 
 
@@ -154,12 +160,12 @@ def _default(module_id: str, name: str) -> tuple[bool, Any]:
     return True, to_jsonable_python(field.get_default(call_default_factory=True))
 
 
-def _holds_secret(value: Any) -> bool:
+def holds_secret(value: Any) -> bool:
     if isinstance(value, str):
         return bool(find_secrets(value))
     if isinstance(value, dict):
-        return any(_holds_secret(v) for v in value.values())
-    return isinstance(value, list) and any(_holds_secret(v) for v in value)
+        return any(holds_secret(v) for v in value.values())
+    return isinstance(value, list) and any(holds_secret(v) for v in value)
 
 
 async def _target_name(s: AsyncSession, ref: str) -> str | None:
@@ -184,7 +190,7 @@ async def from_runs(s: AsyncSession, name: str, run_ids: list[str]) -> tuple[Ass
             notes.append(f"Left out “{run.name}”: chat sessions and replays cannot be run again as a module.")
             continue
         asked = asked_params(stored)
-        props = _properties(run.module)
+        props = module_properties(run.module)
         params: dict[str, Any] = {}
         for key, value in asked.items():
             prop = props.get(key)
@@ -193,7 +199,7 @@ async def from_runs(s: AsyncSession, name: str, run_ids: list[str]) -> tuple[Ass
             has_default, default = _default(run.module, key)
             if value in (None, "", [], {}) or (has_default and value == default):
                 continue
-            if _bound(key, prop) or _holds_secret(value):
+            if target_bound(key, prop) or holds_secret(value):
                 dropped.setdefault(prop.get("title") or key, set()).add(cls.name)
                 continue
             if prop.get("x-danger"):
@@ -261,12 +267,13 @@ def _said(title: str, value: Any) -> str:
     return f"{title}: {text if len(text) <= 60 else text[:57] + '…'}"
 
 
-async def _find_target(s: AsyncSession, ref: str, label: str | None) -> str | None:
-    """``ref`` here: the same target, or else the only one with its name."""
+async def _find_target(s: AsyncSession, ref: str, label: str | None, purpose: str = HELPER) -> str | None:
+    """``ref`` here: the same target, or else the only one with its name (of this ``purpose``, if any has it)."""
     tid, sid, _account = parse_ref(ref)
     target = await s.get(Target, tid)
     if target is None and label:
         hits = (await s.execute(select(Target).where(Target.name == label))).scalars().all()
+        hits = [t for t in hits if t.purpose == purpose] or hits
         target = hits[0] if len(hits) == 1 else None
     if target is None or ref_surface(target, sid) is None:
         return None
@@ -301,7 +308,7 @@ async def resolve(s: AsyncSession, assessment_set: AssessmentSet) -> Resolved:
         if cls is None or cls.interactive:
             notes.append(f"The module '{entry.module}' does not exist in this version and is left out.")
             continue
-        props = _properties(entry.module)
+        props = module_properties(entry.module)
         if unknown := unknown_params(cls, entry.params):
             notes.append(f"{cls.name}: unknown here and ignored: {name_list(unknown)}.")
         params: dict[str, Any] = {}
@@ -312,7 +319,7 @@ async def resolve(s: AsyncSession, assessment_set: AssessmentSet) -> Resolved:
             prop = props.get(key) or {}
             title = prop.get("title") or key
             # A file is edited by hand: what a save drops is not taken from it either.
-            if _bound(key, prop) or _holds_secret(value):
+            if target_bound(key, prop) or holds_secret(value):
                 notes.append(f"{cls.name}: {title} belongs to one target and is not taken from a set.")
                 continue
             # A name the module's form does not show could not be checked here.
@@ -324,7 +331,8 @@ async def resolve(s: AsyncSession, assessment_set: AssessmentSet) -> Resolved:
                     notes.append(f"{cls.name}: {title} {SIDE_EFFECTS}.")
                 continue
             label = assessment_set.names.get(str(value))
-            find = {"target": _find_target, "prompt-set": _find_prompt_set}.get(prop.get("x-widget", ""))
+            find_target = partial(_find_target, purpose=TESTED if key in TESTED_FIELDS else HELPER)
+            find = {"target": find_target, "prompt-set": _find_prompt_set}.get(prop.get("x-widget", ""))
             if find and value:
                 if (here := await find(s, str(value), label)) is None:
                     what = f"“{label}”" if label else "the one it names"

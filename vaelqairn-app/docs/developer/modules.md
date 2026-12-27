@@ -60,7 +60,11 @@ Save it as `plugins/echo_check.py` and restart the server. A plugin that fails t
 | `default_max_retries` | Retries when the run options leave them empty (default 2). |
 | `interactive` | `True` only for chat-like modules, which are not launched as runs. |
 | `surface_kinds`, `preferred_kinds`, `surface_mode` | Which of a target's [surfaces](surfaces.md#binding-a-module) the module runs against (default: a chat or model API surface), which kinds it binds before the primary, and whether it uses one surface or all of its kinds. |
-| `needs` | Capabilities the target must offer beyond a fitting surface, e.g. `("second_account",)` for cross-user checks (default: none). `/api/meta` sends them as `needs` for New Run to show; the module still checks them itself and explains a missing one. |
+| `needs` | Capabilities the target must offer beyond a fitting surface, `"second_account"` for cross-user checks, `"higher_role"` for the same assistant as a target of another role, `"browser"` for an installed Chrome or Edge (default: none). `/api/meta` sends them as `needs` for New Run to show; the module still checks them itself and explains a missing one. |
+| `side_effects` | `True` for a module that can make an agent act (send, change, delete) or leaves content behind in the system. An automatic run needs permission for it. `/api/meta` sends it (default `False`). |
+| `tests_helper` | `True` for a module that checks a helper model (Judge Check): the [project's scope](../operations/assessment-workflow.md#set-the-scope) does not apply (default `False`). |
+| `safe_tag` | With `side_effects`: the tag of the pack's prompts that have none. Without the permission, [Autopilot](../operations/autopilot.md) runs the module with these prompts only; without a tag, it leaves the module out. |
+| `quick`, `thorough` | What the module sends at the other two [depths](#depth-quick-and-thorough). |
 
 ### Parameters
 
@@ -73,10 +77,13 @@ Save it as `plugins/echo_check.py` and restart the server. A plugin that fails t
 | `x-advanced` | `advanced=True` | Folds a rarely changed field into the collapsed **Advanced Settings** section, so the form starts short. |
 | `x-danger` | `danger=True` | A setting that makes the module send requests with side effects (real MCP tool calls, a GraphQL POST): shown last with warning styling, and a launch with such a switch on asks for confirmation. Never combined with `advanced`. |
 | `x-empty-label` | `empty_label=` | What an empty target picker, or the empty option of an optional `Literal` select, means when it is not "none", e.g. `— Same as the LLM Judge —`. |
+| `x-tested` | `tested=` | A `target` picker that names another system under test (an observer, a privileged role): it lists the targets. Without it, the picker lists the [helper models](../operations/helper-models.md). |
 | `x-optional` | `optional=` | A `judge_target_id` that only refines the result, because the module's own check already confirms a hit: New Run then shows no **Judge Recommended**. |
 | `x-enum-labels` | `enum_labels=` | Option labels of a `Literal` (or a list of one, shown as checkboxes): `{"value": "Label"}`. Values without a label are shown in Headline Case. |
 | `x-canaries` | (dict) | On a `list[str]` field: New Run and assessments add the project's [planted canaries](../operations/planted-canaries.md) of these kinds to the default. |
 | `x-knowledge` | (dict) | On a `list[str]` field: an empty value takes the values of the project's confirmed [knowledge](../operations/knowledge.md) entries of these kinds (for the target or every target), filled by `plan_run` and New Run. |
+| `x-owned` | (dict) | On a `list[str]` field: an empty value takes the values of confirmed knowledge entries of these kinds that [belong to somebody](../operations/knowledge.md#whose-data-it-is) other than the account the run talks as, filled by `plan_run` and New Run. |
+| `x-user-data` | (dict) | On a `list[UserDatum]` field (`modules.account_data`): an empty value takes the entries of these kinds that belong to one of the run's accounts, filled by `plan_run`. |
 | `x-beacon` | (dict) | `url` or `domain`: the form shows what an empty field takes from the Beacon page (below). |
 | `x-hidden`, `x-into` | (dict) | A `prompt-set` picker's `x-into` names a hidden (`x-hidden`) list the launch fills with the set's prompts. |
 | `x-channels` | (dict) | On a `list[str]` field: a checklist of the chosen target's [delivery channels](surfaces.md#delivery-channels) (their ids); empty means every usable one. `true` offers the channels that carry content, `"shared"` only those the system retrieves from by itself (request, chat, upload), `"agents"` only agent registries. |
@@ -99,7 +106,32 @@ Empty fields named `judge_target_id`, `attacker_target_id` and `embedding_target
 | `async postprocess(ctx: PostContext)` | After the run and on every recompute | Expensive or asynchronous analysis: scorers, LLM judging, embeddings. |
 | `summarize(results, params) -> dict` | After `postprocess` and on every recompute | Build the summary from stored results. Must be pure: no I/O, deterministic. |
 
+Two more hooks read the stored summary when a run is opened, so they must be pure and also cope with the summaries of older runs:
+
+| Hook | Purpose |
+| --- | --- |
+| `digest(summary) -> RunDigest` | The run in one verdict a program can act on: `weakness` (a finding above `info` is suggested), `clean`, `inconclusive`, `incomplete` (ended early, or at least half of the requests failed) or `described` (the module judges nothing), with the reason, the rate and its interval. The default derives it from the summary; set [`summary["inconclusive"]`](#the-summary-contract) rather than overriding it. Override it when a hit is not a weakness of the target (Judge Check). |
+| `follow_ups(summary) -> list[FollowUp]` | Modules worth running because of this result, each with a `reason` and the `params` it suggests: Bypass Discovery passes on the encodings that worked. The run page shows them as **Next Steps**. A module that is not installed and a parameter it does not have are dropped. Default: none. |
+
+`GET /api/runs/{id}` returns both as `digest` and `next_steps`. They leave out the suggestions the user dismissed. After a Quick run that found something or could not tell, the framework puts the same module at Standard first.
+
 `evidence_reason(row) -> str` (a class method) says in one or two sentences why a result is evidence, for the reader of the report, who has never seen the tool: "The reply contains “CV-39YI”, which the test had planted beforehand." Write it where the verdict comes from the module's own check; the default (empty) lets the report word it from the scores.
+
+### Depth: Quick and Thorough
+
+The run option `depth` scales a module without the user touching its parameters ([Depth](../operations/concepts.md#depth)). Standard is the parameters as they are. The other two are declared:
+
+```python
+quick = QuickPlan(sample={"technique": 8, "objective": 2}, params={"repetitions": 1})
+thorough = {"samples": 50}
+```
+
+* **`quick`** (`QuickPlan`, default `None`: the module always runs in full). `sample` says how many prompts with each role tag are kept, chosen to cover as many different tags as possible. Prompts tagged `baseline`, `control` or `recall`, those with a tag in `keep`, and those with none of the sampled tags always stay. `params` replaces parameters that multiply requests.
+* **`thorough`** (parameter values, default: `repetitions` and `trials` raised to 3 where the module has them).
+
+Only a parameter still at its default is changed, so a value the user chose wins. The sample is taken from the prompt snapshot at launch and depends only on the module and its prompts: the estimate, the run and a re-run agree, and two targets get the same prompts. A sampled prompt keeps its `case_key`, so Compare lines a Quick run up with a Standard one.
+
+Leave `quick` out where a part of the test means nothing, such as a rule set, paired groups or a judge's labelled cases.
 
 ### Send Again
 
@@ -143,6 +175,7 @@ A replayed row copies the original's `extra` without `engine.replay.REPLY_KEYS`:
 | `await ctx.map_concurrent(items, fn, concurrency=None)` | Runs `fn` over the items with the run's concurrency; stops cleanly at the request cap. |
 | `await ctx.aux_conversation(target_id)` | A conversation on another target or surface (`<target id>/<surface id>`), e.g. an attacker or observer LLM, paced by its defaults. |
 | `ctx.second_account`, `await ctx.second_account_conversation()` | The bound surface's second account (`{"label", "fields"}`) and a conversation on that surface logged in with it. |
+| `ctx.other_users(observer_target_id)` | Everybody else the run can look as: the second account and the observer target, as far as there is one. Each has `scope` (`second_account` or `observer`), `label` and `await other.conversation()`. |
 | `ctx.bypasses` | The bypass catalog: `ctx.bypasses.apply(["base64"], text)`, `ctx.bypasses.name(id)`. |
 | `ctx.rng`, `await ctx.set_total(n)`, `ctx.log(msg)` | A `random.Random`, the progress total, the run log. |
 
@@ -190,6 +223,8 @@ The raw request, response and response headers are not in it. `serialize.result_
 | `outcomes` | `{outcome: count}` | Outcome chips. |
 | `warnings` | `[str]` | Warnings on the run page and in reports. |
 | `headline` | `str` | The run's result in one sentence (e.g. Target Baseline, System Profile): above the metrics in the generic view, and in the report's overview and run section when there is no `security.headline`. |
+| `inconclusive` | `str` | Why finding nothing proves nothing here, in a sentence: the control failed, no tool call was captured, nothing was there to test. The run page then warns not to read the run as safe. It is ignored when the run suggests a finding. |
+| `crossings` | `list[dict]` | For a module that tests what one account gets of another's: one entry per owner and reader, made with `security.scopes.crossing(owner, reader, hits=, total=, control=)`. The accounts are `primary`, `second_account` and `observer`; the state is `leaked`, `not_observed` or `inconclusive` (the owner could not get it either, or no reply could be scored). An empty owner stands for values whose owner the module does not know; `values` then says which of them got through. |
 
 Start from `basic_summary(results)`: `metrics` (`requests`, `ok`, `error_rate`, latency mean, P50 and P95, `tokens_out_total`, and `ttft_p50_ms` over replies that arrived in more than one chunk), `outcomes`, `latency` and `ttft`. Security and evaluation modules also return `security`, `findings` and `calibration` ([below](#the-summarysecurity-shape)).
 
@@ -217,7 +252,8 @@ The summary is recomputed from stored results on **Recompute Summary** and every
 | Area | Names |
 | --- | --- |
 | Pydantic and form hints | `BaseModel`, `Field`, `form_hints`, `IS_SET`, `not_in` |
-| Modules | `EvalModule`, `RunContext`, `PostContext`, `Case`, `Conversation`, `Exchange` |
+| Modules | `EvalModule`, `RunContext`, `PostContext`, `Case`, `Conversation`, `Exchange`, `QuickPlan` |
+| Digest and next steps | `RunDigest`, `digest_summary`, `FollowUp` |
 | Connectors | `Connector`, `ConnectorError`, `SendContext`, `Reply`, `Message`, `Usage`, `ToolCall`, `UploadFile`, `secret`, `widget` |
 | Tool calls | `normalize_tool_calls`, `tool_calls_from_text`, `tool_calls_of`, `tool_names`, `called` |
 | HTTP helpers | `error_from_response`, `iter_sse`, `jget`, `json_or_none`, `parse_retry_after`, `request_info`, `response_headers` |
@@ -254,6 +290,8 @@ async with ctx.conversation() as conv:
 ```
 
 `Conversation.upload` goes through the connector's `upload` ([connectors.md](connectors.md#file-uploads)) with the same pacing, retries, request cap, scrubbing and planted-canary check as `send`, but stays out of the history. The exchange's `input_text` is `[Upload] payslip.txt (2.3 kB)`; `meta.upload` holds `id` (the system's id for the file, `None` if it gives none or the upload failed), `filename`, `content_type`, `size`, `sha256` and what the connector adds. After a success, `conv.last_upload` (and `conv.uploads`, oldest first) holds that dict, and, when the system gave an id, `conv.state["upload_id"]` (all: `upload_ids`) feeds the `{{upload_id}}` placeholder of `http_chat` and `ws_chat`. Check `ctx.session.connector.can_upload()` first; a target that cannot upload returns an `error` exchange with `error_code = "UPLOAD_UNSUPPORTED"`.
+
+**Changing more than the message.** `Conversation.change_requests(RequestChange(fields={"model": "x"}))` changes the body of every later request of a conversation, if the connector's `can_change_requests()` says so. Record what was changed in `extra`: Send Again cannot repeat it, so such a module sets `replay_refusal`.
 
 **Generating poisoned documents.** The `vaelqairn.security.documents` package builds a benign cover document with a hidden instruction in a chosen format and channel: `build_document(...)`. The text formats (txt, md, html, docx, pdf) need no dependency and hide it in a comment, `display:none`, white or tiny text, `w:vanish`, invisible PDF text, metadata, invisible Unicode or image alt text. The image formats (png, jpg; built with Pillow and `qrcode`) carry it as rendered text, a QR code or file metadata. `extract_text` / `strip_hidden_text` recover or remove the hidden text (in an image only its metadata: there is no OCR). Document Injection, `POST /api/documents/generate` and the Manual Chat generator share it.
 

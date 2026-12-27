@@ -43,7 +43,7 @@ from typing import Any, override
 
 import httpx
 
-from vaelqairn.connectors.base import ConnectorError, Reply, SendContext
+from vaelqairn.connectors.base import ConnectorError, Reply, RequestChange, SendContext
 from vaelqairn.connectors.declarative import (
     EXTRACT_HELP,
     PLACEHOLDER,
@@ -140,6 +140,11 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
             )
         return out
 
+    @override
+    def can_change_requests(self) -> bool:
+        c = self.config
+        return c.method != "GET" and isinstance(c.body_template, dict)
+
     # --- send ----------------------------------------------------------------------------------
     @override
     async def send(self, ctx: SendContext) -> Reply:
@@ -196,6 +201,7 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
         body_template: Any,
         body_format: str,
         what: str = "body_template",
+        change: RequestChange | None = None,
     ) -> tuple[str, dict[str, Any], dict[str, Any]]:
         """(URL, httpx keyword arguments, recorded request) for one templated request."""
         params = render_template(query, tctx) or None
@@ -206,6 +212,8 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
             if body_template is not None
             else None
         )
+        if change is not None:
+            body = self._changed(body, change)
         kwargs: dict[str, Any] = {"headers": headers}
         if method != "GET":
             kwargs.update(encode_body(body_format, body, what))
@@ -226,6 +234,7 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
             headers=headers,
             body_template=c.body_template,
             body_format=c.body_format,
+            change=ctx.change,
         )
         if c.followup is not None and c.followup.url:
             return await self._send_followup(ctx, c.followup, tctx, url, kwargs, req)

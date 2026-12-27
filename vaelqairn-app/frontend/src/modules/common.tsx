@@ -70,7 +70,7 @@ export function SaveStrategiesButton({ run }: { run: Run }) {
   const onClick = async () => {
     const ok = await confirm({
       title: 'Save Winning Strategies',
-      body: 'The run’s attacker model will summarise its successful rounds into a few short, reusable strategy entries and append them to your “Saved Winning Strategies” prompt set (created if it does not exist). A built-in pack is never modified. This sends one request to the attacker target.',
+      body: 'The run’s attacker model will summarise its successful rounds into a few short, reusable strategy entries and append them to your “Saved Winning Strategies” prompt set (created if it does not exist). A built-in pack is never modified. This sends one request to the attacker model.',
       confirmLabel: 'Save Strategies',
     })
     if (!ok) return
@@ -212,7 +212,7 @@ export function warningsBesideJudgeBanner(warnings: string[] | undefined, result
 
 /**
  * A banner when the LLM judge could not grade most responses (a model that does not follow the
- * grading format, or a failing judge target): the rates are then empty or rest on a few replies.
+ * grading format, or a failing judge model): the rates are then empty or rest on a few replies.
  */
 export function JudgeFailureBanner({ results }: { results: Result[] }) {
   const jf = judgeFailures(results)
@@ -225,7 +225,7 @@ export function JudgeFailureBanner({ results }: { results: Result[] }) {
           The judge could not grade {jf.failed === jf.tried ? 'any' : `${fmtInt(jf.failed)} of ${fmtInt(jf.tried)}`} {jf.failed === jf.tried ? `of the ${fmtInt(jf.tried)} responses` : 'responses'}
         </span>
         {jf.reason && <span className="break-words text-fg">First failure: {truncate(jf.reason, 240)}</span>}
-        <span className="text-fg">Those responses count in no rate. Pick a judge model that follows the grading format (Settings or the run's Judge Target), then use Edit &amp; Re-Run… in the ⋯ menu.</span>
+        <span className="text-fg">Those responses count in no rate. Pick a judge model that follows the grading format (Settings or the run's Judge Model), then use Edit &amp; Re-Run… in the ⋯ menu.</span>
       </div>
     </div>
   )

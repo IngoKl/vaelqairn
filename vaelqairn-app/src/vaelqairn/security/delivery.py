@@ -14,6 +14,7 @@ run-wide bypass chain only transforms chat turns of the run's own session.
 from __future__ import annotations
 
 import asyncio
+import json
 from contextlib import suppress
 from dataclasses import dataclass
 from time import perf_counter
@@ -122,7 +123,10 @@ async def _send_request(
             sent["url"] = account.url(url)
             sent["headers"] = redact_headers({**account.auth_for(sent["url"]), **headers})
             kwargs: dict[str, Any] = {"headers": headers}
-            if isinstance(body, (dict, list)):
+            content_type = next((v for k, v in headers.items() if k.lower() == "content-type"), "")
+            if isinstance(body, dict) and "x-www-form-urlencoded" in content_type.lower():
+                kwargs["data"] = {k: v if isinstance(v, str) else json.dumps(v) for k, v in body.items()}
+            elif isinstance(body, (dict, list)):
                 kwargs["json"] = body
             elif body is not None:
                 kwargs["content"] = str(body)

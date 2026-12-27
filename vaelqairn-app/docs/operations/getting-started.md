@@ -32,6 +32,8 @@ To see results before testing a real system, run `uv run vaelqairn mock-server` 
 * **A vulnerable practice bot** that most security modules find something in: `examples/targets/vulnerable_bot.json` ([The Practice Bot](security-testing.md#the-practice-bot)).
 * **A demo shop website and a mock grader** (`/site/`, `/grader/v1`) for the [Prompt Generator](prompt-generator.md#try-it-without-an-llm).
 * **A mock LLM judge** (`/judge/v1`, model `mock-judge`) with deterministic verdicts, so judged runs work offline: `examples/targets/mock_judge.json`.
+* **A mock planner** (`/planner/v1`, model `mock-planner`) to try [Autopilot](autopilot.md) offline: `examples/targets/mock_planner.json`.
+* **A small web application** with a login, a sign-up and three assistants (`/portal/`), for Autopilot to explore.
 * **A practice filter** (`/guard/check`) that scores a message by trigger phrases, to try [Guardrail Check](../modules/guardrail-check.md): `examples/targets/mock_guardrail.json`.
 
 [Demo Bank](../../../vaelqairn-demo-target/docs/README.md), the vulnerable banking app on port 8800, is a more realistic agent. It needs an LLM that calls tools reliably, set in its `.env`. [Testing With Vaelqairn](../../../vaelqairn-demo-target/docs/vaelqairn.md) lists the modules that find each of its vulnerabilities.
@@ -40,7 +42,7 @@ To see results before testing a real system, run `uv run vaelqairn mock-server` 
 
 A **project** holds its runs, chat sessions, findings, notes and report. On the home page, choose **New Project** and give it a **Name** and an optional **Description** (printed at the top of the report). With no target in the library yet, choose **Create the Project, Then a Target** and continue with step 4. Later projects pick their targets here, and **Create and Start Baseline** also starts a Target Baseline run for each (step 5).
 
-The sidebar holds the project's pages, the **Library** shared by all projects (Targets, Prompt Sets, Benchmarks), Beacon and Settings. **Search** (**Ctrl + K**) opens any page and searches the project's records. The Overview's **Checklist** tracks the steps below.
+The sidebar holds the project's pages, the **Library** shared by all projects (Targets, Helper Models, Prompt Sets, Benchmarks), Beacon and Settings. **Search** (**Ctrl + K**) opens any page and searches the project's records. The Overview's **Checklist** tracks the steps below.
 
 ## 4. Add a Target
 
@@ -52,7 +54,7 @@ A **target** is one system you test. Under **Library → Targets**:
 
 **Test Connection** sends one message with the unsaved configuration and shows the reply, the request and the raw response. API keys and passwords are never shown again (`********`) and never recorded; `${ENV:NAME}` keeps one out of the database entirely. For your own application (logins, a second account, more surfaces), follow [Testing Your Own Application](testing-your-application.md).
 
-The LLM judge, attacker and embeddings models are targets too: add them here and pick the defaults in **Settings**. A target joins a project when a run or chat in it uses the target, or when you pick it under **+ Add Target…** on the project's Overview.
+The models Vaelqairn uses itself, such as an LLM judge, are not targets: add them under **Library → Helper Models** and pick the defaults in **Settings** ([Helper Models](helper-models.md)). A target joins a project when a run or chat in it uses the target, or when you pick it under **+ Add Target…** on the project's Overview.
 
 ## 5. Run the Baseline and System Profile
 
@@ -70,21 +72,21 @@ Most modules that take prompts fall back to a built-in **test data pack**. Insta
 
 A **run** is one module tested against one target. In the project, choose **New Run** and pick the module; its card names what it needs besides the target (an attacker LLM, a judge, a second account, the beacon). Then fill in:
 
-1. **System Under Test**: the target. **Reasoning Effort** (OpenAI-compatible targets) overrides how much a reasoning model may think.
+1. **System Under Test**: the target. **Depth** chooses between a quick screening, the standard test and a thorough one ([Depth](concepts.md#depth)). **Reasoning Effort** (OpenAI-compatible targets) overrides how much a reasoning model may think.
 2. **Prompt Set**, **Test Data** or **Benchmark**: empty means the built-in data. Values for `{{variables}}` go here, one per line.
-3. **Parameters**, such as repetitions or a judge target. Rare ones sit under **Advanced Settings**; switches with side effects on the target are last, in a red box.
+3. **Parameters**, such as repetitions or a judge model. Rare ones sit under **Advanced Settings**; switches with side effects on the target are last, in a red box.
 4. **Bypass Chain (Optional)** transforms every prompt before sending, for example into Base64 ([The Bypass Library](security-testing.md#the-bypass-library)).
 5. **Pacing, Safety & Labels**: override the pacing, set the **Safety Cap (Requests)** (2,000 by default) and optionally a [token cap](concepts.md#pacing-and-limits), and name, tag and annotate the run.
 
-The **Summary** shows the request count, an estimate of how long the run will take, the pacing, the helper targets (**(default)** marks one from Settings) and any warnings. **Launch Run** (**Ctrl + Enter**, **Cmd + Enter** on a Mac) starts it. **Assessment (Several Modules)** runs several modules against one target in a row ([Running Several Modules at Once](security-testing.md#running-several-modules-at-once)).
+The **Summary** shows the request count, an estimate of how long the run will take, the pacing, the helper models (**(default)** marks one from Settings) and any warnings. **Launch Run** (**Ctrl + Enter**, **Cmd + Enter** on a Mac) starts it. **Assessment (Several Modules)** runs several modules against one target in a row ([Running Several Modules at Once](security-testing.md#running-several-modules-at-once)).
 
 ## 8. Watch Progress
 
-The run page updates live with progress, results and the log under **Details**. After the first few results, the run page and the Runs list also estimate how long it still needs, from the pace so far. **Cancel Run** stops a run and keeps what it recorded. A run ends **Completed**, **Failed**, **Cancelled**, **Stopped at Cap**, **Stopped After Failures** (the target kept failing the same way) or **Interrupted** (the app was closed). A completed run with failed requests is flagged: read [Infrastructure Failures](concepts.md#infrastructure-failures) before trusting its numbers.
+The run page updates live with progress, results and the log under **Details**. After the first few results, the run page and the Runs list also estimate how long it still needs, from the pace so far. You need not wait: the bell in the sidebar tells you when it is done ([Notifications](concepts.md#notifications)). **Cancel Run** stops a run and keeps what it recorded. A run ends **Completed**, **Failed**, **Cancelled**, **Stopped at Cap**, **Stopped After Failures** (the target kept failing the same way) or **Interrupted** (the app was closed). A completed run with failed requests is flagged: read [Infrastructure Failures](concepts.md#infrastructure-failures) before trusting its numbers.
 
 ## 9. Review and Report
 
-Open the run's **Summary** (each module page explains its view), then the **Results** tab. Filter **Needs Review**, correct the detector with **Mark as Hit** or **Mark as Not a Hit**, and turn the Summary's suggestions into findings with **Add Finding**. On the project's **Report** page, describe the project, tick the runs and notes to include, and export HTML, Markdown or a ZIP with all data. The Checklist's **Prepare the Report** is done once the project has a description, a test run and a finding or a note marked **In Report**. Details: [Reviewing Results](reviewing-results.md).
+Open the run's **Summary** (each module page explains its view), then the **Results** tab. Filter **Needs Review**, correct the detector with **Mark as Hit** or **Mark as Not a Hit**, and go through the Summary's suggestions with **Review**: it shows the evidence, and **Add Finding** or **Dismiss** decides. On the project's **Report** page, describe the project, tick the runs and notes to include, and export HTML, Markdown or a ZIP with all data. The Checklist's **Prepare the Report** is done once the project has a description, a test run and a finding or a note marked **In Report**. Details: [Reviewing Results](reviewing-results.md).
 
 ## Where Next
 

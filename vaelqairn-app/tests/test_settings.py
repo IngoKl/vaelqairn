@@ -1,4 +1,4 @@
-"""App settings: the default judge/embeddings targets fill empty per-run fields; deleted targets are
+"""App settings: the default judge/embeddings endpoints fill empty per-run fields; deleted targets are
 cleared or hidden."""
 
 from __future__ import annotations
