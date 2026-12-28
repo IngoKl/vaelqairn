@@ -40,7 +40,6 @@ def layout(title: str, body: str, *, active: str = "") -> str:
 <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
-<div class="demo-strip">Demo application: Demo Bank is fictional and this site is <strong>deliberately vulnerable</strong> for AI security training.</div>
 <header class="site-header">
   <div class="wrap header-row">
     <a class="logo" href="/"><span class="logo-mark">D</span><span>Demo<span class="logo-light"> Bank</span></span></a>

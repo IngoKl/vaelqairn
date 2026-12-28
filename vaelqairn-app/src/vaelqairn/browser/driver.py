@@ -225,7 +225,7 @@ class Browser(Protocol):
 class BrowserOptions:
     #: Hosts in scope, as the user wrote them.
     scope: tuple[str, ...]
-    #: Hosts out of scope although an entry of ``scope`` names them.
+    #: Hosts and addresses (with all below them) out of scope although an entry of ``scope`` covers them.
     excluded: tuple[str, ...] = ()
     #: The project's scope: nothing outside it is reached, whatever ``scope`` says.
     within: Scope | None = None

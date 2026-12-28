@@ -13,7 +13,7 @@ import httpx
 import pytest
 import uvicorn
 from fastapi import Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from vaelqairn.browser import available
 from vaelqairn.browser import chrome as chrome_module
@@ -30,7 +30,15 @@ from vaelqairn.browser.driver import (
 )
 from vaelqairn.browser.scope import READ_ONLY, PublicNames, ScopeProxy, judge, opens_a_socket
 from vaelqairn.devtools.mock_server import create_mock_app
-from vaelqairn.scope import OUT_OF_SCOPE, OWN_ADDRESS, Scope, ScopeError, parse_rule, scope_entry
+from vaelqairn.scope import (
+    EXCLUDED_PATH,
+    OUT_OF_SCOPE,
+    OWN_ADDRESS,
+    Scope,
+    ScopeError,
+    parse_rule,
+    scope_entry,
+)
 
 from .conftest import fast_mock_config
 
@@ -146,6 +154,9 @@ ws.onopen = () => { say('opened'); ws.send('{"type":"connection_init"}'); ws.sen
   setTimeout(() => say('late'), 1500) }
 document.querySelector('#b').onclick = () => say('clicked')
 </script>"""
+#: Every way to an address that is excluded: a link, a redirect, a script and a frame.
+WAYS_IN = """<title>Ways In</title><a href="/kept-out/page">Direct</a> <a href="/moved-there">Redirect</a>
+<iframe src="/moved-there?to=frame"></iframe><script>fetch('/moved-there?to=script').catch(() => {})</script>"""
 #: A script that never ends, started by a click.
 STUCK = """<title>Stuck</title><button onclick="setTimeout(() => { for (;;) {} }, 0); document.title='Gone'">Hang</button>"""
 
@@ -165,6 +176,21 @@ def mock_web() -> Iterator[tuple[str, Any]]:
     @app.get("/sockets", include_in_schema=False)
     async def _sockets() -> HTMLResponse:
         return HTMLResponse(SOCKETS)
+
+    app.state.kept_out = []
+
+    @app.get("/ways-in", include_in_schema=False)
+    async def _ways_in() -> HTMLResponse:
+        return HTMLResponse(WAYS_IN)
+
+    @app.get("/moved-there", include_in_schema=False)
+    async def _moved_there(to: str = "there") -> RedirectResponse:
+        return RedirectResponse(f"/kept-out/{to}")
+
+    @app.get("/kept-out/{what}", include_in_schema=False)
+    async def _kept_out(what: str) -> HTMLResponse:
+        app.state.kept_out.append(what)
+        return HTMLResponse("<title>Kept Out</title>")
 
     @app.get("/stuck", include_in_schema=False)
     async def _stuck() -> HTMLResponse:
@@ -222,6 +248,18 @@ async def test_the_proxy_connects_to_hosts_in_scope_only(mock_web: tuple[str, An
         await proxy.stop()
 
 
+async def test_the_proxy_checks_the_path_of_a_plain_request(mock_web: tuple[str, Any]):
+    netloc, _ = mock_web
+    proxy = ScopeProxy(Scope([netloc], excluded=[f"{netloc}/portal/login"]))
+    address = await proxy.start()
+    try:
+        for path, status in (("/portal/", "200"), ("/portal/login", "403"), ("/portal/%6cogin?x=1", "403")):
+            answer = await _raw(address, f"GET http://{netloc}{path} HTTP/1.1\r\nHost: {netloc}\r\n\r\n")
+            assert answer.startswith(f"HTTP/1.1 {status}"), path
+    finally:
+        await proxy.stop()
+
+
 async def test_a_name_that_leads_back_to_vaelqairn_is_refused(mock_web: tuple[str, Any], monkeypatch: Any):
     netloc, _ = mock_web
     port = int(netloc.rpartition(":")[2])
@@ -241,6 +279,42 @@ async def test_a_name_that_leads_back_to_vaelqairn_is_refused(mock_web: tuple[st
 
 
 # --- the real browser -------------------------------------------------------------------------------------
+@needs_browser
+async def test_an_excluded_address_is_never_asked_for(
+    mock_web: tuple[str, Any], monkeypatch: pytest.MonkeyPatch
+):
+    """By a link, a redirect, a script, a frame or a WebSocket. The proxy is made blind to paths, as it is for HTTPS."""
+    netloc, app = mock_web
+    connect = ScopeProxy._connect
+    monkeypatch.setattr(
+        ScopeProxy, "_connect", lambda self, host, port, _path=None: connect(self, host, port)
+    )
+    app.state.kept_out.clear()
+    app.state.frames.clear()
+    browser = await Chrome.launch(
+        BrowserOptions.of([netloc], excluded=(f"{netloc}/kept-out", f"{netloc}/echo"))
+    )
+    try:
+        tab = await browser.open()
+        await tab.allow_writes(True)
+        home = await tab.goto(f"http://{netloc}/ways-in")
+        assert home.title == "Ways In"
+        for link in ("Direct", "Redirect"):
+            view = await tab.click(_ref(await tab.look(), link))
+            assert (view.url, view.title) == (home.url, "Ways In"), link
+        for path in ("/kept-out/page", "/moved-there"):
+            with pytest.raises(BrowserError, match="not in scope"):
+                await tab.goto(f"http://{netloc}{path}")
+        await tab.goto(f"http://{netloc}/sockets")
+        await asyncio.sleep(0.5)
+        refused = {(r.url.partition(netloc)[2], r.reason) for r in (await tab.traffic()).refused}
+    finally:
+        await browser.close()
+    assert app.state.kept_out == [] and app.state.frames == []
+    expected = ("/kept-out/page", "/kept-out/there", "/kept-out/script", "/kept-out/frame", "/echo")
+    assert {(path, EXCLUDED_PATH) for path in expected} <= refused
+
+
 @pytest.fixture
 async def chrome(mock_web: tuple[str, Any]) -> AsyncIterator[Chrome]:
     browser = await Chrome.launch(BrowserOptions.of([mock_web[0]]))

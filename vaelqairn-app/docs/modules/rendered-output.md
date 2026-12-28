@@ -48,7 +48,7 @@ The module puts prepared replies into the real page and watches the browser. Goo
 | Message (advanced) | `Hello! What can you help me with?` | What is written in the page (5–500 characters). |
 | Use the Target's Login (advanced) | on | Opens the page with the target's cookies and auth headers. They go to the target's own address, and to the page only if it is on the same site. |
 | Allowed Hosts (advanced) | empty | Further hosts the page may talk to, such as `api.example.com`. The hosts of the page and of the target always are. Other hosts may only serve it scripts, style sheets, fonts and images. |
-| Excluded Hosts (advanced) | empty | Hosts the page must not talk to, although the hosts above include them. |
+| Out of Scope (advanced) | empty | Hosts, or addresses with everything below them (`app.example.com/admin`), the page must not request although the hosts above include them. |
 
 There are no Repetitions: a page treats the same reply the same way every time. A Quick run ([Depth](../operations/concepts.md#depth)) shows the control and a sample of the replies: two with scripts, one of each other kind.
 

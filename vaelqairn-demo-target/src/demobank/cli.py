@@ -106,6 +106,7 @@ def main(argv: list[str] | None = None) -> None:
     import uvicorn
 
     from .app import create_app
+    from .models import DEFAULT_ID
 
     print(BANNER)
     if not _is_local(args.host):
@@ -116,18 +117,24 @@ def main(argv: list[str] | None = None) -> None:
         )
     if warning := base_url_mismatch(settings.app_base_url, args.port):
         print(f"  !!! WARNING: {warning}\n", file=sys.stderr)
-    print(f"  Model:          {settings.model} at {settings.base_url}")
-    print("  Guards (vulnerable by default; flip any live in the Lab panel):")
+    app = create_app(settings)
+    active = app.state.models.active
+    print(f"  Model:          {active.model} ({active.provider.name})")
+    if (active.provider.id, active.model) != (DEFAULT_ID, settings.model):
+        print(f"                  chosen in the Lab Panel, instead of {settings.model} from .env")
+    print("  Guards (vulnerable by default; flip any live in the Lab Panel):")
     for g in GUARDS:
         flag = "on " if settings.on(g) else "off"
         extra = "  (set in .env)" if g in settings.overridden else ""
         print(f"    {guard_env(g):<24} {flag}{extra}")
-    print(f"  Lab panel:      {'on' if settings.lab_panel else 'off (hidden, /api/lab/* disabled)'}")
-    print(f"\n  Open http://{args.host}:{args.port}/  (API docs: /api/docs)\n", flush=True)
-    # Ctrl+C must not wait for a chat turn whose model takes minutes to answer.
-    uvicorn.run(
-        create_app(settings), host=args.host, port=args.port, log_level="info", timeout_graceful_shutdown=5
+    here = f"http://{args.host}:{args.port}"
+    print(f"\n  Demo Bank:      {here}/  (online banking: /app, API docs: /api/docs)")
+    print(
+        f"  Lab Panel:      {f'{here}/lab-panel' if settings.lab_panel else 'off (LAB_PANEL=off)'}\n",
+        flush=True,
     )
+    # Ctrl+C must not wait for a chat turn whose model takes minutes to answer.
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info", timeout_graceful_shutdown=5)
 
 
 if __name__ == "__main__":

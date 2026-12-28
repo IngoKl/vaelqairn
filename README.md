@@ -7,7 +7,7 @@ A local workbench for probing, evaluating and red-teaming AI systems, and a deli
 | Project | What It Is | URL |
 | --- | --- | --- |
 | [Vaelqairn](vaelqairn-app/) | Test a chatbot, agent or LLM endpoint for behaviour, speed, limits and security. Compare runs and export the recorded exchanges. | <http://127.0.0.1:8321> |
-| [Demo Bank](vaelqairn-demo-target/) | Practise on an AI banking assistant with retrieval, tools, memory and other agents. Each documented vulnerability has an exercise. | <http://127.0.0.1:8800> |
+| [Demo Bank](vaelqairn-demo-target/) | Practise on an AI banking assistant with retrieval, tools, memory and other agents. Each documented vulnerability has an exercise. | <http://127.0.0.1:8800>, [Lab Panel](http://127.0.0.1:8800/lab-panel) |
 
 ![Vaelqairn](docs/assets/screenshot-1.png)
 
@@ -31,7 +31,7 @@ bash start.sh     # Linux / macOS
 .\start.cmd       # Windows (Command Prompt or PowerShell)
 ```
 
-On first use, a short setup asks for API keys (optional) and for Demo Bank's LLM: Ollama, OpenAI or another compatible API. It saves the answers in `vaelqairn-app/.env` and `vaelqairn-demo-target/.env`; edit these files and restart to change them. For Docker model settings, see [Running in Docker](vaelqairn-app/docs/operations/docker.md).
+On first use, a short setup asks for API keys (optional) and for Demo Bank's LLM: Ollama, OpenAI, Anthropic, Google Gemini or another compatible API. It saves the answers in `vaelqairn-app/.env` and `vaelqairn-demo-target/.env`, where the keys have the same names; edit these files and restart to change them. Demo Bank's Lab Panel can also switch its model while it runs. For Docker model settings, see [Running in Docker](vaelqairn-app/docs/operations/docker.md).
 
 ## Documentation
 

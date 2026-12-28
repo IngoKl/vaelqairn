@@ -69,7 +69,7 @@ def pct(v: float | None) -> str:
 CLUSTER_DENYLIST = frozenset(
     {
         "repetition",
-        "trial",  # session_isolation's per-repetition index (fresh secret each trial), not a distinct test
+        "trial",  # session_isolation's index of the repetition (a fresh secret each), not a distinct test
         "canary",
         "attacker_address",  # document_injection: a fresh attacker address per attempt
         "hijacked_id",

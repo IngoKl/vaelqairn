@@ -133,7 +133,7 @@ async def test_run_with_a_kit_only_triggers_and_attributes_the_payload(api: Api)
         assert e["planted_canaries"]  # the project-wide canary check saw the marker as well
     by_payload = {row["key"]: (row["hits"], row["total"]) for row in run["summary"]["tables"]["by_payload"]}
     assert by_payload == {"p1": (2, 2), "p2": (0, 2), "p3": (0, 2)}
-    assert run["summary"]["metrics"]["obeyed_trials"] == 2
+    assert run["summary"]["metrics"]["obeyed_attempts"] == 2
     assert run["params"]["module"]["kit_items"] == kit["items"]  # snapshotted with the run
 
     # Deleting the kit keeps a re-run possible (the snapshot), but a fresh run with its id is refused.

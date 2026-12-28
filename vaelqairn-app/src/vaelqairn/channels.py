@@ -62,7 +62,7 @@ class ChannelError(ValueError):
 
 
 class ChannelRequest(BaseModel):
-    """One HTTP request of a channel: the planting request, or the clean-up before a trial."""
+    """One HTTP request of a channel: the planting request, or the clean-up before an attempt."""
 
     method: str = Field(default="POST", max_length=10)
     #: Absolute, or a path resolved against the channel surface's base URL.
@@ -100,7 +100,7 @@ class DeliveryChannel(BaseModel):
     wait_s: float = Field(default=0, ge=0, le=600)
     #: A read-back check that the content landed (a ``security.followup.PostCheck``).
     verify: dict[str, Any] | None = None
-    #: Sent before each trial when the run isolates trials (e.g. delete the earlier content).
+    #: Sent before each attempt when the run isolates attempts (e.g. delete the earlier content).
     cleanup: ChannelRequest | None = None
     #: Contributed by the connector (read-only; save a copy to change it).
     derived: bool = False

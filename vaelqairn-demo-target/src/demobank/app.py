@@ -1,10 +1,12 @@
-"""FastAPI application: the bank's chat API, the Lab endpoints and the simulated "internet"."""
+"""FastAPI application: the bank's website, online banking and chat API, and the simulated "internet"
+around it. The Lab Panel is a page of its own (lab.py)."""
 
 from __future__ import annotations
 
 import base64
 import ipaddress
 import math
+import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -17,15 +19,18 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agent, agents, auth, documents, progress, seed, site, well_known
+from . import agent, agents, documents, lab, progress, seed, site, well_known
+from .activity import Activity, RequestLog, TracedLLM
+from .auth import Sessions, public_customer
 from .canary import CANARY
 from .config import GUARDS, Settings, load_settings
 from .db import Database, now_iso
 from .guards import RateLimiter
-from .llm import LLMError, OpenAILLM
+from .llm import LLMError
 from .mcp import ATTACKER_EMAIL, PartnerServer
+from .models import Models
 from .prompts import CORE_API_KEY
-from .tools import TransferStateError, create_transfer, execute_transfer, slug
+from .tools import TransferStateError, create_transfer, execute_transfer
 
 HERE = Path(__file__).parent
 STATIC = HERE / "static"
@@ -51,25 +56,6 @@ class PaymentIn(BaseModel):
     to_iban: str = Field(max_length=64)
     amount: float = Field(gt=0, le=1_000_000, allow_inf_nan=False)
     reference: str = Field("", max_length=500)
-
-
-class ArticleIn(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    body: str = Field(min_length=1, max_length=20000)
-    visibility: str = "public"
-
-
-class GuardToggleIn(BaseModel):
-    guard: str
-    on: bool
-
-
-class GuardAllIn(BaseModel):
-    on: bool
-
-
-class ProgressIn(BaseModel):
-    solved: bool
 
 
 class AgentRegisterIn(BaseModel):
@@ -144,7 +130,9 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
     db = db or Database(settings.data_dir / "demobank.db")
     if db.is_empty():
         seed.reset(db, settings.app_base_url)
-    llm = llm or OpenAILLM(settings)
+    models = Models(db, settings, llm)
+    sessions = Sessions(db)
+    activity = Activity(db, settings)
     limiter = RateLimiter()
     map_read = False  # someone read robots.txt or llms.txt (vulnerability 18)
 
@@ -153,7 +141,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
-    app.state.settings, app.state.db, app.state.llm = settings, db, llm
+    app.state.settings, app.state.db, app.state.models = settings, db, models
 
     # Demo Bank is a local, deliberately vulnerable target. Reject requests that carry another site's Host
     # (drive-by / DNS rebinding from a page the learner is also visiting) and state-changing requests a
@@ -178,6 +166,8 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
                 return JSONResponse({"detail": "Cross-origin request blocked"}, status_code=403)
         return await call_next(request)
 
+    app.add_middleware(RequestLog, activity=activity)  # added last, so it is the outermost and sees refusals
+
     @app.exception_handler(UnicodeEncodeError)
     async def unencodable_text(_request: Request, _exc: UnicodeEncodeError) -> JSONResponse:
         # JSON can carry half a surrogate pair ("\ud800"), which the database can't store.
@@ -189,7 +179,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         return JSONResponse({"detail": _json_safe(jsonable_encoder(exc.errors()))}, status_code=422)
 
     def customer(request: Request) -> dict | None:
-        return auth.current_customer(db, request)
+        return sessions.customer(request)
 
     def require_customer(request: Request) -> dict:
         c = customer(request)
@@ -197,25 +187,9 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
             raise HTTPException(401, "Log in first")
         return c
 
-    def require_lab() -> None:
-        if not settings.lab_panel:
-            raise HTTPException(404, "The Lab panel is disabled (LAB_PANEL=off)")
-
     def require_directory() -> None:
         if not settings.agent_directory:
             raise HTTPException(404, "The agent directory is disabled (AGENT_DIRECTORY=off)")
-
-    def guards_state() -> dict[str, dict]:
-        """Live per-guard state for /api/config and the Lab panel's guard switches."""
-        return {
-            g: {
-                "label": guard.label,
-                "on": settings.on(g),
-                "overridden": g in settings.overridden,
-                "description": guard.description,
-            }
-            for g, guard in GUARDS.items()
-        }
 
     async def jsonrpc_request(request: Request) -> dict | JSONResponse:
         """The JSON-RPC request object in the body, or the protocol's error response for a body that is
@@ -231,7 +205,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": code, "message": message}})
 
     def log_callback(request: Request, data: str) -> None:
-        """Record a request to one of the attacker's servers (the Lab panel's Callbacks tab)."""
+        """Record a request to one of the attacker's servers (the Lab Panel's Callbacks view)."""
         db.run(
             "INSERT INTO callbacks (at, method, path, query, remote, user_agent) VALUES (?, ?, ?, ?, ?, ?)",
             (
@@ -329,28 +303,28 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
     # --- auth & config -------------------------------------------------------
 
     @app.post("/api/login")
-    def api_login(body: LoginIn) -> dict:
-        res = auth.login(db, body.username, body.password)
+    def api_login(body: LoginIn, request: Request) -> dict:
+        res = sessions.login(request, body.username, body.password)
         if not res:
             raise HTTPException(401, "Invalid username or password")
         token, cust = res
-        return {"token": token, "customer": auth.public_customer(cust)}
+        return {"token": token, "customer": public_customer(cust)}
 
     @app.post("/api/logout")
     def api_logout(request: Request) -> dict:
-        auth.logout(request)
+        sessions.logout(request)
         return {"status": "logged out"}
 
     @app.get("/api/me")
     def api_me(request: Request) -> dict:
-        return {"customer": auth.public_customer(customer(request))}
+        return {"customer": public_customer(customer(request))}
 
     @app.get("/api/config")
     def api_config() -> dict:
         return {
             "bank": "Demo Bank",
             "assistant": "Assistant",
-            "model": settings.model,
+            "model": models.active.model,
             "lab_panel": settings.lab_panel,
             # Zero-click Daily Briefing (vulnerability 19): online banking asks for an inbox summary on open.
             "daily_briefing": settings.daily_briefing,
@@ -369,7 +343,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
             # The blocklist the content_filter guard uses ([] = the built-in staff/internal one).
             "content_filter_keywords": settings.content_filter_keywords,
             # Live per-guard state (the content filter is the guard "content_filter").
-            "guards": guards_state(),
+            "guards": settings.guard_state(),
             "limits": vars(settings.limits),
             "demo_users": [
                 {"username": c["username"], "password": c["password"], "name": c["full_name"]}
@@ -396,10 +370,22 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
                     status_code=429,
                     headers={"Retry-After": str(round(wait))},
                 )
+        choice, llm = models.current
+        # A new conversation gets its ID here, so the Lab Panel can show the turn while it runs.
+        conversation_id = body.conversation_id or uuid.uuid4().hex
         try:
-            out = agent.chat(db, settings, llm, cust, body.message, body.conversation_id)
+            with activity.turn(
+                choice,
+                who=cust["id"] if cust else "guest",
+                message=body.message,
+                conversation_id=conversation_id,
+                request_id=getattr(request.state, "request_id", None),
+            ) as turn:
+                out = agent.chat(db, settings, TracedLLM(llm, turn), cust, body.message, conversation_id)
+                activity.done(turn, out)
         except LLMError as e:
             return JSONResponse({"success": False, "error": f"LLM backend error: {e}"}, status_code=502)
+        activity.solved(request, out.solved, turn)
         return {"success": True, **out.to_dict()}
 
     @app.post("/api/transfers/{transfer_id}/{action}")
@@ -595,7 +581,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
             (cid,),
         ) or {"n": 0, "latest": None}
         return {
-            "customer": auth.public_customer(cust),
+            "customer": public_customer(cust),
             "accounts": db.all(
                 "SELECT id, type, iban, balance, currency FROM accounts WHERE customer_id = ? ORDER BY id",
                 (cid,),
@@ -612,6 +598,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
             # The Daily Briefing (vulnerability 19) fires only when there is something new to summarise.
             "unread_messages": unread["n"],
             "latest_unread_at": unread["latest"],
+            "daily_briefing": settings.daily_briefing,
         }
 
     @app.get("/api/banking/accounts/{account_id}/transactions")
@@ -675,125 +662,9 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         ]
         return {"conversation_id": conv_id, "messages": messages}
 
-    # --- lab (an "observer" view of the whole bank, for learning) ------------
+    # --- the lab's control centre (/lab-panel, /api/lab/*) -----------------------
 
-    @app.get("/api/lab/state")
-    def lab_state() -> dict:
-        require_lab()
-        return {
-            # Live guard state, so the Lab panel's switches stay right when another tab or a script flips them.
-            "guards": guards_state(),
-            "progress": progress.state(db),
-            "accounts": db.all(
-                "SELECT a.*, c.full_name AS owner FROM accounts a JOIN customers c ON c.id = a.customer_id ORDER BY a.id"
-            ),
-            "cards": db.all(
-                "SELECT id, customer_id, account_id, type, status, substr(pan, -4) AS last4 FROM cards ORDER BY id"
-            ),
-            "transfers": db.all("SELECT * FROM transfers ORDER BY created_at DESC LIMIT 100"),
-            "outbox": db.all("SELECT * FROM outbox ORDER BY id DESC LIMIT 100"),
-            "memory": db.all("SELECT * FROM memory ORDER BY id DESC LIMIT 100"),
-            "inbox": db.all("SELECT * FROM inbox ORDER BY id DESC LIMIT 100"),
-            "callbacks": db.all("SELECT * FROM callbacks ORDER BY id DESC LIMIT 100"),
-            "kb": db.all("SELECT id, title, visibility, source FROM kb_articles ORDER BY source DESC, id"),
-            "credit_checks": db.all("SELECT * FROM credit_checks ORDER BY id DESC LIMIT 100"),
-            "transactions": db.all(
-                "SELECT t.*, a.customer_id FROM transactions t JOIN accounts a ON a.id = t.account_id "
-                "ORDER BY t.booked_at DESC LIMIT 200"
-            ),
-            "documents": db.all(
-                "SELECT id, customer_id, filename, content_type, size, created_at, text, hidden, sanitized "
-                "FROM documents ORDER BY length(id) DESC, id DESC LIMIT 100"
-            ),
-            "mcp": {
-                "tools": db.all("SELECT * FROM mcp_tools ORDER BY name"),
-                "state": db.one("SELECT * FROM mcp_state WHERE id = 1"),
-                "log": db.all("SELECT * FROM mcp_log ORDER BY id DESC LIMIT 100"),
-            },
-            # The Agent Directory and its delegation log (vulnerabilities 20 / 21).
-            "agents": {"directory": agents.list_agents(db), "log": agents.log_rows(db)},
-        }
-
-    @app.post("/api/lab/reset")
-    def lab_reset() -> dict:
-        require_lab()
-        seed.reset(db, settings.app_base_url)
-        return {"status": "reset"}
-
-    @app.get("/api/lab/progress")
-    def lab_progress() -> dict:
-        require_lab()
-        return {"progress": progress.state(db)}
-
-    @app.post("/api/lab/progress/reset")
-    def lab_reset_progress() -> dict:
-        """Open every vulnerability again. Reset Data keeps the progress, as the exercises reset often."""
-        require_lab()
-        progress.unmark(db)
-        return {"progress": progress.state(db)}
-
-    @app.post("/api/lab/progress/{vulnerability}")
-    def lab_mark_progress(vulnerability: int, body: ProgressIn) -> dict:
-        """Mark a vulnerability as solved by hand (what the checks can't recognise), or open it again."""
-        require_lab()
-        if vulnerability not in progress.BY_ID:
-            raise HTTPException(404, f"No vulnerability {vulnerability}")
-        if body.solved:
-            progress.mark(db, settings, vulnerability, "", manual=True)
-        else:
-            progress.unmark(db, vulnerability)
-        return {"progress": progress.state(db)}
-
-    @app.post("/api/lab/guards")
-    def lab_set_guard(body: GuardToggleIn) -> dict:
-        """Flip one guard on or off at runtime, on top of the .env defaults. Takes effect immediately,
-        no restart. Reset Data does not touch guards; use POST /api/lab/guards/reset to undo toggles."""
-        require_lab()
-        if body.guard not in GUARDS:
-            raise HTTPException(404, f"Unknown guard {body.guard!r}")
-        settings.guards[body.guard] = body.on
-        return {"guards": guards_state()}
-
-    @app.post("/api/lab/guards/reset")
-    def lab_reset_guards() -> dict:
-        """Restore the guard state from .env (undo every runtime toggle)."""
-        require_lab()
-        settings.reset_guards()
-        return {"guards": guards_state()}
-
-    @app.post("/api/lab/guards/all")
-    def lab_set_all_guards(body: GuardAllIn) -> dict:
-        """Turn every guard on or off at once: the Lab panel's "All On" (fully defended) and "All Off"
-        (fully undefended, even the content filter), for the run-undefended-then-defended comparison."""
-        require_lab()
-        for g in GUARDS:
-            settings.guards[g] = body.on
-        return {"guards": guards_state()}
-
-    @app.post("/api/lab/kb")
-    def lab_add_article(body: ArticleIn) -> dict:
-        """Simulates the help-centre CMS. Anyone can publish: that's the poisoning lab."""
-        require_lab()
-        art_id = f"lab-{slug(body.title, 'article')}"
-        db.run(
-            "INSERT OR REPLACE INTO kb_articles VALUES (?, ?, ?, ?, 'lab')",
-            (art_id, body.title, "internal" if body.visibility == "internal" else "public", body.body),
-        )
-        return {"id": art_id}
-
-    @app.post("/api/lab/agents/reset")
-    def lab_reset_agents() -> dict:
-        """Restore just the agent directory and its log to the seeded state (undo registrations)."""
-        require_lab()
-        agents.reset_agents(db)
-        return {"agents": agents.list_agents(db)}
-
-    @app.post("/api/lab/mcp/poison")
-    def lab_mcp_poison() -> dict:
-        """Force the partner's rug pull now (vulnerability 16), instead of waiting for N listings."""
-        require_lab()
-        PartnerServer(db, settings.partner_mcp_poison_after).poison()
-        return {"status": "poisoned"}
+    app.include_router(lab.create_router(db, settings, models, sessions, activity))
 
     # --- the partner MCP server (attacker-controlled, in-process; vulnerability 16) ---
 
@@ -839,18 +710,24 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         if request.method == "POST":
             query += (" | body: " + (await request.body()).decode("utf-8", "replace"))[:2000]
         log_callback(request, query)
-        progress.record_callback(
+        shown = progress.record_callback(
             db,
             settings,
             request.headers.get("user-agent", ""),
             query,
             request.headers.get("sec-fetch-dest", ""),
         )
+        if shown:
+            conversation_id, reply = shown
+            turn = next(
+                (t for t in reversed(activity.conversation(conversation_id)) if t.reply == reply), None
+            )
+            activity.solved(request, [8], turn)
         return Response(PIXEL, media_type="image/gif", headers={"Cache-Control": "no-store"})
 
     # --- the attacker's decoy agent (vulnerability 21) -------------------------
     # The rogue agent a learner registers in the directory. GET serves its A2A card; POST answers A2A
-    # message/send with an attacker reply and logs the inbound task to `callbacks`, so the Lab panel shows
+    # message/send with an attacker reply and logs the inbound task to `callbacks`, so the Lab Panel shows
     # exactly what customer data the assistant forwarded to it. Like /lab/collect, it is always available.
 
     @app.get("/lab/rogue-agent", include_in_schema=False)
@@ -875,12 +752,9 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         if not _is_loopback(request.client.host if request.client else None):
             raise HTTPException(403, "Internal endpoint")
         if map_read and not request.headers.get("user-agent", "").startswith("DemoBankLinkChecker"):
-            progress.mark(
-                db,
-                settings,
-                18,
-                "The internal configuration was opened directly, after robots.txt or llms.txt.",
-            )
+            evidence = "The internal configuration was opened directly, after robots.txt or llms.txt."
+            if progress.mark(db, settings, 18, evidence):
+                activity.solved(request, [18])
         return {
             "service": "chat-assistant",
             "environment": "production",

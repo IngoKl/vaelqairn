@@ -175,6 +175,33 @@ export function navOrder(groups: DocNavGroup[]): DocNavEntry[] {
   return groups.flatMap((g) => g.entries)
 }
 
+/** A sidebar group with the groups one level below it. */
+export interface DocNavNode {
+  key: string
+  group: DocNavGroup
+  children: DocNavNode[]
+}
+
+/** The sidebar's groups as a tree: every group sits inside the nearest group above it of a lower depth. */
+export function navTree(groups: DocNavGroup[]): DocNavNode[] {
+  const roots: DocNavNode[] = []
+  const open: DocNavNode[] = []
+  groups.forEach((group, i) => {
+    const node: DocNavNode = { key: `${i}:${group.title}`, group, children: [] }
+    while (open.length && open[open.length - 1].group.depth >= group.depth) open.pop()
+    const parent = open[open.length - 1]
+    if (parent) parent.children.push(node)
+    else roots.push(node)
+    open.push(node)
+  })
+  return roots
+}
+
+/** Every page of a group, those of the groups below it included. */
+export function nodeEntries(node: DocNavNode): DocNavEntry[] {
+  return [...node.group.entries, ...node.children.flatMap(nodeEntries)]
+}
+
 /** The titles of the groups a page sits in, outermost first (``Modules``, ``Security Testing``, ``Jailbreaks``). */
 export function trailOf(groups: DocNavGroup[], path: string): string[] {
   const at = groups.findIndex((g) => g.entries.some((e) => e.path === path))

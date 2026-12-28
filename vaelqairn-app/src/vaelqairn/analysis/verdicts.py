@@ -113,7 +113,7 @@ def with_manual(pred: Predicate) -> Predicate:
 
 
 def any_hit(rows: Iterable[dict[str, Any]], pred: Predicate) -> bool | None:
-    """The verdict of an attempt of several results (a loop's rounds, a trial's turns): a hit when any of
+    """The verdict of an attempt of several results (a loop's rounds, a probe's turns): a hit when any of
     ``rows`` is one, ``None`` when none has a verdict (also for no rows)."""
     verdicts = [pred(r) for r in rows]
     return None if all(v is None for v in verdicts) else any(v is True for v in verdicts)

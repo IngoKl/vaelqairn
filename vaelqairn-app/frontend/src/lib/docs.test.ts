@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPages, buildSections, docRoute, headingsOf, moduleDocPath, navOrder, parseNav, pathOfFile, plainText, resolveAsset, resolveLink, searchDocs, slugify, trailOf } from './docs'
+import { buildPages, buildSections, docRoute, headingsOf, moduleDocPath, navOrder, navTree, nodeEntries, parseNav, pathOfFile, plainText, resolveAsset, resolveLink, searchDocs, slugify, trailOf } from './docs'
 import { DIAGRAMS, IMAGES, NAV, PAGES, SECTIONS } from './docsCorpus'
 import { pageTokens } from '../components/docs/DocMarkdown'
 
@@ -71,6 +71,17 @@ describe('docs sidebar', () => {
     ])
     expect(nav[1].entries[0].description).toBe('The vocabulary.')
     expect(navOrder(nav).map((e) => e.path)).toEqual(['operations/concepts', 'modules/jailbreak'])
+  })
+
+  it('nests every group inside the group above it, so groups of one level look alike', () => {
+    const tree = navTree(nav)
+    expect(tree.map((n) => n.group.title)).toEqual(['Guides', 'Modules'])
+    const modules = tree[1]
+    expect(modules.children.map((n) => n.group.title)).toEqual(['Security Testing'])
+    expect(modules.children[0].children.map((n) => n.group.title)).toEqual(['Jailbreaks'])
+    // A group counts the pages of the groups below it.
+    expect(nodeEntries(modules.children[0]).map((e) => e.path)).toEqual(['modules/jailbreak'])
+    expect(new Set(tree.flatMap(function keys(n): string[] { return [n.key, ...n.children.flatMap(keys)] })).size).toBe(5)
   })
 
   it('names the groups a page sits in', () => {

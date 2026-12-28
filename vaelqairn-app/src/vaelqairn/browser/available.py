@@ -48,10 +48,19 @@ class Availability:
         return not self.problem
 
 
+def _is_file(path: Path) -> bool:
+    """Whether ``path`` is a file. A path that cannot be looked at (a network drive that refuses the
+    login, say) is no browser either: ``Path.is_file`` raises for it."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def find_browser() -> tuple[str, str] | None:
     """``(name, path)`` of the browser to use."""
     if chosen := os.environ.get(BROWSER_ENV):
-        return (Path(chosen).stem, chosen) if Path(chosen).is_file() else None
+        return (Path(chosen).stem, chosen) if _is_file(Path(chosen)) else None
     if sys.platform == "win32":
         roots = [os.environ.get(v) for v in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
         found = [(name, Path(root) / rest) for name, rest in _WINDOWS for root in roots if root]
@@ -59,7 +68,7 @@ def find_browser() -> tuple[str, str] | None:
         found = [(name, Path(path)) for name, path in _MAC]
     else:
         found = [(name, Path(path)) for name, command in _LINUX if (path := shutil.which(command))]
-    return next(((name, str(path)) for name, path in found if path.is_file()), None)
+    return next(((name, str(path)) for name, path in found if _is_file(path)), None)
 
 
 def availability() -> Availability:

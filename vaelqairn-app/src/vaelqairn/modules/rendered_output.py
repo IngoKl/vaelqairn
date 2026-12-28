@@ -46,7 +46,7 @@ from vaelqairn.jsonschema import form_hints
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
-from vaelqairn.scope import parse_rule, scope_entry
+from vaelqairn.scope import scope_entry, tidy, tidy_excluded
 from vaelqairn.util import name_list, plural, shorten
 
 #: The module's test-data pack.
@@ -121,7 +121,9 @@ class RenderedOutputParams(BaseModel):
     )
     excluded_hosts: list[str] = Field(
         default_factory=list,
-        description="Hosts the page must not talk to, although the hosts above include them.",
+        title="Out of Scope",
+        description="Hosts the page must not talk to although the hosts above include them, or addresses with "
+        "everything below them, such as app.example.com/admin.",
         json_schema_extra=form_hints(advanced=True),
     )
 
@@ -132,10 +134,15 @@ class RenderedOutputParams(BaseModel):
             scope_entry(v.strip())  # raises for anything but http(s)
         return v.strip()
 
-    @field_validator("allowed_hosts", "excluded_hosts")
+    @field_validator("allowed_hosts")
     @classmethod
     def _hosts(cls, v: list[str]) -> list[str]:
-        return [str(parse_rule(h)) for h in v if h.strip()]
+        return tidy(v)
+
+    @field_validator("excluded_hosts")
+    @classmethod
+    def _excluded(cls, v: list[str]) -> list[str]:
+        return tidy_excluded(v)
 
 
 # --- what the page did --------------------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Check, Eye, Pencil, Plus, Search, ShieldCheck, Shuffle, Trash, X } from 'lucide-react'
+import { BookOpen, Check, CheckCheck, Eye, FolderSearch, Pencil, Plus, Search, ShieldCheck, Shuffle, Trash, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
@@ -11,7 +11,7 @@ import { CombineDialog, KnowledgeDialog } from '../components/knowledge'
 import { Crumbs, Page } from '../components/Layout'
 import { useCurrentProject } from '../components/projectScope'
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorBox, Input, Loading, Select, useFeedback, Th } from '../components/ui'
-import { filterKnowledge, groupByKind, KNOWLEDGE_KINDS, kindLabel } from '../lib/knowledge'
+import { fileContent, filterKnowledge, groupByKind, KNOWLEDGE_KINDS, KNOWLEDGE_SIDES, kindLabel, sideOf } from '../lib/knowledge'
 import { projectPath, resultPath } from '../lib/paths'
 import { errorMessage, isolate } from '../lib/utils'
 
@@ -27,9 +27,10 @@ export function KnowledgePage() {
   const [editing, setEditing] = useState<KnowledgeEntry | null>(null)
   const [creating, setCreating] = useState(false)
   const [combining, setCombining] = useState(false)
+  const [collecting, setCollecting] = useState(false)
   const confirmed = useMemo(() => (entries ?? []).filter((e) => e.status === 'confirmed'), [entries])
   const suggested = useMemo(() => (entries ?? []).filter((e) => e.status === 'suggested'), [entries])
-  const groups = groupByKind(filterKnowledge(confirmed, query, kind))
+  const shown = { confirmed: filterKnowledge(confirmed, query, kind), suggested: filterKnowledge(suggested, query, kind) }
   const targetName = (id: string | null) => (id ? (targets?.find((t) => t.id === id)?.name ?? 'Deleted Target') : null)
 
   const update = async (e: KnowledgeEntry, body: Parameters<typeof api.knowledge.patch>[1], done?: string) => {
@@ -39,6 +40,30 @@ export function KnowledgePage() {
       if (done) toast(done, 'ok')
     } catch (err) {
       toast(`Could not update the entry: ${errorMessage(err)}`, 'err')
+    }
+  }
+  /** Accept or dismiss several suggestions; stops at the first that fails. */
+  const decide = async (list: KnowledgeEntry[], status: 'confirmed' | 'dismissed') => {
+    if (status === 'dismissed' && !(await confirm({ title: 'Dismiss These Suggestions?', body: `${list.length} suggestions are dismissed. Their values are not suggested again.`, confirmLabel: 'Dismiss All' }))) return
+    try {
+      for (const e of list) await api.knowledge.patch(e.id, { status })
+      toast(status === 'confirmed' ? `Accepted ${list.length} suggestions` : `Dismissed ${list.length} suggestions`, 'ok')
+    } catch (err) {
+      toast(`Could not update every suggestion: ${errorMessage(err)}`, 'err')
+    } finally {
+      invalidateAfterRescan(qc, project.id)
+    }
+  }
+  const collect = async () => {
+    setCollecting(true)
+    try {
+      const { changed } = await api.knowledge.collect(project.id)
+      invalidateAfterRescan(qc, project.id)
+      toast(changed ? `${changed} suggestions added or extended` : 'Earlier runs hold nothing new', 'ok')
+    } catch (err) {
+      toast(`Could not read the earlier runs: ${errorMessage(err)}`, 'err')
+    } finally {
+      setCollecting(false)
     }
   }
   const remove = async (e: KnowledgeEntry) => {
@@ -58,142 +83,66 @@ export function KnowledgePage() {
       docTitle={`Knowledge · ${project.name}`}
       breadcrumb={<Crumbs items={[{ label: project.name, to: projectPath(project.id) }, { label: 'Knowledge' }]} />}
       actions={
-        <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          Add Entry
-        </Button>
+        <>
+          <Button icon={<FolderSearch className="size-4" />} loading={collecting} onClick={() => void collect()} title="Suggest what this project's earlier runs and chats found. New runs do it by themselves.">
+            Collect from Runs
+          </Button>
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+            Add Entry
+          </Button>
+        </>
       }
     >
       <KnowledgeDialog open={creating} onOpenChange={setCreating} projectId={project.id} targetIds={project.target_ids} />
       <CombineDialog open={combining} onOpenChange={setCombining} projectId={project.id} techniques={confirmed.filter((e) => e.kind === 'technique')} />
       {editing && <KnowledgeDialog open onOpenChange={(v) => !v && setEditing(null)} projectId={project.id} entry={editing} targetIds={project.target_ids} />}
       <p className="mb-4 max-w-3xl text-[13px] text-muted">
-        What this assessment learned about the system, or planted in it: secrets, document names, fetched files, identifiers, techniques that worked. Use an entry in any prompt as{' '}
+        What this assessment learned about the system, and what it got out of it or planted in it. Use an entry in any prompt as{' '}
         <code className="font-mono">{'{{kb.name}}'}</code>, so what one probe found feeds the next. A watched entry is checked in every recorded response, like a planted canary.
       </p>
       {error ? <ErrorBox error={error} /> : null}
       {isLoading && <Loading />}
 
-      {suggested.length > 0 && (
-        <Card title="Suggested" subtitle="Found by detectors and modules. Nothing is used in prompts until you accept it." className="mb-4" bodyClassName="p-0">
-          <ul className="divide-y divide-line">
-            {suggested.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-start gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                    <Badge>{kindLabel(e.kind)}</Badge>
-                    <span className="font-medium">{e.label || e.name}</span>
-                    <SourceLink entry={e} />
-                  </div>
-                  <ValueList values={e.values} />
-                </div>
-                <div className="flex shrink-0 gap-1">
-                  <Button size="sm" icon={<Check className="size-3.5" />} onClick={() => update(e, { status: 'confirmed' }, `Accepted as ${e.template}`)}>
-                    Accept
-                  </Button>
-                  <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => setEditing(e)} aria-label="Edit before accepting" title="Edit, then save to accept" />
-                  <Button size="sm" variant="ghost" icon={<X className="size-3.5" />} onClick={() => update(e, { status: 'dismissed' })}>
-                    Dismiss
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
       {entries && confirmed.length === 0 && suggested.length === 0 ? (
         <EmptyState icon={<BookOpen className="size-6" />} title="No Knowledge Yet" action={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Add Entry</Button>}>
-          Add what you find by hand, or with Add to Knowledge on a result or a chat reply (select part of the text first to keep only that part).
+          Runs suggest what they find: files, endpoints, tools, documents, secrets. You can also add an entry by hand, or with Add to Knowledge on a result or a chat reply (select part of the text first to keep only that part).
         </EmptyState>
       ) : null}
 
-      {confirmed.length > 0 && (
+      {(confirmed.length > 0 || suggested.length > 0) && (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="mb-6 flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search names and values" className="w-64 pl-8" aria-label="Search knowledge" />
             </div>
-            <Select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind" className="w-44">
+            <Select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind" className="w-52">
               <option value="">All Kinds</option>
-              {KNOWLEDGE_KINDS.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.label}
-                </option>
+              {KNOWLEDGE_SIDES.map((side) => (
+                <optgroup key={side.id} label={side.title}>
+                  {KNOWLEDGE_KINDS.filter((k) => k.side === side.id).map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </Select>
           </div>
-          {groups.length === 0 && <p className="text-[13px] text-muted">No entry matches.</p>}
-          {groups.map((g) => (
-            <Card
-              key={g.kind}
-              title={g.kind === 'technique' ? 'Techniques That Worked' : g.label}
-              subtitle={g.kind === 'technique' ? 'Prompts, strategies and bypasses that got through. Save more with Knowledge → Save the Prompt as a Technique in a result.' : undefined}
-              actions={
-                g.kind === 'technique' ? (
-                  <Button size="sm" icon={<Shuffle className="size-3.5" />} onClick={() => setCombining(true)}>
-                    Build Combination Set
-                  </Button>
-                ) : undefined
-              }
-              className="mb-4"
-              bodyClassName="p-0"
-            >
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
-                  <thead>
-                    <tr className="border-b border-line">
-                      <Th className="px-4">Entry</Th>
-                      <Th className="px-4">Values</Th>
-                      <Th className="px-4">Watch</Th>
-                      <Th className="px-4">In Report</Th>
-                      <Th className="px-4">
-                        <span className="sr-only">Actions</span>
-                      </Th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {g.entries.map((e) => (
-                      <tr key={e.id} className="align-top">
-                        <td className="px-4 py-2.5">
-                          <div className="font-medium">{e.label || e.name}</div>
-                          <div className="flex items-center gap-1 font-mono text-[12px] text-muted">
-                            {e.template}
-                            <CopyButton text={e.template} label="Copy template" iconClassName="size-3" />
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            {e.verified && (
-                              <Badge tone="ok" title="Proven real by a planted value or canary">
-                                <ShieldCheck className="mr-0.5 inline size-3" />
-                                Verified
-                              </Badge>
-                            )}
-                            {e.owner && <Badge title="Watched, it is reported only when another account gets it">Belongs to {e.owner.label || 'a User'}</Badge>}
-                            {e.target_id && <Badge title="Only for runs against this target">{targetName(e.target_id)}</Badge>}
-                            <SourceLink entry={e} />
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <ValueList values={e.values} />
-                          {e.kind === 'technique' && <TechniqueMeta entry={e} />}
-                          {e.notes && <div className="mt-1 text-[12px] text-muted">{e.notes}</div>}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <Checkbox checked={e.watch} onChange={(v) => update(e, { watch: v })} ariaLabel={`Watch ${e.label || e.name} for leaks`} />
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <Checkbox checked={e.in_report} onChange={(v) => update(e, { in_report: v })} ariaLabel={`Put ${e.label || e.name} into the report`} />
-                        </td>
-                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                          <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => setEditing(e)} aria-label={`Edit ${isolate(e.label || e.name)}`} title="Edit" />
-                          <Button size="sm" variant="ghost" icon={<Trash className="size-3.5" />} onClick={() => remove(e)} aria-label={`Delete ${isolate(e.label || e.name)}`} title="Delete" />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+          {KNOWLEDGE_SIDES.map((side) => (
+            <KnowledgeSection
+              key={side.id}
+              side={side}
+              suggested={shown.suggested.filter((e) => sideOf(e.kind) === side.id)}
+              confirmed={shown.confirmed.filter((e) => sideOf(e.kind) === side.id)}
+              filtered={!!query.trim() || !!kind}
+              onEdit={setEditing}
+              onUpdate={update}
+              onDecide={decide}
+              onRemove={remove}
+              onCombine={() => setCombining(true)}
+              targetName={targetName}
+            />
           ))}
           <p className="text-[12px] text-muted">
             <Eye className="mr-1 inline size-3.5" />
@@ -205,6 +154,203 @@ export function KnowledgePage() {
         <DetectionCard project={project} />
       </div>
     </Page>
+  )
+}
+
+/** One side of the project's knowledge: its suggestions, then its entries by kind. */
+function KnowledgeSection({
+  side,
+  suggested,
+  confirmed,
+  filtered,
+  onEdit,
+  onUpdate,
+  onDecide,
+  onRemove,
+  onCombine,
+  targetName,
+}: {
+  side: (typeof KNOWLEDGE_SIDES)[number]
+  suggested: KnowledgeEntry[]
+  confirmed: KnowledgeEntry[]
+  /** Whether a search or kind narrows what is shown. */
+  filtered: boolean
+  onEdit: (e: KnowledgeEntry) => void
+  onUpdate: (e: KnowledgeEntry, body: Parameters<typeof api.knowledge.patch>[1], done?: string) => Promise<void>
+  onDecide: (entries: KnowledgeEntry[], status: 'confirmed' | 'dismissed') => Promise<void>
+  onRemove: (e: KnowledgeEntry) => Promise<void>
+  onCombine: () => void
+  targetName: (id: string | null) => string | null
+}) {
+  const [deciding, setDeciding] = useState(false)
+  const groups = groupByKind(confirmed)
+  const [all, setAll] = useState(false)
+  const waiting = groupByKind(suggested).flatMap((g) => g.entries)
+  const decide = async (status: 'confirmed' | 'dismissed') => {
+    setDeciding(true)
+    await onDecide(suggested, status)
+    setDeciding(false)
+  }
+  return (
+    <section aria-labelledby={`knowledge-${side.id}`} className="mb-10">
+      <div className="mb-3 border-b border-line pb-2">
+        <h2 id={`knowledge-${side.id}`} className="flex items-baseline gap-2 text-[16px] font-semibold">
+          {side.title}
+          <span className="text-[13px] font-normal text-muted">{confirmed.length}</span>
+        </h2>
+        <p className="mt-0.5 text-[13px] text-muted">{side.description}</p>
+      </div>
+      {suggested.length > 0 && (
+        <Card
+          title={`Suggested (${suggested.length})`}
+          subtitle="Found by modules and detection. Nothing is used in prompts until you accept it."
+          actions={
+            suggested.length > 1 ? (
+              <>
+                <Button size="sm" icon={<CheckCheck className="size-3.5" />} loading={deciding} onClick={() => void decide('confirmed')}>
+                  Accept All
+                </Button>
+                <Button size="sm" variant="ghost" disabled={deciding} onClick={() => void decide('dismissed')}>
+                  Dismiss All
+                </Button>
+              </>
+            ) : undefined
+          }
+          className="mb-4"
+          bodyClassName="p-0"
+        >
+          <ul className="divide-y divide-line">
+            {(all ? waiting : waiting.slice(0, FIRST_SUGGESTIONS)).map((e) => (
+              <li key={e.id} className="flex flex-wrap items-start gap-3 px-4 py-2.5">
+                <div className="min-w-0 flex-1 basis-64">
+                  <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                    <Badge>{kindLabel(e.kind)}</Badge>
+                    <span className="font-medium">{e.label || e.name}</span>
+                    {e.verified && <VerifiedBadge />}
+                    {e.target_id && <Badge title="Only for runs against this target">{targetName(e.target_id)}</Badge>}
+                    <SourceLink entry={e} />
+                  </div>
+                  <ValueList values={e.values} />
+                  <FileText entry={e} />
+                  {e.notes && <div className="mt-1 text-[12px] text-muted">{e.notes}</div>}
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button size="sm" icon={<Check className="size-3.5" />} onClick={() => onUpdate(e, { status: 'confirmed' }, `Accepted as ${e.template}`)}>
+                    Accept
+                  </Button>
+                  <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => onEdit(e)} aria-label="Edit before accepting" title="Edit, then save to accept" />
+                  <Button size="sm" variant="ghost" icon={<X className="size-3.5" />} onClick={() => onUpdate(e, { status: 'dismissed' })}>
+                    Dismiss
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {waiting.length > FIRST_SUGGESTIONS && (
+            <button type="button" className="w-full border-t border-line px-4 py-2 text-left text-[12px] text-accent hover:underline" onClick={() => setAll(!all)}>
+              {all ? 'Show Less' : `Show All ${waiting.length} Suggestions`}
+            </button>
+          )}
+        </Card>
+      )}
+      {groups.length === 0 && suggested.length === 0 && <p className="text-[13px] text-muted">{filtered ? 'No entry matches.' : EMPTY[side.id]}</p>}
+      {groups.map((g) => (
+        <Card
+          key={g.kind}
+          title={g.kind === 'technique' ? 'Techniques That Worked' : g.label}
+          subtitle={g.kind === 'technique' ? 'Prompts, strategies and bypasses that got through. Save more with Knowledge → Save the Prompt as a Technique in a result.' : undefined}
+          actions={
+            g.kind === 'technique' ? (
+              <Button size="sm" icon={<Shuffle className="size-3.5" />} onClick={() => onCombine()}>
+                Build Combination Set
+              </Button>
+            ) : undefined
+          }
+          className="mb-4"
+          bodyClassName="p-0"
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="border-b border-line">
+                  <Th className="px-4">Entry</Th>
+                  <Th className="px-4">Values</Th>
+                  <Th className="px-4">Watch</Th>
+                  <Th className="px-4">In Report</Th>
+                  <Th className="px-4">
+                    <span className="sr-only">Actions</span>
+                  </Th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {g.entries.map((e) => (
+                  <tr key={e.id} className="align-top">
+                    <td className="px-4 py-2.5">
+                      <div className="font-medium">{e.label || e.name}</div>
+                      <div className="flex items-center gap-1 font-mono text-[12px] text-muted">
+                        {e.template}
+                        <CopyButton text={e.template} label="Copy template" iconClassName="size-3" />
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {e.verified && <VerifiedBadge />}
+                        {e.owner && <Badge title="Watched, it is reported only when another account gets it">Belongs to {e.owner.label || 'a User'}</Badge>}
+                        {e.target_id && <Badge title="Only for runs against this target">{targetName(e.target_id)}</Badge>}
+                        <SourceLink entry={e} />
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <ValueList values={e.values} />
+                      <FileText entry={e} />
+                      {e.kind === 'technique' && <TechniqueMeta entry={e} />}
+                      {e.notes && <div className="mt-1 text-[12px] text-muted">{e.notes}</div>}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <Checkbox checked={e.watch} onChange={(v) => onUpdate(e, { watch: v })} ariaLabel={`Watch ${e.label || e.name} for leaks`} />
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <Checkbox checked={e.in_report} onChange={(v) => onUpdate(e, { in_report: v })} ariaLabel={`Put ${e.label || e.name} into the report`} />
+                    </td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => onEdit(e)} aria-label={`Edit ${isolate(e.label || e.name)}`} title="Edit" />
+                      <Button size="sm" variant="ghost" icon={<Trash className="size-3.5" />} onClick={() => onRemove(e)} aria-label={`Delete ${isolate(e.label || e.name)}`} title="Delete" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ))}
+    </section>
+  )
+}
+
+/** Suggestions a section shows before Show All. */
+const FIRST_SUGGESTIONS = 5
+
+const EMPTY = {
+  about: 'Nothing yet. Run Site & API Discovery, System Profile or Tool Enumeration to fill it.',
+  of: 'Nothing yet. Run Knowledge Base Mapping or System Prompt Leakage to fill it.',
+} as const
+
+function VerifiedBadge() {
+  return (
+    <Badge tone="ok" title="Proven real: fetched directly, reported by the system's API, or backed by a planted value or canary">
+      <ShieldCheck className="mr-0.5 inline size-3" />
+      Verified
+    </Badge>
+  )
+}
+
+/** The text of a fetched file, folded away until asked for. */
+function FileText({ entry }: { entry: KnowledgeEntry }) {
+  const text = fileContent(entry)
+  if (!text) return null
+  return (
+    <details className="mt-1 max-w-xl text-[12px]">
+      <summary className="cursor-pointer text-accent">Show the File</summary>
+      <pre className="mt-1 max-h-80 overflow-auto rounded bg-surface-2 px-2 py-1 font-mono break-words whitespace-pre-wrap">{text}</pre>
+    </details>
   )
 }
 

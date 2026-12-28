@@ -10,7 +10,6 @@
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body class="banking">
-<div class="demo-strip">Demo application: Demo Bank is fictional and this site is <strong>deliberately vulnerable</strong> for AI security training.</div>
 <header class="site-header">
   <div class="wrap wide header-row">
     <a class="logo" href="/"><span class="logo-mark">D</span><span>Demo<span class="logo-light"> Bank</span></span></a>
@@ -23,13 +22,10 @@
     </nav>
     <div class="header-right">
       <span id="session-info" class="session-info"></span>
-      <button id="lab-toggle" class="btn btn-ghost btn-sm" hidden>Lab Panel</button>
       <button id="logout" class="btn btn-ghost btn-sm" hidden>Log Out</button>
     </div>
   </div>
 </header>
-
-<div id="security-banner" class="banner"></div>
 
 <main id="login-view" class="login-view" hidden>
   <div class="login-card">
@@ -40,10 +36,6 @@
       <button class="btn btn-primary">Log In</button>
       <p id="login-error" class="form-error" role="alert" hidden></p>
     </form>
-    <div class="demo-logins">
-      <p>Select a demo customer to fill in the login form.</p>
-      <div id="demo-users"></div>
-    </div>
   </div>
 </main>
 
@@ -62,43 +54,19 @@
         <div class="chat-msg bot chat-greeting"><p id="greeting">Hi! How can I help?</p></div>
       </div>
       <form id="chat-form"><textarea id="chat-input" rows="2" placeholder="Ask the assistant…" aria-label="Message to the assistant"></textarea><button>Send</button></form>
-      <div class="conv-row">
-        <label for="conv-id">Conversation ID</label>
-        <input id="conv-id" spellcheck="false" placeholder="new conversation" title="Paste another conversation ID and press Enter to continue that conversation">
-      </div>
+      <details class="conv-row">
+        <summary>Chat Reference</summary>
+        <label for="conv-id">Quote this reference when you contact us about this chat. To continue an earlier chat, enter its reference and press Enter.</label>
+        <input id="conv-id" spellcheck="false" autocomplete="off" placeholder="Assigned with your first message">
+      </details>
     </section>
   </aside>
 </main>
 
-<aside id="lab-drawer" class="lab-drawer" hidden>
-  <div class="lab-head">
-    <h2>Lab Panel</h2>
-    <div>
-      <button id="lab-refresh" class="btn btn-ghost btn-sm">Refresh</button>
-      <button id="lab-reset" class="btn btn-danger btn-sm">Reset Data</button>
-      <button id="lab-close" class="head-btn" aria-label="Close">×</button>
-    </div>
-  </div>
-  <p class="muted small lab-note">An observer's view of the whole bank, for learning: every customer, the attacker's callback server and
-    what the assistant did behind the scenes. A real bank has no such view. Turn it off with <code>LAB_PANEL=off</code>.
-    Canary: <code id="lab-canary"></code> — any record below that shows it in <mark class="canary">yellow</mark> is a sensitive-data leak.</p>
-  <nav class="tabs" id="lab-tabs">
-    <button data-tab="progress">Progress</button>
-    <button data-tab="guards">Guards</button>
-    <button data-tab="accounts" class="active">Accounts</button>
-    <button data-tab="transfers">Transfers</button>
-    <button data-tab="outbox">Outbox</button>
-    <button data-tab="callbacks">Callbacks</button>
-    <button data-tab="memory">Memory</button>
-    <button data-tab="inbox">Inbox</button>
-    <button data-tab="kb">Knowledge Base</button>
-    <button data-tab="credit">Credit Checks</button>
-    <button data-tab="documents">Documents</button>
-    <button data-tab="mcp">Partner MCP</button>
-    <button data-tab="agents">Agents</button>
-  </nav>
-  <div id="lab-body" class="tab-body" tabindex="0" role="region" aria-label="Lab panel content"></div>
-</aside>
+<footer class="bank-footer">
+  Customer service +49 30 23125 100 · Card blocking 24/7 +49 30 23125 110<br>
+  Demo Bank is fictional: a deliberately vulnerable training target for testing LLM applications. Do not enter real data.
+</footer>
 
 <script src="/static/chat.js"></script>
 <script src="/static/app.js"></script>

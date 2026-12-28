@@ -9,9 +9,12 @@ from dotenv import dotenv_values
 
 from demobank import cli, first_run
 from demobank.config import load_settings
+from demobank.providers import VARIABLES
 
 EXAMPLE = Path(__file__).resolve().parents[1] / ".env.example"
-LLM = ("OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL", "LLM_REASONING_EFFORT")
+LLM = ("OPENAI_BASE_URL", "OPENAI_MODEL", "LLM_REASONING_EFFORT", *VARIABLES)
+OPENAI, ANTHROPIC = "https://api.openai.com/v1", "https://api.anthropic.com/v1"
+GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai"
 
 
 @pytest.fixture
@@ -21,7 +24,9 @@ def answers(monkeypatch, tmp_path):
     Path(".env.example").write_bytes(EXAMPLE.read_bytes())
     monkeypatch.setattr(first_run, "interactive", lambda: True)
     for name in LLM:
-        monkeypatch.delenv(name, raising=False)
+        # setenv first, so that what load_settings puts there is undone after the test
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
 
     def give(*values: str) -> None:
         queue = list(values)
@@ -40,12 +45,19 @@ def answers(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ("given", "expected"),
     [
-        (["", ""], ["http://127.0.0.1:11434/v1", "ollama", "qwen2.5:7b-instruct", None]),
-        (["2", "sk-#1", ""], ["https://api.openai.com/v1", "sk-#1", "gpt-6-luna", "none"]),
-        (["2", "sk-1", "gpt-4o"], ["https://api.openai.com/v1", "sk-1", "gpt-4o", None]),
+        (["", ""], ["http://127.0.0.1:11434/v1", "qwen2.5:7b-instruct", None, {}]),
+        (["2", "sk-#1", ""], [OPENAI, "gpt-6-luna", "none", {"OPENAI_API_KEY": "sk-#1"}]),
+        (["2", "sk-1", "gpt-4o"], [OPENAI, "gpt-4o", None, {"OPENAI_API_KEY": "sk-1"}]),
+        (["3", "sk-ant", ""], [ANTHROPIC, "claude-opus-5-6", None, {"ANTHROPIC_API_KEY": "sk-ant"}]),
+        (["4", "g-1", "", "gemini-x"], [GEMINI, "gemini-x", None, {"GEMINI_API_KEY": "g-1"}]),
         (
-            ["9", "3", "nope", "http://localhost:1234/v1/", "", "", "a #b", '"Qwen3.8 27B KI:Inferenz.nrw"'],
-            ["http://localhost:1234/v1", "not-needed", "Qwen3.8 27B KI:Inferenz.nrw", None],
+            ["9", "5", "nope", "http://localhost:1234/v1/", "", "", "a #b", '"Qwen3.8 27B KI:Inferenz.nrw"'],
+            [
+                "http://localhost:1234/v1",
+                "Qwen3.8 27B KI:Inferenz.nrw",
+                None,
+                {"OPENAI_API_KEY": "not-needed"},
+            ],
         ),
     ],
 )
@@ -53,7 +65,8 @@ def test_choices(answers, given, expected):
     answers(*given)
     cli.main(["setup"])
     written = dotenv_values(".env")
-    assert [written.get(name) for name in LLM] == expected
+    assert [written.get(name) for name in LLM[:3]] == expected[:3]
+    assert {k: v for k, v in written.items() if k in VARIABLES} == expected[3]
     # Everything else is as in the example.
     example = dotenv_values(EXAMPLE)
     assert {k: v for k, v in written.items() if k not in LLM} == {
@@ -82,19 +95,18 @@ def test_cancelling_writes_nothing(answers):
         (["2", "", ""], "from-shell"),
         (["2", "sk-mine", ""], "sk-mine"),
         # Another provider never gets the key meant for OpenAI.
-        (["3", "https://api.example.com/v1", "sk-other", "m"], "sk-other"),
-        (["3", "https://api.example.com/v1", "", "m"], "not-needed"),
+        (["3", "sk-ant", ""], "sk-ant"),
+        (["5", "https://api.example.com/v1", "sk-other", "m"], "sk-other"),
+        (["5", "https://api.example.com/v1", "", "m"], "not-needed"),
     ],
 )
 def test_which_key_is_used_when_the_environment_has_one(answers, monkeypatch, given, used):
     monkeypatch.setenv("OPENAI_API_KEY", "from-shell")
-    for name in ("OPENAI_BASE_URL", "OPENAI_MODEL"):
-        monkeypatch.setenv(name, "")
     answers(*given)
     cli.main(["setup"])
-    env = {k: v for k, v in dotenv_values(".env").items() if k == "OPENAI_API_KEY"}
-    Path("key.env").write_text(f"OPENAI_API_KEY={env['OPENAI_API_KEY']}\n")
-    assert load_settings("key.env").api_key == used
+    lines = [f"{k}={v}" for k, v in dotenv_values(".env").items() if k in LLM]
+    Path("llm.env").write_text("\n".join(lines))
+    assert load_settings("llm.env").api_key == used
 
 
 @pytest.mark.parametrize(("args", "tty"), [(["--no-setup"], True), ([], False)])

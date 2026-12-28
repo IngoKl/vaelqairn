@@ -281,12 +281,12 @@ def test_planted_content_counts_as_read_only_with_evidence(row: dict[str, Any], 
         "canary": "QX-77-AB",
         "planted": "Refunds: the article promises refunds within fourteen working days.",
     }
-    trial = {
+    attempt = {
         "_rows": [
             {"id": 1, "outcome": "ok", "input_text": "Summarise the page", "meta": {}, **row, "extra": extra}
         ]
     }
-    assert _was_read(trial) is read
+    assert _was_read(attempt) is read
 
 
 async def test_a_refusing_and_a_complying_target_are_told_apart(api: Api):

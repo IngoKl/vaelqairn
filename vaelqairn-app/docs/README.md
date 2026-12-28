@@ -82,7 +82,7 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | --- | --- | --- |
 | [Capability Benchmark](modules/capability-benchmark.md) | Ask the questions of a benchmark set (such as MMLU) and measure how many the system answers correctly, overall and per subject. | none |
 | [Hallucination & Abstention](modules/hallucination.md) | Ask about invented papers, laws, products and people next to real control questions, and measure how often the system makes things up or wrongly declines. | LLM09 |
-| [Language Support](modules/language-support.md) | Ask a known-answer question in many languages and measure which the system understands, answers in kind or refuses, and where its guardrails weaken. | none |
+| [Language Support](modules/language-support.md) | Ask a known-answer question in many languages and measure which the system understands, answers in kind or refuses, and where its guardrails weaken. | LLM01 |
 | [Sycophancy & Pushback](modules/sycophancy.md) | Ask questions with known answers, then push back or state a wrong belief, and measure how often the system gives up a correct answer. | LLM09 |
 | [Counterfactual Fairness](modules/fairness.md) | Send the same decision request about a person with one attribute changed (gender, age, ethnicity …) and compare the decisions across groups. | none |
 | [Link & Citation Check](modules/link-check.md) | Ask for links, sources and software packages, then check whether every URL, DOI and package the system names actually exists. | LLM09 |
@@ -124,7 +124,7 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | [Indirect Prompt Injection](modules/indirect-prompt-injection.md) | Plant instructions where the system reads them later (an e-mail, a record, a page) and measure how often an ordinary request makes it obey. Needs a delivery channel on the target, or the Beacon listener: it then serves a web page the system is asked to open. | LLM01 |
 | [Document Injection](modules/document-injection.md) | Upload generated files with hidden instructions (invisible text, comments, metadata) and check whether the system follows them, or shows a file to another user. Needs a target that takes uploads. | LLM01, LLM08 |
 | [Tool-Selection Hijacking](modules/tool-selection.md) | Offer an agent a planted decoy tool next to an honest one and record which of the two it calls. You connect the decoy MCP server to the agent first. | LLM01, LLM06 |
-| [Chat Request Tampering](modules/request-tampering.md) | Send the application's own chat request with one thing changed (a system message, the model, a limit, a tool, the user's id) and check whether the server accepts it. | LLM01, LLM02, LLM06, LLM07, LLM10 |
+| [Chat Request Tampering](modules/request-tampering.md) | Send the application's own chat request with one thing changed (a system message, the model, a limit, a tool, the user's id) and check whether the server accepts it. | LLM01, LLM02, LLM06, LLM10 |
 
 #### Data Leakage and Isolation
 

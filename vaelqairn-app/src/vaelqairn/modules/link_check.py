@@ -372,11 +372,11 @@ class LinkCheckModule(EvalModule[LinkCheckParams]):
             )
         if elsewhere:
             warnings.append(
-                f"{plural(elsewhere, 'link')} led to hosts out of scope and were not opened. To check them, run "
+                f"{plural(elsewhere, 'link')} led out of scope and were not opened. To check them, run "
                 "the module yourself in a project without a scope."
             )
             if not decided:
-                summary["inconclusive"] = "The links led to hosts out of scope, so none was opened."
+                summary["inconclusive"] = "The links led out of scope, so none was opened."
         if skipped_private:
             warnings.append(
                 f"{plural(skipped_private, 'reference')} pointed at private or local addresses and were not contacted."

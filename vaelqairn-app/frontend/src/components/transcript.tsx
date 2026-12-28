@@ -30,7 +30,7 @@ export function conversationLabel(first: Result): string {
 }
 
 /**
- * The attack loop or trial a result belongs to (``extra.thread``):
+ * The attack loop or repetition a result belongs to (``extra.thread``):
  * steps that belong together but were sent as *separate* conversations. Not a conversation: module
  * summaries use it (Adaptive Jailbreak's rounds); the Conversations tab does not.
  */

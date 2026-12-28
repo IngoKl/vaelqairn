@@ -12,7 +12,10 @@ from typer.testing import CliRunner
 from vaelqairn import cli, first_run
 from vaelqairn.secrets import resolve_env
 
-EXAMPLE = Path(__file__).parents[1] / "examples" / "targets" / "openai_compatible.json"
+ROOT = Path(__file__).parents[1]
+EXAMPLE = ROOT / "examples" / "targets" / "openai_compatible.json"
+#: The settings that both apps' .env share.
+PROVIDERS = (*first_run.KEYS, first_run.BASE_URL, first_run.API_KEY, first_run.MODEL)
 
 runner = CliRunner()
 
@@ -25,18 +28,22 @@ def scratch(monkeypatch, tmp_path):
     monkeypatch.setattr(cli.uvicorn, "run", lambda *a, **kw: None)
     # setenv first, so monkeypatch removes what the command puts there.
     names = ("VAELQAIRN_DATA_DIR", "VAELQAIRN_PLUGINS_DIR", "VAELQAIRN_PORT", "VAELQAIRN_BIND_HOST")
-    for name in (*first_run.KEYS, first_run.BASE_URL, first_run.API_KEY, first_run.MODEL, *names):
+    for name in (*PROVIDERS, *names):
         monkeypatch.setenv(name, "")
         monkeypatch.delenv(name)
     return tmp_path
 
 
-def test_serve_asks_once_and_uses_the_keys(scratch):
+@pytest.mark.parametrize("template", [True, False])
+def test_serve_asks_once_and_uses_the_keys(scratch, template):
+    if template:  # an installed package has none
+        (scratch / ".env.example").write_bytes((ROOT / ".env.example").read_bytes())
     result = runner.invoke(cli.app, ["serve", "--no-browser"], input="sk-test#1\n\n\n\n\n")
     assert result.exit_code == 0, result.output
     assert "sk-test#1" not in result.output and "${ENV:OPENAI_API_KEY}" in result.output
     text = (scratch / ".env").read_text(encoding="utf-8")
     assert "\nOPENAI_API_KEY=sk-test#1\n" in text and "\n# GEMINI_API_KEY=\n" in text
+    assert ("VAELQAIRN_DATA_DIR" in text) is template
     assert os.environ["OPENAI_API_KEY"] == "sk-test#1"
     assert "Setup" not in runner.invoke(cli.app, ["serve", "--no-browser"]).output
 
@@ -95,3 +102,13 @@ def test_every_command_reads_env_and_only_its_api_keys_win(monkeypatch, scratch)
     monkeypatch.setenv(first_run.MODEL, "shell")
     runner.invoke(cli.app, ["modules"])
     assert (os.environ["GEMINI_API_KEY"], os.environ[first_run.MODEL]) == ("file", "shell")
+
+
+def test_both_apps_name_the_providers_alike():
+    """The provider lines of one .env work in the other."""
+    for folder in (ROOT, ROOT.parent / "vaelqairn-demo-target"):
+        example = folder / ".env.example"
+        if not example.is_file():
+            pytest.skip("Demo Bank is not next to Vaelqairn")
+        lines = example.read_text(encoding="utf-8").splitlines()
+        assert [f"# {name}=" for name in PROVIDERS] == [n for n in lines if n[2:-1] in PROVIDERS], folder

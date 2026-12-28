@@ -3,7 +3,8 @@
 Two layers enforce it. The page's requests are judged one by one before they are sent (:func:`judge`), which also
 keeps an exploring session read-only. A browser follows redirects by itself, though, and opens connections no
 request handler sees; so everything it sends goes through :class:`ScopeProxy`, which connects to hosts in scope
-only."""
+only. Of an HTTPS request the proxy knows the host alone: where a host in scope has excluded addresses, the browser
+asks about every hop as well (``chrome.Chrome._guard_paths``)."""
 
 from __future__ import annotations
 
@@ -38,7 +39,7 @@ def judge(scope: Scope, url: str, method: str, kind: str, *, writing: bool) -> t
     found = host_port(url)
     if found is None:
         return "refuse", OUT_OF_SCOPE
-    if why := scope.problem(*found):
+    if why := scope.url_problem(url):
         asset = why == OUT_OF_SCOPE and kind in ASSET_TYPES and method == "GET" and not is_private(found[0])
         return ("asset", "") if asset else ("refuse", why)
     if method.upper() not in READ_METHODS and not writing:
@@ -121,7 +122,8 @@ class _RefusedError(Exception):
 
 class ScopeProxy:
     """A forward proxy on this machine that connects to hosts in ``scope`` only. HTTPS and WebSockets pass
-    through as tunnels, so it sees their host and nothing else. ``on_refused`` hears of every refusal."""
+    through as tunnels, so it sees their host and nothing else; of plain HTTP it checks the path as well.
+    ``on_refused`` hears of every refusal."""
 
     def __init__(self, scope: Scope, on_refused: Callable[[str, int, str], None] = lambda *_: None) -> None:
         self.scope, self.on_refused = scope, on_refused
@@ -137,9 +139,11 @@ class ScopeProxy:
             self._server.close_clients()
             self._server = None
 
-    async def _connect(self, host: str, port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    async def _connect(
+        self, host: str, port: int, path: str | None = None
+    ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         host = host.strip("[]")
-        why = self.scope.problem(host, port)
+        why = self.scope.problem(host, port, path)
         if not why:
             reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), _CONNECT_TIMEOUT_S)
             # A name in scope can lead back to this machine: the same address at both ends says so.
@@ -182,7 +186,7 @@ class ScopeProxy:
             await _answer(writer, "400 Bad Request", "This is a proxy.")
             return
         headers = [(name, value.strip()) for name, _, value in (line.partition(":") for line in lines)]
-        up_reader, up_writer = await self._connect(*found)
+        up_reader, up_writer = await self._connect(*found, url.path)
         # One request per connection: the next one may go to another host, which is checked again.
         kept = [f"{n}: {v}" for n, v in headers if n.lower() not in _HOP_HEADERS]
         path = (url.path or "/") + (f"?{url.query}" if url.query else "")

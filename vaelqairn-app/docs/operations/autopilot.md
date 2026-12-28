@@ -73,7 +73,7 @@ Tick that you own these systems or have permission to test them, then choose **S
 
 Autopilot opens each host you name once (up to ten), even if no page links to it, so an application spread over several domains is seen as a whole. The subdomains of a domain it finds only through links: nobody knows which exist.
 
-The project's scope is the outer limit in every case. A session that would reach beyond it does not start, and the project's **Out of Scope** entries always hold. The session's scope also holds for the runs and chats it starts, and for repeats of them.
+The project's scope is the outer limit in every case. A session that would reach beyond it does not start, and the project's **Out of Scope** entries, hosts and single addresses, always hold. A session can add its own under **Out of Scope**, such as `app.example.com/admin`: the browser then never opens that page or anything below it, not even through a redirect. The session's scope also holds for the runs and chats it starts, and for repeats of them.
 
 ### Test Accounts
 

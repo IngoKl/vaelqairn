@@ -1,7 +1,7 @@
 """Which hosts a project may test, and an Autopilot session may reach.
 
-A project's :class:`ScopeSettings` name the hosts that are in scope, and those that never are. They hold in three
-places: a run or chat on a target elsewhere does not start (:func:`target_problem`), the connectors' HTTP clients
+A project's :class:`ScopeSettings` name the hosts that are in scope, and what never is: hosts, or an address with
+everything below it (``app.example.com/admin``). They hold in three places: a run or chat on a target elsewhere does not start (:func:`target_problem`), the connectors' HTTP clients
 refuse every request that leaves the scope, a redirect included (``connectors.http.HttpFactory``), and a session's
 browser stays inside (:mod:`vaelqairn.browser.scope`)."""
 
@@ -10,9 +10,9 @@ from __future__ import annotations
 import ipaddress
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, override
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -21,6 +21,7 @@ DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
 
 OUT_OF_SCOPE = "The host is not in scope."
 EXCLUDED = "The host is excluded from the scope."
+EXCLUDED_PATH = "The address is excluded from the scope."
 OWN_ADDRESS = "This is Vaelqairn itself."
 
 _NAME = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)(\.(?!-)[a-z0-9_-]{1,63}(?<!-))*\.?$")
@@ -42,14 +43,33 @@ def _host(name: str) -> str:
         return name
 
 
+def _segments(path: str) -> tuple[str, ...]:
+    """A path as an exclusion compares it: the way a server may read it, however it is written. Encoded characters
+    (also twice), backslashes, doubled slashes, ``..``, ``;parameters`` and upper case do not lead around one."""
+    for _ in range(5):
+        if (plain := unquote(path)) == path:
+            break
+        path = plain
+    out: list[str] = []
+    for part in path.replace("\\", "/").casefold().split("/"):
+        name = part.split(";", maxsplit=1)[0]
+        if name == "..":
+            del out[-1:]
+        elif name not in ("", "."):
+            out.append(name)
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class HostRule:
     """Hosts by name: ``app.example.com`` (ports 80 and 443), ``localhost:3000``, or ``*.example.com`` for every
-    subdomain, though not ``example.com`` itself."""
+    subdomain, though not ``example.com`` itself. An exclusion may have a ``path``, which it covers with everything
+    below it: ``app.example.com/admin``."""
 
     host: str
     port: int | None = None
     subdomains: bool = False
+    path: str = ""
 
     def names(self, host: str) -> bool:
         return host.endswith(f".{self.host}") if self.subdomains else host == self.host
@@ -57,13 +77,19 @@ class HostRule:
     def allows(self, host: str, port: int) -> bool:
         return self.names(host) and (port == self.port if self.port is not None else port in (80, 443))
 
-    def excludes(self, host: str, port: int) -> bool:
-        """As an exclusion, a rule without a port means every port."""
-        return self.names(host) and self.port in (None, port)
+    def excludes(self, host: str, port: int, path: str | None = None) -> bool:
+        """As an exclusion, a rule without a port means every port. ``path``: ``None`` when only the host is known,
+        which a rule with a path does not exclude."""
+        if not self.names(host) or self.port not in (None, port):
+            return False
+        if not self.path:
+            return True
+        own = _segments(self.path)
+        return path is not None and _segments(path)[: len(own)] == own
 
     def shuts_out(self, other: HostRule) -> bool:
         """As an exclusion: whether nothing of what ``other`` allows is left."""
-        if self.port not in (None, other.port):
+        if self.path or self.port not in (None, other.port):
             return False
         return self.names(other.host) if not other.subdomains else self._over(other)
 
@@ -80,7 +106,7 @@ class HostRule:
     @override
     def __str__(self) -> str:
         host = f"[{self.host}]" if ":" in self.host else self.host
-        return f"{'*.' if self.subdomains else ''}{host}{f':{self.port}' if self.port is not None else ''}"
+        return f"{'*.' if self.subdomains else ''}{host}{f':{self.port}' if self.port is not None else ''}{self.path}"
 
 
 def parse_rule(entry: str) -> HostRule:
@@ -99,6 +125,29 @@ def parse_rule(entry: str) -> HostRule:
     if subdomains and "." not in host:
         raise ScopeError(f"“{entry.strip()}” would allow far too much. Name the domain, like *.example.com.")
     return HostRule(host, port, subdomains)
+
+
+def parse_exclusion(entry: str) -> HostRule:
+    """A rule from what a user types as an exception: what :func:`parse_rule` takes, or an address below a host
+    (``app.example.com/admin``, a whole URL, with or without ``/*`` at its end)."""
+    text = entry.strip()
+    start = text.find("://") + 3 if "://" in text else 0
+    slash = text.find("/", start)
+    if slash < 0:
+        return parse_rule(text)
+    path = text[slash:]
+    if "?" in path or "#" in path:
+        raise ScopeError(
+            f"“{text}” cannot be excluded: an exception covers an address and everything below it. Leave out what "
+            "follows the ? or #."
+        )
+    path = re.sub(r"(/\*{0,2})+$", "", path)
+    if "*" in path:
+        raise ScopeError(
+            f"“{text}” has a * in its path. An exception covers everything below it: write app.example.com/admin."
+        )
+    path = "/".join(["", *(p for p in path.split("/") if p)])
+    return replace(parse_rule(text[:slash]), path=path if _segments(path) else "")
 
 
 def host_port(url: str) -> tuple[str, int] | None:
@@ -146,13 +195,22 @@ def _rules(entries: Iterable[str]) -> tuple[HostRule, ...]:
     return tuple(dict.fromkeys(parse_rule(e) for e in entries if e.strip()))
 
 
+def _exclusions(entries: Iterable[str]) -> tuple[HostRule, ...]:
+    return tuple(dict.fromkeys(parse_exclusion(e) for e in entries if e.strip()))
+
+
 def tidy(entries: Iterable[str]) -> list[str]:
     """Scope entries as they are stored: each once, URLs reduced to their host (:class:`ScopeError`)."""
     return [str(r) for r in _rules(entries)]
 
 
+def tidy_excluded(entries: Iterable[str]) -> list[str]:
+    """Exclusions as they are stored: each once, URLs reduced to host and path (:class:`ScopeError`)."""
+    return [str(r) for r in _exclusions(entries)]
+
+
 class Scope:
-    """The hosts that may be reached: those of ``entries`` (``None``: every host), without those of ``excluded``,
+    """What may be reached: the hosts of ``entries`` (``None``: every host), without what ``excluded`` names,
     and only what ``within`` (the project's scope, for a session of it) allows as well. ``own_port``: the port of
     this Vaelqairn app, which no entry allows on this machine."""
 
@@ -165,7 +223,7 @@ class Scope:
         within: Scope | None = None,
     ) -> None:
         self.rules = None if entries is None else _rules(entries)
-        self.excluded = _rules(excluded)
+        self.excluded = _exclusions(excluded)
         self.own_port, self.within = own_port, within
 
     @override
@@ -174,26 +232,34 @@ class Scope:
         allowed += f", except {', '.join(str(r) for r in self.excluded)}" if self.excluded else ""
         return allowed + (f" (within {self.within})" if self.within else "")
 
-    def problem(self, host: str, port: int) -> str:
-        """Why this address is refused; empty: it is in scope."""
+    @property
+    def excludes_paths(self) -> bool:
+        """Whether a host in scope has addresses that are not: then a request's host alone does not decide."""
+        return any(r.path for r in self.excluded) or (self.within is not None and self.within.excludes_paths)
+
+    def problem(self, host: str, port: int, path: str | None = None) -> str:
+        """Why this address is refused; empty: it is in scope. Without a ``path``, only the host is judged."""
         host = _host(host)
         if port == self.own_port and is_loopback(host):
             return OWN_ADDRESS
-        if any(r.excludes(host, port) for r in self.excluded):
-            return EXCLUDED
+        if hit := [r for r in self.excluded if r.excludes(host, port, path)]:
+            return EXCLUDED_PATH if all(r.path for r in hit) else EXCLUDED
         if self.rules is not None and not any(r.allows(host, port) for r in self.rules):
             return OUT_OF_SCOPE
-        return self.within.problem(host, port) if self.within else ""
+        return self.within.problem(host, port, path) if self.within else ""
+
+    def url_problem(self, url: str) -> str:
+        """Why a URL is refused, its path included; empty: it is in scope."""
+        found = host_port(url)
+        return self.problem(*found, urlsplit(url).path) if found else OUT_OF_SCOPE
 
     def allows(self, url: str) -> bool:
-        found = host_port(url)
-        return found is not None and not self.problem(*found)
+        return not self.url_problem(url)
 
     def entry_problem(self, entry: str) -> str:
         """Why a host, wildcard or URL is not wholly in scope; empty: it is (:class:`ScopeError`: it is none)."""
         if "://" in entry:
-            found = host_port(entry)
-            return self.problem(*found) if found else OUT_OF_SCOPE
+            return self.url_problem(entry)
         rule = parse_rule(entry)
         if any(x.shuts_out(rule) for x in self.excluded):
             return EXCLUDED
@@ -208,13 +274,18 @@ class ScopeSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     hosts: list[str] = Field(default_factory=list, max_length=200)
-    #: Hosts that are out of scope although an entry of ``hosts`` covers them.
+    #: What is out of scope although an entry of ``hosts`` covers it: hosts, and addresses with all below them.
     excluded: list[str] = Field(default_factory=list, max_length=200)
 
-    @field_validator("hosts", "excluded")
+    @field_validator("hosts")
     @classmethod
     def _tidy(cls, v: list[str]) -> list[str]:
         return tidy(v)
+
+    @field_validator("excluded")
+    @classmethod
+    def _tidy_excluded(cls, v: list[str]) -> list[str]:
+        return tidy_excluded(v)
 
     def limit(self) -> Scope | None:
         """The scope to keep to; ``None``: the project sets none."""
@@ -269,13 +340,19 @@ def addresses_of(config: Any, key: str = "") -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def named(address: str, why: str) -> str:
+    """What was refused, as an entry would name it: the host, or the address when its host is in scope."""
+    found = host_port(address)
+    if not found:
+        return address
+    return _named(*found) + (urlsplit(address).path if why == EXCLUDED_PATH else "")
+
+
 def refusal(what: str, address: str, why: str) -> str:
     """Why something does not start, for the user."""
-    found = host_port(address)
-    host = _named(*found) if found else address
-    state = "excluded from" if why == EXCLUDED else "not in"
+    state = "excluded from" if why in (EXCLUDED, EXCLUDED_PATH) else "not in"
     return (
-        f"{what} {host}, which is {state} the scope of this project. Change the scope on the project's "
+        f"{what} {named(address, why)}, which is {state} the scope of this project. Change the scope on the project's "
         "Overview page, or work in another project."
     )
 
@@ -285,6 +362,6 @@ def target_problem(limit: Scope | None, name: str, config: Mapping[str, Any]) ->
     if limit is None:
         return ""
     for address in addresses_of(config):
-        if (found := host_port(address)) and (why := limit.problem(*found)):
+        if why := limit.url_problem(address):
             return refusal(f"“{name}” sends to", address, why)
     return ""

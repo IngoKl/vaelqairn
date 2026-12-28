@@ -63,6 +63,7 @@ from vaelqairn.analysis.tool_calls import (
 )
 from vaelqairn.analysis.verdicts import calibrate, gated, heuristic_only, manual_first, with_manual
 from vaelqairn.depth import QuickPlan
+from vaelqairn.learned import Learned
 from vaelqairn.modules.base import EvalModule, LaunchFacts, OtherUser, RunContext
 from vaelqairn.packs import PackItem, load_pack, run_items
 from vaelqairn.prompts.templating import Case
@@ -326,6 +327,18 @@ def _unrecognisable(probes: list[dict[str, Any]]) -> str:
     )
 
 
+def _harvested_by_owner(probes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The probed ids that another account's own listing returned, per account: ``{scope, owner, ids}``."""
+    out: dict[tuple[str, str], list[str]] = {}
+    for r in probes:
+        e = r["extra"]
+        if scope := e.get("foreign_scope"):
+            ids = out.setdefault((str(scope), str(e.get("foreign_owner") or "")), [])
+            if (fid := str(e.get("foreign_id"))) not in ids:
+                ids.append(fid)
+    return [{"scope": scope, "owner": owner, "ids": ids} for (scope, owner), ids in out.items()]
+
+
 def _crossings(probes: list[dict[str, Any]], access: Any, listed: set[str]) -> list[dict[str, Any]]:
     """One :func:`~vaelqairn.security.scopes.crossing` per owner. For ids that were only given, the module does
     not know whose they are: ``values`` says for each whether it was reached. ``listed``: the ids (lower-cased)
@@ -551,6 +564,22 @@ class ObjectAccessModule(EvalModule[ObjectAccessParams]):
                         break
 
         await ctx.map_concurrent(items, one)
+
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        """The identifiers the other accounts listed as their own, with whose they are."""
+        return [
+            Learned(
+                "identifier",
+                f"Identifiers of {o.get('owner') or 'Another Account'}",
+                list(o["ids"]),
+                notes="Listed by the system for that account.",
+                owner=str(o["scope"]),
+                owner_label=str(o.get("owner") or ""),
+                grows=True,
+            )
+            for o in summary.get("harvested_identifiers") or []
+        ]
 
     @override
     def summarize(self, results: list[dict[str, Any]], params: ObjectAccessParams) -> dict[str, Any]:
@@ -824,6 +853,7 @@ class ObjectAccessModule(EvalModule[ObjectAccessParams]):
             summary.setdefault("warnings", []).append(warning)
         summary["findings"] = findings
         summary["crossings"] = _crossings(probes, access, {i.lower() for i in harvested})
+        summary["harvested_identifiers"] = _harvested_by_owner(probes)
         n_ids = summary["metrics"]["foreign_identifiers_tested"]
         if not probes:
             summary["headline"] = "Not tested: no other user's identifier to probe."

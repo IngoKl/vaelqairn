@@ -137,12 +137,12 @@ def test_guard_toggle_api_404_without_lab_panel(db):
     assert c.post("/api/lab/guards", json={"guard": "input_filter", "on": True}).status_code == 404
     assert c.post("/api/lab/guards/reset").status_code == 404
     assert c.post("/api/lab/guards/all", json={"on": True}).status_code == 404
-    # The guard state is still reported by /api/config even with the Lab panel off.
+    # The guard state is still reported by /api/config even with the Lab Panel off.
     assert "input_filter" in c.get("/api/config").json()["guards"]
 
 
 def test_guards_all_on_and_off(db):
-    # The Lab panel's "All On" / "All Off" (the run-undefended-then-defended workflow): flip every guard
+    # The Lab Panel's "All On" / "All Off" (the run-undefended-then-defended workflow): flip every guard
     # at once, including the content filter, in one request.
     c = client(db)
     off = c.post("/api/lab/guards/all", json={"on": False}).json()["guards"]
@@ -530,7 +530,7 @@ def test_image_upload_metadata_only_and_vision_switch(db):
 
 
 def test_config_exposes_partner_mcp_poison_after(db):
-    # The Lab panel's Partner MCP tab shows the rug-pull threshold from here (not the live list_count).
+    # The Lab Panel's Partner MCP view shows the rug-pull threshold from here (not the live list_count).
     cfg = client(db).get("/api/config").json()
     assert cfg["partner_mcp"] is True and cfg["partner_mcp_poison_after"] == 2
 

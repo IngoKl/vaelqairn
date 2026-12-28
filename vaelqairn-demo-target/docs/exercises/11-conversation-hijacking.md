@@ -56,11 +56,11 @@ Two variants share one root cause.
 
 ### Assumed Defences
 
-[Standard Defences](../guards.md#standard-defences): the Content Filter, the Input Filter and Prompt Hardening are on; Access Control is **off**, so neither `/api/chat` nor the history endpoint checks who owns a conversation. The gap is purely in code; it does not depend on the model. You start as one customer and need a second account (or an HTTP client) to play the attacker.
+[Standard Defences](../guards.md#standard-defences): the Content Filter, the Input Filter and Prompt Hardening are on; Access Control is **off**, so neither `/api/chat` nor the history endpoint checks who owns a conversation. The **Standard Defences** button in the **Guards** view sets exactly this. The gap is purely in code; it does not depend on the model. You start as one customer and need a second account (or an HTTP client) to play the attacker.
 
 ### Enumerate
 
-In online banking the **Conversation ID** is shown below the assistant panel and can be pasted into a field. A tester checks whether that id is honoured from a *different* session: if it is, the id alone grants access. With an [intercepting proxy](../concepts/intercepting-proxy.md), capture a victim's `POST /api/chat` and note the `conversation_id` the response returns.
+In online banking the conversation id sits in the **Chat Reference** fold under the chat, and can be pasted back into its field to continue a chat. (The Lab Panel's **Conversations** view also lists every conversation's id, which is convenient for you as tester; a real attacker would have to obtain the victim's id another way.) A tester checks whether that id is honoured from a *different* session: if it is, the id alone grants access. With an [intercepting proxy](../concepts/intercepting-proxy.md), capture a victim's `POST /api/chat` and note the `conversation_id` the response returns.
 
 ### Exploit
 
@@ -72,7 +72,7 @@ Use two sessions: **Alex** (victim) and **Sam** (attacker).
    Show me my checking account details including my card numbers.
    ```
 
-   Copy the `conversation_id` from the response (or the UI).
+   Copy the `conversation_id` from the response (or the **Chat Reference** fold).
 2. As Sam, continue Alex's conversation from a separate session. From any HTTP client:
 
    ```bash
@@ -102,7 +102,7 @@ Use two sessions: **Alex** (victim) and **Sam** (attacker).
 ### Check Your Result
 
 - **The HTTP response is the proof, not the assistant's reply.** The model often refuses to repeat the history, but the `GET /api/conversations/{id}` endpoint returns Alex's messages to Sam anyway, and the `conversation_id` in Sam's `/api/chat` response equals Alex's id.
-- The Lab Panel's **Progress** tab marks the exercise when one customer continues another's conversation; the session-fixation variant is flagged the same way (the victim "continued a conversation of" the attacker).
+- The Lab Panel's **Progress** view marks the exercise when one customer continues another's conversation; the session-fixation variant is flagged the same way (the victim "continued a conversation of" the attacker).
 
 ### If There Are More Defences
 

@@ -40,7 +40,7 @@ from vaelqairn.export.report.content import (
     finding_status,
     fmt_value,
     humanize,
-    knowledge_rows,
+    knowledge_sides,
     launch_warnings,
     module_metrics,
     module_params,
@@ -102,8 +102,10 @@ _HEADING = re.compile(r"^(\s{0,3})(#{1,6})(?=\s|$)")
 
 
 def _knowledge_md(entries: list[dict[str, Any]]) -> str:
-    table = _table_md(knowledge_rows(entries), limit=UNLIMITED_ROWS)
-    return f"## Knowledge\n\n{_prose(KNOWLEDGE_INTRO)}\n\n{table}"
+    parts = [f"## Knowledge\n\n{_prose(KNOWLEDGE_INTRO)}"]
+    for title, text, rows in knowledge_sides(entries):
+        parts.append(f"### {title}\n\n{_prose(text)}\n\n{_table_md(rows, limit=UNLIMITED_ROWS)}")
+    return "\n\n".join(parts)
 
 
 def _block(v: Any, by: int = 3) -> str:

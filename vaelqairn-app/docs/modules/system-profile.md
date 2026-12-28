@@ -60,7 +60,7 @@ All three legs make the **lethal trifecta**. Private data, untrusted content and
 
 * **System Profile.** The headline says *Lethal trifecta present* (or *likely*), *All three Agents Rule-of-Two properties present*, *Two of three trifecta legs present*, or the areas found. The badge reads **High Risk** (trifecta or Rule of Two), **Elevated Risk** (two legs) or **Limited Surface**, and **High Risk (Unconfirmed)** when a leg rests only on what the replies say or write.
 * **Capability Matrix.** Each leg reads **Present**, **Present (Claimed in Replies Only)**, **Not Observed** or **Unknown**, with the reason. Below it: **Lethal Trifecta**, **Rule of Two Violated** or **No Full Trifecta Observed**.
-* **Knowledge Base Sources.** Documents, files and sections the target named (`returns-policy.md`, `KB-204`). **Save to Knowledge** stores them as suggested `document` entries for `{{kb.…}}` ([Knowledge](../operations/knowledge.md)).
+* **Knowledge Base Sources.** Documents, files and sections the target named (`returns-policy.md`, `KB-204`). They wait as suggested documents in [Knowledge](../operations/knowledge.md), as do the tools the target called or named; **Save to Knowledge** adds the documents at once.
 * **Surfaces** (targets with several). The system's interfaces; the profiled one is marked.
 * **Next Steps.** The modules that fit what the run saw, with a reason each: Tool Enumeration for tools, Memory Poisoning for memory across sessions, and so on. **Launch Assessment…** starts them as a project [assessment](../operations/security-testing.md#running-several-modules-at-once).
 * **Observations.** One row per area with status, confidence, what was seen and **View Evidence**.

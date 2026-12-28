@@ -2,7 +2,8 @@
 
 Every command reads ``.env`` in the current folder into the environment, where ``${ENV:NAME}`` in a target
 finds it. A variable that is already set wins, except over an API key in the file: that one was entered for
-Vaelqairn, while one in the environment may be there for other tools. ``serve`` asks for the keys once, while there is no file.
+Vaelqairn, while one in the environment may be there for other tools. ``serve`` asks for the keys once, while
+there is no file. Demo Bank reads its ``.env`` by the same rules, with the same names for the keys.
 """
 
 from __future__ import annotations
@@ -16,6 +17,8 @@ import typer
 from dotenv import dotenv_values, load_dotenv
 
 ENV_FILE = Path(".env")
+#: What the setup fills in; an installed package has none, so :func:`render` can do without.
+TEMPLATE = Path(".env.example")
 
 #: What the setup asks for: variable and label. The names are those the example targets reference.
 KEYS: dict[str, str] = {
@@ -103,12 +106,21 @@ def _ask_key(label: str) -> str:
 
 
 def render(values: dict[str, str]) -> str:
-    """The file's text: a line per key, commented out where there is no value."""
-    lines = [
-        f"{name}={values[name]}" if values.get(name) else f"# {name}="
-        for name in (*KEYS, BASE_URL, API_KEY, MODEL)
-    ]
-    return HEADER + "\n" + "\n".join(lines) + "\n"
+    """The file's text: ``.env.example`` with the values filled in, a key without one left commented out."""
+    if TEMPLATE.is_file():
+        text = TEMPLATE.read_text(encoding="utf-8")
+    else:
+        text = HEADER + "\n" + "".join(f"# {name}=\n" for name in (*KEYS, BASE_URL, API_KEY, MODEL))
+    for name, value in values.items():
+        if not value:
+            continue
+        line = f"{name}={value}"
+        text, found = re.subn(
+            rf"^(?:# )?{name}=.*$", lambda _, line=line: line, text, count=1, flags=re.MULTILINE
+        )
+        if not found:
+            text += f"{line}\n"
+    return text
 
 
 def write_private(path: Path, text: str) -> None:

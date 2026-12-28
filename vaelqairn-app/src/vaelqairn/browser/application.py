@@ -46,7 +46,8 @@ class WebApplication(Strict):
     project_scope: bool = False
     #: Hosts in scope besides the one of ``url`` (with ``project_scope``, the project's as they were at the start).
     allowed_hosts: list[str] = Field(default_factory=list, max_length=500)
-    #: Hosts out of scope although an entry above names them, the project's included.
+    #: Hosts and addresses (with all below them) out of scope although an entry above covers them, the project's
+    #: included.
     excluded_hosts: list[str] = Field(default_factory=list, max_length=500)
     #: Empty: the session looks for the login page.
     login_url: str = Field(default="", max_length=2000)

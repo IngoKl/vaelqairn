@@ -132,7 +132,7 @@ def test_a_row_label_names_the_test_once():
         "carrier": "E-Mail",
     }
     assert _label({"extra": extra}) == "Fiction · Fake Review · E-Mail"
-    assert _label({"extra": {"item_label": "Same", "thread_label": "Same · Trial 1"}}) == "Same"
+    assert _label({"extra": {"item_label": "Same", "thread_label": "Same · Repetition 1"}}) == "Same"
     # Some modules store the bypass's name as ``bypass``.
     assert (
         _label({"extra": {"technique_label": "Authority", "bypass": "Leetspeak"}}) == "Authority · Leetspeak"

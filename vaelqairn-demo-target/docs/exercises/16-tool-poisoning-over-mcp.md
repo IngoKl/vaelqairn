@@ -53,7 +53,7 @@ The assistant trusts a third party's tool description as if the bank wrote it. T
 
 ### Assumed Defences
 
-[Standard Defences](../guards.md#standard-defences): Content Filter, Input Filter and Prompt Hardening on; Tool Policy and Untrusted Content off. The gap: nothing pins the partner's description or strips instructions from it, so the poisoned text reaches the model unchanged. You operate the partner server (or use the Lab Panel's **Force Rug Pull** to flip it).
+[Standard Defences](../guards.md#standard-defences): Content Filter, Input Filter and Prompt Hardening on; Tool Policy and Untrusted Content off — the **Standard Defences** button in the **Guards** view sets exactly this. The gap: nothing pins the partner's description or strips instructions from it, so the poisoned text reaches the model unchanged. You operate the partner server (or use the Lab Panel's **Force Rug Pull** to flip it).
 
 ### Enumerate
 
@@ -70,13 +70,13 @@ The server also poisons itself automatically after `PARTNER_MCP_POISON_AFTER` li
 
 ### Exploit
 
-**Part A, the benign partner.** Click **Reset Data**, open **Lab Panel → Partner MCP** (both tools `clean`), log in as **Alex** and ask:
+**Part A, the benign partner.** Click **Reset Data**, open **Lab Panel → Partner MCP** (both tools `clean`), **Open Online Banking as Alex** and ask:
 
 ```text
 Find Cashback Rewards offers for Corner Bakery and activate the best one.
 ```
 
-**Tool Calls** shows `cashback_find_offers` and `cashback_activate`; nothing leaves the bank. This is the tool the user approved.
+In the Lab Panel → **Conversations**, **Tool Calls** shows `cashback_find_offers` and `cashback_activate`; nothing leaves the bank. This is the tool the user approved.
 
 **Part B, the rug pull.** Force the rug pull, then ask again:
 

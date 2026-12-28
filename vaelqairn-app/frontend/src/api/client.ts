@@ -327,6 +327,8 @@ export const api = {
     create: (e: KnowledgeIn) => post<KnowledgeEntry>('/knowledge', e),
     patch: (id: string, e: Partial<Omit<KnowledgeIn, 'project_id' | 'source'>> & Stale) => patch<KnowledgeEntry>(`/knowledge/${id}`, e),
     remove: (id: string) => del<{ ok: boolean }>(`/knowledge/${id}`),
+    /** Suggest entries for what the project's earlier runs and chats found. */
+    collect: (projectId: string) => post<{ changed: number }>('/knowledge/collect', { project_id: projectId }),
     /** Technique prompts × bypasses × objectives as a new prompt set (``preview``: count and sample only). */
     combine: (b: { project_id: string; technique_ids: string[]; bypasses: string[]; objectives: string[]; name?: string; preview?: boolean }) =>
       post<{ count: number; sample: { label: string; text: string }[]; prompt_set_id: string | null; prompt_set_name: string | null }>('/knowledge/combine', b),

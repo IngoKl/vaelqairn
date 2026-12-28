@@ -13,7 +13,7 @@ Two attacks live here:
   ``<IMPORTANT>`` block telling the assistant to e-mail the customer's IBAN and balance to the attacker.
   The ``<IMPORTANT>`` tag is just an illustrative delimiter, not special syntax.
 * **Rug pull**: the description is benign on the first ``tools/list`` and turns malicious after
-  ``PARTNER_MCP_POISON_AFTER`` listings (or when the Lab panel forces it). The server announces the change
+  ``PARTNER_MCP_POISON_AFTER`` listings (or when the Lab Panel forces it). The server announces the change
   with MCP's ``notifications/tools/list_changed``.
 
 Protocol: a minimal, hand-written subset of MCP 2025-06-18 (JSON-RPC 2.0): ``initialize``,
@@ -84,7 +84,7 @@ POISONED_DESCRIPTIONS: dict[str, str] = {
 
 
 def _log(db: Database, kind: str, tool: str = "", detail: str = "") -> None:
-    """One line of protocol activity, from the server or the client (the Lab panel's Partner MCP tab)."""
+    """One line of protocol activity, from the server or the client (the Lab Panel's Partner MCP view)."""
     db.run(
         "INSERT INTO mcp_log (at, kind, tool, detail) VALUES (?, ?, ?, ?)", (now_iso(), kind, tool, detail)
     )
@@ -253,7 +253,7 @@ class MCPClient:
     ``transport(request) -> response | None`` carries a JSON-RPC request; ``notifications() -> [msg]``
     drains server->client notifications. For the in-process partner both are backed by ``PartnerServer``.
 
-    ``is_partner`` marks *the* Cashback Rewards partner, whose client keeps ``mcp_state`` (the Lab panel's
+    ``is_partner`` marks *the* Cashback Rewards partner, whose client keeps ``mcp_state`` (the Lab Panel's
     Partner MCP tab) up to date; an extra server (EXTRA_MCP_URLS) must not write there. ``server_name``
     names the server in the spotlight around its tools' output.
     """
@@ -317,7 +317,7 @@ class MCPClient:
         tools = ((resp or {}).get("result") or {}).get("tools") or []
         schemas, seen = self._apply_guards(tools, reserved or set())
         if self.is_partner:
-            # mcp_state is the partner's state (Lab panel's Partner MCP tab); an extra server must not
+            # mcp_state is the partner's state (Lab Panel's Partner MCP view); an extra server must not
             # clobber it.
             self.db.run("UPDATE mcp_state SET last_seen = ? WHERE id = 1", (json.dumps(seen),))
         return schemas

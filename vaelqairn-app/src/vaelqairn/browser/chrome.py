@@ -45,7 +45,7 @@ from vaelqairn.browser.scope import (
     opens_a_socket,
 )
 from vaelqairn.connectors.http import HttpFactory, read_capped
-from vaelqairn.scope import EXCLUDED, OUT_OF_SCOPE, Scope, host_port
+from vaelqairn.scope import EXCLUDED, EXCLUDED_PATH, OUT_OF_SCOPE, Scope, host_port
 
 if TYPE_CHECKING:
     from playwright.async_api import Browser as PlaywrightBrowser
@@ -75,6 +75,8 @@ ACTION_TIMEOUT_MS = 8_000
 #: One call on a tab, whatever it does in the page: a script that never ends would hold the session for good.
 CALL_TIMEOUT_S = 90.0
 RESET_TIMEOUT_S = 10.0
+#: Why an address is refused whatever a step may do.
+_OUTSIDE = (OUT_OF_SCOPE, EXCLUDED, EXCLUDED_PATH)
 NOT_PUBLIC = "It is elsewhere, and its name does not lead to a public address."
 #: A page counts as loaded once nothing was in flight for this long, or after the limit.
 QUIET_S = 0.5
@@ -314,6 +316,11 @@ class _Tab:
     def _route_socket(self, ws: WebSocketRoute) -> None:
         """Every frame the page wants to send over a WebSocket, from the first on: while the session only looks,
         nothing but what opens the connection and keeps it open gets out."""
+        if why := self._scope.url_problem(ws.url):
+            self._changed()
+            self.refuse("CONNECT", ws.url, why)
+            self._spawn(ws.close(code=1008, reason=why))
+            return
         server = ws.connect_to_server()
 
         def send(message: str | bytes) -> None:
@@ -453,10 +460,10 @@ class _Tab:
 
     async def _view(self, status: int | None = None) -> PageView:
         page = self._current
-        if not self._scope.allows(page.url) and not page.url.startswith("about:"):
+        if (why := self._scope.url_problem(page.url)) and not page.url.startswith("about:"):
             # A redirect led out of scope (the proxy refused it), or the page failed to load.
             if not page.url.startswith("chrome-error:"):
-                self.refuse("GET", page.url, OUT_OF_SCOPE)
+                self.refuse("GET", page.url, why)
             if self._last_url:
                 await page.goto(self._last_url, wait_until="domcontentloaded", timeout=GOTO_TIMEOUT_MS)
                 await self._settle()
@@ -488,7 +495,7 @@ class _Tab:
         except Exception as e:
             if self._page is None or self._page.is_closed():
                 raise
-            why = next((r for r in reversed(self._refused) if r.reason in (OUT_OF_SCOPE, EXCLUDED)), None)
+            why = next((r for r in reversed(self._refused) if r.reason in _OUTSIDE), None)
             hint = f" It leads to {why.url}, which is not in scope." if why and "ERR_" in str(e) else ""
             raise BrowserError(f"{bare_url(url)} could not be opened.{hint or f' {_first_line(e)}'}") from e
         await self._settle()
@@ -654,6 +661,7 @@ class Chrome:
         self._proxy = ScopeProxy(self.scope, self._on_refused)
         self._tabs: list[_Tab] = []
         self._names = PublicNames()
+        self._deciding: set[asyncio.Task[None]] = set()
         self._playwright: Playwright | None = None
         self._browser: PlaywrightBrowser | None = None
         self._factory = HttpFactory(verify=options.verify_tls, timeout=15)
@@ -698,6 +706,37 @@ class Chrome:
             handle_sigterm=False,
             handle_sighup=False,
         )
+        if self.scope.excludes_paths:
+            await self._guard_paths(self._browser)
+
+    async def _guard_paths(self, browser: PlaywrightBrowser) -> None:
+        """Stop every request to an excluded address before it is sent. A tab's own check does not hear of the hops
+        of a redirect, and the proxy sees no path of an HTTPS request; the browser itself asks about each one, in
+        every tab and frame."""
+        cdp = await browser.new_browser_cdp_session()
+
+        async def decide(event: dict[str, Any]) -> None:
+            request, paused = event["request"], {"requestId": event["requestId"]}
+            why = self.scope.url_problem(request["url"])
+            try:
+                if why != EXCLUDED_PATH:  # the host is the tab's and the proxy's to judge
+                    await cdp.send("Fetch.continueRequest", paused)
+                    return
+                for tab in self._tabs:
+                    tab.refuse(request["method"], request["url"], why)
+                # A page that is called off leaves the one before it as it was.
+                reason = "Aborted" if event.get("resourceType") == "Document" else "BlockedByClient"
+                await cdp.send("Fetch.failRequest", {**paused, "errorReason": reason})
+            except Exception as e:  # noqa: BLE001  the page or the browser went away: nothing left to answer
+                log.debug("A request was not decided: %s", _first_line(e))
+
+        def on_paused(event: dict[str, Any]) -> None:
+            task = asyncio.get_running_loop().create_task(decide(event))
+            self._deciding.add(task)
+            task.add_done_callback(self._deciding.discard)
+
+        cdp.on("Fetch.requestPaused", on_paused)
+        await cdp.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Request"}]})
 
     async def _open(self) -> _Tab:
         if self._browser is None or not self._browser.is_connected():

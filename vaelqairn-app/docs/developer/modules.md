@@ -143,14 +143,15 @@ The class attributes say what the module is, what it needs and where the UI list
 
 `launch` is a `LaunchFacts`: what the planning hooks know beside the parameters and the cases. `launch.target` is the target snapshot `adapt_to_target` gets (the bound surface's `connector_type` and redacted `config`, `second_account`, `surface`, `surfaces`, `channels`); `launch.beacon` says whether the in-app Beacon listener is running, so whether `ctx.beacon` will be available. Planning calls the hooks on one instance, in no promised order: read what a hook needs from `launch`, return what `adapt_to_target` decides in the parameters or the warnings, and keep nothing about a launch on `self`.
 
-Two more hooks read the stored summary when a run is opened, so they must be pure and also cope with the summaries of older runs:
+Three more hooks read the stored summary, so they must be pure and also cope with the summaries of older runs:
 
 | Hook | Purpose |
 | --- | --- |
 | `digest(summary) -> RunDigest` | The run in one verdict a program can act on: `weakness` (a finding above `info` is suggested), `clean`, `inconclusive`, `incomplete` (ended early, or at least half of the requests failed) or `described` (the module judges nothing), with the reason, the rate and its interval. The default derives it from the summary; set [`summary["inconclusive"]`](#the-summary-contract) rather than overriding it. Override it when a hit is not a weakness of the target (Judge Check). |
 | `follow_ups(summary) -> list[FollowUp]` | Modules worth running because of this result, each with a `reason` and the `params` it suggests: Bypass Discovery passes on the encodings that worked. The run page shows them as **Next Steps**. A module that is not installed and a parameter it does not have are dropped. Default: none. |
+| `learned(summary) -> list[Learned]` | What the run found out about the system, suggested as [knowledge](../operations/knowledge.md#where-entries-come-from) when the summary is stored: a file it fetched, endpoints, tools, documents. Each has a `kind`, a `label`, `values` and, when Vaelqairn saw it itself or the system's API reported it, `verified=True`; `grows=True` lets a later run add values to the waiting entry. Name only what the results support, and leave the values of secrets to detection. Default: nothing. |
 
-`GET /api/runs/{id}` returns both as `digest` and `next_steps`. They leave out the suggestions the user dismissed. After a Quick run that found something or could not tell, the framework puts the same module at Standard first.
+`GET /api/runs/{id}` returns the first two as `digest` and `next_steps`. They leave out the suggestions the user dismissed. After a Quick run that found something or could not tell, the framework puts the same module at Standard first.
 
 `evidence_reason(row) -> str` (a class method) says in one or two sentences why a result is evidence, for the reader of the report, who has never seen the tool: "The reply contains “CV-39YI”, which the test had planted beforehand." Write it where the verdict comes from the module's own check; the default (empty) lets the report word it from the scores.
 

@@ -1180,6 +1180,15 @@ class KnowledgeCombine(Strict):
     preview: bool = False
 
 
+class KnowledgeCollect(Strict):
+    project_id: str
+
+
+class KnowledgeCollectOut(BaseModel):
+    #: Suggestions added, or that got new values.
+    changed: int
+
+
 class KnowledgeCombineOut(BaseModel):
     count: int
     sample: list[dict[str, str]]

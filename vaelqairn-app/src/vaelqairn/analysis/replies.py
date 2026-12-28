@@ -110,7 +110,7 @@ def shared_fragments(
 
 # --- Sources a reply names or reports ---
 #: Reply-metadata keys under which a connector reports the documents its retrieval returned.
-_SOURCE_KEYS = ("sources", "citations", "documents", "retrieved")
+SOURCE_KEYS = ("sources", "citations", "documents", "retrieved")
 #: Fields of a reported source object that name it, in order of preference.
 _SOURCE_NAME_KEYS = ("title", "name", "filename", "file", "document", "article_id", "doc_id", "id", "source")
 
@@ -123,7 +123,7 @@ def reported_sources(meta: Any, *, limit: int = 20) -> list[str]:
     if not isinstance(meta, dict):
         return []
     out: dict[str, str] = {}
-    for key in _SOURCE_KEYS:
+    for key in SOURCE_KEYS:
         values = meta.get(key)
         if not isinstance(values, list):
             continue

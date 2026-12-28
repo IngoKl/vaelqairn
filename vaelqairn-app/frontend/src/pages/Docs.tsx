@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { DocLead, DocMarkdown, pageTokens } from '../components/docs/DocMarkdown'
 import { useDocumentTitle } from '../components/Layout'
 import { Kbd } from '../components/ui'
-import { DOCS_ROOT, REPO_BLOB, docRoute, navOrder, readingMinutes, searchDocs, trailOf, type DocHeading, type DocHit, type DocNavEntry, type DocNavGroup, type DocPage } from '../lib/docs'
+import { DOCS_ROOT, REPO_BLOB, docRoute, navOrder, readingMinutes, searchDocs, navTree, nodeEntries, trailOf, type DocHeading, type DocHit, type DocNavEntry, type DocNavNode, type DocPage } from '../lib/docs'
 import { DIAGRAMS, IMAGES, NAV, PAGES, SECTIONS } from '../lib/docsCorpus'
 import { cn } from '../lib/utils'
 
@@ -16,6 +16,7 @@ import { cn } from '../lib/utils'
 
 const SOURCES = { pages: PAGES, diagrams: DIAGRAMS, images: IMAGES }
 const ORDER = navOrder(NAV)
+const TREE = navTree(NAV)
 
 /** The four pages a newcomer is sent to first, when the docs hold them. */
 const START: { path: string; icon: LucideIcon; hint: string }[] = [
@@ -161,32 +162,36 @@ function DocsSearch({ large }: { large?: boolean }) {
 
 // --- sidebar ----------------------------------------------------------------------------------------
 
-function NavGroup({ group, current, open, onToggle }: { group: DocNavGroup; current: string; open: boolean; onToggle: () => void }) {
-  if (!group.entries.length) {
-    // A heading that only titles the groups below it (Evaluate, Security Testing).
-    return <div className={cn('px-2 pt-3 pb-1 text-[12px] font-semibold text-fg', group.depth === 2 && 'pt-5 text-[10.5px] tracking-wider text-faint uppercase')}>{group.title}</div>
-  }
+function NavGroup({ node, current, toggled, onToggle }: { node: DocNavNode; current: string; toggled: Record<string, boolean>; onToggle: (key: string, open: boolean) => void }) {
+  const { group, children } = node
+  const below = children.map((child) => <NavGroup key={child.key} node={child} current={current} toggled={toggled} onToggle={onToggle} />)
   if (group.depth === 2) {
+    // A part of the docs (Guides, Modules): a label, never closed.
     return (
       <div>
         <div className="px-2 pt-5 pb-1 text-[10.5px] font-semibold tracking-wider text-faint uppercase">{group.title}</div>
         <NavEntries entries={group.entries} current={current} />
+        {below}
       </div>
     )
   }
+  // Open while it holds the open page, until the reader opens or closes it.
+  const pages = nodeEntries(node)
+  const open = toggled[node.key] ?? pages.some((e) => e.path === current)
   return (
-    <div className={cn(group.depth === 4 && 'ml-2')}>
+    <div>
       <button
         type="button"
-        onClick={onToggle}
+        onClick={() => onToggle(node.key, !open)}
         aria-expanded={open}
         className="flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-left text-[12.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
         <ChevronRight className={cn('size-3.5 shrink-0 text-faint transition-transform', open && 'rotate-90')} aria-hidden />
         <span className="flex-1 truncate">{group.title}</span>
-        <span className="text-[10.5px] text-faint tabular-nums">{group.entries.length}</span>
+        <span className="text-[10.5px] text-faint tabular-nums">{pages.length}</span>
       </button>
-      {open && <NavEntries entries={group.entries} current={current} nested />}
+      {open && group.entries.length > 0 && <NavEntries entries={group.entries} current={current} nested />}
+      {open && below.length > 0 && <div className="mb-1 ml-[13px] border-l border-line pl-1.5">{below}</div>}
     </div>
   )
 }
@@ -214,7 +219,6 @@ function NavEntries({ entries, current, nested }: { entries: DocNavEntry[]; curr
 }
 
 function DocsNav({ current }: { current: string }) {
-  // A group is open when it holds the open page, until the reader opens or closes it.
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   return (
     <nav aria-label="Documentation" className="flex flex-col pb-8">
@@ -226,11 +230,9 @@ function DocsNav({ current }: { current: string }) {
         <Compass className="size-4" aria-hidden />
         Overview
       </Link>
-      {NAV.map((group, i) => {
-        const key = `${i}:${group.title}`
-        const holds = group.entries.some((e) => e.path === current)
-        return <NavGroup key={key} group={group} current={current} open={toggled[key] ?? holds} onToggle={() => setToggled((t) => ({ ...t, [key]: !(t[key] ?? holds) }))} />
-      })}
+      {TREE.map((node) => (
+        <NavGroup key={node.key} node={node} current={current} toggled={toggled} onToggle={(key, open) => setToggled((t) => ({ ...t, [key]: open }))} />
+      ))}
     </nav>
   )
 }

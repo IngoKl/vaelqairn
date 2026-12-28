@@ -1,12 +1,12 @@
 import { Plus, X } from 'lucide-react'
 import type { ProjectScope } from '../api/types'
-import { fromRows, pastedRows, REACHES, scopeSummary, tidyRow, type Reach, type ScopeRow, type ScopeRows } from '../lib/scope'
+import { fromRows, pastedRows, REACHES, scopeSummary, tidyRow, type Reach, type ScopeList as List, type ScopeRow, type ScopeRows } from '../lib/scope'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input, Select } from './ui'
 
 const NEW_ROW: ScopeRow = { host: '', reach: 'host' }
 
-function Rows({ rows, onChange, what }: { rows: ScopeRow[]; onChange: (rows: ScopeRow[]) => void; what: string }) {
+function Rows({ rows, onChange, what, list }: { rows: ScopeRow[]; onChange: (rows: ScopeRow[]) => void; what: string; list: List }) {
   return (
     <ul className="flex flex-col gap-1.5">
       {rows.map((r, i) => (
@@ -14,15 +14,15 @@ function Rows({ rows, onChange, what }: { rows: ScopeRow[]; onChange: (rows: Sco
           <Input
             className="min-w-0 flex-1"
             value={r.host}
-            maxLength={300}
+            maxLength={2000}
             spellCheck={false}
             autoCapitalize="none"
             aria-label={`${what}: Host ${i + 1}`}
-            placeholder="example.com"
+            placeholder={list === 'excluded' ? 'example.com or example.com/admin' : 'example.com'}
             onChange={(e) => onChange(rows.with(i, { ...r, host: e.target.value }))}
-            onBlur={() => r.host.trim() && onChange(rows.with(i, tidyRow(r)))}
+            onBlur={() => r.host.trim() && onChange(rows.with(i, tidyRow(r, list)))}
             onPaste={(e) => {
-              const pasted = pastedRows(e.clipboardData.getData('text'), r.reach)
+              const pasted = pastedRows(e.clipboardData.getData('text'), r.reach, list)
               if (!pasted || r.host.trim()) return
               e.preventDefault()
               onChange(rows.toSpliced(i, 1, ...pasted))
@@ -48,7 +48,7 @@ export function ScopeFields({ value, onChange, none }: { value: ScopeRows; onCha
     <div className="flex flex-col gap-3">
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1.5 text-xs font-medium">In Scope</legend>
-        {value.hosts.length === 0 ? <p className="text-xs text-muted">{none}</p> : <Rows what="In Scope" rows={value.hosts} onChange={(hosts) => onChange({ ...value, hosts })} />}
+        {value.hosts.length === 0 ? <p className="text-xs text-muted">{none}</p> : <Rows list="hosts" what="In Scope" rows={value.hosts} onChange={(hosts) => onChange({ ...value, hosts })} />}
         <Button size="sm" className="self-start" icon={<Plus className="size-3.5" />} onClick={() => onChange({ ...value, hosts: [...value.hosts, NEW_ROW] })}>
           Add Host
         </Button>
@@ -56,9 +56,9 @@ export function ScopeFields({ value, onChange, none }: { value: ScopeRows; onCha
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1.5 text-xs font-medium">Out of Scope</legend>
         {value.excluded.length === 0 ? (
-          <p className="text-xs text-muted">Exceptions, such as a payment host below a domain that is in scope.</p>
+          <p className="text-xs text-muted">Exceptions, such as a payment host below a domain that is in scope, or an address with everything below it: <code>localhost:3000/admin</code>.</p>
         ) : (
-          <Rows what="Out of Scope" rows={value.excluded} onChange={(excluded) => onChange({ ...value, excluded })} />
+          <Rows list="excluded" what="Out of Scope" rows={value.excluded} onChange={(excluded) => onChange({ ...value, excluded })} />
         )}
         <Button size="sm" className="self-start" icon={<Plus className="size-3.5" />} onClick={() => onChange({ ...value, excluded: [...value.excluded, NEW_ROW] })}>
           Add Exception
@@ -73,7 +73,7 @@ export function ScopeFields({ value, onChange, none }: { value: ScopeRows; onCha
 
 /** The scope of a project in its dialogs; collapsed until there is one, or it is asked for. */
 export function ScopeSection({ value, onChange, open }: { value: ScopeRows; onChange: (v: ScopeRows) => void; open?: boolean }) {
-  const [hosts, excluded] = [fromRows(value.hosts).length, fromRows(value.excluded).length]
+  const [hosts, excluded] = [fromRows(value.hosts).length, fromRows(value.excluded, 'excluded').length]
   // Only at first: it must not close while the last host is being replaced.
   const [opened] = useState(open || hosts + excluded > 0)
   const box = useRef<HTMLDetailsElement>(null)
@@ -87,7 +87,7 @@ export function ScopeSection({ value, onChange, open }: { value: ScopeRows; onCh
         <span className="ml-2 text-xs font-normal text-muted">{scopeSummary(hosts, excluded)}</span>
       </summary>
       <div className="px-3 pb-3">
-        <p className="mb-3 text-xs text-muted">Runs, chats and Autopilot sessions of this project {!hosts && excluded ? 'never reach the excluded hosts' : 'reach only these hosts'}, also when a system redirects elsewhere. Judges, attackers and planners are not affected.</p>
+        <p className="mb-3 text-xs text-muted">Runs, chats and Autopilot sessions of this project {!hosts && excluded ? 'never reach the exceptions' : 'reach only these hosts'}, also when a system redirects elsewhere. Judges, attackers and planners are not affected.</p>
         <ScopeFields value={value} onChange={onChange} none={excluded ? 'No host listed: every target outside the exceptions may be tested.' : 'No host yet: every target may be tested.'} />
       </div>
     </details>

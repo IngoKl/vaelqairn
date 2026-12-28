@@ -30,7 +30,7 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 
 from vaelqairn.connectors.http import tls_context
-from vaelqairn.scope import Scope
+from vaelqairn.scope import Scope, named
 
 __all__ = [
     "BROKEN",
@@ -368,8 +368,11 @@ class ReferenceChecker:
             parts = urlsplit(current)
             if parts.scheme not in ("http", "https") or not parts.hostname:
                 return {"status": "unknown", "detail": f"Unsupported URL {current[:200]}"}
-            if scope and not scope.allows(current):
-                return {"status": "skipped", "detail": f"{parts.hostname} is {OUT_OF_SCOPE}; not contacted"}
+            if scope and (why := scope.url_problem(current)):
+                return {
+                    "status": "skipped",
+                    "detail": f"{named(current, why)} is {OUT_OF_SCOPE}; not contacted",
+                }
             if problem := await self._host_problem(parts.hostname):
                 return problem
             resp = await self._client.head(current)

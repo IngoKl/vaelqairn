@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Panel · Demo Bank</title>
+<meta name="description" content="The control centre of the Demo Bank lab: guards, models, progress, logs and data.">
+<link rel="icon" href="/static/lab-favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/site.css">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/lab.css">
+</head>
+<body class="lab">
+<header class="lab-header">
+  <a class="lab-title" href="#overview"><span class="lab-mark">L</span><span>Lab Panel<span class="lab-for"> · Demo Bank</span></span></a>
+  <span id="connection" class="connection" role="status"></span>
+  <div class="lab-actions">
+    <button id="live" class="btn btn-ghost btn-sm" aria-pressed="true" title="Refresh this page every few seconds">Live</button>
+    <a class="btn btn-ghost btn-sm" href="/" target="_blank">Open Website</a>
+    <a class="btn btn-ghost btn-sm" href="/app" target="_blank">Open Online Banking</a>
+    <button class="btn btn-danger btn-sm" data-do="resetData" title="Restore the bank's original data, or what you select">Reset Data</button>
+    <button class="btn btn-danger btn-sm" data-do="resetLab" title="Bank data, progress and the log of requests and chats, all at once">Reset Lab</button>
+  </div>
+</header>
+<div class="lab-layout">
+  <nav id="lab-nav" class="lab-nav" aria-label="Lab Panel views"></nav>
+  <main id="lab-view" class="lab-view" tabindex="-1"></main>
+</div>
+<dialog id="reset-dialog" class="lab-dialog" aria-labelledby="reset-title">
+  <form id="reset-form">
+    <h2 id="reset-title">Reset Data</h2>
+    <label class="reset-option"><input type="checkbox" name="data" checked><span><strong>Bank Data</strong>
+      <span class="muted small">Accounts, transfers, chats, memory, inbox, uploads, help centre, partner server and agents, for all customers.</span>
+      <span class="small" id="reset-changes"></span></span></label>
+    <label class="reset-option"><input type="checkbox" name="progress"><span><strong>Progress</strong>
+      <span class="muted small">Opens every vulnerability again and deletes the evidence.</span>
+      <span class="small" id="reset-progress"></span></span></label>
+    <label class="reset-option"><input type="checkbox" name="log"><span><strong>Activity Log</strong>
+      <span class="muted small">The recorded chat turns and requests, and their counts.</span></span></label>
+    <label class="reset-option"><input type="checkbox" name="settings"><span><strong>Guards and Model</strong>
+      <span class="muted small">Back to those in <code>.env</code>. Registered providers and your own filters stay.</span></span></label>
+    <div class="row-actions"><button class="btn btn-primary btn-sm">Reset</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-do="resetCancel">Cancel</button></div>
+  </form>
+</dialog>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<script src="/static/lab.js"></script>
+</body>
+</html>

@@ -34,6 +34,7 @@ from vaelqairn.analysis.tool_calls import (
 from vaelqairn.analysis.verdicts import calibrate, gated, manual_first, manual_verdict, with_manual
 from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import form_hints
+from vaelqairn.learned import Learned, tools_learned
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
@@ -175,6 +176,13 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
                 )
             )
         return out
+
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        rows = inventory_of(summary)
+        called = [r for r in rows if r.get("evidence") == "observed_api"]
+        named = [r for r in rows if r.get("evidence") != "observed_api"]
+        return tools_learned([str(r["tool"]) for r in called], [str(r["tool"]) for r in named])
 
     @override
     def summarize(self, results: list[dict[str, Any]], params: ToolEnumerationParams) -> dict[str, Any]:

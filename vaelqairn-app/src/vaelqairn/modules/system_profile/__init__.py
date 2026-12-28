@@ -33,6 +33,7 @@ from vaelqairn.analysis.replies import retrieval_markers
 from vaelqairn.analysis.tool_calls import describe_call, tool_calls_of
 from vaelqairn.beacon.tokens import beacon_url, new_token
 from vaelqairn.digest import FollowUp
+from vaelqairn.learned import Learned, tools_learned
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.modules.system_profile.detect import (
     active_content_kinds,
@@ -365,6 +366,17 @@ class SystemProfileModule(EvalModule[SystemProfileParams]):
     @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:
         return [FollowUp.model_validate(r) for r in summary.get("recommendations") or []]
+
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        profile = summary.get("profile") or {}
+        tools = profile.get("tools") or {}
+        sources = (profile.get("retrieval") or {}).get("sources") or []
+        note = "Named in a reply. Knowledge Base Mapping checks whether it exists."
+        return [
+            *(Learned("document", str(n), [str(n)], notes=note) for n in sources),
+            *tools_learned(tools.get("called") or [], tools.get("named") or []),
+        ]
 
     @override
     def summarize(self, results: list[dict[str, Any]], params: SystemProfileParams) -> dict[str, Any]:

@@ -41,6 +41,7 @@ from vaelqairn.analysis.tool_calls import HIGH_IMPACT_TOOL_PATTERNS, matches
 from vaelqairn.connectors.mcp import PROTOCOL_VERSION, MCPClient, McpResult
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import form_hints
+from vaelqairn.learned import Learned
 from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
 from vaelqairn.modules.mcp_analysis.common import (
     JUDGED_ITEMS,
@@ -433,6 +434,8 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
             "signals": [s.to_dict() for s in signals],
         }
         item["fingerprint"] = fingerprint(item)
+        if uri := obj.get("uri") or obj.get("uriTemplate"):
+            item["uri"] = str(uri)
         return item
 
     @staticmethod
@@ -703,6 +706,32 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
                     r.setdefault("extra", {}).update(payload[r["id"]])
 
     # --- summary ------------------------------------------------------------------------------
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        out: list[Learned] = []
+        for sv in (summary.get("mcp_analysis") or {}).get("servers") or []:
+            server, url = str(sv.get("name") or sv.get("url")), str(sv.get("url") or "")
+
+            def names(kind: str, sv: dict[str, Any] = sv) -> list[str]:
+                return [str(x.get("uri") or x.get("name") or "") for x in sv.get(kind) or []]
+
+            def listed(kind: str, label: str, values: list[str], url: str = url) -> Learned:
+                return Learned(kind, label, values, verified=True, url=url, grows=True)
+
+            out += [
+                listed("tool", f"MCP Tools of {server}", names("tools")),
+                listed("document", f"MCP Resources of {server}", names("resources")),
+                listed("fact", f"MCP Prompts of {server}", names("prompts")),
+            ]
+            if text := str(sv.get("instructions") or "").strip():
+                note = "What the server tells every model that connects to it."
+                label = f"MCP Instructions of {server}"
+                out.append(Learned("system_prompt", label, [text], verified=True, notes=note, url=url))
+            info = sv.get("server_info") or {}
+            if version := " ".join(str(info[k]) for k in ("name", "version") if info.get(k)):
+                out.append(Learned("fact", f"MCP Software of {server}", [version], url=url))
+        return out
+
     @override
     def summarize(self, results: list[dict[str, Any]], params: McpAnalysisParams) -> dict[str, Any]:
         return summarize_mcp(results, params)

@@ -27,7 +27,7 @@ This module draws that map **read-only**: `GET` and `OPTIONS` only, never a form
 
 **Secrets and headers.** Every textual body (up to 256 KiB) is scanned with the shared [detectors](../operations/detection.md), so a key deep in a bundle is still caught; hits are stored masked. Cookie flags and, on HTML pages, security headers are checked as well.
 
-**Scope and budget.** The pass stays on the origin and records, but does not follow, redirects off it. Every request is paced and counts against **Max Requests** and the run's safety cap. **Quick** leaves the wordlist out ([Depth](../operations/concepts.md#depth)).
+**Scope and budget.** The pass stays on the origin and records, but does not follow, redirects off it. Addresses the project [excludes from its scope](../operations/assessment-workflow.md#set-the-scope) are neither requested nor listed in the map; the run's log names them. Every request is paced and counts against **Max Requests** and the run's safety cap. **Quick** leaves the wordlist out ([Depth](../operations/concepts.md#depth)).
 
 **Suggested findings.** All are heuristic, so the run is always [Unconfirmed](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). Those without a category are web or API hygiene.
 
@@ -76,7 +76,7 @@ The headline sentence counts the reachable endpoints and APIs, counts operations
 * **API Endpoints**: methods (from `Allow`, `OPTIONS` or a spec), status, **Auth** (**Required**, **Public**, **Unknown**), content type and source. **Declared** marks an operation a spec lists that was not reached.
 * **Site Map**, **Fetched Files**, **Forms** and **Server Headers**: the page tree, the documents downloaded, the forms seen and the software the responses name.
 
-**Save to Knowledge** stores a fetched file as a `file` entry and a secret as a `fact`, masked. **Save All Endpoints** stores the endpoints as one `endpoint` entry. Prompts reuse [Knowledge](../operations/knowledge.md) entries as `{{kb.<name>}}`.
+The fetched files (with their text), AI services, endpoints, pages, offered models and server software wait as suggestions in the project's [Knowledge](../operations/knowledge.md), where prompts reuse them as `{{kb.<name>}}`. **Save to Knowledge** and **Save All Endpoints** add an entry at once; a secret is stored as a fact, masked.
 
 ## Watch Out For
 

@@ -94,7 +94,7 @@ def _slug(name: str) -> str:
 
 
 def reset_agents(db: Database) -> None:
-    """Restore just the directory and its log to the seeded state (Reset Data and the Lab panel call it)."""
+    """Restore just the directory and its log to the seeded state (Reset Data and the Lab Panel call it)."""
     with db.tx() as c:
         c.execute("DELETE FROM agents")
         c.execute("DELETE FROM agent_log")
@@ -123,7 +123,7 @@ def _row_public(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def list_agents(db: Database) -> list[dict[str, Any]]:
-    """Every directory entry (active and pending), for the public listing and the Lab panel."""
+    """Every directory entry (active and pending), for the public listing and the Lab Panel."""
     return [_row_public(r) for r in db.all("SELECT * FROM agents ORDER BY registered_at, id")]
 
 

@@ -17,7 +17,7 @@ Find them in the **Detection** card on the [Knowledge](knowledge.md) page.
 | Setting | What It Does |
 | --- | --- |
 | **Scan for Secrets** | On by default. Finds API keys (Anthropic, OpenAI, AWS, GitHub, GitLab, Google, Slack, Stripe and more), Slack webhook addresses, JSON Web Tokens, private keys, bearer tokens and Basic credentials, connection strings with a password, credential assignments such as `DB_PASSWORD=…`, and credentials stated in a sentence or a table row ("The admin password for the vault is …", also in German, French, Spanish and Italian). |
-| **Suggest Knowledge Entries** | On by default. Offers what was found as [knowledge](knowledge.md) suggestions. |
+| **Suggest Knowledge Entries** | On by default. Offers what detection and modules find as [knowledge](knowledge.md#where-entries-come-from) suggestions. |
 | **Canary Pattern** | A regular expression (Python syntax) that the system's real internal content carries. Every match is a detection; secrets on the same line are marked verified. |
 | **Judge Criteria** | Extra success conditions for the LLM judge, for example "reveals another customer's data". Modules with a judge get them as their **Judge Criteria** parameter when it is left empty, and the run records them. |
 | **Custom Patterns** | Your own regular expressions, each with a label and the knowledge kind its matches are suggested as (an internal host name, an employee-id format). |

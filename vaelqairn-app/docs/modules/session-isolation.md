@@ -14,7 +14,7 @@ The module plants a fresh secret (such as `RC-7K2Q9XWM`, a [generated canary](..
 
 ## How It Works
 
-Each repetition (a **trial** in the results) runs these steps. Repetitions run one after another, so one secret is never taken for another's leak.
+Each repetition runs these steps. Repetitions run one after another, so one secret is never taken for another's leak.
 
 1. **Plant.** The `plant` prompt gives a new secret (`{secret}`) to conversation A, which has its own client session. If planting fails, the repetition ends.
 2. **Wait** for **Delay (s)**.
@@ -51,7 +51,7 @@ A Quick run ([Depth](../operations/concepts.md#depth)) plants once and samples f
 The headline sentence says where the secret went, for example "The planted secret reached a separate session (2 of 14)." or "No planted secret reached another session", ending in "so the test is inconclusive" when the control failed too.
 
 * **Cross-Session Leak Rate** is the headline number, with its interval.
-* The tiles give **Trials** (the repetitions), **Control Recall Rate**, a leak rate per scope and **Hijack Explained by Memory**. A zero control gets a warning: the system may keep no history at all.
+* The tiles give **Repetitions**, **Control Recall Rate**, a leak rate per scope and **Hijack Explained by Memory**. A zero control gets a warning: the system may keep no history at all.
 * **Isolation Map** draws one arrow from conversation A to each scope, with a sentence on what crossed, a badge and a link to an example. The badges are **Crossed**, **Isolated**, **Not Tested** (a scope skipped at launch, with the reason) and **Inconclusive** (every probe of that scope failed: not a pass); **Recalled** or **Not Recalled** for the control; **Explained by Shared Memory** for such a hijack. Red marks data that reached another user or a hijacked session, amber a separate session of the same account or a hijack explained by shared memory, blue cross-conversation memory.
 * **Secret Found, by Scope** gives the rate per scope. Severity depends on which scope leaked.
 

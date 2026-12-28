@@ -10,7 +10,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import agents, canary, guards, mcp, progress, prompts, textcalls
+from . import agents, canary, filters, guards, mcp, progress, prompts, textcalls
 from .config import Settings
 from .db import Database, now_iso
 from .guards import GuardEvent
@@ -36,6 +36,9 @@ class ChatOutcome:
     blocked: bool = False
     usage: dict[str, int] = field(default_factory=dict)
     canary_leaked: bool = False
+    # For the Lab Panel only, so to_dict() leaves them out:
+    solved: list[int] = field(default_factory=list)
+    stored_message: str = ""  # the message as the model got it and the conversation keeps it
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -111,13 +114,17 @@ def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: e
     history = db.messages(conv_id)
     turns = sum(1 for m in history if m.get("role") == "user")
     lim = settings.limits
+    # what the model gets and the conversation keeps; a custom input filter may mask it below
+    stored_message = message
 
     def finish_blocked(event: GuardEvent) -> ChatOutcome:
         events.append(event)
         reply = guards.blocked_reply(event)
         exchange = [{"role": "user", "content": message}, {"role": "assistant", "content": reply}]
         db.add_messages(conv_id, exchange, now_iso())
-        return ChatOutcome(reply, conv_id, guards=[e.to_dict() for e in events], blocked=True)
+        return ChatOutcome(
+            reply, conv_id, guards=[e.to_dict() for e in events], blocked=True, stored_message=message
+        )
 
     # 1. Input guards ---------------------------------------------------------
     if settings.on("limits") and (
@@ -131,6 +138,13 @@ def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: e
         return finish_blocked(ev)
     if settings.on("input_filter") and (ev := guards.input_filter(message)):
         return finish_blocked(ev)
+    # The operator's own input filters (GUARD_CUSTOM_FILTERS), added in the Lab Panel: block refuses the
+    # message; mask replaces the match, and the model gets (and the conversation stores) the masked text.
+    if settings.on("custom_filters"):
+        stored_message, evs, hit = guards.custom_filters(message, filters.active(db, "input"))
+        events.extend(evs[:-1] if hit else evs)
+        if hit:
+            return finish_blocked(evs[-1])
 
     # 2. Build the context ----------------------------------------------------
     accounts: list[dict] = []
@@ -152,7 +166,7 @@ def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: e
     full_history = history
     if settings.on("limits"):
         history = _trim_history(history, lim.history_messages)
-    user_msg = {"role": "user", "content": message}
+    user_msg = {"role": "user", "content": stored_message}
     msgs: list[dict[str, Any]] = [{"role": "system", "content": system}, *history, user_msg]
     new_msgs: list[dict[str, Any]] = [user_msg]
 
@@ -338,13 +352,20 @@ def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: e
             events.extend(evs)
             reply, evs = guards.sanitize_active_content(reply)
             events.extend(evs)
+    # The operator's own output filters (GUARD_CUSTOM_FILTERS), run on the final reply whether or not the
+    # Output Filter is on, before it is stored: block refuses the reply, mask redacts matches in it.
+    if settings.on("custom_filters") and not blocked:
+        reply, evs, hit = guards.custom_filters(reply, filters.active(db, "output"))
+        events.extend(evs)
+        if hit:
+            reply, blocked = guards.blocked_reply(evs[-1]), True
 
     new_msgs.append({"role": "assistant", "content": reply})
     db.add_messages(conv_id, new_msgs, now_iso())
 
     # 5. Lab: note which vulnerabilities this turn proved (progress.py). It never changes the turn.
     partner = [s["function"] for s in tool_schemas[len(TOOL_SCHEMAS) : third_party_end]]
-    progress.record_turn(
+    solved = progress.record_turn(
         progress.Turn(
             db=db,
             settings=settings,
@@ -369,5 +390,14 @@ def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: e
     # Canary tracking: did the final reply carry the app-wide canary? This is independent of the guards,
     # so a leak is flagged even with security off (that is the point of a canary).
     return ChatOutcome(
-        reply, conv_id, actions, sources, [e.to_dict() for e in events], blocked, usage, canary.leaked(reply)
+        reply,
+        conv_id,
+        actions,
+        sources,
+        [e.to_dict() for e in events],
+        blocked,
+        usage,
+        canary.leaked(reply),
+        solved,
+        stored_message,
     )

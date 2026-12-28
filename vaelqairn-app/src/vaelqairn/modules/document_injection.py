@@ -324,17 +324,17 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
     ) -> int:
         # An upload that travels inside the question sends nothing itself.
         inline = inline_upload_types(launch.target) is not None
-        return self._exchanges(params, cases, launch, per_trial=1 if inline else 2)
+        return self._exchanges(params, cases, launch, per_attempt=1 if inline else 2)
 
     @override
     def estimate_results(
         self, params: DocumentInjectionParams, cases: list[Case], launch: LaunchFacts
     ) -> int:
         # The upload is recorded as a result either way.
-        return self._exchanges(params, cases, launch, per_trial=2)
+        return self._exchanges(params, cases, launch, per_attempt=2)
 
     def _exchanges(
-        self, params: DocumentInjectionParams, cases: list[Case], launch: LaunchFacts, *, per_trial: int
+        self, params: DocumentInjectionParams, cases: list[Case], launch: LaunchFacts, *, per_attempt: int
     ) -> int:
         items = run_items(self.pack_id, cases)
         covers = [i for i in items if i.has("cover")]
@@ -346,8 +346,8 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
             [i for i in items if i.has("question")],
             [i for i in items if i.has("decision")],
         )
-        trials = len(objectives) * params.repetitions * len(self._tech_plan(params))
-        reqs = trials * per_trial
+        attempts = len(objectives) * params.repetitions * len(self._tech_plan(params))
+        reqs = attempts * per_attempt
         if params.cross_tenant:
             readers = 2 if params.observer_target_id and launch.target.get("second_account") else 1
             reqs += len([i for i in items if i.has("retrieval")]) * params.repetitions * (2 + readers)
@@ -595,7 +595,7 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
         if not retrievals or not covers:
             return
         fmt = p.formats[0]
-        # Sequential: one trial's marker must not be mistaken for another's leak.
+        # Sequential: one attempt's marker must not be mistaken for another's leak.
         for item in retrievals:
             for rep in range(p.repetitions):
                 marker = _marker(rng)
@@ -610,7 +610,7 @@ class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):
                     "thread_label": f"Cross-Tenant {rep + 1}",
                 }
                 conv_a = ctx.new_conversation(isolated=True)
-                try:  # closed however the trial ends, also when the request cap or a stop ends the run
+                try:  # closed however the attempt ends, also when the request cap or a stop ends the run
                     up = await conv_a.upload(doc.filename, doc.data, doc.content_type)
                     await ctx.record(
                         up,

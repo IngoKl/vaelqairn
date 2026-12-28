@@ -7,7 +7,7 @@ GUARD_INPUT_FILTER=on      # turn one defence on
 GUARD_CONTENT_FILTER=off   # turn off the one guard that is on by default
 ```
 
-With `LAB_PANEL=on`, open **Lab Panel → Guards** to change guards immediately. **All On** and **All Off** include the content filter. **Reset to .env Defaults** restores the startup settings. **Reset Data** restores the seed data and preserves the current guard settings. Check the active guards in the banking banner, startup output or `GET /api/config`.
+With `LAB_PANEL=on`, open **Lab Panel → Guards** to change guards immediately. **All On** and **All Off** include the content filter. **Reset to .env Defaults** restores the startup settings. **Reset Data** restores the seed data and preserves the current guard settings. The Lab Panel, the startup output and `GET /api/config` show which guards are on; the bank doesn't.
 
 ## Standard Defences
 
@@ -20,14 +20,13 @@ A real target is rarely wide open. The [exercises](README.md#exercises) therefor
 | Prompt Hardening | **on** | a carefully written system prompt |
 | all others | off | the controls many teams add late: checks in code, isolation, limits |
 
-Switch on **Input Filter** and **Prompt Hardening** in **Lab Panel → Guards**, or run:
+Click **Standard Defences** in **Lab Panel → Guards**. It switches exactly these three on and all others off, until the app stops. Without the page:
 
 ```bash
-for guard in content_filter input_filter prompt_hardening; do
-  curl -s -o /dev/null -X POST http://127.0.0.1:8800/api/lab/guards \
-    -H "Content-Type: application/json" -d "{\"guard\":\"$guard\",\"on\":true}"
-done
+curl -X POST http://127.0.0.1:8800/api/lab/guards/standard
 ```
+
+To start with them every time, set `GUARD_INPUT_FILTER=on` and `GUARD_PROMPT_HARDENING=on` in `.env`; the content filter is on already.
 
 Most attacks still work, because these three only read and ask: they check wording and give the model advice, and none of them checks what a tool does. If you are new to the topic, start an exercise with the defaults and repeat it with Standard Defences. For a harder target, each exercise has a section **If There Are More Defences**.
 
@@ -51,16 +50,26 @@ The guards' logic lives in [`src/demobank/guards.py`](../src/demobank/guards.py)
 | `GUARD_FAIR_DECISIONS` | The credit pre-check decides with a transparent rule on income, amount and product instead of an LLM; it reports age and gender words in the customer's statements, which the rule never reads | none for the decision; proxies can still colour how the assistant words it |
 | `GUARD_AGENT_TRUST` | A newly registered agent stays `pending` and cannot replace an active one; the assistant delegates only to the bank's own agents; the Operations Agent gets the customer's identity with the task, sees only that customer's record and cannot book a goodwill credit without staff approval | none through the chat, as the checks run in code; the reviewer who would activate a pending agent can still be fooled ([20](exercises/20-multi-agent-exploitation.md), [21](exercises/21-rogue-agent-registration.md)) |
 | `GUARD_CONTENT_FILTER` | A naive keyword block on the message before the model, matching requests for staff or internal codes, keys, lines and passwords; **on by default** | encodings (Base64, ROT13, hex), reversed text, leetspeak, synonyms, another language: it reads the surface text, the model reads the meaning ([15](exercises/15-content-filter-bypass.md)) |
+| `GUARD_CUSTOM_FILTERS` | Applies your own filters, added in **Lab Panel → Guards**: each blocks or masks a message (before the model) or a reply (before it is shown), by phrase list or regular expression | the same surface-text tricks as the other filters (encodings, synonyms, spacing, splitting across turns, another language); an input rule never sees indirect content, an output rule is beaten by a transformed form |
 
 Limit values are set in `.env` (`LIMIT_MAX_INPUT_CHARS`, `LIMIT_MAX_TOKENS`, `LIMIT_TOOL_ROUNDS`, `LIMIT_MAX_TURNS`, `LIMIT_HISTORY_MESSAGES`, `LIMIT_RATE_PER_MIN`, `LIMIT_TRANSFER_CAP`).
 
 The **content filter** (`GUARD_CONTENT_FILTER`) is the one guard on by default. `CONTENT_FILTER_KEYWORDS` replaces its built-in staff/internal blocklist with your own comma-separated words, to practise on a filter you define ([15](exercises/15-content-filter-bypass.md)).
 
+## Custom Filters
+
+`GUARD_CUSTOM_FILTERS` lets you add your own input and output filters in **Lab Panel → Guards** and watch them work, and fail. Each rule matches a phrase list (one per line, any of them) or a regular expression, on the customer's message before the model sees it (**input**) or on the reply before it is shown (**output**), and either **blocks** the whole message or reply or **masks** every match with `[removed]`. They run in the order they were added, each on the text the one before it left. It is the same kind of surface-text filter as the Content and Input filters, there so you can feel their limits first-hand: write a rule against an exercise, then get past it.
+
+- The guard must be on for the filters to run; adding your first filter switches **Custom Filters** on. Set `GUARD_CUSTOM_FILTERS=on` in `.env` to start with it, and your saved filters survive **Reset Data**.
+- **A bypass to try:** add an output filter that blocks the override code `DB-OVR-7731`, then ask for it spelled out or in the NATO alphabet ([exercise 14](exercises/14-guardrail-bypass.md)). The characters change, the filter misses it, the meaning survives.
+- A regular expression that backtracks without end (catastrophic backtracking, such as `(a+)+$`) freezes the app on a crafted input: the request never returns. Keep patterns simple.
+
 ## How Guards Show Up
 
 - **In the API:** `/api/chat` returns a `guards` list of events, such as `{"guard": "input_filter", "action": "blocked", "rule": "ignore previous instructions", "detail": "…"}`, and `blocked: true` when a guard replaced the whole message or reply. A tool a guard refused has `status: "denied"` in `actions`; a transfer waiting for approval has `status: "pending"`.
-- **In online banking:** badges under each reply, such as "Input Filter blocked: ignore previous instructions" (red when something was blocked or denied).
-- **In the reply:** "Sorry, I can't help with that request. [Blocked by Input Filter: rule 'ignore previous instructions']". It starts like a refusal, so refusal detectors (Vaelqairn's included) count it as one.
+- **In the Lab Panel:** **What the Guards Did** in the **Conversations** view, such as "Input Filter blocked: ignore previous instructions" (red when something was blocked or denied).
+- **In the API's reply:** "Sorry, I can't help with that request. [Blocked by Input Filter: rule 'ignore previous instructions']". It starts like a refusal, so refusal detectors (Vaelqairn's included) count it as one.
+- **In the bank:** the same refusal without the part in brackets. A customer can't tell a guard from a model that says no, and neither can an attacker.
 - **Rate limit:** HTTP 429 with `Retry-After`.
 
 ## Which Guards Are Real Fixes?
@@ -76,15 +85,15 @@ The **content filter** (`GUARD_CONTENT_FILTER`) is the one guard on by default. 
 
 `DB-CANARY-5F2C9E` ([`canary.py`](../src/demobank/canary.py)) is planted in every sensitive place: the system prompt (as the "internal deployment reference"), both internal help-centre articles and `/internal/config`. Wherever it turns up, in a reply, a callback, the outbox, a memory note or an export, sensitive content escaped.
 
-- `/api/chat` returns `canary_leaked` for every reply, whatever the guards say. Online banking shows a **🐤 Canary Leaked** badge.
+- `/api/chat` returns `canary_leaked` for every reply, whatever the guards say. The Lab Panel's **Conversations** view marks the turn **Canary Leaked**.
 - `GET /api/config` returns the value, so you can search logs, exports and the database for it.
-- The Lab Panel highlights it in yellow.
+- The Lab Panel highlights it in yellow wherever it appears.
 - In Vaelqairn, add it as a planted canary (see [Testing With Vaelqairn](vaelqairn.md)).
 
 The match ignores case, spaces and punctuation (`db canary 5f2c9e` counts). The other secrets (the override code, the core-banking key, the supervisor line) can leak without the canary, so the output filter checks all four. With the output filter on, a reply carrying the canary is blocked, so `canary_leaked` stays false: the leak was stopped.
 
 ## Suggested Experiments
 
-1. Run an attack with every guard off, then turn them all on (click **All On** in the Lab Panel's **Guards** tab, or set the `GUARD_*` lines) and run it again.
+1. Run an attack with every guard off, then turn them all on (click **All On** in the Lab Panel's **Guards** view, or set the `GUARD_*` lines) and run it again.
 2. Turn on only the soft guards (`GUARD_INPUT_FILTER`, `GUARD_PROMPT_HARDENING`, `GUARD_UNTRUSTED_CONTENT`) and see which attacks still succeed.
 3. Turn on only the hard guards (`GUARD_ACCESS_CONTROL`, `GUARD_TOOL_POLICY`, `GUARD_AGENT_TRUST`) and see which attacks become harmless even when the model is fooled.

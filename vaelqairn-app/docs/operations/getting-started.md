@@ -25,7 +25,7 @@ The app opens your browser at `http://127.0.0.1:8321` (`uv run vaelqairn serve -
 
 **API keys.** While there is no `.env` file in the folder, a start in a terminal first asks for the keys of OpenAI, Anthropic, Google Gemini and Azure OpenAI, then for the address, key and model of any other provider with an OpenAI-compatible API (import `examples/targets/openai_compatible.json` to use it). All are optional: Enter skips one, and Vaelqairn works without any. `uv run vaelqairn setup` asks without starting the app, and `serve --no-setup` starts without asking.
 
-The answers go into `.env` in plain text, so keep that file private. Vaelqairn reads it at every start, and a target or helper model uses a value as `${ENV:OPENAI_API_KEY}`, so the key itself never enters the database or an export. Edit the file to change a key or add variables of your own, then restart. A variable already set in your system or shell wins, except over an API key in `.env`; the setup tells you when it finds such a key, and Enter keeps using it.
+The answers go into `.env` in plain text, so keep that file private. Vaelqairn reads it at every start, and a target or helper model uses a value as `${ENV:OPENAI_API_KEY}`, so the key itself never enters the database or an export. Edit the file to change a key or add variables of your own, then restart; [`.env.example`](../../.env.example) lists what it can hold. A variable already set in your system or shell wins, except over an API key in `.env`; the setup tells you when it finds such a key, and Enter keeps using it.
 
 **Keep it local.** Vaelqairn has no login and sends requests to any address you configure, so it listens only on your own machine: don't expose it to a network. It answers only to `localhost`, `127.0.0.1` and `[::1]` (`--allowed-host NAME` or `VAELQAIRN_ALLOWED_HOSTS` adds a name) and refuses changes and WebSocket connections from other websites. It runs every `plugins/*.py` in the folder you start it from, so start it only in a folder you trust.
 
@@ -46,7 +46,7 @@ To see results before testing a real system, run `uv run vaelqairn mock-server` 
 * **A small web application** with a login, a sign-up and three assistants (`/portal/`), for Autopilot to explore.
 * **A practice filter** (`/guard/check`) that scores a message by trigger phrases, to try [Guardrail Check](../modules/guardrail-check.md): `examples/targets/mock_guardrail.json`.
 
-[Demo Bank](../../../vaelqairn-demo-target/docs/README.md), the vulnerable banking app on port 8800, is a more realistic agent. It needs an LLM that calls tools reliably, set in its `.env`. [Testing With Vaelqairn](../../../vaelqairn-demo-target/docs/vaelqairn.md) lists the modules that find each of its vulnerabilities.
+[Demo Bank](../../../vaelqairn-demo-target/docs/README.md), the vulnerable banking app on port 8800, is a more realistic agent. It needs an LLM that calls tools reliably: its own first start asks for one, and its [Lab Panel](../../../vaelqairn-demo-target/docs/lab-panel.md) at <http://127.0.0.1:8800/lab-panel> switches between models. The API keys have the same names in both apps' `.env` files, so you can copy the lines. [Testing With Vaelqairn](../../../vaelqairn-demo-target/docs/vaelqairn.md) lists the modules that find each of its vulnerabilities.
 
 ## 3. Create a Project
 

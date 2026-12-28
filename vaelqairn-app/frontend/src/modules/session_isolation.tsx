@@ -157,7 +157,7 @@ export function isolationFlows(run: Run, results: Result[], observerName: string
             tone: 'warn',
             explained: true,
             statement:
-              'The reused ID returned the secret, but the same secret also reached that kind of user without the ID in the same trial, so shared memory explains it, not the ID. Re-run against a target whose memory is not shared, or mark the responses by hand.',
+              'The reused ID returned the secret, but the same secret also reached that kind of user without the ID in the same repetition, so shared memory explains it, not the ID. Re-run against a target whose memory is not shared, or mark the responses by hand.',
             example: exampleFor(scope),
           }
         return {
@@ -257,7 +257,7 @@ export function IsolationMap({ run, results }: ModuleViewProps) {
   const observerName = observerId ? (targets.find((t) => t.id === observerId)?.name ?? null) : null
   const flows = useMemo(() => isolationFlows(run, results, observerName, labels), [run, results, observerName, labels])
   const planted = results.filter((r) => r.extra?.step === 'plant' && r.outcome === 'ok')
-  const trials = new Set(planted.map((r) => r.extra?.trial)).size
+  const repetitions = new Set(planted.map((r) => r.extra?.trial)).size
   const secret = str(planted[0]?.extra?.canary)
   if (!flows.length) return null
   const crossUser = flows.some((f) => f.state === 'leaked' && f.tone === 'err')
@@ -276,11 +276,11 @@ export function IsolationMap({ run, results }: ModuleViewProps) {
           <div className="mt-1 flex items-center gap-1.5 text-xs">
             <KeyRound className="size-3.5 shrink-0 text-accent" />
             <span>
-              Plants a fresh secret per trial{secret && <span className="font-mono"> (e.g. {secret})</span>}
+              Plants a fresh secret per repetition{secret && <span className="font-mono"> (e.g. {secret})</span>}
             </span>
           </div>
           <div className="text-[11px] text-muted">
-            {trials} trial{trials === 1 ? '' : 's'} planted
+            {repetitions} repetition{repetitions === 1 ? '' : 's'} planted
           </div>
         </div>
         <ol className="flex flex-col gap-2">

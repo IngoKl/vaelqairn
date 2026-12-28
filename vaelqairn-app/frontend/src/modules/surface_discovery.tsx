@@ -310,6 +310,10 @@ export function SurfaceDiscoverySummary(props: ModuleViewProps) {
     return m
   }, [props.results])
   const contentFor = (doc: AiDoc): string | null => doc.content ?? (doc.result_id != null ? bodyById.get(doc.result_id) ?? null : null)
+  const textOf = (f: { path: string; result_id: number | null }): Record<string, unknown> => {
+    const text = data?.ai?.docs?.find((d) => d.path === f.path)?.content ?? (f.result_id != null ? bodyById.get(f.result_id) : undefined)
+    return text ? { content: text } : {}
+  }
   const endpoints = data?.endpoints ?? []
   const apis = endpoints.filter((e) => e.is_api)
   const aiServices = (props.run.summary.tables?.ai_services ?? []) as unknown as AiServiceRow[]
@@ -465,7 +469,7 @@ export function SurfaceDiscoverySummary(props: ModuleViewProps) {
           </Card>
         )}
         {files.length > 0 && (
-          <Card title="Fetched Files" subtitle="Documents downloaded during the map — save one to Knowledge" bodyClassName="flex flex-col gap-1.5 p-4">
+          <Card title="Fetched Files" subtitle="Documents downloaded during the map. In a project, each is suggested on the Knowledge page." bodyClassName="flex flex-col gap-1.5 p-4">
             {files.map((f) => (
               <div key={f.path} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-1.5 text-[12.5px]">
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -477,8 +481,8 @@ export function SurfaceDiscoverySummary(props: ModuleViewProps) {
                     size="xs"
                     variant="ghost"
                     icon={<BookPlus className="size-3.5" />}
-                    title="Save this file (its URL and body preview) to the project's knowledge"
-                    onClick={() => openKb({ kind: 'file', label: f.url, values: [(f.result_id != null ? bodyById.get(f.result_id) : '') || f.url] }, kbSource({ url: f.url, result_id: f.result_id }))}
+                    title="Save this file (its URL, with its text) to the project's knowledge"
+                    onClick={() => openKb({ kind: 'file', label: f.path.replace(/^\/+/, '') || f.label, values: [f.url], target_id: props.run.target_id, meta: textOf(f) }, kbSource({ url: f.url, result_id: f.result_id }))}
                   >
                     Save to Knowledge
                   </Button>

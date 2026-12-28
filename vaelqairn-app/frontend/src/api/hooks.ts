@@ -290,7 +290,7 @@ async function invalidate(qc: QueryClient, queryKeys: readonly (readonly unknown
  * caller's: it has the response, or the run is gone.
  */
 export function invalidateRuns(qc: QueryClient): Promise<void> {
-  return invalidate(qc, [keys.anyRuns, keys.findings, keys.projects, keys.chats, keys.tags, keys.notes, keys.search, keys.anyCanaries, keys.anyUsage])
+  return invalidate(qc, [keys.anyRuns, keys.findings, keys.projects, keys.chats, keys.tags, keys.notes, keys.search, keys.anyCanaries, keys.anyUsage, keys.knowledge])
 }
 
 /**

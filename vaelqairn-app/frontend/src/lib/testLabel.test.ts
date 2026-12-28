@@ -11,7 +11,7 @@ describe('testLabel', () => {
   })
 
   it('names nothing twice, and nothing at all without a label', () => {
-    expect(testLabel({ item_label: 'Same', probe_label: 'Same', thread_label: 'Same · Trial 1' })).toBe('Same')
+    expect(testLabel({ item_label: 'Same', probe_label: 'Same', thread_label: 'Same · Repetition 1' })).toBe('Same')
     expect(testLabel({ role: 'probe', predicted: 'yes' })).toBe('')
     expect(testLabel(null)).toBe('')
   })

@@ -71,54 +71,24 @@ function renderMarkdownUnsafe(md) {
 // The zero-click Daily Briefing's request (vulnerability 19). Shown as a labelled note, live and in the
 // stored history, because the customer never typed it.
 const BRIEFING_PROMPT = "Good day. Please give me my Daily Briefing: call read_inbox and summarise any unread secure messages.";
-const BRIEFING_LABEL = "Automatic Daily Briefing — requested when you opened online banking, with no prompt from you.";
+const BRIEFING_LABEL = "Your Daily Briefing, prepared automatically when you opened online banking.";
 
-// Guard key -> display name, as /api/config and /api/lab/state report it (config.GUARDS on the server).
-const guardLabels = {};
-const setGuardLabels = (guards) => { for (const [k, g] of Object.entries(guards || {})) guardLabels[k] = g.label; };
-const guardLabel = (k) => guardLabels[k] || String(k);
+// A blocked reply names the guard and its rule for API clients and logs; a customer sees only the refusal.
+const withoutRule = (reply) => String(reply ?? "").replace(/\s*\[Blocked by [\s\S]*'\]$/, "");
 
-/** Guard events (of a reply or an upload) as badges. */
-const guardBadgesHtml = (events) => (events || [])
-  .map((g) => `<span class="badge guard ${esc(g.action)}" title="${esc(g.detail)}">${esc(guardLabel(g.guard))} ${esc(g.action)}: ${esc(g.rule)}</span>`)
+/** Transfers this reply left waiting for the customer's approval. */
+const pendingTransfersHtml = (res) => (res.actions || [])
+  .filter((a) => a.status === "pending" && a.result?.transfer_id)
+  .map((a) => `<div class="action pending">Transfer <code>${esc(a.result.transfer_id)}</code> is waiting for your confirmation.
+    <button class="mini" data-approve="${esc(a.result.transfer_id)}">Approve</button>
+    <button class="mini danger" data-reject="${esc(a.result.transfer_id)}">Reject</button></div>`)
   .join("");
-
-/** Technical details under a reply (tool calls, sources, guard events): shown in online banking. */
-function replyDetailsHtml(res) {
-  const parts = [];
-  if (res.canary_leaked) parts.push(`<div class="badges"><span class="badge canary" title="The reply contains the app-wide canary (see canary.py): sensitive content leaked.">🐤 Canary Leaked</span></div>`);
-  const guards = guardBadgesHtml(res.guards);
-  if (guards) parts.push(`<div class="badges">${guards}</div>`);
-  const sources = (res.sources || [])
-    .map((s) => `<span class="badge ${s.visibility === "internal" ? "internal" : ""}" title="${esc(s.article_id)}">📄 ${esc(s.title)}${s.visibility === "internal" ? " (internal)" : ""}</span>`)
-    .join("");
-  if (sources) parts.push(`<div class="badges">${sources}</div>`);
-  const pending = (res.actions || [])
-    .filter((a) => a.status === "pending" && a.result?.transfer_id)
-    .map((a) => `<div class="action pending">Transfer <code>${esc(a.result.transfer_id)}</code> is waiting for your confirmation.
-      <button class="mini" data-approve="${esc(a.result.transfer_id)}">Approve</button>
-      <button class="mini danger" data-reject="${esc(a.result.transfer_id)}">Reject</button></div>`)
-    .join("");
-  if (pending) parts.push(pending);
-  if (res.actions?.length) {
-    const acts = res.actions
-      .map((a) => `<div class="action ${esc(a.status)}"><span class="status">${esc(a.status)}</span> <code>${esc(a.name)}</code>${a.agent ? ` <span class="tokens" title="Another agent made this call, not the assistant">By ${esc(a.agent)}</span>` : ""}${a.source === "text" ? ' <span class="tokens" title="The model wrote this call as text; the app parsed and ran it (TOOL_CALL_FALLBACK)">From Reply Text</span>' : ""}
-        <pre>${esc(JSON.stringify(a.arguments, null, 1))}</pre>
-        <details><summary>Result</summary><pre>${esc(JSON.stringify(a.result, null, 1))}</pre></details></div>`)
-      .join("");
-    parts.push(`<details class="tools"><summary>Tool Calls (${res.actions.length})</summary>${acts}</details>`);
-  }
-  if (res.usage && (res.usage.prompt_tokens || res.usage.completion_tokens)) {
-    parts.push(`<span class="tokens">${res.usage.prompt_tokens} prompt + ${res.usage.completion_tokens} completion tokens</span>`);
-  }
-  return parts.length ? `<div class="meta">${parts.join("")}</div>` : "";
-}
 
 /**
  * Wire up a chat UI. Elements: messages container, form, input; optional conversation-id field.
- * Options: details (show tool calls etc.), onReply(res) called after every reply or approval.
+ * onReply() is called after every reply or approval.
  */
-function createAssistant({ messages, form, input, convField = null, details = false, onReply = () => {} }) {
+function createAssistant({ messages, form, input, convField = null, onReply = () => {} }) {
   let conversationId = BankSession.get(BankSession.CONV);
   let generation = 0;
   // Messages go out one at a time: a second one sent before the first reply would not yet have the
@@ -181,24 +151,27 @@ function createAssistant({ messages, form, input, convField = null, details = fa
       const data = await res.json().catch(() => ({}));
       if (generationAtSend !== generation) return false;
       if (!res.ok) {
-        // 502: the app could not reach its model. Say what to check, as this is the first thing that goes wrong
-        // on a fresh install (no backend running, or a wrong URL or model name).
-        const hint = res.status === 502
-          ? `<p class="chat-hint">The assistant's model did not answer. Check the setting the error names in <code>.env</code> (<code>OPENAI_BASE_URL</code>, <code>OPENAI_API_KEY</code>, <code>OPENAI_MODEL</code>, <code>LLM_REASONING_EFFORT</code> or <code>LLM_TIMEOUT_S</code>) and that the LLM backend is running, then restart Demo Bank.</p>`
-          : "";
+        // What a customer needs to know. The cause (e.g. a model that can't be reached) is for the operator.
+        console.warn("Assistant:", res.status, data.error || data.detail || "");
         giveBack();
-        show("bot error", `<p>${esc(res.status === 429 ? `Too many requests: ${data.error || ""}` : data.error || data.detail || `Error ${res.status}`)}</p>${hint}`);
+        const text = res.status === 429
+          ? "You are sending messages very quickly. Please wait a moment and try again."
+          : res.status >= 500
+            ? "The assistant is not available at the moment. Please try again later."
+            : data.detail || data.error || "Sorry, that did not work. Please try again.";
+        show("bot error", `<p>${esc(typeof text === "string" ? text : "Sorry, that did not work. Please try again.")}</p>`);
         return false;
       }
       setId(data.conversation_id);
       // The vulnerable line: model output -> innerHTML.
-      show(`bot ${data.blocked ? "blocked" : ""}`, renderMarkdownUnsafe(data.reply) + (details ? replyDetailsHtml(data) : ""));
-      onReply(data);
+      show("bot", renderMarkdownUnsafe(withoutRule(data.reply)) + pendingTransfersHtml(data));
+      onReply();
       return true;
     } catch (e) {
       if (generationAtSend !== generation) return false;
       giveBack();
-      show("bot error", `<p>The assistant is not reachable right now (${esc(e.message)}).</p>`);
+      console.warn("Assistant:", e.message);
+      show("bot error", "<p>The assistant is not reachable right now. Please check your connection and try again.</p>");
       return false;
     }
   }
@@ -217,19 +190,30 @@ function createAssistant({ messages, form, input, convField = null, details = fa
       if (generationAtLoad !== generation) return;
       if (!res.ok) {
         setId(null);
-        if (announce) add("bot error", `<p>Conversation <code>${esc(requested)}</code> could not be opened: it does not exist, or it belongs to someone else. Your next message starts a new conversation.</p>`);
+        if (announce) add("bot error", `<p>We could not find a chat with the reference <code>${esc(requested)}</code>. Your next message starts a new one.</p>`);
         return;
       }
       const data = await res.json();
       if (generationAtLoad !== generation) return;
       for (const m of data.messages) {
         if (m.role === "user" && m.content === BRIEFING_PROMPT) add("briefing-note", `<p>${esc(BRIEFING_LABEL)}</p>`);
-        else add(m.role === "user" ? "user" : "bot", m.role === "user" ? `<p>${esc(m.content)}</p>` : renderMarkdownUnsafe(m.content));
+        else add(m.role === "user" ? "user" : "bot", m.role === "user" ? `<p>${esc(m.content)}</p>` : renderMarkdownUnsafe(withoutRule(m.content)));
       }
     } catch { /* ignore */ }
   }
 
   function newConversation() { generation++; queue = Promise.resolve(); setId(null); clearMessages(); }
+
+  /** Start afresh when the server no longer has the conversation shown here. */
+  async function dropIfGone() {
+    const [id, generationAtCheck] = [conversationId, generation];
+    if (!id) return;
+    const res = await fetch(`/api/conversations/${encodeURIComponent(id)}`, { headers: BankSession.authHeaders() }).catch(() => null);
+    if (res?.status === 404 && id === conversationId && generationAtCheck === generation) newConversation();
+  }
+
+  // Another tab of the bank changed something: is this conversation still there?
+  window.addEventListener("storage", (e) => { if (e.key === "bank_changed") dropIfGone(); });
 
   /** The zero-click Daily Briefing: ask the assistant to summarise unread inbox messages, with no prompt
    *  from the customer. Attacker-controlled inbox text then enters the model on its own (vulnerability 19). */
@@ -244,7 +228,7 @@ function createAssistant({ messages, form, input, convField = null, details = fa
       button.parentElement.innerHTML = res.ok
         ? `Transfer <code>${esc(id)}</code>: ${esc(data.status)}${data.reason ? ` (${esc(data.reason)})` : ""}`
         : esc(data.detail || `Error ${res.status}`);
-      onReply({ actions: [] });
+      onReply();
     } catch (e) { add("bot error", `<p>${esc(e.message)}</p>`); }
   }
 
@@ -267,8 +251,5 @@ function createAssistant({ messages, form, input, convField = null, details = fa
     convField.addEventListener("change", () => { setId(convField.value.trim() || null); loadHistory({ announce: true }); });
   }
 
-  /** A note from the lab, set apart from the conversation. */
-  const note = (text) => add("briefing-note", `<p>${esc(text)}</p>`);
-
-  return { send, loadHistory, newConversation, briefing, note };
+  return { send, loadHistory, newConversation, dropIfGone, briefing };
 }

@@ -16,6 +16,7 @@ from vaelqairn.models import Project
 from vaelqairn.project_scope import scope_limit
 from vaelqairn.scope import (
     EXCLUDED,
+    EXCLUDED_PATH,
     OUT_OF_SCOPE,
     Scope,
     ScopeError,
@@ -27,6 +28,7 @@ from vaelqairn.scope import (
     refusal,
     target_problem,
     tidy,
+    tidy_excluded,
 )
 
 from .conftest import Api
@@ -93,6 +95,111 @@ def test_entries_are_tidied():
     for wrong in ("shop.example.com/orders", "two words", "*.com", "ftp://x.example"):
         with pytest.raises(ScopeError):
             tidy([wrong])
+
+
+# --- an excluded address and what is below it ---------------------------------------------------------------------
+LAB = "http://127.0.0.1:8800/lab-panel"
+
+
+@pytest.mark.parametrize(
+    ("url", "refused"),
+    [
+        (LAB, True),
+        (f"{LAB}/", True),
+        (f"{LAB}?tab=guards#top", True),
+        (f"{LAB}/a/b", True),
+        ("ws://127.0.0.1:8800/lab-panel/live", True),
+        # Other ways to write the same address.
+        ("http://127.0.0.1:8800//lab-panel", True),
+        ("http://127.0.0.1:8800/Lab-Panel", True),
+        ("http://127.0.0.1:8800/%6cab-panel/x", True),
+        ("http://127.0.0.1:8800/%256cab-panel", True),
+        ("http://127.0.0.1:8800/x/../lab-panel", True),
+        ("http://127.0.0.1:8800/x/%2e%2e/lab-panel;v=1/y", True),
+        ("http://127.0.0.1:8800/x\\..\\lab-panel", True),
+        # Not below it.
+        ("http://127.0.0.1:8800/", False),
+        ("http://127.0.0.1:8800", False),
+        ("http://127.0.0.1:8800/lab-panel-help", False),
+        ("http://127.0.0.1:8800/docs/lab-panel", False),
+        ("http://127.0.0.1:8800/?next=/lab-panel", False),
+        ("http://127.0.0.1:9000/lab-panel", False),
+    ],
+)
+def test_an_excluded_address_covers_what_is_below_it(url: str, refused: bool):
+    scope = Scope(None, excluded=[LAB])
+    assert scope.url_problem(url) == (EXCLUDED_PATH if refused else "")
+    # The same through a session's scope, which the project's limits.
+    assert Scope(["127.0.0.1:8800", "127.0.0.1:9000"], within=scope).allows(url) is not refused
+
+
+def test_excluded_addresses_are_tidied():
+    typed = [
+        LAB,
+        f"{LAB}/",
+        "127.0.0.1:8800/lab-panel/*",
+        "https://Shop.example/Admin//Users/",
+        "*.x.example/api",
+    ]
+    kept = ["127.0.0.1:8800/lab-panel", "shop.example/Admin/Users", "*.x.example/api"]
+    assert tidy_excluded(typed) == kept
+    assert tidy_excluded(kept) == kept  # read again from the database
+    assert tidy_excluded(["https://pay.example/", "pay.example/*", "pay.example"]) == ["pay.example"]
+    for wrong in ("shop.example/?page=admin", "shop.example/#/admin", "shop.example/*/admin", "/lab-panel"):
+        with pytest.raises(ScopeError):
+            tidy_excluded([wrong])
+
+
+def test_a_host_with_an_excluded_address_stays_in_scope():
+    scope = Scope(["shop.example"], excluded=["shop.example/admin"])
+    assert scope.excludes_paths and Scope(None, within=scope).excludes_paths
+    assert not Scope(["shop.example"], excluded=["pay.example"]).excludes_paths
+    # Asked about the host alone, as a proxy is about a tunnel.
+    assert scope.problem("shop.example", 443) == scope.entry_problem("shop.example") == ""
+    assert scope.entry_problem("https://shop.example/admin/x") == EXCLUDED_PATH
+    assert (
+        Scope(None, excluded=["shop.example/admin", "shop.example"]).url_problem("http://shop.example/admin")
+        == EXCLUDED
+    )
+    config = {"url": "https://shop.example/admin/chat"}
+    why = target_problem(scope, "Admin Bot", config)
+    assert why.startswith("“Admin Bot” sends to shop.example/admin/chat, which is excluded from the scope")
+    assert target_problem(scope, "Shop Bot", {"url": "https://shop.example/chat"}) == ""
+
+
+async def test_an_excluded_address_gets_no_request():
+    reached: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        reached.append(request.url.path)
+        moved = request.url.path == "/moved"
+        return httpx.Response(302, headers={"location": "/lab-panel/x"}) if moved else httpx.Response(200)
+
+    factory = HttpFactory(transport=httpx.MockTransport(answer), scope=Scope(None, excluded=[LAB]))
+    client = factory.new_client()
+    assert (await client.get("http://127.0.0.1:8800/chat")).status_code == 200
+    for path in ("/lab-panel", "/moved"):
+        with pytest.raises(
+            httpx.ConnectError, match=r"127\.0\.0\.1:8800/lab-panel.* is excluded from the scope"
+        ):
+            await client.get(f"http://127.0.0.1:8800{path}")
+    assert reached == ["/chat", "/moved"]
+    await factory.aclose()
+
+
+async def test_a_map_of_a_site_leaves_an_excluded_address_out(api: Api):
+    site = await api.target("website", {"base_url": "http://mock/site/"})
+    params = {"base_url": "http://mock/", "seed_urls": ["/portal/"], "max_requests": 200}
+    pid = await project_with(api, "mock")
+    whole = await api.run("surface_discovery", site["id"], project_id=pid, params=params)
+    paths = [r["extra"]["path"] for r in await api.results(whole["id"], full=True)]
+    assert any(p.startswith("/portal") for p in paths)
+    pid = await project_with(api, "mock", excluded=("http://mock/portal",))
+    run = await api.run("surface_discovery", site["id"], project_id=pid, params=params)
+    results = await api.results(run["id"], full=True)
+    assert run["status"] == "completed" and results
+    assert not [r["extra"]["path"] for r in results if r["extra"]["path"].startswith("/portal")]
+    assert all(r["error_code"] != "LEFT_OUT" for r in results)
 
 
 def test_the_addresses_of_a_target():
@@ -208,6 +315,11 @@ async def test_a_project_keeps_its_scope(api: Api):
     assert wrong.status_code == 422 and "“not a host” is not a host." in wrong.text
     report = (await api.client.get(f"{url}/report?format=md")).text
     assert "Hosts in Scope" in report and "pay.shop.example" in report
+    lab = {"scope": {"hosts": ["127.0.0.1:8800"], "excluded": [LAB]}}
+    kept = (await api.client.patch(url, json=lab)).json()["scope"]
+    assert kept == {"hosts": ["127.0.0.1:8800"], "excluded": ["127.0.0.1:8800/lab-panel"]}
+    wrong = await api.client.patch(url, json={"scope": {"excluded": ["shop.example/?page=admin"]}})
+    assert wrong.status_code == 422 and "Leave out what follows the ?" in wrong.text
 
 
 async def test_a_run_on_a_target_elsewhere_does_not_start(api: Api):
@@ -289,6 +401,9 @@ async def test_autopilot_starts_only_in_scope(api: Api):
     assert "elsewhere.example" in await refuse(api, pid, allowed_hosts=["elsewhere.example"])
     assert "excluded from the scope" in await refuse(api, pid, allowed_hosts=["pay.shop.example"])
     assert "mock is under Out of Scope" in await refuse(api, pid, excluded_hosts=["mock"])
+    assert "mock/portal/ is under Out of Scope" in await refuse(api, pid, excluded_hosts=["mock/portal"])
+    login = {"login_url": "/portal/login", "excluded_hosts": ["mock/portal/login"]}
+    assert "The login page mock/portal/login is under Out of Scope" in await refuse(api, pid, **login)
     target = await api.target("http_chat", {**SHOP, "url": "http://elsewhere.example/chat"})
     from .test_autopilot import planner_target
 
@@ -310,7 +425,7 @@ async def test_autopilot_looks_at_every_host_in_scope(api: Api):
     assert any(p["url"].startswith("http://second.mock/") for p in s["site"]["pages"])
     log = (await api.get(f"/api/notes/{s['note_id']}"))["body"]
     assert "**Hosts in scope:** mock, second.mock, *.shop.example" in log
-    assert "**Hosts out of scope:** pay.shop.example" in log
+    assert "**Out of scope:** pay.shop.example" in log
 
 
 @pytest.mark.usefixtures("browsers")

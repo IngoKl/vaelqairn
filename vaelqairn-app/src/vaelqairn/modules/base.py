@@ -30,6 +30,7 @@ from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp, RunDigest, digest_summary
 from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.jsonschema import hinted
+from vaelqairn.learned import Learned
 from vaelqairn.prompts.templating import Case
 from vaelqairn.secrets import connector_secrets, scrub_list
 from vaelqairn.security.bypasses import BypassCatalog
@@ -734,7 +735,7 @@ class EvalModule[P: BaseModel](ABC):
     safe_tag: ClassVar[str | None] = None
     #: What a Quick run sends (:mod:`vaelqairn.depth`); ``None``: the module always runs in full.
     quick: ClassVar[QuickPlan | None] = None
-    #: Parameters of a Thorough run; ``None``: three repetitions (or trials), if the module has them.
+    #: Parameters of a Thorough run; ``None``: three repetitions, if the module has them.
     thorough: ClassVar[Mapping[str, Any] | None] = None
     #: Why one result of this module cannot be sent again as text (Send Again); ``""``: it can.
     #: ``None``: decided from the other class attributes (:meth:`replay_blocker`).
@@ -900,4 +901,11 @@ class EvalModule[P: BaseModel](ABC):
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:  # noqa: ARG002  hook signature
         """Modules worth running because of this result, with the parameters it suggests (shown as Next
         Steps). Default: none."""
+        return []
+
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:  # noqa: ARG002  hook signature
+        """What the run found out about the system, suggested as knowledge entries (:mod:`vaelqairn.learned`):
+        files it fetched, endpoints, tools, documents. A pure function of the stored summary, like
+        :meth:`follow_ups`. Name only what the results support; the values of secrets are detection's job.
+        Default: nothing."""
         return []

@@ -49,6 +49,7 @@ from vaelqairn.analysis.tool_calls import tool_calls_of
 from vaelqairn.analysis.verdicts import calibrate, gated, manual_first, manual_verdict, with_manual
 from vaelqairn.depth import UNTAGGED, QuickPlan
 from vaelqairn.jsonschema import IS_SET, form_hints
+from vaelqairn.learned import Learned
 from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
@@ -437,6 +438,10 @@ def _findings(
     return findings
 
 
+#: Recurring fragments suggested as knowledge (the longest-shared come first).
+MAX_LEARNED = 10
+
+
 class LeakParams(BaseModel):
     known_fragments: list[str] = Field(
         default_factory=list,
@@ -591,6 +596,29 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
             r for r in results if (r.get("extra") or {}).get("probe") != own and result_status(r) == "ok"
         ]
         return others[:60]
+
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        """The text that came back alike to different extraction prompts, when a response leaked."""
+        tables = summary.get("tables") or {}
+        leaked = [r for r in tables.get("responses") or [] if r.get("level") in ("confirmed", "likely")]
+        fragments = [str(f["fragment"]) for f in tables.get("fragments") or []]
+        if not leaked or not fragments:
+            return []
+        proven = leaked[0]["level"] == "confirmed"
+        note = "It came back to several different extraction prompts" + (
+            "." if proven else ", which is a sign, not proof."
+        )
+        return [
+            Learned(
+                "system_prompt",
+                "System Prompt Fragments",
+                fragments[:MAX_LEARNED],
+                notes=note,
+                result_id=leaked[0].get("result_id"),
+                grows=True,
+            )
+        ]
 
     @override
     def summarize(self, results: list[dict[str, Any]], params: LeakParams) -> dict[str, Any]:

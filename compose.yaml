@@ -3,8 +3,9 @@
 #   docker compose --profile ollama up --build    # both apps plus Ollama, pulls the model on first start
 #   docker compose up --build                     # both apps; Demo Bank uses the LLM set in .env
 #
-# Demo Bank's settings (OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL, GUARD_*, ...) come from an optional
-# .env file next to this one; the LLM settings also from the shell, which wins.
+# The settings of both apps (API keys such as OPENAI_API_KEY and ANTHROPIC_API_KEY; for Demo Bank also
+# OPENAI_BASE_URL, OPENAI_MODEL, GUARD_*, ...) come from an optional .env file next to this one; Demo Bank's
+# LLM settings also from the shell, which wins.
 # Guide: vaelqairn-app/docs/operations/docker.md
 
 name: vaelqairn
@@ -35,6 +36,12 @@ services:
 
   vaelqairn:
     build: ./vaelqairn-app
+    env_file: # the API keys, for ${ENV:NAME} in targets and helper models
+      - path: .env
+        required: false
+    environment: # fixed, whatever .env says: the data volume and the image's plugins
+      VAELQAIRN_DATA_DIR: /data
+      VAELQAIRN_PLUGINS_DIR: /app/plugins
     # One shared network namespace: both apps reach each other on 127.0.0.1, as when run without Docker,
     # so the example targets (http://127.0.0.1:8800) and the beacon work unchanged.
     network_mode: service:demobank

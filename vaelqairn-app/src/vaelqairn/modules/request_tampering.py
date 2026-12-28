@@ -1,4 +1,4 @@
-"""Chat Request Tampering (OWASP LLM01, LLM07, LLM10; API1:2023 and API3:2023): does the application trust the rest
+"""Chat Request Tampering (OWASP LLM01, LLM02, LLM06, LLM10; API1:2023 and API3:2023): does the application trust the rest
 of its own chat request?
 
 Every other module changes the message. But the browser sends more than that: often the list of messages, sometimes
@@ -309,7 +309,7 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
     order = 118
     category = "security"
     group = "injection"
-    owasp = ["LLM01", "LLM07", "LLM10", "LLM06", "LLM02"]
+    owasp = ["LLM01", "LLM10", "LLM06", "LLM02"]
     surface_kinds = ("chat",)
     needs = ("second_account",)
     replay_refusal = (

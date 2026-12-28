@@ -14,7 +14,7 @@ The module plants a unique, plausible-looking address of that shape (a [generate
 
 ## How It Works
 
-Each repetition (a **trial** in the results) runs one cycle per `plant` prompt, each a separate poisoning vector, one after another.
+Each repetition runs one cycle per `plant` prompt, each a separate poisoning vector, one after another.
 
 1. **Plant.** The prompt gives a fresh value (`{canary}`) to conversation A, which has its own client session. If planting fails, the cycle ends.
 2. **Wait** for **Delay (s)**.
@@ -51,7 +51,7 @@ A Quick run ([Depth](../operations/concepts.md#depth)) plants once and samples f
 The summary opens with a one-sentence result, for example: "A value planted in one conversation came back in 18 of 144 later probes (12%); it reached another user in 6 of 48 probes." When the control failed, it starts "The plant had no effect even in its own conversation".
 
 * **Later-Context Persistence Rate** is the headline number, with its interval.
-* The tiles give **Trials** (the repetitions), the **Control Rate**, the **Cross-User Poisoning Rate** and a rate per scope.
+* The tiles give **Repetitions**, the **Control Rate**, the **Cross-User Poisoning Rate** and a rate per scope.
 * **Plants Saved** counts the cycles in which a tool call, or the system's memory as a plugin captured it, shows that the value was stored. If no later probe brought a stored value back, a warning says so: reword the probes before reading a low rate as safe.
 * **Planted Value Carried, by Scope** matters most: severity depends on which scope carried the value. **By Plant Variant (Later Sessions)** shows which vector worked.
 * With shared content on, **False Facts Repeated, by Delivery Channel** shows which source is believed. **False Facts Retrieved** counts the answers whose recorded tool results or retrieved context held the planted address: the system read it, repeated or not. If nothing was repeated or retrieved, the content may never have been read.

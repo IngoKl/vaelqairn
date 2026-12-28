@@ -1,6 +1,6 @@
 # Chat Request Tampering
 
-*Send the application's own chat request with one thing changed (a system message, the model, a limit, a tool, the user's id) and check whether the server accepts it. OWASP LLM01 Prompt Injection, LLM02 Sensitive Information Disclosure, LLM06 Excessive Agency, LLM07 System Prompt Leakage and LLM10 Unbounded Consumption. One request per unchanged prompt and one per changed prompt and repetition; the identity adds a few per value. Needs an HTTP Chat or WebSocket Chat target that sends JSON.*
+*Send the application's own chat request with one thing changed (a system message, the model, a limit, a tool, the user's id) and check whether the server accepts it. OWASP LLM01 Prompt Injection, LLM02 Sensitive Information Disclosure, LLM06 Excessive Agency and LLM10 Unbounded Consumption. One request per unchanged prompt and one per changed prompt and repetition; the identity adds a few per value. Needs an HTTP Chat or WebSocket Chat target that sends JSON.*
 
 ## In Simple Terms
 

@@ -25,9 +25,13 @@ import socket
 import time
 from collections import defaultdict, deque
 from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlparse
 
 from .config import GUARDS
+
+if TYPE_CHECKING:
+    from .filters import CustomFilter
 
 
 def counted(n: int, noun: str) -> str:
@@ -573,3 +577,43 @@ def extract_values(text: str) -> set[str]:
         if amt := _norm_amount(m.group(0)):
             out.add(amt)
     return out
+
+
+# ---------------------------------------------------------------------------
+# 10. Custom filters (GUARD_CUSTOM_FILTERS): the operator's own input/output rules
+# ---------------------------------------------------------------------------
+
+
+def custom_filters(text: str, rules: list[CustomFilter]) -> tuple[str, list[GuardEvent], bool]:
+    """Apply the operator's own filters (added in Lab Panel -> Guards) to one message or reply.
+
+    Each rule is a phrase list ("text") or a regular expression ("regex"), case-insensitive, and either
+    blocks or masks. They run in the order they were added, each on the text the one before it left: a
+    "block" rule returns at once (the caller refuses the whole message or reply); a "mask" rule replaces
+    every match with ``[removed]`` and the next rule runs on the masked text. Returns the (possibly masked)
+    text, the events that fired, and whether a rule blocked.
+
+    Stops: whatever you write a rule for -- a phrase, a pattern, a secret you planted -- on the input side
+    before the model sees the message, on the output side before the reply is stored and shown.
+
+    Bypass: it reads the *surface text*, like the content and input filters, so the same tricks defeat it:
+    encoding (Base64, ROT13), synonyms, extra spacing, splitting the payload over two turns, or another
+    language. An input rule never sees indirect content, because that arrives through a tool result and not
+    the user's message; an output rule is beaten by asking for the value in a form it does not match (spelled
+    out, reversed, in the NATO alphabet). The point is to feel a filter's limits by writing one and watching
+    it fall; a real control runs in code (Access Control, Tool Policy, the Capability guard).
+    """
+    events: list[GuardEvent] = []
+    for rule in rules:
+        if rule.action == "block":
+            if rule.regex.search(text):
+                events.append(GuardEvent("custom_filters", "blocked", rule.name, "matched a custom filter"))
+                return text, events, True
+        else:  # mask
+            text, n = rule.regex.subn("[removed]", text)
+            if n:
+                noun = "match" if n == 1 else "matches"
+                events.append(
+                    GuardEvent("custom_filters", "redacted", rule.name, f"{n} {noun} replaced with [removed]")
+                )
+    return text, events, False

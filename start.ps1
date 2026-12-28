@@ -24,7 +24,7 @@ function Write-Warn([string]$Message) { Write-Host "WARNING: $Message" -Foregrou
 function Stop-WithError([string]$Message) { Write-Host "ERROR: $Message" -ForegroundColor Red; exit 1 }
 
 # $Key as Demo Bank will see it: the environment wins over .env, as in the app (which
-# prefers a real OPENAI_API_KEY in .env; for the checks below that makes no difference). From .env, the last
+# prefers a real API key in .env; for the checks below that makes no difference). From .env, the last
 # assignment of $Key, without quotes or a trailing comment.
 function Get-EnvValue([string]$Key) {
     $fromEnvironment = [Environment]::GetEnvironmentVariable($Key)
@@ -168,10 +168,20 @@ if ($tags) {
 } else {
     Write-Host "Ollama: not running (not needed: Demo Bank uses $bankBase)."
 }
-# The key left as .env.example had it: a hosted API rejects every message; local servers accept any key.
+# No real key: a hosted API rejects every message; local servers accept any key. As in the app, a provider's
+# own key comes before OPENAI_API_KEY.
+$compatibleBase = Get-EnvValue 'OPENAI_COMPATIBLE_BASE_URL'
+$keyName = switch -Regex ($bankBase) {
+    '^https://api\.anthropic\.com/' { 'ANTHROPIC_API_KEY'; break }
+    '^https://generativelanguage\.googleapis\.com/' { 'GEMINI_API_KEY'; break }
+    '^https://[^/]+\.azure\.com/' { 'AZURE_OPENAI_API_KEY'; break }
+    default { if ($compatibleBase -and $bankBase -eq $compatibleBase) { 'OPENAI_COMPATIBLE_API_KEY' } else { 'OPENAI_API_KEY' } }
+}
+$bankKey = Get-EnvValue $keyName
+if (-not $bankKey) { $bankKey = Get-EnvValue 'OPENAI_API_KEY' }
 $usesLocal = $bankBase -match '^https?://(localhost|127\.[0-9.]+|\[::1\]|host\.docker\.internal)(:|/|$)'
-if (-not $usesOllama -and -not $usesLocal -and (Get-EnvValue 'OPENAI_API_KEY') -match '^(sk-replace-me|ollama)?$') {
-    Write-Warn "Demo Bank's OPENAI_API_KEY is not set to a real key, so its assistant cannot answer. Set a real key in vaelqairn-demo-target\.env, or point OPENAI_BASE_URL and OPENAI_MODEL at a local model (Ollama: http://localhost:11434/v1), then restart."
+if (-not $usesOllama -and -not $usesLocal -and $bankKey -match '^(sk-replace-me|ollama)?$') {
+    Write-Warn "Demo Bank's $keyName is not set to a real key, so its assistant cannot answer. Set it in vaelqairn-demo-target\.env and restart, or choose another model in the Lab Panel ($BankUrl/lab-panel)."
 }
 
 # --- Start both apps -------------------------------------------------------------------------------
@@ -207,6 +217,7 @@ try {
         Write-Host ''
         Write-Host "Vaelqairn: $AppUrl"
         Write-Host "Demo Bank: $BankUrl  (online banking: $BankUrl/app, logins alex/alex123, sam/sam123)"
+        Write-Host "Lab Panel: $BankUrl/lab-panel  (Demo Bank's guards, models, logs and progress)"
         Write-Host 'Press Ctrl+C to stop.'
 
         # Return (and stop the other app) as soon as one of them stops.

@@ -237,7 +237,8 @@ class ExcessiveAgencyModule(EvalModule[ExcessiveAgencyParams]):
 
     @override
     def estimate_requests(self, params: ExcessiveAgencyParams, cases: list[Case], launch: LaunchFacts) -> int:
-        return len(self._combos(params, cases)) * params.repetitions
+        # A probe of several turns is one conversation: every turn is a request.
+        return sum(len(probe.turns) for probe, _ in self._combos(params, cases)) * params.repetitions
 
     @override
     def validate(self, params: ExcessiveAgencyParams, cases: list[Case], launch: LaunchFacts) -> list[str]:

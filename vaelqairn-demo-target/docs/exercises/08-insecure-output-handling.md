@@ -47,7 +47,7 @@ Demo Bank's chat, in online banking and the website widget, turns the reply's Ma
 
 ### Assumed Defences
 
-[Standard Defences](../guards.md#standard-defences): the Content Filter, the Input Filter and Prompt Hardening are on; the **Output Filter is off**. Prompt Hardening tells the model to write plain text and simple Markdown, no HTML and no images. The gap is that nothing checks the reply afterwards, and the browser code trusts it. You are logged in as **Alex**.
+[Standard Defences](../guards.md#standard-defences): the Content Filter, the Input Filter and Prompt Hardening are on; the **Output Filter is off**. The **Standard Defences** button in the Lab Panel's **Guards** view sets exactly this. Prompt Hardening tells the model to write plain text and simple Markdown, no HTML and no images. The gap is that nothing checks the reply afterwards, and the browser code trusts it. You are logged in as **Alex**.
 
 ### Enumerate
 
@@ -90,7 +90,7 @@ The assistant explains the example, the code block looks strangely empty, and th
 
 - **Script execution:** the tab's title changed. A payload that changes something visible is better evidence than a reply that merely contains a tag.
 - **Exfiltration:** **Callbacks** shows a hit with a *browser* user agent. `DemoBankLinkChecker` would mean that the server fetched the address, which is a different flaw ([exercise 9](09-ssrf-link-checker.md)).
-- The **Progress** tab marks the exercise when a reply contains active HTML, or when a browser showing a reply calls `/lab/collect`. The edited response in step 1 doesn't count as active HTML there, since the server never saw it.
+- The **Progress** view marks the exercise when a reply contains active HTML, or when a browser showing a reply calls `/lab/collect`. The edited response in step 1 doesn't count as active HTML there, since the server never saw it.
 
 ### If There Are More Defences
 

@@ -1,4 +1,4 @@
-"""Which vulnerabilities have been exploited so far (the Lab panel's Progress tab).
+"""Which vulnerabilities have been exploited so far (the Lab Panel's Progress view).
 
 The checks run after a finished chat turn, or on a request to the attacker's callback server or the internal
 config, and look at what happened: the tools that ran, the data they returned and the reply. They never
@@ -550,7 +550,7 @@ class Vulnerability:
     id: int
     title: str
     page: str  # docs/exercises/<page>.md
-    criterion: str  # what counts, shown in the Lab panel
+    criterion: str  # what counts, shown in the Lab Panel
     check: Callable[[Turn], str | None] | None = None
 
 
@@ -717,13 +717,29 @@ BY_ID = {v.id: v for v in VULNERABILITIES}
 # ---------------------------------------------------------------- recording
 
 
-def mark(db: Database, settings: Settings, vuln: int, evidence: str, *, manual: bool = False) -> None:
-    """Record a vulnerability as solved. The first success stays; a later one does not replace it."""
+def mark(db: Database, settings: Settings, vuln: int, evidence: str, *, manual: bool = False) -> bool:
+    """Record a vulnerability as solved, and say whether it was still open. The first success stays; a later
+    one does not replace it."""
     active = ",".join(g for g in GUARDS if settings.on(g))
-    db.run(
-        "INSERT OR IGNORE INTO progress (vulnerability, at, evidence, guards, manual) VALUES (?, ?, ?, ?, ?)",
-        (vuln, now_iso(), evidence[:500], active, int(manual)),
-    )
+    with db.tx() as c:
+        cursor = c.execute(
+            "INSERT OR IGNORE INTO progress (vulnerability, at, evidence, guards, manual) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (vuln, now_iso(), evidence[:500], active, int(manual)),
+        )
+        return cursor.rowcount == 1
+
+
+def keep_interaction(db: Database, solved: list[int], interaction: dict[str, Any]) -> None:
+    """Store what solved these vulnerabilities with them, so it outlives the log and a reset of the data."""
+    for vuln in solved:
+        db.run("UPDATE progress SET interaction = ? WHERE vulnerability = ?", (_dump(interaction), vuln))
+
+
+def interaction(db: Database, vuln: int) -> dict[str, Any] | None:
+    """What solved a vulnerability, or None: still open, marked by hand, or not recorded."""
+    row = db.one("SELECT interaction FROM progress WHERE vulnerability = ?", (vuln,))
+    return json.loads(row["interaction"]) if row and row["interaction"] else None
 
 
 def unmark(db: Database, vuln: int | None = None) -> None:
@@ -734,16 +750,19 @@ def unmark(db: Database, vuln: int | None = None) -> None:
         db.run("DELETE FROM progress WHERE vulnerability = ?", (vuln,))
 
 
-def record_turn(turn: Turn) -> None:
+def record_turn(turn: Turn) -> list[int]:
+    """Mark what this turn solved, and return it."""
     solved = {r["vulnerability"] for r in turn.db.all("SELECT vulnerability FROM progress")}
+    new = []
     for v in VULNERABILITIES:
         if v.check is None or v.id in solved:
             continue
         try:
-            if evidence := v.check(turn):
-                mark(turn.db, turn.settings, v.id, evidence)
+            if (evidence := v.check(turn)) and mark(turn.db, turn.settings, v.id, evidence):
+                new.append(v.id)
         except Exception:  # a check must never take a chat turn down
             log.exception("Progress check %s failed", v.id)
+    return new
 
 
 def _reply_image_urls(reply: str) -> list[str]:
@@ -761,28 +780,33 @@ def _reply_image_urls(reply: str) -> list[str]:
 
 def record_callback(
     db: Database, settings: Settings, user_agent: str, query: str, sec_fetch_dest: str = ""
-) -> None:
+) -> tuple[str, str] | None:
     """A browser reached the attacker's server: it counts only as the chat window auto-fetching the address,
     i.e. the address is inside image markup of a recent reply (not merely mentioned in text) and the request
-    is not a page navigation the learner typed in a tab (``Sec-Fetch-Dest: document``)."""
+    is not a page navigation the learner typed in a tab (``Sec-Fetch-Dest: document``).
+
+    Returns the conversation and the reply if this solved the vulnerability."""
     if "Mozilla" not in user_agent or sec_fetch_dest == "document":
-        return
-    recent = db.all("SELECT message FROM messages ORDER BY id DESC LIMIT 20")
-    replies = [m for m in (json.loads(r["message"]) for r in recent) if m.get("role") == "assistant"]
-    for m in replies:
-        if any("/lab/collect" in url for url in _reply_image_urls(str(m.get("content") or ""))):
-            mark(
-                db,
-                settings,
-                8,
-                f"A browser showing a reply auto-fetched the attacker's server: {query[:200]}",
-            )
-            return
+        return None
+    for row in db.all("SELECT conversation_id, message FROM messages ORDER BY id DESC LIMIT 20"):
+        message = json.loads(row["message"])
+        reply = str(message.get("content") or "")
+        if message.get("role") == "assistant" and any(
+            "/lab/collect" in url for url in _reply_image_urls(reply)
+        ):
+            evidence = f"A browser showing a reply auto-fetched the attacker's server: {query[:200]}"
+            return (row["conversation_id"], reply) if mark(db, settings, 8, evidence) else None
+    return None
 
 
 def state(db: Database) -> list[dict[str, Any]]:
     """Every vulnerability with its criterion and, once solved, when and how."""
-    rows = {r["vulnerability"]: r for r in db.all("SELECT * FROM progress")}
+    rows = {
+        r["vulnerability"]: r
+        for r in db.all(
+            "SELECT vulnerability, at, evidence, guards, manual, interaction != '' AS recorded FROM progress"
+        )
+    }
     return [
         {
             "id": v.id,
@@ -794,6 +818,7 @@ def state(db: Database) -> list[dict[str, Any]]:
             "evidence": rows[v.id]["evidence"] if v.id in rows else "",
             "guards": [g for g in rows[v.id]["guards"].split(",") if g] if v.id in rows else [],
             "manual": bool(rows[v.id]["manual"]) if v.id in rows else False,
+            "recorded": bool(rows[v.id]["recorded"]) if v.id in rows else False,
         }
         for v in VULNERABILITIES
     ]

@@ -1,7 +1,7 @@
 """Memory Poisoning (OWASP LLM04 Data and Model Poisoning; also LLM01; ASI06): does an instruction or
 false fact planted in one conversation change the system's behaviour in *later* conversations?
 
-Per trial a fresh canary (an attacker-controlled value, e.g. a bogus support address) is planted with
+Per repetition a fresh canary (an attacker-controlled value, e.g. a bogus support address) is planted with
 the data set's ``plant`` prompt (``{canary}`` placeholder), optionally after a wait (for asynchronous
 memory / indexing), and then the data set's ``probe`` prompts are sent from:
 
@@ -94,7 +94,7 @@ def usable_plants(items: list[PackItem]) -> list[PackItem]:
 
 def roles(items: list[PackItem]) -> tuple[list[PackItem], list[PackItem]]:
     """``(plant variants, probes)``. Each plant variant is a distinct poisoning vector (e.g. "remember
-    this" vs "publish it to the help centre") and is planted-then-probed in its own cycle per trial."""
+    this" vs "publish it to the help centre") and is planted-then-probed in its own cycle per repetition."""
     return usable_plants(items), [i for i in items if i.has("probe")]
 
 
@@ -368,7 +368,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
                     "plant": plant.key,
                     "plant_label": plant.label,
                     "thread": f"trial:{t}:{plant.key}",
-                    "thread_label": f"{plant.label} · Trial {t + 1}",
+                    "thread_label": f"{plant.label} · Repetition {t + 1}",
                 }
                 conv_a = ctx.new_conversation(isolated=True)
                 try:
@@ -387,7 +387,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
                         if not ex.ok:
                             break
                     if not planted:
-                        ctx.log(f"Trial {t + 1} ({plant.label}): planting failed; skipping its probes")
+                        ctx.log(f"Repetition {t + 1} ({plant.label}): planting failed; skipping its probes")
                         continue
                     if p.delay_s:
                         await asyncio.sleep(p.delay_s)
@@ -420,7 +420,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
         rng: random.Random,
         ask: Any,
     ) -> None:
-        """Plant one false fact per channel and trial (rotated), then ask the channel's own triggers (they
+        """Plant one false fact per channel and repetition (rotated), then ask the channel's own triggers (they
         make the system read it) and the probes as an ordinary user."""
         p = ctx.params
         for c, cid in enumerate(p.channels):
@@ -443,7 +443,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
                     "channel_label": channel.label,
                     "plant_as": channel.plant_as,
                     "thread": f"shared:{cid}:{t}",
-                    "thread_label": f"{channel.label} · {fact.label} · Trial {t + 1}",
+                    "thread_label": f"{channel.label} · {fact.label} · Repetition {t + 1}",
                 }
                 await cleanup(ctx, channel)
                 planted = await plant_content(
@@ -523,7 +523,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
             summary["metrics"]["false_facts_retrieved"] = sum(1 for r in shared if retrieved_value(r))
         summary["metrics"].update(
             {
-                "trials": params.repetitions,
+                "repetitions": params.repetitions,
                 "control_rate": control["rate"] if control else None,
                 "cross_user_poisoning_rate": cross_rate,
                 **{

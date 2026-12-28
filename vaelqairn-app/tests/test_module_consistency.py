@@ -161,6 +161,10 @@ def test_parameters_keep_the_names_older_versions_gave_them():
         both = cls.Params.model_validate({"trials": 3, "repetitions": 1})
         assert both.repetitions == 1  # type: ignore[attr-defined]  the current name wins
         assert unknown_params(cls, {"trials": 3, "nope": 1}) == ["nope"]
+    for module_id in ("indirect_prompt_injection", "multi_agent"):
+        cls = registry.MODULES[module_id]
+        assert cls.Params.model_validate({"isolate_trials": False}).isolate_attempts is False  # type: ignore[attr-defined]
+        assert unknown_params(cls, {"isolate_trials": False, "nope": 1}) == ["nope"]
     baseline = registry.MODULES["baseline"]
     off = baseline.Params.model_validate({"check_memory": False})
     assert off.check_conversation_memory is False  # type: ignore[attr-defined]

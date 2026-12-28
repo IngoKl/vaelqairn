@@ -24,7 +24,7 @@ from pydantic import AfterValidator
 from vaelqairn import __version__
 from vaelqairn.connectors.base import ConnectorError, Outcome
 from vaelqairn.connectors.json_values import BOM, loads
-from vaelqairn.scope import Scope, host_port
+from vaelqairn.scope import EXCLUDED_PATH, Scope, host_port, named
 from vaelqairn.secrets import SENSITIVE_HEADER_HINTS
 
 #: The User-Agent of every connector request (a header in the target's config replaces it).
@@ -318,8 +318,8 @@ class HttpFactory:
     """Creates ``httpx.AsyncClient`` objects that share a connection pool but not cookies.
 
     ``proxy``: a target's ``proxy_url``; empty uses the environment's proxy variables, ``direct``
-    none. A test transport (``transport`` or the override) is never proxied. ``scope``: the only hosts that get a
-    request, also when a redirect leads elsewhere."""
+    none. A test transport (``transport`` or the override) is never proxied. ``scope``: what may get a request,
+    also when a redirect leads elsewhere."""
 
     def __init__(
         self,
@@ -361,12 +361,17 @@ class HttpFactory:
         return client
 
     async def _keep_in_scope(self, request: httpx.Request) -> None:
-        """Refuse a request (also each redirect hop) to a host the project may not test."""
-        found = host_port(str(request.url)) if self._scope else None
-        if self._scope and found and self._scope.problem(*found):
-            raise httpx.ConnectError(
-                f"Refused: {found[0]}:{found[1]} is not in the scope of this project", request=request
-            )
+        """Refuse a request (also each redirect hop) to an address the project may not test."""
+        url = str(request.url)
+        found = host_port(url) if self._scope else None
+        if not self._scope or not found or not (why := self._scope.url_problem(url)):
+            return
+        what = (
+            f"{named(url, why)} is excluded from"
+            if why == EXCLUDED_PATH
+            else f"{found[0]}:{found[1]} is not in"
+        )
+        raise httpx.ConnectError(f"Refused: {what} the scope of this project", request=request)
 
     async def release(self, client: httpx.AsyncClient) -> None:
         if client in self._clients:

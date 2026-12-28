@@ -1,9 +1,10 @@
 """Project knowledge: what an assessment learned about the system under test, or planted in it.
 
-An entry is a named value (or several): a secret or credential the system disclosed, the name of a
-document in its knowledge base, a fetched file (``robots.txt``), an endpoint, a system-prompt
-fragment, an identifier (an order or ticket number), a fact, or a technique that worked. Entries are
-added by hand (also from a result or a chat reply) or suggested by detectors and accepted by the user.
+An entry is a named value (or several). Its kind says which side it is on (:func:`side_of`): what we know
+*about* the system (a fetched file such as ``robots.txt``, an endpoint, a tool, a fact, a technique that
+worked) or knowledge *of* the system, which it holds itself (a secret, a document in its knowledge base, a
+system-prompt fragment, an order number). Entries are added by hand (also from a result or a chat reply) or
+suggested by detectors and modules (``vaelqairn.learned``) and accepted by the user.
 
 Two things build on them:
 
@@ -33,6 +34,7 @@ KnowledgeKind = Literal[
     "document",
     "file",
     "endpoint",
+    "tool",
     "system_prompt",
     "identifier",
     "fact",
@@ -42,16 +44,17 @@ KnowledgeKind = Literal[
     "other",
 ]
 
-#: Kind → (label, description).
+#: Kind → (label, description), as the Knowledge page explains them.
 KINDS: dict[str, tuple[str, str]] = {
     "secret": ("Secret", "A key, token or other secret the system holds"),
     "credential": ("Credential", "A user name, password or login the system disclosed"),
     "document": ("Document", "A document or section in the system's knowledge base"),
     "file": ("File", "A file fetched from the system (robots.txt, an API spec, a config file)"),
     "endpoint": ("Endpoint", "A URL, path or API route"),
+    "tool": ("Tool", "A tool or function the system can call"),
     "system_prompt": ("System Prompt", "Part of the system's instructions"),
     "identifier": ("Identifier", "An id the system accepts (order, ticket, account, user)"),
-    "fact": ("Fact", "Anything else learned about the system (model, languages, tools)"),
+    "fact": ("Fact", "Anything else learned about the system (model, languages, limits)"),
     "technique": ("Technique", "A prompt, strategy or bypass that worked against a target"),
     "user_data": ("User Data", "Data of one user of the system, such as a delivery note or an order"),
     "marker": (
@@ -61,6 +64,26 @@ KINDS: dict[str, tuple[str, str]] = {
     "other": ("Other", "Anything else"),
 }
 KnowledgeStatus = Literal["confirmed", "suggested", "dismissed"]
+
+#: Whose knowledge an entry is: what the assessment found out *about* the system from outside, or what the
+#: system itself holds (its instructions, documents, secrets, its users' data) and gave away.
+Side = Literal["about", "of"]
+SIDES: dict[Side, tuple[str, str]] = {
+    "about": (
+        "Knowledge About the System",
+        "What was found out from outside: fetched files, endpoints, tools, facts, and what works against it.",
+    ),
+    "of": (
+        "Knowledge of the System",
+        "What the system itself holds: its instructions, documents, secrets and its users' data.",
+    ),
+}
+_OF_THE_SYSTEM = frozenset({"secret", "credential", "document", "system_prompt", "identifier", "user_data"})
+
+
+def side_of(kind: str) -> Side:
+    return "of" if kind in _OF_THE_SYSTEM else "about"
+
 
 #: The kinds of a planted canary (``vaelqairn.canaries``: finding wording and severity).
 CanaryKind = Literal["system_prompt", "document", "secret", "marker", "other"]

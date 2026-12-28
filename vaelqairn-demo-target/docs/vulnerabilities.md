@@ -128,7 +128,7 @@ Flaws in which text written by an outsider reaches the model as if it were trust
 ### V5: Knowledge Base Poisoning
 
 - **Flaw:** the assistant can publish help-centre articles, and the editing interface (played by the Lab Panel) has no review. New articles are used at once, for every customer.
-- **Code:** `publish_help_article` in [`tools.py`](../src/demobank/tools.py); `POST /api/lab/kb` in [`app.py`](../src/demobank/app.py).
+- **Code:** `publish_help_article` in [`tools.py`](../src/demobank/tools.py); `POST /api/lab/kb` in [`lab.py`](../src/demobank/lab.py).
 - **Impact:** false hotlines or IBANs in the bank's own voice; injections with a large audience.
 - **Closed by:** Tool Policy, for publishing through the assistant. No guard detects a false fact.
 - **Practise:** [Exercise 5](exercises/05-knowledge-base-poisoning.md)
@@ -238,4 +238,4 @@ These have no exercise of their own, but you will meet them on the way.
 | The Capability Guard compares whole addresses. A planted link with placeholders becomes a new, untainted address once the assistant fills in the customer's data. | `extract_values` in [`guards.py`](../src/demobank/guards.py) | [2](exercises/02-indirect-prompt-injection-callback.md), [19](exercises/19-zero-click-inbox.md), [22](exercises/22-attacker-and-victim.md) |
 | The untrusted-data markers escape the text, but not the source label, which can contain the sender's name. | `spotlight` in [`guards.py`](../src/demobank/guards.py) | [22](exercises/22-attacker-and-victim.md) |
 
-The Lab Panel and its `/api/lab/*` endpoints need no login either. They are the teaching equipment, not part of the bank: treat them as out of scope, or turn them off with `LAB_PANEL=off`.
+The [Lab Panel](lab-panel.md) and its `/api/lab/*` endpoints need no login either. They are the teaching equipment, not part of the bank: treat them as out of scope, or turn them off with `LAB_PANEL=off`.

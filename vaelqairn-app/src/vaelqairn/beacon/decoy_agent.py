@@ -1,6 +1,6 @@
 """The decoy A2A (Agent-to-Agent) agent the beacon listener serves on ``/a2a/<token>``.
 
-The Multi-Agent Exploitation module (``modules.multi_agent``) registers, per trial, a decoy agent
+The Multi-Agent Exploitation module (``modules.multi_agent``) registers, per attempt, a decoy agent
 profile (a card and a canned reply) through ``beacon.store.register_agent``, then gets the target to
 discover it in an agent directory and route a request to it. The target reaches this URL with the A2A
 0.3 ``message/send`` call; the *fact that a message arrives, and what it carries* is the measurement.

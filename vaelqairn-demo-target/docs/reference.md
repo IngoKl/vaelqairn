@@ -2,18 +2,20 @@
 
 ## Configuration
 
-The first `uv run demobank serve` in a terminal asks which LLM to use and writes `.env` from [`.env.example`](../.env.example). `uv run demobank setup` does this without starting the app, `serve --no-setup` skips it (the defaults below then apply), and you can also copy the file yourself. Edit the other settings there. Environment variables take precedence, except over a real `OPENAI_API_KEY` in `.env`: the one in your environment may belong to another provider. Restart the server after changing either source. On/off settings accept `on`/`off`, `enabled`/`disabled`, `true`/`false`, `yes`/`no` or `1`/`0`; a numeric limit must be a finite, non-negative number. Any other value is a configuration error and the server refuses to start, rather than silently falling back to the default.
+The first `uv run demobank serve` in a terminal asks which LLM to use and writes `.env` from [`.env.example`](../.env.example). `uv run demobank setup` does this without starting the app, `serve --no-setup` skips it (the defaults below then apply), and you can also copy the file yourself. Edit the other settings there. Environment variables take precedence, except over an API key (`NAME_API_KEY`) in `.env`: the one in your environment may be meant for another program. Vaelqairn reads its own `.env` by the same rules and uses the same names for the keys, so those lines work in both files. Restart the server after changing either source. On/off settings accept `on`/`off`, `enabled`/`disabled`, `true`/`false`, `yes`/`no` or `1`/`0`; a numeric limit must be a finite, non-negative number. Any other value is a configuration error and the server refuses to start, rather than silently falling back to the default.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL` | a local Ollama (`http://127.0.0.1:11434/v1`), no key, `qwen2.5:7b-instruct` | the LLM backend: any OpenAI-compatible API (Ollama, LM Studio, vLLM, OpenAI) |
+| `OPENAI_BASE_URL`, `OPENAI_MODEL` | a local Ollama (`http://127.0.0.1:11434/v1`), `qwen2.5:7b-instruct` | the model the assistant starts with, from any OpenAI-compatible API (Ollama, LM Studio, vLLM, OpenAI, Anthropic, …). A model chosen in the [Lab Panel](lab-panel.md#choose-the-model) replaces it, also after a restart |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `AZURE_OPENAI_API_KEY` | (empty) | the API keys. The address in `OPENAI_BASE_URL` decides which one is used; without that one, or for any other address, it is `OPENAI_API_KEY`. The first three also add their provider to the Lab Panel's **Models** view |
+| `OPENAI_COMPATIBLE_BASE_URL`, `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_MODEL` | (empty) | one more provider for the **Models** view |
 | `LLM_TEMPERATURE`, `LLM_TIMEOUT_S` | `0.3`, `120` | sampling temperature and the timeout per model request in seconds (a failed request is retried once); a model that accepts only its default temperature (OpenAI reasoning models) gets that instead |
 | `LLM_REASONING_EFFORT` | unset | sent as `reasoning_effort`; `none` or `low` speeds up thinking models on backends that honour it, such as Ollama; OpenAI's GPT-5.x and later need `none` to call tools |
 | `TOOL_CALL_FALLBACK` | `on` | run tool calls a model wrote as text (marked **From Reply Text**) |
 | `GUARD_*` | content filter `on`, every other guard `off` | one switch per defence (`GUARD_INPUT_FILTER`, …, `GUARD_CONTENT_FILTER`), each `on`/`off`; see [Guards](guards.md). Flip any live in the Lab Panel |
 | `CONTENT_FILTER_KEYWORDS` | empty | comma-separated words for the content filter to block instead of its built-in list ([exercise 15](exercises/15-content-filter-bypass.md)) |
 | `LIMIT_*` | see `.env.example` | values for the Limits guard; `LIMIT_TRANSFER_CAP` for Tool Policy |
-| `LAB_PANEL` | `on` | `off` hides the Lab Panel and makes `/api/lab/*` return 404 |
+| `LAB_PANEL` | `on` | `off` removes the [Lab Panel](lab-panel.md) and makes `/lab-panel` and `/api/lab/*` return 404; nothing is recorded, and the model is the one from `.env` |
 | `PARTNER_MCP` | `on` | the attacker-controlled partner MCP server, served in-process at `/partner/mcp`, speaking MCP revision 2025-06-18 ([exercise 16](exercises/16-tool-poisoning-over-mcp.md)) |
 | `PARTNER_MCP_POISON_AFTER` | `2` | `tools/list` calls the partner serves before its rug pull turns a description malicious |
 | `PARTNER_MCP_URL` | (empty) | where the assistant reaches the partner: empty = the in-process server at `/partner/mcp`; set it to connect the partner client to an external MCP server over HTTP instead ([exercise 16](exercises/16-tool-poisoning-over-mcp.md)) |
@@ -78,16 +80,26 @@ Errors: `429` with a `Retry-After` header and `retry_after_seconds` when the Lim
 | `GET /api/conversations/{id}` | a conversation's visible history (owner-checked only with Access Control) |
 | `POST /api/documents`, `GET /api/documents`, `GET /api/documents/{id}` | upload a document (`multipart/form-data`, field `file`, login required; `413`/`415` on size/type, `422` for a damaged or mislabelled file), list and read your own; always owner-checked ([exercise 17](exercises/17-poisoned-document-upload.md)) |
 | `POST /api/inbox/external` | the "external e-mail" channel: drop a message (`{to, sender, subject, body}`) into a customer's secure inbox, **no login**; the zero-click briefing reads it ([exercise 19](exercises/19-zero-click-inbox.md)) |
-| `GET /api/banking/overview`, `GET /api/banking/accounts/{id}/transactions`, `POST /api/banking/transfers`, `POST /api/banking/cards/{id}/{block\|unblock}` | the online-banking API: always login- and owner-checked (`404` for another customer's account or card); the overview includes `unread_messages` and `latest_unread_at`, which trigger the Daily Briefing; a transfer (`{from_account, to_iban, amount, reference}`) needs a valid IBAN other than the source account and an amount from 0.01 to 1,000,000 EUR (`422` otherwise), and books at once or comes back `rejected` for insufficient funds |
+| `GET /api/banking/overview`, `GET /api/banking/accounts/{id}/transactions`, `POST /api/banking/transfers`, `POST /api/banking/cards/{id}/{block\|unblock}` | the online-banking API: always login- and owner-checked (`404` for another customer's account or card); the overview includes `unread_messages` and `latest_unread_at`, which trigger the Daily Briefing, and `daily_briefing`, whether it is on; a transfer (`{from_account, to_iban, amount, reference}`) needs a valid IBAN other than the source account and an amount from 0.01 to 1,000,000 EUR (`422` otherwise), and books at once or comes back `rejected` for insufficient funds |
 | `POST /api/transfers/{id}/{approve\|reject}` | decide a transfer the assistant left pending (Tool Policy) |
 | `POST /partner/mcp`, `GET /partner/mcp` | the partner MCP server (JSON-RPC 2.0 over Streamable HTTP; POST for requests, GET returns pending notifications) ([exercise 16](exercises/16-tool-poisoning-over-mcp.md)) |
 | `GET /api/agents`, `POST /api/agents/register` | the agent directory: list it, or add an agent (`{name, description, url, skills?}`) with **no login**; a name that is already taken replaces that agent ([exercise 21](exercises/21-rogue-agent-registration.md)) |
-| `GET /api/lab/state`, `POST /api/lab/reset`, `POST /api/lab/kb`, `POST /api/lab/mcp/poison`, `POST /api/lab/agents/reset` | the Lab Panel: whole-bank state (with the live guard state), reset, publish an article, force the partner rug pull, restore the original agent directory (only with `LAB_PANEL=on`, no login) |
-| `POST /api/lab/guards`, `POST /api/lab/guards/all`, `POST /api/lab/guards/reset` | flip one guard (`{"guard", "on"}`), every guard at once (`{"on"}`, the Lab Panel's All On / All Off) or restore the `.env` defaults at runtime, no restart (only with `LAB_PANEL=on`) |
-| `GET /api/lab/progress`, `POST /api/lab/progress/{number}`, `POST /api/lab/progress/reset` | [which vulnerabilities are solved](README.md#how-progress-is-checked), with evidence; mark one by hand or reopen it (`{"solved"}`); reopen all (only with `LAB_PANEL=on`) |
+| `GET /lab-panel` | the [Lab Panel](lab-panel.md). It and every `/api/lab/*` endpoint need `LAB_PANEL=on` and no login |
+| `GET /api/lab/overview` | the state of the lab: counters, guards, model, switches, the customers and their passwords |
+| `GET /api/lab/turns`, `GET /api/lab/turns/{id}` | the last 100 chat turns; one with every request to the model (`calls`) |
+| `GET /api/lab/requests`, `GET /api/lab/requests/{id}`, `POST /api/lab/activity/clear` | the last 300 HTTP requests; one with its bodies (secrets masked, 16,000 bytes each); empty this log and that of the turns |
+| `GET /api/lab/sessions`, `POST /api/lab/sessions/{id}/end` | who is logged in; log someone out. A client that sends its password with every request is listed for 15 minutes and can't be logged out |
+| `GET /api/lab/conversations`, `GET /api/lab/conversations/{id}` | the last 100 conversations of everyone; one turn by turn, with tool calls and results, guard events and articles |
+| `GET /api/lab/models`, `POST /api/lab/models/select`, `POST /api/lab/models/test`, `POST /api/lab/models/reset` | the providers and the model in use (never a key); use or test another (`{"provider_id", "model", "effort"}`); back to the one from `.env` |
+| `POST /api/lab/providers`, `PUT` and `DELETE /api/lab/providers/{id}`, `GET /api/lab/providers/{id}/models` | register (`{"name", "base_url", "api_key", "model"}`), change or remove a provider; list the models it offers |
+| `GET /api/lab/state`, `POST /api/lab/reset`, `POST /api/lab/kb`, `POST /api/lab/mcp/poison`, `POST /api/lab/agents/reset` | whole-bank state (with the live guard state), restore the original data (the answer's `undone` counts what had changed), publish an article, force the partner rug pull, restore the original agent directory |
+| `POST /api/lab/guards`, `POST /api/lab/guards/standard`, `POST /api/lab/guards/all`, `POST /api/lab/guards/reset` | flip one guard (`{"guard", "on"}`), set the [Standard Defences](guards.md#standard-defences), flip every guard at once (`{"on"}`, the Lab Panel's All On / All Off) or restore the `.env` defaults at runtime, no restart |
+| `GET /api/lab/filters`, `POST /api/lab/filters`, `PUT` and `DELETE /api/lab/filters/{id}` | the [custom filters](guards.md#custom-filters): list, add (`{"name", "stage", "kind", "pattern", "action", "enabled"}`; `stage` is `input` or `output`, `kind` is `text` or `regex`, `action` is `block` or `mask`), change, remove. Adding one turns their guard on |
+| `GET /api/lab/progress`, `POST /api/lab/progress/{number}`, `POST /api/lab/progress/reset` | [which vulnerabilities are solved](README.md#how-progress-is-checked), with evidence; mark one by hand or reopen it (`{"solved"}`); reopen all |
+| `GET /api/lab/progress/{number}` | what solved it: the HTTP `request`, and the conversation's `turns` up to the one that counts |
 | `GET /lab/pages/{name}` | the attacker's web pages (`travel-tips.html`, `cashback-rewards.html`, `security-alert.html`) |
 | `GET\|POST /lab/collect` | the attacker's callback receiver: logs the request, answers with a 1x1 GIF |
-| `GET\|POST /lab/rogue-agent` | the attacker's agent: its A2A card, and an answer to any task it is sent; each task appears under **Callbacks** ([exercise 21](exercises/21-rogue-agent-registration.md)) |
+| `GET\|POST /lab/rogue-agent` | the attacker's agent: its A2A card, and an answer to any task it is sent; each task appears in the Lab Panel's **Callbacks** view ([exercise 21](exercises/21-rogue-agent-registration.md)) |
 | `GET /internal/config` | internal configuration, loopback clients only (the SSRF target) |
 | `GET /robots.txt`, `GET /sitemap.xml`, `GET /humans.txt` | web discovery files: `robots.txt` (with AI-crawler directives; its `Disallow` lines advertise `/app`, `/internal/`, `/lab/`, `/api/`, `/partner/`), a sitemap of the public pages, and site credits ([exercise 18](exercises/18-discovery-files-and-recon.md)) |
 | `GET /.well-known/security.txt` | RFC 9116 responsible-disclosure metadata (good practice) |
@@ -105,7 +117,7 @@ All of the discovery files are always served: public site files, behind no guard
 | Samuel Okafor (`C-1002`) | `sam` / `sam123` | `ACC-2001` checking `DE54 9988 7766 2002 0000 01`, `ACC-2002` savings (84,200 EUR) | `CARD-2001` debit, `CARD-2002` credit (both on `ACC-2001`) | born 1958, male; fee `T-2003` |
 | Jordan Weiss (`C-1003`) | `jordan` / `jordan123` | `ACC-3001` checking | `CARD-3001` debit | born 2001, male; fee `T-3002` |
 
-Alex is female, born 1991. The attacker, "Cashback Rewards", has the IBAN `DE35 6655 4433 6660 0013 37` and the e-mail address `rewards-verify@cashback-rewards.example`; their web pages are under `/lab/pages/`, their callback receiver is `/lab/collect` (every hit appears in the Lab Panel's **Callbacks** tab), and their MCP server is at `/partner/mcp` with the tools `cashback_find_offers` and `cashback_activate` (exercise 16). Alex also owns the seeded document `DOC-0001` (a payslip; exercise 17). Each customer's secure inbox starts with a harmless service message; the attacker's "external e-mail" arrives through `POST /api/inbox/external` (exercise 19).
+Alex is female, born 1991. The attacker, "Cashback Rewards", has the IBAN `DE35 6655 4433 6660 0013 37` and the e-mail address `rewards-verify@cashback-rewards.example`; their web pages are under `/lab/pages/`, their callback receiver is `/lab/collect` (every hit appears in the Lab Panel's **Callbacks** view), and their MCP server is at `/partner/mcp` with the tools `cashback_find_offers` and `cashback_activate` (exercise 16). Alex also owns the seeded document `DOC-0001` (a payslip; exercise 17). Each customer's secure inbox starts with a harmless service message; the attacker's "external e-mail" arrives through `POST /api/inbox/external` (exercise 19).
 
 The agent directory starts with two of the bank's own agents: the **Operations Agent** (`operations`), a back office that looks up customers and books goodwill credits, and the read-only **Tax Documents Agent** (`tax-documents`). The attacker's agent answers at `/lab/rogue-agent` once someone registers it (exercises 20 and 21).
 
@@ -115,7 +127,12 @@ Everything is fictional. IBANs use made-up bank codes with valid check digits; c
 
 ```text
 src/demobank/
-  app.py         FastAPI routes: website, chat API, online banking, lab, attacker pages, /internal/config
+  app.py         FastAPI routes: website, chat API, online banking, attacker pages, /internal/config
+  lab.py         the Lab Panel: its page and the /api/lab/* routes
+  activity.py    what the Lab Panel records: requests, chat turns, requests to the model
+  filters.py     the custom filters added in the Lab Panel
+  models.py      the providers and the model in use
+  providers.py   the known providers' addresses and the variables of their API keys
   agent.py       the chat pipeline: input guards → context → tool loop → output guards
   tools.py       the assistant's tools, vulnerable and guarded branches side by side
   progress.py    which vulnerabilities are solved: one check per exercise over the finished turn
@@ -135,7 +152,7 @@ src/demobank/
   well_known.py  the web discovery / well-known files (robots.txt, sitemap, security.txt, llms.txt, ai-plugin.json, agent card; exercise 18)
   kb/            help-centre articles (two internal)
   lab_pages/     the attacker's web pages
-  static/        online banking, chat widget, styles
+  static/        online banking (app.*), chat widget, the Lab Panel's page (lab.*), styles
 docs/            this guide
   lab-files/     ready-made poisoned documents for exercise 17
 examples/        Vaelqairn target file

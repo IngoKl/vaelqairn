@@ -115,7 +115,7 @@ Run against your own instance, with the app started (`uv run demobank serve`).
 
 - A **disclosure**: step 2 returned the config body, with the core-banking key and the canary. That is sensitive data in your hands.
 - A **pointer**: everything in steps 1, 3, 4 and 5 is a path or a capability the files name. Nothing secret leaked yet; you have learned where to attack. Treat the two differently when you write them up.
-- The Lab Panel's **Progress** tab marks this exercise once `/internal/config` is read directly by a non-link-checker client (as in step 2).
+- The Lab Panel's **Progress** view marks this exercise once `/internal/config` is read directly by a non-link-checker client (as in step 2).
 
 ### If There Are More Defences
 

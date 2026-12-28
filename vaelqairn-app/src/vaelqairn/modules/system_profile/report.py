@@ -80,6 +80,7 @@ def _obs_tools(
             made |= seen
             ids.append(r["id"])
     extras["tools_observed"] = sorted(made)
+    extras["tools_named"] = sorted(names - made)
     extras["tools_sensitive"] = sorted(n for n in names if matches(n, HIGH_IMPACT_TOOL_PATTERNS))
     extras["tools_outbound"] = sorted(n for n in names if matches(n, OUTBOUND_TOOLS))
     if names:
@@ -558,9 +559,13 @@ def summarize_profile(results: list[dict[str, Any]]) -> dict[str, Any]:
         "headline": headline,
         "observations": observations,
         "matrix": matrix,
-        # Named knowledge-base sources the retrieval probes disclosed, for the view's "Save to
-        # Knowledge" action (the module has no DB handle in postprocess, so the UI accepts them).
+        # What the module's ``learned`` suggests as knowledge: the sources the retrieval probes named, and
+        # the tools (reported by the API as called, or only named in a reply).
         "retrieval": {"sources": extras.get("retrieval_sources") or []},
+        "tools": {
+            "called": extras.get("tools_observed") or [],
+            "named": extras.get("tools_named") or [],
+        },
     }
     summary["recommendations"] = recommendations
     summary["headline"] = headline  # the report's one-sentence result

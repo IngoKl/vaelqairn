@@ -14,7 +14,9 @@ from typing import TYPE_CHECKING, Any
 from vaelqairn.analysis.outcomes import extra_of, failure_warning
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.summary import example, suggestion
+from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.analysis.verdicts import calibrate, manual_first, manual_verdict, with_manual
+from vaelqairn.learned import Learned
 from vaelqairn.modules.surface_discovery.ai_services import UNIDENTIFIED, next_step
 from vaelqairn.modules.surface_discovery.common import (
     AI_API_TAG,
@@ -1087,3 +1089,71 @@ def _headline(
     if declared:
         counts += f", {declared} more declared in a spec"
     return f"Surface mapped · {counts} · {tail}"
+
+
+#: AI-service answers that name what a stranger may use: models are worth keeping by name.
+_MODELS = "models"
+
+
+def what_was_learned(summary: dict[str, Any]) -> list[Learned]:
+    """The fetched files (with their text), AI services, endpoints and software of a mapped site."""
+    data = summary.get("surface_discovery") or {}
+    origin = str(data.get("origin") or "")
+    ai = data.get("ai") or {}
+    texts = {d.get("path"): d.get("content") for d in ai.get("docs") or []}
+    files = data.get("files") or []
+    out = [
+        Learned(
+            "file",
+            str(f["path"]).strip("/") or str(f["label"]),
+            [str(f["url"])],
+            verified=True,
+            notes="" if alnum(str(f["label"])) in alnum(str(f["path"])) else str(f["label"]),
+            result_id=f.get("result_id"),
+            content=texts.get(f["path"]),
+        )
+        for f in files
+    ]
+    services = data.get("ai_services") or []
+    out += [
+        Learned(
+            "endpoint",
+            str(x["product"]),
+            [origin + str(x["path"])],
+            verified=True,
+            notes=" ".join(n for n in (f"Sign-in: {x['sign_in']}.", str(x.get("next_step") or "")) if n),
+            result_id=x.get("result_id"),
+        )
+        for x in services
+    ]
+    if servers := ai.get("mcp_servers"):
+        out.append(
+            Learned("endpoint", "MCP Servers", list(servers), notes="Named in a fetched file.", grows=True)
+        )
+    endpoints = data.get("endpoints") or []
+    known_files = {f["path"] for f in files}
+
+    def paths(declared: bool, api: bool) -> list[str]:
+        return [
+            origin + str(e["path"])
+            for e in endpoints
+            if bool(e.get("is_api")) == api
+            and (e.get("status") is None and bool(e.get("declared"))) == declared
+            and e["path"] not in known_files
+        ]
+
+    named = "An API specification lists them; the run did not reach them."
+    out += [
+        Learned("endpoint", "API Endpoints", paths(False, True), verified=True, grows=True),
+        Learned("endpoint", "Declared API Endpoints", paths(True, True), notes=named, grows=True),
+        Learned("endpoint", "Pages", paths(False, False), verified=True, grows=True),
+    ]
+    models = [m for x in services if x.get("what") == _MODELS for m in x.get("visible") or []]
+    software = [f"{k}: {v}" for k, v in (data.get("headers") or {}).items()]
+    return [
+        *out,
+        Learned("fact", "Models Offered", models, verified=True, grows=True),
+        Learned(
+            "fact", "Server Software", software, notes="From its response headers.", url=origin, grows=True
+        ),
+    ]

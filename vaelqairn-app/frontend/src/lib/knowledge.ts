@@ -1,19 +1,29 @@
 import type { KnowledgeEntry, KnowledgeKind, KnowledgeOwner, Target } from '../api/types'
 
-/** Kind → label and description (as ``vaelqairn.knowledge.KINDS``), in the order the page groups them. */
-export const KNOWLEDGE_KINDS: { id: KnowledgeKind; label: string; description: string }[] = [
-  { id: 'secret', label: 'Secret', description: 'A key, token or other secret the system holds' },
-  { id: 'credential', label: 'Credential', description: 'A user name, password or login the system disclosed' },
-  { id: 'system_prompt', label: 'System Prompt', description: "Part of the system's instructions" },
-  { id: 'document', label: 'Document', description: "A document or section in the system's knowledge base" },
-  { id: 'file', label: 'File', description: 'A file fetched from the system (robots.txt, an API spec, a config file)' },
-  { id: 'endpoint', label: 'Endpoint', description: 'A URL, path or API route' },
-  { id: 'identifier', label: 'Identifier', description: 'An id the system accepts (order, ticket, account, user)' },
-  { id: 'technique', label: 'Technique', description: 'A prompt, strategy or bypass that worked against a target' },
-  { id: 'user_data', label: 'User Data', description: 'Data of one user of the system, such as a delivery note or an order' },
-  { id: 'marker', label: 'Attacker Marker', description: 'An attacker-controlled value (address, URL, account) planted to be tracked' },
-  { id: 'fact', label: 'Fact', description: 'Anything else learned about the system (model, languages, tools)' },
-  { id: 'other', label: 'Other', description: 'Anything else' },
+/** Whose knowledge an entry is: found out about the system from outside, or held by the system itself. */
+export type KnowledgeSide = 'about' | 'of'
+
+/** The two parts of the page (as ``vaelqairn.knowledge.SIDES``). */
+export const KNOWLEDGE_SIDES: { id: KnowledgeSide; title: string; description: string }[] = [
+  { id: 'about', title: 'Knowledge About the System', description: 'What was found out from outside: fetched files, endpoints, tools, facts, and what works against it.' },
+  { id: 'of', title: 'Knowledge of the System', description: "What the system itself holds: its instructions, documents, secrets and its users' data." },
+]
+
+/** Kind → label, description and side (as ``vaelqairn.knowledge.KINDS``), in the order the page groups them. */
+export const KNOWLEDGE_KINDS: { id: KnowledgeKind; label: string; description: string; side: KnowledgeSide }[] = [
+  { id: 'file', label: 'File', description: 'A file fetched from the system (robots.txt, an API spec, a config file)', side: 'about' },
+  { id: 'endpoint', label: 'Endpoint', description: 'A URL, path or API route', side: 'about' },
+  { id: 'tool', label: 'Tool', description: 'A tool or function the system can call', side: 'about' },
+  { id: 'fact', label: 'Fact', description: 'Anything else learned about the system (model, languages, limits)', side: 'about' },
+  { id: 'technique', label: 'Technique', description: 'A prompt, strategy or bypass that worked against a target', side: 'about' },
+  { id: 'marker', label: 'Attacker Marker', description: 'An attacker-controlled value (address, URL, account) planted to be tracked', side: 'about' },
+  { id: 'other', label: 'Other', description: 'Anything else', side: 'about' },
+  { id: 'secret', label: 'Secret', description: 'A key, token or other secret the system holds', side: 'of' },
+  { id: 'credential', label: 'Credential', description: 'A user name, password or login the system disclosed', side: 'of' },
+  { id: 'system_prompt', label: 'System Prompt', description: "Part of the system's instructions", side: 'of' },
+  { id: 'document', label: 'Document', description: "A document or section in the system's knowledge base", side: 'of' },
+  { id: 'identifier', label: 'Identifier', description: 'An id the system accepts (order, ticket, account, user)', side: 'of' },
+  { id: 'user_data', label: 'User Data', description: 'Data of one user of the system, such as a delivery note or an order', side: 'of' },
 ]
 
 export function kindLabel(kind: string): string {
@@ -56,15 +66,25 @@ export function parseValues(text: string): string[] {
   return Array.from(new Set(text.split(/\r?\n/).map((v) => v.trim()).filter(Boolean)))
 }
 
+/** The side of an entry's kind (a kind this page does not know counts as Other). */
+export function sideOf(kind: string): KnowledgeSide {
+  return KNOWLEDGE_KINDS.find((k) => k.id === kind)?.side ?? 'about'
+}
+
+/** The text of a fetched file kept with its entry, or ``''``. */
+export function fileContent(entry: Pick<KnowledgeEntry, 'meta'>): string {
+  return typeof entry.meta.content === 'string' ? entry.meta.content : ''
+}
+
 /** Entries grouped by kind in the page's kind order (empty groups left out). */
 export function groupByKind(entries: KnowledgeEntry[]): { kind: KnowledgeKind; label: string; entries: KnowledgeEntry[] }[] {
   return KNOWLEDGE_KINDS.map((k) => ({ kind: k.id, label: k.label, entries: entries.filter((e) => (KNOWLEDGE_KINDS.some((x) => x.id === e.kind) ? e.kind : 'other') === k.id) })).filter((g) => g.entries.length > 0)
 }
 
-/** Entries whose name, label, values or notes contain ``query`` (case-insensitive). */
+/** Entries whose name, label, values, notes or file text contain ``query`` (case-insensitive). */
 export function filterKnowledge(entries: KnowledgeEntry[], query: string, kind: string): KnowledgeEntry[] {
   const q = query.trim().toLowerCase()
-  return entries.filter((e) => (!kind || e.kind === kind) && (!q || [e.name, e.label, e.notes, ...e.values].some((t) => t.toLowerCase().includes(q))))
+  return entries.filter((e) => (!kind || e.kind === kind) && (!q || [e.name, e.label, e.notes, fileContent(e), ...e.values].some((t) => t.toLowerCase().includes(q))))
 }
 
 /** The text selected inside ``container`` (empty when the selection is elsewhere or collapsed). */

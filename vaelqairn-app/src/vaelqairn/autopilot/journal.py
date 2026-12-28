@@ -439,7 +439,7 @@ def _website(settings: dict[str, Any], site: dict[str, Any], accounts: list[dict
     lines = [
         f"* **Address:** {settings['url']}",
         f"* **Hosts in scope:** {', '.join(hosts)}",
-        *_bullets("Hosts out of scope", settings.get("excluded_hosts") or []),
+        *_bullets("Out of scope", settings.get("excluded_hosts") or []),
         f"* **Looked at:** {plural(len(site['pages']), 'page')}",
         *_bullets("Also there", [x["name"] for x in site["features"]]),
     ]
@@ -464,7 +464,7 @@ def _website(settings: dict[str, Any], site: dict[str, Any], accounts: list[dict
         rows = [[r["method"], r["url"], r["reason"]] for r in site["refused"]]
         parts += [
             "### Held Back",
-            "What pages wanted to send while Autopilot only looked around, or to hosts out of scope:",
+            "What pages wanted to send while Autopilot only looked around, or to addresses out of scope:",
             _table(["Method", "Address", "Why"], rows),
         ]
     return parts

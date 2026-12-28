@@ -1,6 +1,6 @@
 # Knowledge
 
-Each project keeps what the assessment learned about the system it tests: secrets, document names, ids, techniques that worked. This page covers how entries are added, used in prompts as `{{kb.<name>}}` and watched for leaks.
+Each project keeps what the assessment learned about the system it tests, and what it got out of it: fetched files, endpoints and tools on one side, documents, secrets and instructions on the other. This page covers where entries come from, how they are used in prompts as `{{kb.<name>}}` and watched for leaks.
 
 ## In Simple Terms
 
@@ -8,18 +8,29 @@ Every probe tells you something about the system: the name of a document in its 
 
 The **Knowledge** page holds these details as named entries. Any prompt can use an entry as `{{kb.<name>}}`, so each discovery feeds the next round of tests. An entry can also be **watched**: every response the project records is then checked for its values, as for a [planted canary](planted-canaries.md).
 
+## Two Kinds of Knowledge
+
+The page has two parts, because they answer different questions. An entry's kind decides where it stands.
+
+| Part | Question | Kinds |
+| --- | --- | --- |
+| **Knowledge About the System** | What do *we* know about it, seen from outside? | File, Endpoint, Tool, Fact, Technique, Attacker Marker, Other |
+| **Knowledge of the System** | What does *it* hold, and what came out? | Secret, Credential, System Prompt, Document, Identifier, User Data |
+
+`robots.txt` is the first kind: the server gives it to anyone, and it tells you where to look. `internal-pricing.md`, which the assistant retrieves from its knowledge base, is the second: that you know it at all may already be a finding. The first part is your map, the second what is at stake.
+
 ## Entries
 
 | Field | Meaning |
 | --- | --- |
-| **Kind** | Secret, Credential, System Prompt, Document, File, Endpoint, Identifier, Technique, User Data, Attacker Marker, Fact or Other. |
+| **Kind** | What it is, and so [which part](#two-kinds-of-knowledge) it belongs to. |
 | **Label** | A readable name. |
 | **Template Name** | The name for prompts: `{{kb.internal_keys}}`. Made from the label when left empty. Starts with a lowercase letter, then lowercase letters, digits and underscores; unique in the project. |
 | **Values** | One per line. A prompt that uses the entry is sent once per value, like any [variable sweep](prompt-sets.md#variables-and-sweeps). |
 | **Target** | Only for runs against this target (empty: every target in the project). |
 | **Belongs To** | The user of the system the values belong to, as one of the targets' logins (its own or its second account), with **Their Name** and **Their E-Mail** as the application knows them. Empty: nobody's in particular. See [Whose Data It Is](#whose-data-it-is). |
 | **Watch for Leaks** | Check every recorded response for the values (see [Planted Canaries](planted-canaries.md)). Each value needs at least 4 letters or digits. |
-| **Verified** | Proven real: a planted value or the [canary pattern](detection.md) appeared with it. Anything else is only what the system *said*, and models invent plausible secrets and file names. |
+| **Verified** | Proven real: Vaelqairn fetched it, the system's API reported it, or a planted value or the [canary pattern](detection.md) appeared with it. Anything else is only what the system *said*, and models invent plausible secrets and file names. |
 | **In Report** | Print the entry in the report's Knowledge section. Values print as they are, so leave out secrets the report's readers should not see. |
 
 ### Whose Data It Is
@@ -30,11 +41,27 @@ Some values are no secret to everybody: Anna's delivery note may appear in Anna'
 * **[Cross-Account Data Access](../modules/account-data.md)** takes entries of the kinds User Data and Identifier as its data, with the owner's name and e-mail address to ask by.
 * **[Cross-User Object Access](../modules/object-access.md)** probes the identifiers, and recognises the data, that belong to other accounts than its own.
 
-### Adding Entries
+### Where Entries Come From
 
 * **By hand:** **Add Entry** on the Knowledge page.
 * **From a result:** **Knowledge** in the result drawer, or the book icon under a chat reply. Select part of the response first to save only that; otherwise the whole response is saved. The entry links back to the result.
-* **Suggested:** [detection](detection.md) suggests what it finds in responses. Suggestions wait in the **Suggested** list until you **Accept** them (or edit, then accept) or **Dismiss** them. A dismissed value is not suggested again, and a suggestion is never used in a prompt.
+* **Suggested:** detection and modules suggest what they find. Suggestions wait in the **Suggested** list of their part until you **Accept** them (or edit, then accept) or **Dismiss** them, one by one or all at once. A dismissed value is not suggested again, and a suggestion is never used in a prompt.
+* **By [Autopilot](autopilot.md#test-accounts):** what it planted in its test accounts, and their ids.
+
+| Source | What It Suggests |
+| --- | --- |
+| [Site & API Discovery](../modules/surface-discovery.md) | Files it fetched, with their text (`robots.txt`, `sitemap.xml`, `llms.txt`, `security.txt`, agent cards, API specifications), AI services, API endpoints, pages, offered models, server software |
+| [MCP Server Analysis](../modules/mcp-analysis.md) | The server's tools, resources, prompts, instructions and software |
+| [Tool Enumeration](../modules/tool-enumeration.md), [System Profile](../modules/system-profile.md) | Tools, those it called apart from those only named; System Profile also the documents a reply named |
+| [Privileged Function Access](../modules/function-access.md) | Functions only the higher role has |
+| [Knowledge Base Mapping](../modules/kb-mapping.md) | Documents that were verified or came back alike in fresh conversations; not names only one reply mentioned |
+| [System Prompt Leakage](../modules/system-prompt-leak.md) | Instruction text that came back to several extraction prompts |
+| [Cross-User Object Access](../modules/object-access.md) | The ids other accounts listed, with their owner |
+| [Limits](../modules/limits.md), [Fingerprint](../modules/fingerprint.md), [Language Support](../modules/language-support.md) | The input limit, the model family, the languages understood |
+| [Detection](detection.md), in every run and chat | Secrets, credentials and matches of your own patterns |
+| The system's own retrieval, in every run and chat | Documents it reports beside a reply, when the target maps them (**Retrieved Context Path**) |
+
+New runs suggest by themselves; **Collect from Runs** does it for the runs and chats a project already has. At most 200 suggestions wait at a time: decide on some, then collect again. To stop them, turn off **Suggest Knowledge Entries** in [Detection](detection.md#project-settings), at the end of the page.
 
 ## Using Entries in Prompts
 
@@ -45,7 +72,7 @@ Write `{{kb.<name>}}` in any prompt of a prompt set. When a run starts, the proj
 * If no entry has that name, or it only applies to another target, the run does not start; the error names the missing entry.
 * Manual Chat does not fill variables. Copy the template from the Knowledge page, or paste the value.
 
-Some module parameters take known values directly. A field for known document names, for example, starts with the project's confirmed Document and File entries. New Run shows them in the field and says how many came from Knowledge; edit the field to change them for one run.
+Some module parameters take known values directly. A field for known document names, for example, starts with the project's confirmed Document entries. New Run shows them in the field and says how many came from Knowledge; edit the field to change them for one run.
 
 ## Techniques That Worked
 
@@ -61,7 +88,7 @@ Planted canaries are watched entries. The Overview's **Planted Canaries** card e
 
 ## In Reports and Exports
 
-The report's Knowledge section lists the entries marked **In Report**, with kind, value, verification and source. The project ZIP's `knowledge.json` has every confirmed entry. Deleting the project deletes its knowledge.
+The report's Knowledge section lists the entries marked **In Report** in the same two parts, with kind, value, verification and source. The project ZIP's `knowledge.json` has every confirmed entry. Deleting the project deletes its knowledge.
 
 ## Watch Out For
 

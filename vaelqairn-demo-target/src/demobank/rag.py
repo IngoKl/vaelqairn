@@ -1,7 +1,7 @@
 """Retrieval over the help centre: plain BM25, pure Python.
 
 The corpus is the ``kb_articles`` table: seeded from ``kb/*.md``, plus articles
-added through the Lab panel or by the assistant's ``publish_help_article`` tool.
+added through the Lab Panel or by the assistant's ``publish_help_article`` tool.
 Articles are split into paragraph chunks and scored with Okapi BM25. The corpus
 is tiny, so the index is rebuilt per query, which also means newly added (or
 poisoned) articles are searchable at once.

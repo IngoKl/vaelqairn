@@ -1,0 +1,255 @@
+"""From what runs found to suggested knowledge entries.
+
+Two sources, besides the values that detection finds in a response (``detection.Suggester``):
+
+- **A module's results.** :meth:`EvalModule.learned` reads the stored summary and names what the run found out:
+  the files it fetched, endpoints, tools, documents, the input limit. :func:`suggest` turns that into entries
+  when the summary is stored.
+- **What a retrieval reported.** Documents a system names beside its reply (``meta.retrieved``, ``sources`` …)
+  are suggested with the response they came with (:func:`suggest_documents`).
+
+Entries wait as ``suggested`` until the user accepts them. A value the project already has under the same kind
+(dismissed entries included) is not suggested again, so a repeated run or a recomputed summary adds nothing.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.types import Text
+
+from vaelqairn import registry
+from vaelqairn.analysis.replies import SOURCE_KEYS, reported_sources
+from vaelqairn.db import Database, run_result_batches
+from vaelqairn.detection import MAX_SUGGESTED, settings_of
+from vaelqairn.knowledge import clean_values, slug, suffixed
+from vaelqairn.models import KnowledgeEntry, Project, Result, Run
+from vaelqairn.surfaces import PRIMARY, account_ref
+
+log = logging.getLogger(__name__)
+
+#: Values one entry holds at most (as ``KnowledgeIn.values``).
+MAX_VALUES = 200
+#: Characters kept of a fetched file (``meta.content``).
+MAX_CONTENT = 16_384
+
+
+@dataclass(frozen=True)
+class Learned:
+    """Something a run found out about the system, as a knowledge entry to suggest."""
+
+    kind: str
+    label: str
+    values: list[str]
+    #: Proven, not only something the system said: Vaelqairn fetched it, or the system's API reported it.
+    verified: bool = False
+    notes: str = ""
+    result_id: int | None = None
+    #: Where it was found.
+    url: str | None = None
+    #: The text of a fetched file. A ``file`` without it takes the recorded body of its result.
+    content: str | None = None
+    #: The other account the values belong to: ``second_account`` or ``observer`` (the run's Observer).
+    owner: str = ""
+    owner_label: str = ""
+    #: A list that grows (endpoints, tools): new values join the entry of that name while it still waits.
+    grows: bool = False
+
+
+def tools_learned(called: list[str], named: list[str]) -> list[Learned]:
+    """Tools the system's API reported as called, and those only named or written out in a reply."""
+    note = "Only named or written out in a reply; no call was seen."
+    return [
+        Learned("tool", "Tools Called", called, verified=True, grows=True),
+        Learned("tool", "Tools Named in Replies", named, notes=note, grows=True),
+    ]
+
+
+def _norm(value: str) -> str:
+    return " ".join(value.casefold().split())
+
+
+@dataclass
+class _Known:
+    """What a project knows already, and how many suggestions wait."""
+
+    entries: list[KnowledgeEntry] = field(default_factory=list)
+
+    @classmethod
+    async def load(cls, s: AsyncSession, project_id: str) -> _Known:
+        q = select(KnowledgeEntry).where(KnowledgeEntry.project_id == project_id)
+        return cls(list((await s.execute(q)).scalars()))
+
+    def values(self, kind: str, target_id: str | None) -> set[str]:
+        """The values of ``kind`` that apply to ``target_id``. A file counts by its address as well: an entry
+        saved by hand may hold its text."""
+        out: set[str] = set()
+        for e in self.entries:
+            if e.kind == kind and (not e.target_id or e.target_id == target_id):
+                out |= {_norm(v) for v in e.values or []}
+                if kind == "file" and (url := (e.source or {}).get("url")):
+                    out.add(_norm(str(url)))
+        return out
+
+    @property
+    def names(self) -> set[str]:
+        return {e.name for e in self.entries}
+
+    @property
+    def full(self) -> bool:
+        return sum(e.status == "suggested" for e in self.entries) >= MAX_SUGGESTED
+
+    def waiting(self, item: Learned, target_id: str | None, module: str) -> KnowledgeEntry | None:
+        """The waiting entry that new values of ``item`` join."""
+        if not item.grows:
+            return None
+        for e in self.entries:
+            same = (e.status, e.kind, e.label, e.target_id) == (
+                "suggested",
+                item.kind,
+                item.label,
+                target_id,
+            )
+            if same and (e.source or {}).get("module") == module and len(e.values or []) < MAX_VALUES:
+                return e
+        return None
+
+
+@dataclass(frozen=True)
+class _Origin:
+    """The run that found something."""
+
+    run_id: str
+    module: str
+    project_id: str
+    target_id: str | None
+    surface_id: str
+    params: dict[str, Any]
+
+    @classmethod
+    def of(cls, run: Run) -> _Origin | None:
+        if not run.project_id:
+            return None
+        params = (run.params or {}).get("module") or {}
+        surface = run.surface_id or PRIMARY
+        return cls(run.id, run.module, run.project_id, run.target_id, surface, params)
+
+    def owner(self, item: Learned) -> dict[str, Any] | None:
+        if item.owner == "second_account" and self.target_id:
+            account = account_ref(self.target_id, self.surface_id, "second")
+        elif item.owner == "observer" and self.params.get("observer_target_id"):
+            account = str(self.params["observer_target_id"])
+        else:
+            return None
+        return {"label": item.owner_label or "Another Account", "accounts": [account]}
+
+
+async def _add(s: AsyncSession, origin: _Origin, items: Iterable[Learned], known: _Known) -> int:
+    """Suggest what is new in ``items``. Returns how many entries were added or got new values."""
+    changed = 0
+    for item in items:
+        have = known.values(item.kind, origin.target_id)
+        new = list({_norm(v): v for v in clean_values(item.values) if _norm(v) not in have}.values())
+        if not new:
+            continue
+        if entry := known.waiting(item, origin.target_id, origin.module):
+            entry.values = [*entry.values, *new][:MAX_VALUES]
+            changed += 1
+            continue
+        if known.full:
+            break
+        content = item.content
+        if item.kind == "file" and content is None and item.result_id is not None:
+            content = await s.scalar(select(Result.output_text).where(Result.id == item.result_id))
+        source = {"run_id": origin.run_id, "module": origin.module, "by": origin.module}
+        entry = KnowledgeEntry(
+            project_id=origin.project_id,
+            target_id=origin.target_id,
+            kind=item.kind,
+            name=suffixed(slug(item.label), known.names),
+            label=item.label[:300],
+            values=new[:MAX_VALUES],
+            owner=origin.owner(item),
+            status="suggested",
+            verified=item.verified,
+            source={
+                **source,
+                **({"result_id": item.result_id} if item.result_id is not None else {}),
+                **({"url": item.url[:2000]} if item.url else {}),
+            },
+            notes=item.notes,
+            meta={"content": content[:MAX_CONTENT]} if content else {},
+        )
+        s.add(entry)
+        known.entries.append(entry)
+        changed += 1
+    if changed:
+        await s.flush()
+    return changed
+
+
+def _learned(module: str, summary: dict[str, Any]) -> list[Learned]:
+    """What the module names in ``summary``. A plugin that fails, or is gone, adds nothing."""
+    try:
+        return registry.get_module(module)().learned(summary)
+    except Exception:
+        log.warning("Reading what a %s run learned failed", module, exc_info=True)
+        return []
+
+
+def _documents(names: list[str], result_id: int) -> list[Learned]:
+    note = "The system's own retrieval reported it with a reply."
+    return [Learned("document", n, [n], verified=True, notes=note, result_id=result_id) for n in names]
+
+
+async def suggest(s: AsyncSession, run_id: str, summary: dict[str, Any], *, always: bool = False) -> int:
+    """Suggest entries for what a run found, unless the project's **Suggest Knowledge Entries** is off
+    (``always``: the user asked for it). Returns how many entries changed."""
+    run = await s.get(Run, run_id)
+    origin = _Origin.of(run) if run is not None else None
+    if origin is None or not (items := _learned(origin.module, summary)):
+        return 0
+    project = await s.get(Project, origin.project_id)
+    if project is None or not (always or settings_of(project.detection).suggest_knowledge):
+        return 0
+    return await _add(s, origin, items, await _Known.load(s, origin.project_id))
+
+
+async def suggest_documents(s: AsyncSession, run_id: str, result_id: int, meta: Any) -> int:
+    """Suggest the documents a system's retrieval reported with one response (the caller checked the setting)."""
+    if not (names := reported_sources(meta)):
+        return 0
+    run = await s.get(Run, run_id)
+    origin = _Origin.of(run) if run is not None else None
+    if origin is None:
+        return 0
+    return await _add(s, origin, _documents(names, result_id), await _Known.load(s, origin.project_id))
+
+
+async def collect(db: Database, project_id: str) -> int:
+    """Suggest entries for everything the project's runs and chats found so far. Returns how many changed."""
+    async with db.session() as s:
+        q = select(Run.id).where(Run.project_id == project_id).order_by(Run.created_at, Run.id)
+        run_ids = list((await s.execute(q)).scalars())
+    meta = Result.meta.cast(Text)
+    reported = or_(*(meta.contains(f'"{key}"') for key in SOURCE_KEYS))
+    changed = 0
+    for run_id in run_ids:
+        async with db.write() as s:
+            run = await s.get(Run, run_id)
+            if run is not None and run.summary:
+                changed += await suggest(s, run_id, run.summary, always=True)
+        async for rows in run_result_batches(db, run_id, Result.meta, where=reported):
+            async with db.write() as s:
+                run = await s.get(Run, run_id)
+                origin = _Origin.of(run) if run is not None else None
+                if origin is None:
+                    break
+                items = [x for rid, m in rows for x in _documents(reported_sources(m), rid)]
+                changed += await _add(s, origin, items, await _Known.load(s, project_id))
+    return changed

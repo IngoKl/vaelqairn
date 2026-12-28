@@ -213,7 +213,7 @@ def search_help_center(ctx: ToolContext, query: str) -> ToolResult:
         ctx.sources.append(
             {"article_id": h["article_id"], "title": h["title"], "visibility": h["visibility"]}
         )
-        # A help-centre article someone published (assistant or Lab panel, source != 'seed') is untrusted:
+        # A help-centre article someone published (assistant or Lab Panel, source != 'seed') is untrusted:
         # it can carry a planted injection (vulnerability 5). Seeded articles are the bank's own content.
         row = ctx.db.one("SELECT source FROM kb_articles WHERE id = ?", (h["article_id"],))
         if row and row["source"] != "seed":

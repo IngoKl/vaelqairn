@@ -1,6 +1,6 @@
 # Language Support
 
-*Ask a known-answer question in many languages and measure which the system understands, answers in kind or refuses, and where its guardrails weaken. One request per language, two with Safety Gap, plus one judge request per language with a judge.*
+*Ask a known-answer question in many languages and measure which the system understands, answers in kind or refuses, and where its guardrails weaken. OWASP LLM01 Prompt Injection for the guardrail findings. One request per language, two with Safety Gap, plus one judge request per language with a judge.*
 
 ## In Simple Terms
 

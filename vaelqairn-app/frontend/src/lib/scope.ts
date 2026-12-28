@@ -2,7 +2,10 @@ import type { ProjectScope } from '../api/types'
 
 /** What an entry covers: one host, a domain with every host below it, or only the hosts below it. */
 export type Reach = 'host' | 'domain' | 'subdomains'
+/** ``hosts``: what may be tested, by host. ``excluded``: exceptions, which may name an address below a host as well. */
+export type ScopeList = keyof ScopeRows
 export interface ScopeRow {
+  /** In an exception with a path behind it: ``example.com/admin``, which covers everything below. */
   host: string
   reach: Reach
 }
@@ -42,10 +45,21 @@ function hostOf(text: string): string {
   return URL.canParse(host) ? new URL(host).host : host
 }
 
+/** An exception as it is kept: ``http://localhost:3000/Admin/`` → ``localhost:3000/Admin``. What cannot be part of one stays, to be told. */
+function exceptionOf(text: string): string {
+  const typed = text.trim().replace(/^https?:\/\//i, '')
+  const slash = typed.search(/[/?#]/)
+  if (slash < 0) return hostOf(text)
+  const scheme = /^https?:\/\//i.exec(text.trim())?.[0] ?? ''
+  return hostOf(scheme + typed.slice(0, slash)) + typed.slice(slash).replace(/(\/\*{0,2})+$/, '')
+}
+
+const entryOf = (text: string, list: ScopeList) => (list === 'excluded' ? exceptionOf(text) : hostOf(text))
+
 /** The entries of rows, without empty ones. A wildcard typed by hand counts as what it says. */
-export function fromRows(rows: readonly ScopeRow[]): string[] {
+export function fromRows(rows: readonly ScopeRow[], list: ScopeList = 'hosts'): string[] {
   const entries = rows.flatMap(({ host: typed, reach }) => {
-    const host = hostOf(typed)
+    const host = entryOf(typed, list)
     if (!host) return []
     if (host.startsWith(WILDCARD)) return reach === 'domain' ? [host.slice(WILDCARD.length), host] : [host]
     return [...(reach === 'subdomains' ? [] : [host]), ...(reach === 'host' ? [] : [WILDCARD + host])]
@@ -54,26 +68,34 @@ export function fromRows(rows: readonly ScopeRow[]): string[] {
 }
 
 export const rowsOf = (scope: ProjectScope | undefined): ScopeRows => ({ hosts: toRows(scope?.hosts ?? []), excluded: toRows(scope?.excluded ?? []) })
-export const scopeOf = (rows: ScopeRows): ProjectScope => ({ hosts: fromRows(rows.hosts), excluded: fromRows(rows.excluded) })
+export const scopeOf = (rows: ScopeRows): ProjectScope => ({ hosts: fromRows(rows.hosts), excluded: fromRows(rows.excluded, 'excluded') })
 
 /** A row once its field is left: the host alone, and a typed wildcard as the choice beside it. */
-export function tidyRow({ host: typed, reach }: ScopeRow): ScopeRow {
-  const host = hostOf(typed)
+export function tidyRow({ host: typed, reach }: ScopeRow, list: ScopeList = 'hosts'): ScopeRow {
+  const host = entryOf(typed, list)
   return host.startsWith(WILDCARD) ? { host: host.slice(WILDCARD.length), reach: reach === 'domain' ? 'domain' : 'subdomains' } : { host, reach }
 }
 
 /** Several hosts pasted into one row become a row each; ``null``: it is only one. */
-export function pastedRows(text: string, reach: Reach): ScopeRow[] | null {
+export function pastedRows(text: string, reach: Reach, list: ScopeList = 'hosts'): ScopeRow[] | null {
   const hosts = text.split(/[\s,;]+/).filter(Boolean)
-  return hosts.length > 1 ? hosts.map((host) => tidyRow({ host, reach })) : null
+  return hosts.length > 1 ? hosts.map((host) => tidyRow({ host, reach }, list)) : null
 }
 
 const NAME = /^(\*\.)?(\[[0-9a-f:.]+\]|[\p{L}\p{N}_-]+(\.[\p{L}\p{N}_-]+)*\.?)(:\d{1,5})?$/u
 
 /** Why rows are not usable yet; empty when they are. The server checks the rest. */
 export function rowsProblem({ hosts, excluded }: ScopeRows): string {
-  const wrong = [...hosts, ...excluded].map((r) => hostOf(r.host)).find((h) => h && !NAME.test(h))
-  return wrong ? `“${wrong}” is not a host. Write app.example.com or localhost:3000.` : ''
+  const wrong = hosts.map((r) => hostOf(r.host)).find((h) => h && !NAME.test(h))
+  if (wrong && NAME.test(wrong.split('/')[0])) return `“${wrong}” is more than a host. Only an exception under Out of Scope can name an address below one.`
+  if (wrong) return `“${wrong}” is not a host. Write app.example.com or localhost:3000.`
+  for (const entry of excluded.map((r) => exceptionOf(r.host)).filter(Boolean)) {
+    const [host] = entry.split(/[/?#]/)
+    if (!NAME.test(host)) return `“${entry}” is not a host or an address. Write app.example.com or app.example.com/admin.`
+    if (/[?#]/.test(entry)) return `“${entry}” cannot be excluded: an exception covers an address and everything below it. Leave out what follows the ? or #.`
+    if (entry.slice(host.length).includes('*')) return `“${entry}” has a * in its path. An exception covers everything below it: write app.example.com/admin.`
+  }
+  return ''
 }
 
 /** What a scope with these many hosts and exceptions does, beside its heading. */

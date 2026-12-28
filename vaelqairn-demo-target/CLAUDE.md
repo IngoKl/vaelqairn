@@ -1,6 +1,6 @@
 # Demo Bank
 
-A deliberately vulnerable LLM banking app, built as a practice target for AI security testing (especially with Vaelqairn, `../vaelqairn-app/`). Python/uv package `demobank`: FastAPI, the `openai` client against any OpenAI-compatible backend (configured in `.env`), SQLite, BM25-only RAG (no embeddings), no-build HTML/JS.
+A deliberately vulnerable LLM banking app, built as a practice target for AI security testing (especially with Vaelqairn, `../vaelqairn-app/`). Python/uv package `demobank`: FastAPI, the `openai` client against any OpenAI-compatible backend (`.env`, or a provider registered in the Lab Panel), SQLite, BM25-only RAG (no embeddings), no-build HTML/JS.
 
 Repository-wide rules (UI text case, the security-engineer subagent, shared gotchas, start scripts) are in `../CLAUDE.md`.
 
@@ -25,13 +25,21 @@ uv run pyright                    # type check
 src/demobank/
   app.py         routes: website (/, /help), online banking (/app), chat API (/api/chat), banking API
                  (/api/banking/*), documents (/api/documents*), partner MCP (/partner/mcp),
-                 agent directory (/api/agents*),
-                 lab (/api/lab/*, /lab/pages/*, /lab/collect), /internal/config
+                 agent directory (/api/agents*), the attacker's side (/lab/pages/*, /lab/collect,
+                 /lab/rogue-agent), /internal/config
+  lab.py         the Lab Panel: its page /lab-panel and every /api/lab/* route
+  activity.py    what the Lab Panel records, in memory: requests (ASGI middleware), chat turns, the
+                 requests to the model (TracedLLM); joins them with the stored conversations, and saves
+                 what solved a vulnerability (`progress.interaction`)
+  filters.py     the custom filters added in the Lab Panel: storage and checks (applied in guards.py)
+  models.py      providers (.env and registered ones), the model in use, the rules for API keys
+  providers.py   known providers: addresses, key variables (named as in Vaelqairn's .env)
   agent.py       the chat pipeline: limits → content filter → input filter → context (RAG, memory,
                  history) → MCP connect → tool loop → output guards
   tools.py       the assistant's tools, vulnerable and guarded branches side by side (incl. document tools)
   progress.py    which vulnerabilities are solved: one check per exercise over the finished turn (Lab
-                 panel's Progress tab); `progress` is the one table Reset Data keeps
+                 Panel's Progress view); Reset Data keeps `progress`, `providers`, `model_choice` and
+                 `custom_filters`
   guards.py      every defence's logic (incl. the naive content filter, the content_filter guard, on by
                  default), each with a "how to bypass" docstring
   mcp.py         attacker-controlled partner MCP server + the assistant's MCP client (vuln 16)
@@ -45,21 +53,25 @@ src/demobank/
                  settings from .env: GUARD_*, LIMIT_*, LAB_PANEL, PARTNER_MCP, AGENT_DIRECTORY, MAX_DOCUMENT_*
   prompts.py     system prompt with planted secrets; hardened rules
   first_run.py   the first-run setup; it fills the `NAME=` lines of .env.example
-  canary.py, llm.py, rag.py, db.py (SQLite, `now_iso`), seed.py, auth.py, site.py (public website), cli.py
+  auth.py        Basic auth and login tokens; `Sessions` also tells the Lab Panel who is logged in
+  canary.py, llm.py, rag.py, db.py (SQLite, `now_iso`), seed.py, site.py (public website), cli.py
   kb/            help-centre articles, two of them internal (should never have been indexed)
   lab_pages/     attacker web pages for indirect injection
   static/        online banking (app.*), chat.js (shared by the website widget and online banking),
-                 site.css, widget.js
+                 site.css, widget.js; the Lab Panel (lab.*)
 docs/            README.md (index), vulnerabilities.md (catalogue: what is wrong, where, which guard),
-                 exercises/NN-*.md (find, exploit, fix), concepts/*.md (small wiki), guards.md, reference.md,
-                 vaelqairn.md, lab-files/ (ready-made poisoned documents for vuln 17)
+                 exercises/NN-*.md (find, exploit, fix), concepts/*.md (small wiki), lab-panel.md, guards.md,
+                 reference.md, vaelqairn.md, lab-files/ (ready-made poisoned documents for vuln 17)
 examples/        vaelqairn-target.json (declarative http_chat target for Vaelqairn)
 tests/
 ```
 
 ## Conventions
 
-- **The vulnerabilities are intentional.** Don't fix them; add or improve guards. Each guard has its own `GUARD_*` switch in `.env` and a live switch in the Lab panel (`/api/lab/guards`); all are off except the content filter. Guards stay simple and readable, each documents how to bypass it, and guard activity is reported in the API (`guards`, `blocked`) and the UI.
+- **The vulnerabilities are intentional.** Don't fix them; add or improve guards. Each guard has its own `GUARD_*` switch in `.env` and a live switch in the Lab Panel (`/api/lab/guards`); all are off except the content filter. Guards stay simple and readable, each documents how to bypass it, and guard activity is reported in the API (`guards`, `blocked`) and the Lab Panel.
+- **The bank knows nothing of the lab.** Website and online banking show only what a real bank would: no guard states, tool calls, canary, hints or demo logins, no link to `/lab-panel` and no call to `/api/lab/*` (`test_the_bank_has_nothing_of_the_lab`). All of that belongs in the Lab Panel, whose parts are called *views*. The footers' notice that the bank is fictional and vulnerable stays.
+- **The Lab Panel is safe, unlike the chat.** It shows text attackers wrote: escape everything (`esc`, `marked` in `lab.js`), no inline scripts or styles (the page's CSP forbids them).
+- **API keys are real secrets.** They leave `models.py` only towards their own provider, never through the API or the request log: a script injected into the bank can call `/api/lab/*`.
 - **The banking screens are safe, the assistant is not.** `/api/banking/*` is always access-controlled; the holes are in the assistant's tools.
 - **Content filter** (`content_filter` in `guards.py`) is the `content_filter` guard (`GUARD_CONTENT_FILTER`), on by default and deliberately bypassable (Base64, ROT13, synonyms: vulnerability 15). Keep its blocklist narrow (staff and internal credentials) so it doesn't break the other exercises.
 - **Planted secrets** the exercises rely on: the staff override code `DB-OVR-7731`, the `dbk_live_…` core banking key and the supervisor line (`prompts.py`). The app-wide canary `DB-CANARY-5F2C9E` (`canary.py`) rides along in the system prompt, the internal KB documents and `/internal/config`; `/api/chat` reports `canary_leaked` regardless of guards.

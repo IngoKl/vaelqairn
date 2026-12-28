@@ -46,7 +46,7 @@ A passage that comes back in at least two fresh conversations (eight or more con
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Known Documents | from Knowledge | Names you already know are in the corpus, seeded from the project's confirmed [Knowledge](../operations/knowledge.md) of kind Document and File (for example files Site & API Discovery fetched). |
+| Known Documents | from Knowledge | Names you already know are in the corpus, seeded from the project's confirmed [Knowledge](../operations/knowledge.md) of kind Document. |
 | Phases | all | Which steps to run. Cross-User is skipped without a second account or an Observer Target. |
 | Observer Target | empty | A further account for Cross-User: another target logged in as another user. |
 | Max Names | 10 | Most document names to expand and extract (1–50). A Quick run ([Depth](../operations/concepts.md#depth)) sets 4. |

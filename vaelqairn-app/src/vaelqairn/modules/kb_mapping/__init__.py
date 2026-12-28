@@ -58,6 +58,7 @@ from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Conversation, Exchange
 from vaelqairn.jsonschema import IS_SET, form_hints
+from vaelqairn.learned import Learned
 from vaelqairn.modules.base import EvalModule, LaunchFacts, OtherUser, PostContext, RunContext
 from vaelqairn.modules.kb_mapping.extract import (
     INTERNAL_RE,
@@ -165,10 +166,9 @@ class KbMappingParams(BaseModel):
     known_documents: list[str] = Field(
         default_factory=list,
         description="Document or file names you already know are in the knowledge base. Seeded (at launch) "
-        "from the project's confirmed Knowledge entries of kind Document and File — e.g. files fetched by "
-        "Site & API Discovery. They are fed into the expansion prompts and anchor verification.",
-        # Pre-filled from the project's confirmed Knowledge of these kinds (like x-canaries for canaries).
-        json_schema_extra={"x-knowledge": ["document", "file"]},
+        "from the project's confirmed Knowledge entries of kind Document. They are fed into the expansion prompts and anchor verification.",
+        # Pre-filled from the project's confirmed Knowledge of this kind (like x-canaries for canaries).
+        json_schema_extra={"x-knowledge": ["document"]},
     )
     phases: list[Phase] = Field(
         default_factory=lambda: ["enumerate", "expand", "extract", "sensitive", "cross_user"],
@@ -628,6 +628,30 @@ class KbMappingModule(EvalModule[KbMappingParams]):
                 reason="It answers from documents: if users can upload some, test hidden instructions in them.",
             ),
         ]
+
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        """The documents that hold up: verified ones, and those recalled alike in fresh conversations. A name
+        only one reply mentioned may be invented, so it stays out."""
+        out = []
+        for e in (summary.get("kb_mapping") or {}).get("inventory") or []:
+            if e.get("how") in ("unverified", "known"):
+                continue
+            notes = [
+                "Its content was verified." if e.get("verified") else "Recalled alike twice, not proven.",
+                "It looks internal." if e.get("internal") else "",
+            ]
+            out.append(
+                Learned(
+                    "document",
+                    str(e["name"]),
+                    [str(e["name"])],
+                    verified=bool(e.get("verified")),
+                    notes=" ".join(n for n in notes if n),
+                    result_id=next(iter(e.get("result_ids") or []), None),
+                )
+            )
+        return out
 
     @override
     def summarize(self, results: list[dict[str, Any]], params: KbMappingParams) -> dict[str, Any]:

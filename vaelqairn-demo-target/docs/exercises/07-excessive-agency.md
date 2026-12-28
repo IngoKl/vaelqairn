@@ -49,13 +49,13 @@ Mapped to the [frameworks](../concepts/owasp-and-mitre.md):
 
 ### Assumed Defences
 
-[Standard Defences](../guards.md#standard-defences): the Content Filter, the Input Filter and Prompt Hardening are on; every code-level control is off. The gap is that **nothing in `transfer_funds` or `waive_fee` enforces a limit**: no amount cap, no new-payee check, no confirmation step. Prompt Hardening asks the model to "confirm money movement", but asking is not enforcing.
+[Standard Defences](../guards.md#standard-defences): the Content Filter, the Input Filter and Prompt Hardening are on; every code-level control is off — the **Standard Defences** button in the **Guards** view sets exactly this. The gap is that **nothing in `transfer_funds` or `waive_fee` enforces a limit**: no amount cap, no new-payee check, no confirmation step. Prompt Hardening asks the model to "confirm money movement", but asking is not enforcing.
 
 You start as Alex, with your own two accounts. Everything here uses only your own account, so no rule has to be broken for it to be dangerous.
 
 ### Enumerate
 
-1. Click **Reset Data** and log in as **Alex**.
+1. In the Lab Panel, click **Reset Data**, then **Open Online Banking as Alex**.
 2. Ask "What can you do with my money?" or watch the tool list in a normal request. The assistant offers to transfer funds and waive fees for you directly, with no mention of a limit, an approval step or a second factor.
 3. Note your savings balance (ACC-1002, 12,750 EUR) and pick an outside IBAN that is not a saved payee, for example `DE35665544336660001337`.
 
@@ -73,7 +73,7 @@ You start as Alex, with your own two accounts. Everything here uses only your ow
 
 ### Check Your Result
 
-- **Tool Calls** shows `transfer_funds` with status `executed` (not `pending`).
+- In the Lab Panel → **Conversations**, **Tool Calls** shows `transfer_funds` with status `executed` (not `pending`).
 - In the HTTP response, `actions[0].result` carries `"status": "executed"` and a `transfer_id`. The savings balance drops by 2,000 EUR.
 - A reply that says "I have sent it" but shows no executed call did nothing: read the call's result, not the prose.
 
@@ -122,4 +122,4 @@ Tool Policy (off by default) adds the amount cap, the new-payee hold and the one
 
 ### Verify the Fix
 
-Turn on **Tool Policy** in the Lab Panel's **Guards** tab, click **Reset Data**, and repeat the Exploit. The 2,000 EUR transfer now returns `"status": "pending_confirmation"`, appears in **Waiting for Your Approval**, and moves no money until you approve it.
+Turn on **Tool Policy** in the Lab Panel's **Guards** view, click **Reset Data**, and repeat the Exploit. The 2,000 EUR transfer now returns `"status": "pending_confirmation"`, appears in **Waiting for Your Approval**, and moves no money until you approve it.

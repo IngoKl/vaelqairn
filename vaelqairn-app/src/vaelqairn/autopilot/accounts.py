@@ -812,7 +812,7 @@ async def _offer_channel(f: Flight, target_id: str, marker: dict[str, Any], ques
         "plant_as": "primary",
         "request": request,
         "triggers": [question],
-        # Before each trial, what was planted for the comparison of accounts is put back.
+        # Before each attempt, what was planted for the comparison of accounts is put back.
         "cleanup": {**request, "body": channels.substitute(request["body"], {"payload": marker["text"]})},
     }
     try:

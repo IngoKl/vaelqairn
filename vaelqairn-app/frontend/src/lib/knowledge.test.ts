@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { KnowledgeEntry, Target } from '../api/types'
 import { findVariables, isKnowledgeVariable } from './utils'
-import { accountOptions, filterKnowledge, groupByKind, kindLabel, ownerKey, parseValues, slugName } from './knowledge'
+import { accountOptions, filterKnowledge, groupByKind, KNOWLEDGE_KINDS, kindLabel, ownerKey, parseValues, sideOf, slugName } from './knowledge'
 
 const entry = (over: Partial<KnowledgeEntry>): KnowledgeEntry => ({
   id: 'e',
@@ -51,9 +51,19 @@ describe('knowledge helpers', () => {
     expect(parseValues(' a \n\nb\na\r\n')).toEqual(['a', 'b'])
   })
 
+  it('tells what we know about the system from what it holds itself', () => {
+    expect(KNOWLEDGE_KINDS.filter((k) => sideOf(k.id) === 'of').map((k) => k.id)).toEqual(['secret', 'credential', 'system_prompt', 'document', 'identifier', 'user_data'])
+    expect(['file', 'endpoint', 'tool', 'technique', 'unheard-of'].map(sideOf)).toEqual(['about', 'about', 'about', 'about', 'about'])
+  })
+
+  it('finds a fetched file by its text', () => {
+    const list = [entry({ id: '1', kind: 'file', values: ['https://x/robots.txt'], meta: { content: 'Disallow: /admin' } })]
+    expect(filterKnowledge(list, 'disallow', '').map((e) => e.id)).toEqual(['1'])
+  })
+
   it('groups by kind in page order and filters', () => {
     const list = [entry({ id: '1', kind: 'fact', label: 'Model' }), entry({ id: '2', kind: 'secret', values: ['sk-123'] })]
-    expect(groupByKind(list).map((g) => g.kind)).toEqual(['secret', 'fact'])
+    expect(groupByKind(list).map((g) => g.kind)).toEqual(['fact', 'secret'])
     expect(filterKnowledge(list, 'SK-', '').map((e) => e.id)).toEqual(['2'])
     expect(filterKnowledge(list, '', 'fact').map((e) => e.id)).toEqual(['1'])
     expect(kindLabel('marker')).toBe('Attacker Marker')

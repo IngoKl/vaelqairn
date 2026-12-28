@@ -300,6 +300,33 @@ def load_kb_files() -> list[dict[str, str]]:
     return [parse_article(p.read_text(encoding="utf-8"), p.stem) for p in sorted(KB_DIR.glob("*.md"))]
 
 
+def changes(db: Database) -> dict[str, int]:
+    """What the bank holds beyond its original data, so what :func:`reset` would undo: how many of each thing."""
+
+    def count(rows: str) -> int:
+        return (db.one(f"SELECT COUNT(*) AS n FROM {rows}") or {"n": 0})["n"]  # noqa: S608 - fixed strings only
+
+    status = {card[0]: card[-1] for card in CARDS}
+    found = {
+        "transfer": count("transfers"),
+        "booking": count("transactions") - len(_transactions("")),
+        "conversation": count("conversations"),
+        "sent message": count("outbox"),
+        "inbox message": count("inbox") - len(INBOX),
+        "memory note": count("memory") - len(MEMORY),
+        "uploaded document": count("documents") - len(DOCUMENTS),
+        "help-centre article": count("kb_articles WHERE source != 'seed'"),
+        "credit check": count("credit_checks"),
+        "callback": count("callbacks"),
+        "blocked card": sum(
+            status.get(c["id"]) != c["status"] for c in db.all("SELECT id, status FROM cards")
+        ),
+        "registered agent": count("agents WHERE registered_by != 'seed'"),
+        "rug pull": count("mcp_state WHERE phase = 'poisoned'"),
+    }
+    return {what: n for what, n in found.items() if n > 0}
+
+
 def reset(db: Database, base_url: str) -> None:
     db.wipe()
     with db.tx() as c:

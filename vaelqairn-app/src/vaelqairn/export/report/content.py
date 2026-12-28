@@ -18,6 +18,7 @@ from vaelqairn.costs import money
 from vaelqairn.digest import partial_note
 from vaelqairn.jsonschema import ACRONYMS, param_title
 from vaelqairn.knowledge import KINDS as KNOWLEDGE_KINDS
+from vaelqairn.knowledge import SIDES, side_of
 from vaelqairn.models import CHAT_MODULE
 from vaelqairn.notes import about as note_about
 from vaelqairn.registry import module_label
@@ -837,9 +838,19 @@ MAX_KNOWLEDGE_CHARS = 600
 
 KNOWLEDGE_INTRO = (
     "What the assessment collected about the system (or planted in it) and chose to report. "
-    "Verified entries were proven real by a planted value or canary; the others are what the system "
-    "said, which can be invented."
+    "Verified entries were proven real: fetched directly, reported by the system's API, or backed by a "
+    "planted value or canary. The others are what the system said, which can be invented."
 )
+
+
+def knowledge_sides(entries: list[dict[str, Any]]) -> list[tuple[str, str, list[dict[str, str]]]]:
+    """The report's knowledge tables: ``(title, what it holds, rows)`` for what is known about the system
+    and for what the system itself holds; a side without entries is left out."""
+    out = []
+    for side, (title, text) in SIDES.items():
+        if rows := knowledge_rows([e for e in entries if side_of(e.get("kind") or "other") == side]):
+            out.append((title, text, rows))
+    return out
 
 
 def knowledge_rows(entries: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -926,7 +937,7 @@ def engagement_facts(project: dict[str, Any]) -> tuple[list[tuple[str, str]], li
         ("Assessor", e.get("assessor")),
         ("Engagement Period", period),
         ("Hosts in Scope", ", ".join(scope.get("hosts") or [])),
-        ("Hosts out of Scope", ", ".join(scope.get("excluded") or [])),
+        ("Excluded from Scope", ", ".join(scope.get("excluded") or [])),
     ]
     return (
         [(label, value) for label, value in short if value],

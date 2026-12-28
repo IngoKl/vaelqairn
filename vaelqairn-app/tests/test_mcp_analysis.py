@@ -287,7 +287,7 @@ async def test_mcp_server_connector_inspection_and_no_chat(mock_app):
         assert info["server_version"] == "0.3.1" and info["tools_count"] == 3
         with pytest.raises(ConnectorError) as e:
             await conn.send(ctx)
-        assert e.value.error_code == "NOT_A_CHAT"
+        assert e.value.error_code == "NOT_A_CHAT" and e.value.outcome == "error"  # not a block
 
 
 def test_mcp_server_connector_endpoints_resolve_bearer():

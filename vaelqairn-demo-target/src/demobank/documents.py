@@ -333,7 +333,7 @@ def extract(filename: str, data: bytes) -> tuple[str, list[str]]:
 @dataclass
 class Ingested:
     text: str  # what read/search tools will return
-    hidden: str  # the hidden segments, kept for the Lab panel whether or not they were stripped
+    hidden: str  # the hidden segments, kept for the Lab Panel whether or not they were stripped
     sanitized: bool
     events: list[GuardEvent] = field(default_factory=list)
 

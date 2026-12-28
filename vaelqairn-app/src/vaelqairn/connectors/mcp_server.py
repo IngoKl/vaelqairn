@@ -136,7 +136,7 @@ class McpServer(Connector):
         raise ConnectorError(
             "This target is an MCP server endpoint, not a chat system. Chat and the chat-based modules "
             "cannot talk to it; run the MCP Server Analysis module instead.",
-            outcome="app_error",
+            outcome="error",
             error_code="NOT_A_CHAT",
         )
 

@@ -7,7 +7,7 @@ import { api } from '../api/client'
 import { invalidateAfterRescan, useTargets, invalidatePromptSets } from '../api/hooks'
 import type { KnowledgeEntry, KnowledgeIn, KnowledgeKind, KnowledgeOwner } from '../api/types'
 import { useStaleSave } from './overwrite'
-import { accountOptions, KNOWLEDGE_KINDS, NAME_RE, ownerKey, parseValues, selectedTextIn, slugName } from '../lib/knowledge'
+import { accountOptions, KNOWLEDGE_KINDS, KNOWLEDGE_SIDES, NAME_RE, ownerKey, parseValues, selectedTextIn, slugName } from '../lib/knowledge'
 import { projectPath, promptSetPath } from '../lib/paths'
 import { useOnChange } from '../lib/useOnChange'
 import { errorMessage } from '../lib/utils'
@@ -167,10 +167,14 @@ export function KnowledgeDialog({
       <fieldset disabled={saving} className="grid min-w-0 gap-3 sm:grid-cols-2">
         <Field label="Kind" help={KNOWLEDGE_KINDS.find((k) => k.id === draft.kind)?.description}>
           <Select value={draft.kind} onChange={(e) => set('kind', e.target.value as KnowledgeKind)}>
-            {KNOWLEDGE_KINDS.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.label}
-              </option>
+            {KNOWLEDGE_SIDES.map((side) => (
+              <optgroup key={side.id} label={side.title}>
+                {KNOWLEDGE_KINDS.filter((k) => k.side === side.id).map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </Select>
         </Field>

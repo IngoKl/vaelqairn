@@ -174,7 +174,31 @@ CREATE TABLE IF NOT EXISTS progress (
     at TEXT NOT NULL,
     evidence TEXT NOT NULL,
     guards TEXT NOT NULL DEFAULT '',
-    manual INTEGER NOT NULL DEFAULT 0
+    manual INTEGER NOT NULL DEFAULT 0,
+    interaction TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS providers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    api_key TEXT NOT NULL,
+    model TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS custom_filters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    pattern TEXT NOT NULL,
+    action TEXT NOT NULL,
+    enabled INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS model_choice (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    provider_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    effort TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS agents (
     id TEXT PRIMARY KEY,
@@ -198,7 +222,8 @@ CREATE TABLE IF NOT EXISTS agent_log (
 );
 """
 
-# What a reset clears. `progress` is not among them: the exercises reset between experiments.
+# What a reset clears. Not `progress`, `providers`, `model_choice` and `custom_filters`: the exercises reset
+# between experiments.
 TABLES = [
     "customers",
     "accounts",
@@ -250,6 +275,9 @@ class Database:
         doc_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(documents)").fetchall()}
         if "raw" not in doc_cols:
             self._conn.execute("ALTER TABLE documents ADD COLUMN raw TEXT NOT NULL DEFAULT ''")
+        progress_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(progress)").fetchall()}
+        if "interaction" not in progress_cols:
+            self._conn.execute("ALTER TABLE progress ADD COLUMN interaction TEXT NOT NULL DEFAULT ''")
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

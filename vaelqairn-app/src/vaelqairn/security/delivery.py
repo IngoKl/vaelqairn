@@ -276,7 +276,7 @@ async def plant(
 
 async def cleanup(ctx: RunContext, channel: DeliveryChannel) -> dict[str, Any] | None:
     """Send the channel's clean-up request (as its planting account), e.g. to remove what an earlier
-    trial planted. Returns ``{ok, status, detail}`` or ``None`` when the channel has none. Not
+    attempt planted. Returns ``{ok, status, detail}`` or ``None`` when the channel has none. Not
     recorded as a result; a failure is logged."""
     if channel.cleanup is None or not channel.cleanup.url.strip():
         return None

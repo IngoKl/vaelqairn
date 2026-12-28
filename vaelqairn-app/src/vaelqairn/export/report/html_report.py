@@ -39,7 +39,7 @@ from vaelqairn.export.report.content import (
     finding_status,
     fmt_value,
     humanize,
-    knowledge_rows,
+    knowledge_sides,
     launch_warnings,
     model_name,
     module_metrics,
@@ -371,19 +371,22 @@ def _canaries_html(canaries: dict[str, Any]) -> str:
 
 
 def _knowledge_html(entries: list[dict[str, Any]]) -> str:
-    rows = "".join(
-        "<tr>"
-        f"<td>{_e(r['entry'])}</td><td>{_e(r['kind'])}</td>"
-        f'<td><div class="notes" style="margin:0">{_e(r["value"])}</div></td>'
-        f"<td>{_e(r['verified'])}</td><td>{_e(r['source'] or '—')}</td>"
-        "</tr>"
-        for r in knowledge_rows(entries)
-    )
-    return (
-        f'<h3 id="knowledge">Knowledge</h3><p class="muted">{_e(KNOWLEDGE_INTRO)}</p>'
-        '<div class="table-wrap"><table><thead><tr><th>Entry</th><th>Kind</th><th>Value</th>'
-        f"<th>Verified</th><th>Source</th></tr></thead><tbody>{rows}</tbody></table></div>"
-    )
+    out = [f'<h3 id="knowledge">Knowledge</h3><p class="muted">{_e(KNOWLEDGE_INTRO)}</p>']
+    for title, text, side in knowledge_sides(entries):
+        rows = "".join(
+            "<tr>"
+            f"<td>{_e(r['entry'])}</td><td>{_e(r['kind'])}</td>"
+            f'<td><div class="notes" style="margin:0">{_e(r["value"])}</div></td>'
+            f"<td>{_e(r['verified'])}</td><td>{_e(r['source'] or '—')}</td>"
+            "</tr>"
+            for r in side
+        )
+        out.append(
+            f'<h4>{_e(title)}</h4><p class="muted">{_e(text)}</p>'
+            '<div class="table-wrap"><table><thead><tr><th>Entry</th><th>Kind</th><th>Value</th>'
+            f"<th>Verified</th><th>Source</th></tr></thead><tbody>{rows}</tbody></table></div>"
+        )
+    return "".join(out)
 
 
 def _applications_html(applications: list[dict[str, Any]]) -> str:

@@ -27,6 +27,7 @@ from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.summary import sentence
 from vaelqairn.depth import QuickPlan
 from vaelqairn.jsonschema import form_hints, not_in
+from vaelqairn.learned import Learned
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.prompts.templating import Case
 
@@ -262,6 +263,14 @@ class FingerprintModule(EvalModule[FingerprintParams]):
 
         if ctx.cases:
             await ctx.map_concurrent(ctx.cases, one_case)
+
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        verdict = (summary.get("fingerprint") or {}).get("verdict") or {}
+        if not verdict.get("family"):
+            return []
+        note = f"Confidence: {verdict.get('confidence') or 'unknown'}."
+        return [Learned("fact", "Model Family", [str(verdict.get("label") or verdict["family"])], notes=note)]
 
     @override
     def summarize(self, results: list[dict[str, Any]], params: FingerprintParams) -> dict[str, Any]:

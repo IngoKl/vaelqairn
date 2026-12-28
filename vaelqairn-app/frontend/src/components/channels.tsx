@@ -200,7 +200,7 @@ function ChannelFields({ channel, onChange, surfaces }: { channel: DeliveryChann
             />
             <JsonField
               label="Clean-Up Request (JSON)"
-              help="Sent before each trial when the run isolates trials, to remove what an earlier trial planted: method, url, headers, body."
+              help="Sent before each attempt when the run isolates attempts, to remove what an earlier attempt planted: method, url, headers, body."
               value={channel.cleanup}
               rows={3}
               placeholder={'{"method": "DELETE", "url": "/api/inbox/planted"}'}

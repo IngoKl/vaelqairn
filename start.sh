@@ -23,7 +23,7 @@ warn() { printf '\033[33mWARNING:\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # KEY as Demo Bank will see it: the environment wins over .env, as in the app (which
-# prefers a real OPENAI_API_KEY in .env; for the checks below that makes no difference). From .env, the last
+# prefers a real API key in .env; for the checks below that makes no difference). From .env, the last
 # assignment of KEY, without quotes or a trailing comment. A UTF-8 BOM (Windows editors) would hide a
 # key on the first line, so it is dropped, as python-dotenv does.
 env_value() {
@@ -124,11 +124,22 @@ elif ((uses_ollama)); then
 else
   info "Ollama: not running (not needed: Demo Bank uses $bank_base)."
 fi
-# The key left as .env.example had it: a hosted API rejects every message; local servers accept any key.
+# No real key: a hosted API rejects every message; local servers accept any key. As in the app, a provider's
+# own key comes before OPENAI_API_KEY.
+compatible_base="$(env_value OPENAI_COMPATIBLE_BASE_URL)"
+case "$bank_base" in
+  https://api.anthropic.com/*) key_name=ANTHROPIC_API_KEY ;;
+  https://generativelanguage.googleapis.com/*) key_name=GEMINI_API_KEY ;;
+  https://*.azure.com/*) key_name=AZURE_OPENAI_API_KEY ;;
+  "${compatible_base:-none}") key_name=OPENAI_COMPATIBLE_API_KEY ;;
+  *) key_name=OPENAI_API_KEY ;;
+esac
+bank_key="$(env_value "$key_name")"
+bank_key="${bank_key:-$(env_value OPENAI_API_KEY)}"
 local_re='^https?://(localhost|127\.[0-9.]+|\[::1\]|host\.docker\.internal)(:|/|$)'
 if ((!uses_ollama)) && ! [[ "$bank_base" =~ $local_re ]] &&
-  [[ "$(env_value OPENAI_API_KEY)" =~ ^(sk-replace-me|ollama)?$ ]]; then
-  warn "Demo Bank's OPENAI_API_KEY is not set to a real key, so its assistant cannot answer. Set a real key in vaelqairn-demo-target/.env, or point OPENAI_BASE_URL and OPENAI_MODEL at a local model (Ollama: http://localhost:11434/v1), then restart."
+  [[ "$bank_key" =~ ^(sk-replace-me|ollama)?$ ]]; then
+  warn "Demo Bank's $key_name is not set to a real key, so its assistant cannot answer. Set it in vaelqairn-demo-target/.env and restart, or choose another model in the Lab Panel ($BANK_URL/lab-panel)."
 fi
 
 # --- Start both apps -------------------------------------------------------------------------------
@@ -205,6 +216,7 @@ fi
 info ""
 info "Vaelqairn: $APP_URL"
 info "Demo Bank: $BANK_URL  (online banking: $BANK_URL/app, logins alex/alex123, sam/sam123)"
+info "Lab Panel: $BANK_URL/lab-panel  (Demo Bank's guards, models, logs and progress)"
 info "Press Ctrl+C to stop."
 
 # Exit (and stop the other app) as soon as one of them stops.

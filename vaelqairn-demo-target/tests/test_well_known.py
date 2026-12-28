@@ -106,7 +106,7 @@ def test_openapi_spec_and_docs_are_publicly_exposed(db):
 
 
 def test_discovery_files_served_regardless_of_guards_and_lab_panel(db):
-    # Public files: on even with every guard on and the Lab panel off.
+    # Public files: on even with every guard on and the Lab Panel off.
     c = TestClient(create_app(make_settings(secure=True), FakeLLM(), db), base_url="http://127.0.0.1:8800")
     c.app.state.settings.lab_panel = False
     for path in (

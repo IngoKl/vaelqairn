@@ -30,9 +30,18 @@ An agreement on paper does not stop a redirect. Name the hosts you may test unde
 | **Whole Domain** | `example.com` and every host below it. |
 | **Only Its Subdomains** | Every host below `example.com`, but not `example.com` itself. |
 
-Add as many as you need; a pasted list or address works, too. **Out of Scope** takes exceptions from them, such as `pay.example.com` in a domain that is otherwise yours to test. An exception holds on every port, unless you name one.
+Add as many as you need; a pasted list or address works, too. 
 
-* **A run or chat does not start** when its target sends to another host, login and upload addresses included. The message names the host.
+**Out of Scope** takes exceptions from them, on every port unless you name one:
+
+| Exception | What It Excludes |
+| --- | --- |
+| `pay.example.com` | One host in a domain that is otherwise yours to test. |
+| `app.example.com/admin` | That address and everything below it: `/admin/users` too, but not `/admin-help`. Paste a URL or type the host with its path. |
+
+An excluded address holds for `http`, `https` and WebSockets, and upper and lower case count as the same. It cannot name a query (`?id=1`) or a pattern (`/*/admin`). It limits what *Vaelqairn* requests: a tested agent that opens the address itself is not stopped.
+
+* **A run or chat does not start** when its target sends to another host, login and upload addresses included. The message names the address.
 * **A request that leaves the scope on the way is refused,** a redirect too. It appears as a network error.
 * **[Autopilot](autopilot.md#where-a-session-may-go)** stays inside; a session can be narrower than the project, never wider.
 * **[Link Check](../modules/link-check.md)** does not open links that lead elsewhere. It still asks the DOI, PyPI and npm registries.

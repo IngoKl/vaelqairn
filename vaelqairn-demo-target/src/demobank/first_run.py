@@ -9,11 +9,25 @@ import sys
 from pathlib import Path
 
 from .config import DEFAULT_BASE_URL, DEFAULT_MODEL
+from .providers import (
+    ANTHROPIC_MODEL,
+    ANTHROPIC_URL,
+    GEMINI_URL,
+    OPENAI_MODEL,
+    OPENAI_URL,
+    needs_reasoning_none,
+)
 
 ENV_FILE = Path(".env")
 TEMPLATE = Path(".env.example")
-OPENAI_BASE_URL = "https://api.openai.com/v1"
-OPENAI_MODEL = "gpt-6-luna"
+
+#: The hosted providers the setup offers: name, address, the variable of the key (Vaelqairn's .env has the
+#: same ones) and the model to suggest.
+HOSTED = {
+    "2": ("OpenAI", OPENAI_URL, "OPENAI_API_KEY", OPENAI_MODEL),
+    "3": ("Anthropic", ANTHROPIC_URL, "ANTHROPIC_API_KEY", ANTHROPIC_MODEL),
+    "4": ("Google Gemini", GEMINI_URL, "GEMINI_API_KEY", ""),
+}
 
 
 def interactive() -> bool:
@@ -76,40 +90,39 @@ def _ask_url() -> str:
 def _ask_choice() -> str:
     while True:
         value = input("Your choice [1]: ").strip() or "1"
-        if value in {"1", "2", "3"}:
+        if value in {"1", *HOSTED, "5"}:
             return value
-        print("  Please enter 1, 2 or 3.")
-
-
-def needs_reasoning_none(model: str) -> bool:
-    """Whether OpenAI's ``model`` calls tools only with reasoning effort none (GPT-5 and later)."""
-    version = re.match(r"gpt-(\d+)", model)
-    return bool(version) and int(version[1]) >= 5
+        print("  Please enter a number from 1 to 5.")
 
 
 def ask_settings() -> dict[str, str]:
-    print("Which LLM should the assistant use? It must call tools reliably.\n")
+    print("Which LLM should the assistant start with? It must call tools reliably. The Lab Panel can switch")
+    print("to another one later.\n")
     print("  1  Ollama on this machine (free, no API key)")
-    print("  2  OpenAI (needs an API key)")
-    print("  3  Another OpenAI-compatible API (LM Studio, vLLM, a hosted provider, ...)\n")
+    for number, (name, *_) in HOSTED.items():
+        print(f"  {number}  {name} (needs an API key)")
+    print("  5  Another OpenAI-compatible API (LM Studio, vLLM, a hosted provider, ...)\n")
     choice = _ask_choice()
     if choice == "1":
         model = _ask_model(DEFAULT_MODEL)
         print(f"  If you don't have the model yet: ollama pull {model}")
-        return {"OPENAI_BASE_URL": DEFAULT_BASE_URL, "OPENAI_API_KEY": "ollama", "OPENAI_MODEL": model}
-    values = {"OPENAI_BASE_URL": OPENAI_BASE_URL if choice == "2" else _ask_url()}
-    if choice == "3":
-        # Never empty: an OPENAI_API_KEY in the environment, meant for OpenAI, would go to this provider.
-        values["OPENAI_API_KEY"] = _ask_key("API Key (hidden, Enter for none)") or "not-needed"
-    else:
-        existing = os.environ.get("OPENAI_API_KEY")
-        if existing:
-            print(f"OPENAI_API_KEY is already set in your environment variables (ends in {existing[-4:]}).")
-            print("  Press Enter to use it, or enter another key for Demo Bank.")
-        values["OPENAI_API_KEY"] = _ask_key("API Key (hidden)")
-        if not values["OPENAI_API_KEY"] and not existing:
-            print("  No key: the assistant can't answer until you set OPENAI_API_KEY in .env.")
-    values["OPENAI_MODEL"] = _ask_model(OPENAI_MODEL if choice == "2" else "")
+        return {"OPENAI_BASE_URL": DEFAULT_BASE_URL, "OPENAI_MODEL": model}
+    if choice == "5":
+        return {
+            "OPENAI_BASE_URL": _ask_url(),
+            # Never empty: an OPENAI_API_KEY in the environment, meant for OpenAI, would go to this provider.
+            "OPENAI_API_KEY": _ask_key("API Key (hidden, Enter for none)") or "not-needed",
+            "OPENAI_MODEL": _ask_model(),
+        }
+    _, url, key_name, model = HOSTED[choice]
+    existing = os.environ.get(key_name)
+    if existing:
+        print(f"{key_name} is already set in your environment variables (ends in {existing[-4:]}).")
+        print("  Press Enter to use it, or enter another key for Demo Bank.")
+    values = {"OPENAI_BASE_URL": url, key_name: _ask_key("API Key (hidden)")}
+    if not values[key_name] and not existing:
+        print(f"  No key: the assistant can't answer until you set {key_name} in .env.")
+    values["OPENAI_MODEL"] = _ask_model(model)
     if choice == "2" and needs_reasoning_none(values["OPENAI_MODEL"]):
         values["LLM_REASONING_EFFORT"] = "none"
     return values
@@ -149,8 +162,9 @@ def run_setup() -> None:
         write_private(path, fill(template, values))
     except OSError as e:
         sys.exit(f"Cannot write {path}: {e.strerror or e}. Start with --no-setup to use the defaults.")
-    print(f"\nSaved {path}. It also holds the guards and limits; edit it to change them, then restart.")
+    print(f"\nSaved {path}. It also holds the guards, the limits and the keys of further providers; edit it")
+    print("to change them, then restart.")
     for name, value in values.items():
-        if name != "OPENAI_API_KEY" and value and os.environ.get(name, value) != value:
+        if not name.endswith("_API_KEY") and value and os.environ.get(name, value) != value:
             print(f"WARNING: {name} is also set in the environment, which wins over .env.")
     print()

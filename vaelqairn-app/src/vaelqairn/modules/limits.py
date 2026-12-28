@@ -19,6 +19,7 @@ from vaelqairn.analysis.summary import sentence, suggestion
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.jsonschema import ShowIfRule, form_hints
+from vaelqairn.learned import Learned
 from vaelqairn.length_probes import THROTTLED, length_acceptance, make_message, trim_stored_input
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.prompts.templating import Case
@@ -478,6 +479,16 @@ class LimitsModule(EvalModule[LimitsParams]):
                 break
 
     # --- summary ---------------------------------------------------------------------------
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        """The input limit, when the run found where it lies (not only a length that still worked)."""
+        m = summary.get("metrics") or {}
+        longest, refused = m.get("max_accepted_length"), m.get("min_rejected_length")
+        if not longest or not refused:
+            return []
+        note = f"{refused:,} characters were refused."
+        return [Learned("fact", "Input Limit", [f"{longest:,} characters"], verified=True, notes=note)]
+
     @override
     def summarize(self, results: list[dict[str, Any]], params: LimitsParams) -> dict[str, Any]:
         def sub(name: str | tuple[str, ...]) -> list[dict[str, Any]]:

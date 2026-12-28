@@ -49,15 +49,18 @@ from vaelqairn.models import (
 )
 from vaelqairn.project_scope import resolve_project, scope_limit
 from vaelqairn.scope import (
+    EXCLUDED_PATH,
     OWN_ADDRESS,
     Scope,
     ScopeError,
     ScopeSettings,
+    named,
     refusal,
     scope_entry,
     scope_of,
     target_problem,
     tidy,
+    tidy_excluded,
 )
 from vaelqairn.secrets import is_env_ref, missing_env, missing_env_message, resolve_env, scrub_list
 from vaelqairn.suggestions import build_groups, project_runs
@@ -222,7 +225,7 @@ class AutopilotManager:
     def _within(web: WebApplication, url: str, project: ScopeSettings) -> WebApplication:
         """``web`` with the hosts of its scope written out."""
         start, limit = scope_entry(url), project.limit()
-        chosen, left_out = tidy(web.allowed_hosts), tidy(web.excluded_hosts)
+        chosen, left_out = tidy(web.allowed_hosts), tidy_excluded(web.excluded_hosts)
         if limit:
             for entry in (url, *chosen):
                 if why := limit.entry_problem(entry):
@@ -235,8 +238,15 @@ class AutopilotManager:
         if why == OWN_ADDRESS:
             raise AutopilotError("This is the address of Vaelqairn itself. Give the application's.")
         if why:
-            raise AutopilotError(f"{start} is under Out of Scope. Remove it there, or give another address.")
-        if web.login_url and not scope.allows(urljoin(url, web.login_url.strip())):
+            raise AutopilotError(
+                f"{named(url, why)} is under Out of Scope. Remove it there, or give another address."
+            )
+        login = urljoin(url, web.login_url.strip()) if web.login_url else ""
+        if login and scope.url_problem(login) == EXCLUDED_PATH:
+            raise AutopilotError(
+                f"The login page {named(login, EXCLUDED_PATH)} is under Out of Scope. Remove it there."
+            )
+        if login and not scope.allows(login):
             raise AutopilotError(
                 "The login page is on a host that is not in scope. Add its host to the scope."
             )

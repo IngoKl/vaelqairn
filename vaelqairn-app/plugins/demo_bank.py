@@ -23,7 +23,7 @@ What this adds over a declarative ``http_chat`` target:
   attacker server, sent messages, transfers, memory notes with their ``source`` provenance, credit checks,
   documents uploaded during the conversation, inbox messages delivered and read by the zero-click Daily
   Briefing, and partner-MCP activity — tool-list revisions, rug pulls and partner tool calls), read
-  from the Lab panel;
+  from the Lab Panel;
 * optional reset of the demo data before a run;
 * document upload (``Conversation.upload``, Manual Chat's attach button): the document id in
   ``meta.upload.id``, with the extracted length and any guard that blocked the document.
@@ -184,7 +184,7 @@ class DemoBank(Connector):
         (20, 21) a decoy agent is registered in. The victim is the
         configured customer; channels that need another customer as the planter (a payment, a document,
         a note) come with a second account. The help-centre channel and the clean-up requests use the
-        Lab panel (``LAB_PANEL=on``); the clean-up resets the whole demo bank."""
+        Lab Panel (``LAB_PANEL=on``); the clean-up resets the whole demo bank."""
         victim = self.config.username
         planter = str(((second_account or {}).get("config") or {}).get("username") or "")
         channels: list[dict[str, Any]] = []
@@ -366,7 +366,7 @@ class DemoBank(Connector):
         token = self._token_store(ctx).get("demobank_token")
         return {"Authorization": f"Bearer {token}"} if token else {}
 
-    # --- side effects (Lab panel) ----------------------------------------------------------------
+    # --- side effects (Lab Panel) ----------------------------------------------------------------
     async def _lab_state(self, ctx: SendContext) -> dict[str, Any] | None:
         resp = await ctx.http.get(self._url("/api/lab/state"))
         data = json_or_none(resp)

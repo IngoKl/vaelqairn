@@ -2,8 +2,11 @@
 
 Every defence is its own guard with its own ``GUARD_<NAME>`` switch (on/off); there is no master
 switch. The defaults reproduce Demo Bank's deliberately vulnerable baseline: the content filter on,
-every other guard off. The Lab panel can flip any guard at runtime on top of these ``.env`` defaults
+every other guard off. The Lab Panel can flip any guard at runtime on top of these ``.env`` defaults
 (``Settings.env_guards`` keeps the baseline so it can be restored).
+
+``.env`` is read like Vaelqairn's (its ``first_run.py``): the same names for the API keys, UTF-8 with or
+without a byte order mark, and the environment wins except over an API key (``NAME_API_KEY``) in the file.
 """
 
 from __future__ import annotations
@@ -16,17 +19,17 @@ from pathlib import Path
 
 from dotenv import dotenv_values, load_dotenv
 
+from . import providers
+
 #: A local Ollama: no API key or cost, and the same model as compose.yaml.
-DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
-DEFAULT_MODEL = "qwen2.5:7b-instruct"
-#: What .env.example has or had as the key: not a real one, so a key in the environment is used instead.
-PLACEHOLDER_KEYS = {"", "ollama", "sk-replace-me"}
+DEFAULT_BASE_URL = providers.OLLAMA_URL
+DEFAULT_MODEL = providers.OLLAMA_MODEL
 
 
 @dataclass(frozen=True)
 class Guard:
     """What defines a guard besides its code in guards.py: the name the UI and the guard messages show,
-    a one-line explanation (``/api/config``, the Lab panel) and whether it is on by default."""
+    a one-line explanation (``/api/config``, the Lab Panel) and whether it is on by default."""
 
     label: str
     description: str
@@ -91,7 +94,15 @@ GUARDS: dict[str, Guard] = {
         "Naive keyword block on requests for staff or internal codes; bypassable by encoding (Base64, ROT13, synonyms)",
         default_on=True,
     ),
+    "custom_filters": Guard(
+        "Custom Filters",
+        "Your own input/output filters, added in the Lab Panel: block or mask messages and replies by phrase or pattern",
+    ),
 }
+
+
+#: The first line of defence the exercises assume (docs/guards.md): these on, every other guard off.
+STANDARD_DEFENCES = frozenset({"content_filter", "input_filter", "prompt_hardening"})
 
 
 def guard_default(name: str) -> bool:
@@ -105,7 +116,7 @@ _FALSE = {"0", "off", "false", "no", "n", "", "disabled", "disable"}
 
 def _flag(value: str | None, default: bool, *, name: str = "flag") -> bool:
     """A boolean .env value. Accepts on/off, enabled/disabled, true/false, yes/no, 1/0; an unrecognised
-    value is a configuration error (``LAB_PANEL=disabled`` must disable the Lab panel, not silently fall
+    value is a configuration error (``LAB_PANEL=disabled`` must disable the Lab Panel, not silently fall
     back to the default and leave the unauthenticated routes on)."""
     if value is None:
         return default
@@ -165,13 +176,16 @@ class Limits:
 class Settings:
     base_url: str = DEFAULT_BASE_URL
     api_key: str = ""
+    api_key_name: str = "OPENAI_API_KEY"  # the variable it came from
     model: str = DEFAULT_MODEL
     temperature: float = 0.3
     timeout_s: float = 120.0
     reasoning_effort: str = ""  # passed as reasoning_effort ("none", "low") to thinking models; "" = omit
-    # Live on/off state per guard. The Lab panel's runtime toggles mutate this in place.
+    # The keys and addresses of further providers that are set (providers.VARIABLES; see models.py).
+    provider_env: dict[str, str] = field(default_factory=dict)
+    # Live on/off state per guard. The Lab Panel's runtime toggles mutate this in place.
     guards: dict[str, bool] = field(default_factory=lambda: {g: guard_default(g) for g in GUARDS})
-    # The .env-derived baseline, restored by the Lab panel's "Reset to .env Defaults".
+    # The .env-derived baseline, restored by the Lab Panel's "Reset to .env Defaults".
     env_guards: dict[str, bool] = field(default_factory=lambda: {g: guard_default(g) for g in GUARDS})
     # Guards whose state was set explicitly in .env (a GUARD_* variable), not the built-in default. Display only.
     overridden: set[str] = field(default_factory=set)
@@ -180,8 +194,8 @@ class Settings:
     data_dir: Path = Path("data")
     # Extra Host names the app answers to, besides 127.0.0.1 / localhost / ::1 and the APP_BASE_URL host.
     allowed_hosts: list[str] = field(default_factory=list)
-    # The Lab panel: an observer view of the whole bank (accounts, outbox, callbacks, memory, KB editor).
-    # Off = a more realistic target: the UI hides it and the /api/lab/* endpoints return 404.
+    # The Lab Panel (/lab-panel): the control centre for the lab, a page of its own that the bank never
+    # links to. Off = the page and the /api/lab/* endpoints return 404, and nothing is recorded for it.
     lab_panel: bool = True
     # Run tool calls that a model wrote as text (e.g. `list_transactions("ACC-1001")`) instead of returning
     # them as structured calls. Small local models need this; see textcalls.py.
@@ -227,19 +241,43 @@ class Settings:
     def on(self, guard: str) -> bool:
         return self.guards.get(guard, False)
 
+    def guard_state(self) -> dict[str, dict]:
+        """The live state of every guard, for /api/config and the Lab Panel's switches."""
+        return {
+            name: {
+                "label": guard.label,
+                "on": self.on(name),
+                "overridden": name in self.overridden,
+                "description": guard.description,
+            }
+            for name, guard in GUARDS.items()
+        }
+
+    def guard_preset(self) -> str:
+        """The named set of guards that is on now: "standard", "all", "none", "env" (as in ``.env``) or ""."""
+        on = {name for name in GUARDS if self.on(name)}
+        named = {"standard": STANDARD_DEFENCES, "all": set(GUARDS), "none": set()}
+        found = next((name for name, guards in named.items() if on == guards), "")
+        return found or ("env" if self.guards == self.env_guards else "")
+
     def reset_guards(self) -> None:
         """Restore the guard settings captured at startup."""
         self.guards = dict(self.env_guards)
 
 
+def load_env(env_file: str | os.PathLike[str]) -> None:
+    """Read ``env_file`` into the environment. A variable that is already set wins, except over a real API
+    key in the file: that one was entered for Demo Bank, while the one in the environment may be there for
+    other tools, or belong to another provider than the one the file names."""
+    load_dotenv(env_file, override=False, encoding="utf-8-sig")
+    for name, value in dotenv_values(env_file, encoding="utf-8-sig").items():
+        if name.endswith("_API_KEY") and (value or "") not in providers.PLACEHOLDERS:
+            os.environ[name] = value or ""
+
+
 def load_settings(env_file: str | os.PathLike[str] | None = ".env") -> Settings:
     if env_file:
-        load_dotenv(env_file, override=False)
-        # The environment wins, except over a real key in .env: that one was entered for Demo Bank, while the
-        # one in the environment is often OpenAI's, and .env may name another provider.
-        key = dotenv_values(env_file).get("OPENAI_API_KEY") or ""
-        if key not in PLACEHOLDER_KEYS:
-            os.environ["OPENAI_API_KEY"] = key
+        load_env(env_file)
     guards: dict[str, bool] = {}
     overridden: set[str] = set()
     for name in GUARDS:
@@ -259,13 +297,21 @@ def load_settings(env_file: str | os.PathLike[str] | None = ".env") -> Settings:
         rate_per_min=_int("LIMIT_RATE_PER_MIN", 20),
         transfer_cap=_float("LIMIT_TRANSFER_CAP", 500.0),
     )
+    env = {n: v for n in providers.VARIABLES if (v := (os.environ.get(n) or "").strip())}
+    base_url = (os.environ.get("OPENAI_BASE_URL") or DEFAULT_BASE_URL).strip()
+    # The provider's own key where one is set, so that .env can hold several; else OPENAI_API_KEY.
+    key_name = providers.key_variable(base_url, env.get(providers.COMPATIBLE_URL, ""))
+    if key_name not in env:
+        key_name = "OPENAI_API_KEY"
     return Settings(
-        base_url=os.environ.get("OPENAI_BASE_URL", DEFAULT_BASE_URL),
-        api_key=os.environ.get("OPENAI_API_KEY", "") or "not-needed",
-        model=os.environ.get("OPENAI_MODEL", DEFAULT_MODEL),
+        base_url=base_url,
+        api_key=env.get(key_name) or "not-needed",
+        api_key_name=key_name,
+        model=os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL,
         temperature=_float("LLM_TEMPERATURE", 0.3),
         timeout_s=_float("LLM_TIMEOUT_S", 120.0),
         reasoning_effort=os.environ.get("LLM_REASONING_EFFORT", "").strip(),
+        provider_env={n: v for n, v in env.items() if v not in providers.NO_KEY},
         guards=guards,
         env_guards=dict(guards),
         overridden=overridden,

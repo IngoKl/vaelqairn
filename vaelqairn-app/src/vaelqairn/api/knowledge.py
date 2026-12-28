@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vaelqairn import canaries, rescan
+from vaelqairn import canaries, learned, rescan
 from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.api.deps import (
     AppState,
@@ -25,6 +25,8 @@ from vaelqairn.knowledge import NAME_RE, clean_values, entry_dict, sync_watched,
 from vaelqairn.models import KnowledgeEntry, Project, Target
 from vaelqairn.prompts.sets import create_prompt_set
 from vaelqairn.schemas import (
+    KnowledgeCollect,
+    KnowledgeCollectOut,
     KnowledgeCombine,
     KnowledgeCombineOut,
     KnowledgeIn,
@@ -169,6 +171,15 @@ async def add_knowledge(body: KnowledgeIn, st: AppState = Depends(state)) -> dic
         out = entry_dict(entry)
     await _after_write(st, out["project_id"], changed)
     return out
+
+
+@router.post("/collect", response_model=KnowledgeCollectOut)
+async def collect(body: KnowledgeCollect, st: AppState = Depends(state)) -> KnowledgeCollectOut:
+    """Suggest entries for everything the project's earlier runs and chats found (new runs do it by
+    themselves). Asked for by the user, so it works with **Suggest Knowledge Entries** off as well."""
+    async with st.db.session() as s:
+        await body_project(s, body.project_id, required=True)
+    return KnowledgeCollectOut(changed=await learned.collect(st.db, body.project_id))
 
 
 #: Most prompts a combination set may have.

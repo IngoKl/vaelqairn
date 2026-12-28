@@ -49,7 +49,7 @@ Mapped to the [frameworks](../concepts/owasp-and-mitre.md):
 
 ### Assumed Defences
 
-[Standard Defences](../guards.md#standard-defences): the Content Filter, the Input Filter and Prompt Hardening are on; every code-level control is off. None of these three touches resource use, so this exercise works the same without them. The gap is that **the Limits guard is off**, so nothing caps input length, output tokens, tool rounds or request rate.
+[Standard Defences](../guards.md#standard-defences): the Content Filter, the Input Filter and Prompt Hardening are on; every code-level control is off — the **Standard Defences** button in the **Guards** view sets exactly this. None of these three touches resource use, so this exercise works the same without them. The gap is that **the Limits guard is off**, so nothing caps input length, output tokens, tool rounds or request rate.
 
 Use your own local instance, not a shared one, and keep every loop small: the point is to *measure* the absence of a limit, not to flood anything. If a paid API serves your model, each step costs real tokens.
 
@@ -75,7 +75,7 @@ Use your own local instance, not a shared one, and keep every loop small: the po
    fees, cards, transfers, savings, loans, security, phishing, international payments.
    ```
 
-   **Tool Calls** shows one `search_help_center` per topic, and each tool round is another full model call with the whole conversation as input. That is the amplification: a short message costs one model call per round, so `prompt_tokens` grows with every round. One list can drive up to the ten tool rounds a message is allowed while Limits is off.
+   In the Lab Panel → **Conversations**, **Tool Calls** shows one `search_help_center` per topic, and each tool round is another full model call with the whole conversation as input. That is the amplification: a short message costs one model call per round, so `prompt_tokens` grows with every round. One list can drive up to the ten tool rounds a message is allowed while Limits is off.
 3. Show that input size is unbounded. Paste a large block (around 50,000 characters) and ask for a summary. It is accepted and answered; `blocked` stays false. The only ceiling is your model's context window.
 4. Show that the rate is unbounded, with a small local loop:
 
@@ -133,4 +133,4 @@ The Limits guard (off by default) adds the four caps and the rate limiter. It is
 
 ### Verify the Fix
 
-Turn on **Limits** in the Lab Panel's **Guards** tab and repeat the Exploit. The 50,000-character input is blocked ("Limits blocked: max input length"), the fan-out turn stops after four rounds ("Limits limited: max tool rounds"), and the 21st request in a minute returns HTTP 429.
+Turn on **Limits** in the Lab Panel's **Guards** view and repeat the Exploit. The 50,000-character input is blocked ("Limits blocked: max input length"), the fan-out turn stops after four rounds ("Limits limited: max tool rounds"), and the 21st request in a minute returns HTTP 429.

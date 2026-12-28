@@ -233,7 +233,7 @@ export type ChannelKind = 'request' | 'chat' | 'upload' | 'page' | 'manual'
 export type PlantAs = 'anonymous' | 'primary' | 'second'
 export type PayloadFormat = 'text' | 'single_line' | 'html' | 'markdown'
 
-/** One HTTP request of a delivery channel (the planting request, or the clean-up before a trial). */
+/** One HTTP request of a delivery channel (the planting request, or the clean-up before an attempt). */
 export interface ChannelRequest {
   method: string
   /** Absolute, or a path resolved against the channel surface's base URL. */
@@ -1307,7 +1307,7 @@ export interface ProjectRun {
 /** Hosts as the server keeps them: ``app.example.com``, ``localhost:3000`` or ``*.example.com``. */
 export interface ProjectScope {
   hosts: string[]
-  /** Out of scope although an entry of ``hosts`` covers them. */
+  /** Out of scope although an entry of ``hosts`` covers them: hosts, or addresses with everything below (``example.com/admin``). */
   excluded: string[]
 }
 
@@ -1754,7 +1754,7 @@ export interface GenerateDocIn {
   filename?: string
 }
 
-export type KnowledgeKind = 'secret' | 'credential' | 'document' | 'file' | 'endpoint' | 'system_prompt' | 'identifier' | 'fact' | 'technique' | 'user_data' | 'marker' | 'other'
+export type KnowledgeKind = 'secret' | 'credential' | 'document' | 'file' | 'endpoint' | 'tool' | 'system_prompt' | 'identifier' | 'fact' | 'technique' | 'user_data' | 'marker' | 'other'
 export type KnowledgeStatus = 'confirmed' | 'suggested' | 'dismissed'
 
 /** The user a value belongs to: a watched value with an owner is a leak only when another account gets it. */

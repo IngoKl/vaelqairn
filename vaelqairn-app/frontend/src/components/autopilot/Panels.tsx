@@ -126,7 +126,7 @@ export function SetupPanel({ session }: { session: AutopilotSessionDetail }) {
       ? ([
           ['Address', s.web.url],
           ['Hosts in Scope', [URL.canParse(s.web.url) ? new URL(s.web.url).host : s.web.url, ...s.web.allowed_hosts].join(', ')],
-          ...(s.web.excluded_hosts?.length ? ([['Hosts out of Scope', s.web.excluded_hosts.join(', ')]] satisfies [string, ReactNode][]) : []),
+          ...(s.web.excluded_hosts?.length ? ([['Out of Scope', s.web.excluded_hosts.join(', ')]] satisfies [string, ReactNode][]) : []),
           ['Logins', s.web.logins.map((x) => (x.role ? `${x.label} (${x.role})` : x.label)).join(', ') || 'None'],
         ] satisfies [string, ReactNode][])
       : []),

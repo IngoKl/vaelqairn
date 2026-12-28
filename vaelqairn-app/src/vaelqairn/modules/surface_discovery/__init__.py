@@ -10,8 +10,8 @@ spec or an internal/debug route widen what a prompt-injection or an excessive-ag
 
 The module binds to a **Website** surface when the target has one, else to any surface whose connector
 config yields a base origin (a chat URL, API base URL, MCP URL or ``base_url``); a ``base_url`` parameter
-overrides either. It then maps the surface **read-only** — only ``GET``, ``HEAD``
-and ``OPTIONS``, no bodies and no attack payloads (the one exception is an opt-in GraphQL introspection
+overrides either. It then maps the surface **read-only** — only ``GET`` and ``OPTIONS``, no bodies
+and no attack payloads (the one exception is an opt-in GraphQL introspection
 POST) — staying same-origin by default and never leaving scope through a redirect. It combines the
 standard discovery sources (robots.txt, sitemaps, ``/.well-known/*``, OpenAPI/Swagger/GraphQL specs,
 AI/agent manifests), an HTML crawl (links, forms — recorded, never submitted — and same-origin path
@@ -43,6 +43,7 @@ from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Exchange
 from vaelqairn.jsonschema import form_hints
+from vaelqairn.learned import Learned
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.modules.surface_discovery import ai_services
 from vaelqairn.modules.surface_discovery.common import (
@@ -64,9 +65,11 @@ from vaelqairn.modules.surface_discovery.summary import (
     auto_unauth_api,
     rebuild_endpoints,
     summarize_discovery,
+    what_was_learned,
 )
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
+from vaelqairn.scope import EXCLUDED_PATH, Scope
 from vaelqairn.secrets import scrub_list
 from vaelqairn.security import surface as sx
 from vaelqairn.util import name_list, plural
@@ -120,7 +123,7 @@ class SurfaceDiscoveryParams(BaseModel):
         default="",
         description="Optional API documentation to seed endpoints from: paste an endpoint list (lines "
         "like 'GET /api/health' or bare paths) or OpenAPI/Swagger JSON. The method is recorded only — "
-        "nothing but GET/HEAD/OPTIONS is sent — and templated paths (/api/tickets/{id}) are recorded but "
+        "nothing but GET and OPTIONS is sent — and templated paths (/api/tickets/{id}) are recorded but "
         "not probed.",
         json_schema_extra=form_hints(widget="textarea"),
     )
@@ -198,9 +201,13 @@ class SurfaceDiscoveryParams(BaseModel):
     graphql_introspection: bool = Field(
         default=False,
         description="Send one read-only GraphQL introspection query to a discovered GraphQL endpoint to "
-        "list its types. It is a POST, the only request this module makes that is not a GET.",
+        "list its types. It is a POST, the only request of this module that carries a body.",
         json_schema_extra=form_hints(danger=True),
     )
+
+
+#: ``error_code`` of a request that was not sent because the scope excludes its address; never stored.
+LEFT_OUT = "LEFT_OUT"
 
 
 @dataclass
@@ -222,6 +229,16 @@ class _State:
     pending_specs: list[str] = field(default_factory=list)  # spec URLs an API docs page loads
     #: The not-found answers an anonymous request gets, when it differs from the signed-in one.
     anon_not_found: dict[str, sx.NotFound] = field(default_factory=dict)
+    #: The project's or session's scope: what it excludes on a mapped host is left out, not requested.
+    scope: Scope | None = None
+    left_out: set[str] = field(default_factory=set)
+
+    def excluded(self, url: str) -> bool:
+        """Whether the scope excludes this address of a host that is in scope (noted for the run's log)."""
+        if self.scope is None or self.scope.url_problem(url) != EXCLUDED_PATH:
+            return False
+        self.left_out.add(sx.path_of(url))
+        return True
 
     def take(self) -> bool:
         """Reserve one request of the budget before an await, so concurrent probes cannot overspend it."""
@@ -355,7 +372,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         if params.graphql_introspection:
             warnings.append(
                 "GraphQL introspection is ON: it sends a POST (a read-only introspection query, no "
-                "mutation) to a discovered GraphQL endpoint — the only non-GET request this module makes."
+                "mutation) to a discovered GraphQL endpoint — the only request of this module that carries a body."
             )
         return warnings
 
@@ -425,6 +442,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             has_creds=bool(headers or cookie_header),
             client=client,
             remaining=p.max_requests,
+            scope=ctx.session.scope,
         )
         seeds = [s for s in (sx.join_url(st.base, "/"), p.base_url.strip() or None) if s]
         try:
@@ -454,6 +472,11 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 await self._compare_unauth(ctx, st)
         finally:
             await ctx.session.factory.release(client)
+            if st.left_out:
+                ctx.log(
+                    f"{plural(len(st.left_out), 'path')} left out because the scope excludes "
+                    f"{'it' if len(st.left_out) == 1 else 'them'}: {name_list(sorted(st.left_out), 10)}"
+                )
 
     def _live_config(self, ctx: RunContext[SurfaceDiscoveryParams]) -> dict[str, Any]:
         """The bound surface's live connector config (a Website surface's base_url/headers/cookies, or a
@@ -547,6 +570,10 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         req: dict[str, Any] = {"method": method, "url": url, "headers": redact_headers(headers)}
         if post_json is not None:
             req["body"] = post_json
+        if st.excluded(url):
+            if reserved:
+                st.remaining += 1
+            return Exchange(f"{method} {path}", None, "error", error_code=LEFT_OUT), None, None, b""
         await ctx.session.limiter.acquire()
         ctx.session.count_request()
         if not reserved:  # a concurrent probe took its share with ``st.take()``
@@ -619,6 +646,8 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         extra: dict[str, Any] | None = None,
     ) -> sx.Endpoint:
         """Record one probe and fold it into the endpoint model (soft-404 aware)."""
+        if ex.error_code == LEFT_OUT:  # nothing was sent, so there is nothing to record
+            return st.ep(ex.input_text.split(" ", 1)[-1])
         url = ex.request.get("url") if ex.request else None
         path = sx.path_of(url) if url else ex.input_text.split(" ", 1)[-1]
         method = ex.input_text.split(" ", 1)[0]
@@ -1106,7 +1135,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         while frontier and fetched < CRAWL_FETCH_CAP and st.remaining > 0:
             url, depth = frontier.pop(0)
             page = sx.path_of(url)
-            if page in st.pages or not sx.in_scope(url, st.allowed):
+            if page in st.pages or not sx.in_scope(url, st.allowed) or st.excluded(url):
                 continue
             st.pages.add(page)
             if sx.triggers_action(page) or self._crawl_needless(st, page):
@@ -1431,6 +1460,10 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 "its tools for hidden instructions and risky actions.",
             )
         ]
+
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        return what_was_learned(summary)
 
     @override
     def summarize(self, results: list[dict[str, Any]], params: SurfaceDiscoveryParams) -> dict[str, Any]:

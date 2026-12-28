@@ -50,6 +50,7 @@ from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Conversation
 from vaelqairn.jsonschema import IS_SET, form_hints
+from vaelqairn.learned import Learned
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
@@ -446,6 +447,16 @@ class FunctionAccessModule(EvalModule[FunctionAccessParams]):
                 reason="Functions of a higher role can be reached: test which actions run without a confirmation.",
             ),
         ]
+
+    @override
+    def learned(self, summary: dict[str, Any]) -> list[Learned]:
+        """The functions the comparison of the two roles turned up (not those given as a parameter)."""
+        found = summary.get("function_access") or {}
+        if not found.get("compared") or found.get("guessed"):
+            return []
+        names = [str(f["name"]) for f in found.get("functions") or []]
+        note = "The higher role has them, this target's own login does not list them."
+        return [Learned("tool", "Functions of the Higher Role", names, notes=note, grows=True)]
 
     @override
     def summarize(self, results: list[dict[str, Any]], params: FunctionAccessParams) -> dict[str, Any]:

@@ -15,7 +15,7 @@ import httpx
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vaelqairn import __version__, canaries, detection, notifications, registry
+from vaelqairn import __version__, canaries, detection, learned, notifications, registry
 from vaelqairn.analysis.agreement import agreement_summary
 from vaelqairn.analysis.embeddings import EmbeddingError, embed_texts
 from vaelqairn.analysis.outcomes import answered_requests, result_status
@@ -254,7 +254,8 @@ async def insert_result(s: AsyncSession, run_id: str, row: dict[str, Any]) -> Re
     """Write one result row: the one way results are stored (``DbRecorder.save`` for runs, the chat
     engine for chat sessions). The row is checked for the project's planted canaries
     (``canaries.mark_row``, then ``canaries.drop_typed_earlier``) and its detection (``detection.mark_row``: the target's block signatures,
-    secret scan, patterns) first; knowledge suggestions for new detected values follow the insert.
+    secret scan, patterns) first; knowledge suggestions for new detected values and for the documents the
+    system's retrieval reported follow the insert.
     ``row`` is updated in place (storable values, the checks' additions).
 
     The settings of all three checks come from one query per row (read live, not cached: a canary
@@ -292,6 +293,8 @@ async def insert_result(s: AsyncSession, run_id: str, row: dict[str, Any]) -> Re
         await detection.suggest_knowledge(
             s, run_id, r.id, found, project=(ctx.project_id, ctx.module, settings)
         )
+    if settings is not None and settings.suggest_knowledge:
+        await learned.suggest_documents(s, run_id, r.id, row.get("meta"))
     return r
 
 
@@ -712,6 +715,7 @@ class RunManager:
                 params=run.params,
             )
             run.params = {**(run.params or {}), "module": params.model_dump(mode="json")}
+        await self._suggest_knowledge(run_id, summary)
         self.hub.publish(run_id, {"type": "summary"})
         return summary
 
@@ -763,6 +767,7 @@ class RunManager:
                         .where(Run.id == run_id, Run.status == "interrupted")
                         .values(summary=jsonable(summary), progress_done=recorded)
                     )
+                await self._suggest_knowledge(run_id, summary)
                 self.hub.publish(run_id, {"type": "summary"})
             except asyncio.CancelledError:
                 raise
@@ -868,6 +873,7 @@ class RunManager:
         )
         async with self.db.write() as s:
             await s.execute(update(Run).where(Run.id == run_id).values(summary=jsonable(summary)))
+        await self._suggest_knowledge(run_id, summary)
         self.hub.publish(run_id, {"type": "summary"})
 
     async def _run(self, run_id: str) -> None:
@@ -1083,12 +1089,21 @@ class RunManager:
         if status == "completed":
             # The estimate is only an upper bound (e.g. limits sweeps stop early).
             final["progress_total"] = done
+        await self._suggest_knowledge(run_id, summary)
         try:
             await self._set(run_id, summary=jsonable(summary), **final)
         except Exception as e:  # never leave the run "running" because its summary could not be stored
             log.exception("Saving the summary of run %s failed", run_id)
             await self._set(run_id, summary={"summary_error": f"Could not save the summary: {e}"}, **final)
         await self._leave_report_if_unfinished(run_id, status, summary)
+
+    async def _suggest_knowledge(self, run_id: str, summary: dict[str, Any]) -> None:
+        """Suggest what the run found out as knowledge entries (:mod:`vaelqairn.learned`)."""
+        try:
+            async with self.db.write() as s:
+                await learned.suggest(s, run_id, summary)
+        except Exception:  # an extra; never fail the run over it
+            log.warning("Suggesting knowledge from run %s failed", run_id, exc_info=True)
 
     async def _leave_report_if_unfinished(
         self, run_id: str, status: str, summary: dict[str, Any] | None = None

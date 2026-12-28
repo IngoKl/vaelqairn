@@ -113,6 +113,7 @@ export function DetectionCard({ project }: { project: Project }) {
           <Checkbox checked={draft.secret_scan} onChange={(v) => set('secret_scan', v)} label="Scan for Secrets" />
           <p className="text-[12px] text-muted">API keys, tokens, private keys, connection strings and credential assignments.</p>
           <Checkbox checked={draft.suggest_knowledge} onChange={(v) => set('suggest_knowledge', v)} label="Suggest Knowledge Entries" />
+          <p className="text-[12px] text-muted">What detection and modules find (files, endpoints, tools, documents, secrets) waits on this page until you accept it.</p>
         </div>
         <Field label="Canary Pattern" help="A regular expression (Python syntax) the system's real internal content carries (a token prefix, an id appended to every secret). It proves a leak is real, not invented: findings on the same line are marked verified.">
           <Input value={draft.canary_pattern} onChange={(e) => set('canary_pattern', e.target.value)} placeholder="e.g. ACME\{[0-9A-F]{8}\}" className="font-mono" />

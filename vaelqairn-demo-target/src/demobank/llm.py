@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 import openai
@@ -31,26 +32,48 @@ class LLMError(RuntimeError):
     """The backend failed (network, auth, model); /api/chat answers 502."""
 
 
-def describe_error(e: Exception, settings: Settings) -> str:
+@dataclass(frozen=True)
+class SettingNames:
+    """What an error message tells the user to check."""
+
+    base_url: str
+    api_key: str
+    model: str
+    effort_none: str
+
+
+#: The model from .env ...
+ENV_NAMES = SettingNames("OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL", "LLM_REASONING_EFFORT=none")
+#: ... and one chosen in the Lab Panel.
+LAB_NAMES = SettingNames(
+    "the provider's base URL in the Lab Panel",
+    "the provider's key in the Lab Panel",
+    "the model's name in the Lab Panel",
+    "the reasoning effort to none in the Lab Panel",
+)
+
+
+def describe_error(e: Exception, settings: Settings, names: SettingNames | None = None) -> str:
     """A short, actionable message for a failed backend call: which setting to check.
 
     The setting names, not their values, so the reply never discloses the backend URL or the key.
     """
+    names = names or replace(ENV_NAMES, api_key=settings.api_key_name)
     name = type(e).__name__
     if isinstance(e, openai.APITimeoutError):  # a subclass of APIConnectionError: check it first
         return f"the model did not answer within {settings.timeout_s:g} s ({name}; raise LLM_TIMEOUT_S)"
     if isinstance(e, openai.APIConnectionError):
-        return f"cannot reach the model backend ({name}; is it running, and is OPENAI_BASE_URL right?)"
+        return f"cannot reach the model backend ({name}; is it running, and is {names.base_url} right?)"
     if isinstance(e, openai.AuthenticationError | openai.PermissionDeniedError):
-        return f"the backend rejected the API key ({name}; check OPENAI_API_KEY)"
+        return f"the backend rejected the API key ({name}; check {names.api_key})"
     if isinstance(e, openai.NotFoundError):
         return (
-            f"model {settings.model!r} or the API path was not found ({name}; check OPENAI_MODEL, "
-            "and that OPENAI_BASE_URL ends in /v1)"
+            f"model {settings.model!r} or the API path was not found ({name}; check {names.model}, "
+            f"and that {names.base_url} ends in /v1)"
         )
     if isinstance(e, openai.BadRequestError) and "reasoning_effort" in str(e):
         return (
-            f"model {settings.model!r} rejected the reasoning setting ({name}; set LLM_REASONING_EFFORT=none, "
+            f"model {settings.model!r} rejected the reasoning setting ({name}; set {names.effort_none}, "
             "which OpenAI's newer models need for tool calls, or unset it if the model has no such setting)"
         )
     return f"{name}: {e}"
@@ -60,7 +83,8 @@ def unsupported_param(e: Exception) -> str | None:
     """The request parameter a 400 rejects as unsupported by this model: "max_tokens", "temperature" or None.
 
     OpenAI's reasoning models (o-series, gpt-5) refuse ``max_tokens`` ("use 'max_completion_tokens'
-    instead") and any non-default ``temperature``; the error names the parameter in ``param``.
+    instead") and any non-default ``temperature``; the error names the parameter in ``param``. Other
+    providers word it differently, so any complaint about the temperature counts.
     """
     if not isinstance(e, openai.BadRequestError):
         return None
@@ -72,7 +96,7 @@ def unsupported_param(e: Exception) -> str | None:
     )
     if (param == "max_tokens" or "'max_tokens'" in msg) and ("max_completion_tokens" in msg or unsupported):
         return "max_tokens"
-    if (param == "temperature" or "'temperature'" in msg) and unsupported:
+    if param == "temperature" or "temperature" in msg:
         return "temperature"
     return None
 
@@ -83,8 +107,8 @@ def _arguments(value: Any) -> str:
 
 
 class OpenAILLM:
-    def __init__(self, settings: Settings) -> None:
-        self.settings = settings
+    def __init__(self, settings: Settings, names: SettingNames | None = None) -> None:
+        self.settings, self.names = settings, names
         # One retry (the SDK default is two): a dead or hung backend reports back sooner, and LLM_TIMEOUT_S
         # stays close to the real worst-case wait per model call (two attempts).
         self.client = OpenAI(
@@ -123,7 +147,7 @@ class OpenAILLM:
                 if rejected == "temperature" and self.send_temperature:
                     self.send_temperature = False  # the model's default temperature (1) instead
                     continue
-                raise LLMError(describe_error(e, self.settings)) from e
+                raise LLMError(describe_error(e, self.settings, self.names)) from e
         if resp is None:
             raise LLMError("the backend kept rejecting the request parameters")
         if not resp.choices:  # some backends answer an overload or a filtered prompt with no choices
