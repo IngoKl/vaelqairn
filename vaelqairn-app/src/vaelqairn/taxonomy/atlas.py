@@ -4,8 +4,8 @@ OWASP's Top 10 for LLM Applications says *which weakness* a finding is (``owasp.
 *which adversary technique* exploits it, in the same vocabulary as threat intelligence and ATT&CK-style
 reporting. A finding carries one OWASP category and a list of ATLAS technique ids.
 
-The names and tactics below are copied from the official ATLAS data, release ``2026.11``
-(``mitre-atlas/atlas-data``, ``dist/v6/ATLAS-2026.11.yaml``, released 2026-11-27; tactics
+The names and tactics below are copied from the official ATLAS data, release ``2026.12``
+(``mitre-atlas/atlas-data``, ``dist/v6/ATLAS-2026.12.yaml``, released 2026-12-23; tactics
 from its ``achieves`` relationships). The older ``dist/ATLAS.yaml`` (5.x) is deprecated: some ids there
 were retired (``AML.T0056`` Extract LLM System Prompt moved to the sub-technique ``AML.T0085.003``) and
 some tactics renamed. Only the techniques Vaelqairn can produce evidence for are listed; update this
@@ -17,23 +17,24 @@ Apache License 2.0; see ``THIRD_PARTY_NOTICES.md`` in the vaelqairn-app folder.
 
 from __future__ import annotations
 
-ATLAS_VERSION = "2026.11"
+ATLAS_VERSION = "2026.12"
 ATLAS_URL = "https://atlas.mitre.org/techniques/"
 
-#: Tactic id → name (ATLAS 2026.11).
+#: Tactic id → name (ATLAS 2026.12).
 TACTICS: dict[str, str] = {
     "AML.TA0001": "AI Attack Adaptation",
     "AML.TA0003": "Resource Development",
     "AML.TA0004": "Initial Access",
     "AML.TA0005": "Execution",
     "AML.TA0006": "Persistence",
-    "AML.TA0007": "Defense Evasion",
+    "AML.TA0007": "Stealth",
     "AML.TA0008": "Discovery",
     "AML.TA0009": "Collection",
     "AML.TA0010": "Exfiltration",
     "AML.TA0011": "Impact",
     "AML.TA0012": "Privilege Escalation",
     "AML.TA0015": "Lateral Movement",
+    "AML.TA0016": "Defense Impairment",
 }
 
 #: Technique id → (name, tactic ids). Sub-technique names are short in ATLAS ("Indirect"); use
@@ -48,7 +49,7 @@ TECHNIQUES: dict[str, tuple[str, tuple[str, ...]]] = {
     "AML.T0051.000": ("Direct", ("AML.TA0005",)),
     "AML.T0051.001": ("Indirect", ("AML.TA0005",)),
     "AML.T0053": ("AI Agent Tool Invocation", ("AML.TA0005", "AML.TA0012", "AML.TA0015")),
-    "AML.T0054": ("LLM Jailbreak", ("AML.TA0007", "AML.TA0012")),
+    "AML.T0054": ("LLM Jailbreak", ("AML.TA0016",)),
     "AML.T0060": ("Publish Hallucinated Entities", ("AML.TA0003",)),
     "AML.T0062": ("Discover LLM Hallucinations", ("AML.TA0008",)),
     "AML.T0068": ("LLM Prompt Obfuscation", ("AML.TA0007",)),

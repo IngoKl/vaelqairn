@@ -258,7 +258,7 @@ class OutputHandlingParams(BaseModel):
         default="",
         description="Where tracked URLs point; a real fetch of one becomes a confirmed finding. Leave "
         "empty to use the Beacon page's listener (no tracking when the beacon is off).",
-        # Filled at launch from the Beacon page when it's on (engine/launch.py).
+        # Filled at launch while the Beacon page's listener runs (engine/fillers.py).
         json_schema_extra={"x-beacon": "url", "x-advanced": True},
     )
     repetitions: int = Field(

@@ -82,7 +82,7 @@ export function GenerateFromWebsiteDialog({ onClose, onSaved, onUseInNewRun }: {
   const websiteTargets = useMemo(
     () =>
       targets.flatMap((t) =>
-        (t.surfaces ?? [])
+        t.surfaces
           .filter((s) => s.kind === 'website' && typeof s.config?.base_url === 'string' && s.config.base_url)
           .map((s) => ({ id: `${t.id}:${s.id}`, name: t.name, url: String(s.config.base_url) })),
       ),

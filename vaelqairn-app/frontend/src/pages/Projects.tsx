@@ -2,8 +2,8 @@ import { ArrowRight, Circle, CircleCheck, FolderKanban, ListChecks, MessageSquar
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useMeta, useProjects, usePromptSets, useTargets } from '../api/hooks'
-import type { Project, Severity, Target as TargetT } from '../api/types'
-import { SEVERITIES, SEVERITY_TONE, severityLabel } from '../components/findings'
+import type { Project, Target as TargetT } from '../api/types'
+import { SEVERITIES, SEVERITY_TONE, severityLabel } from '../lib/severity'
 import { Page } from '../components/Layout'
 import { PracticeTargets } from '../components/target/PracticeTargets'
 import { NewProjectDialog } from '../components/projects'
@@ -167,7 +167,7 @@ function ProjectCard({ project: p, targets, targetsLoaded }: { project: Project;
         </span>
         {severities.length > 0 && (
           <span className="flex flex-wrap gap-1">
-            {severities.map((s: Severity) => (
+            {severities.map((s) => (
               <Badge key={s} tone={SEVERITY_TONE[s]} title={plural(p.findings_by_severity[s] ?? 0, `${s} finding`)}>
                 {p.findings_by_severity[s]} {severityLabel(s)}
               </Badge>

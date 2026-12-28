@@ -4,21 +4,20 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypedDict
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from vaelqairn.importers.base import LIVE, Source
 from vaelqairn.importers.draft.assess import RequestSummary, assess, ws_kind
-from vaelqairn.importers.draft.configs import (
+from vaelqairn.importers.draft.configs import http_chat_draft, target_name
+from vaelqairn.importers.draft.headers import HeaderRow, header_rows
+from vaelqairn.importers.draft.model_apis import (
     anthropic_draft,
-    http_chat_draft,
     is_anthropic,
     is_responses,
     openai_draft,
     responses_draft,
-    target_name,
 )
-from vaelqairn.importers.draft.headers import HeaderRow, header_rows
 from vaelqairn.importers.draft.websocket import query_credential, ws_chat_draft
 from vaelqairn.importers.request import ImportRequest, TargetImportError, env_reference
 
@@ -66,24 +65,24 @@ def _with_word(text: str, m: re.Match[str]) -> str:
     return (word.group()[::-1] if word else "") + m.group()
 
 
+class DraftTarget(TypedDict):
+    """A target to review and save: ``POST /api/targets`` takes these fields."""
+
+    name: str
+    connector_type: str
+    config: dict[str, Any]
+    defaults: dict[str, Any]
+    notes: str
+
+
 @dataclass
 class ImportResult:
     requests: list[RequestSummary]
     selected: int | None
-    draft: dict[str, Any] | None
+    draft: DraftTarget | None
     headers: list[HeaderRow]
     warnings: list[str]
     analysis: dict[str, Any] = field(default_factory=dict)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "requests": [r.to_dict() for r in self.requests],
-            "selected": self.selected,
-            "draft": self.draft,
-            "headers": [h.to_dict() for h in self.headers],
-            "warnings": self.warnings,
-            "analysis": self.analysis,
-        }
 
 
 def analyze_requests(
@@ -224,7 +223,7 @@ def analyze_requests(
         "rate_unit": "second",
         "timeout_s": None,
     }
-    draft = {
+    draft: DraftTarget = {
         "name": name,
         "connector_type": connector_type,
         "config": config,

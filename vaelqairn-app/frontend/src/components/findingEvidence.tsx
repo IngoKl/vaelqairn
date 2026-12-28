@@ -28,7 +28,7 @@ export function AttachmentsSection({ finding }: { finding: Finding }) {
   const input = useRef<HTMLInputElement>(null)
   const section = useRef<HTMLElement>(null)
   const hint = useId()
-  const files = finding.attachments ?? []
+  const files = finding.attachments
   const id = finding.id
 
   const upload = useCallback(

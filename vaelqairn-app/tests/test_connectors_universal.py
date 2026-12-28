@@ -812,6 +812,16 @@ async def test_website_connection_test_does_not_download_the_page():
     }
 
 
+async def test_a_message_to_a_website_is_a_failed_request_not_a_block():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("something was sent")
+
+    s = chat({"base_url": "http://site"}, handler, Website)
+    ex = await s.new_conversation().send("Hello")
+    await s.aclose()
+    assert (ex.outcome, ex.error_code) == ("error", "NOT_A_CHAT")
+
+
 # --- MCP server -------------------------------------------------------------------------------------
 async def test_mcp_server_counts_every_page_of_a_listing():
     def handler(request: httpx.Request) -> httpx.Response:

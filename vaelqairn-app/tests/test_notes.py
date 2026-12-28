@@ -275,7 +275,8 @@ async def test_database_with_a_not_null_projects_notes_column_accepts_new_projec
 
 
 def test_report_note_text_sits_below_the_note_heading():
-    from vaelqairn.export.report import render_html, render_markdown
+    from vaelqairn.export.report.html_report import render_html
+    from vaelqairn.export.report.markdown_report import render_markdown
 
     note = {
         "title": "Odd reply",

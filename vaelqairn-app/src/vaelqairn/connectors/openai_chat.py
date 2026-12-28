@@ -75,12 +75,30 @@ REASONING_EFFORT_LABELS = {
 }
 
 
-#: Models that take function tools on Chat Completions only with ``reasoning_effort: none``.
-_TOOLS_NEED_NO_REASONING = re.compile(r"(?:^|/)gpt-(?:[6-9]|\d\d)(?:$|[-.:_])", re.IGNORECASE)
-_TOOLS_HINT = (
-    "This model takes function tools on Chat Completions only with Reasoning Effort None: set it, or use "
-    "the OpenAI Responses API connector."
+#: Which Reasoning Effort goes with function tools on Chat Completions (``None``: not sent; an empty set: none does,
+#: only the Responses API takes them). The first row that names the model counts; one that no row names takes them with
+#: any. From OpenAI's pages on the models and on migrating to the Responses API, and Azure's on reasoning models.
+_TOOL_EFFORTS: tuple[tuple[re.Pattern[str], frozenset[str | None]], ...] = (
+    (re.compile(r"(?:^|/)gpt-5\.[4-9](?:$|[-:_])", re.IGNORECASE), frozenset({None, "none"})),
+    (re.compile(r"(?:^|/)gpt-6-(?:sol|luna)(?:$|[-:_])", re.IGNORECASE), frozenset({"none"})),
+    (re.compile(r"(?:^|/)gpt-(?:[6-9]|\d\d)(?:$|[-.:_])", re.IGNORECASE), frozenset()),
 )
+
+
+def _tools_hint(model: str, effort: str | None) -> str:
+    """What to change so that ``model`` takes function tools on Chat Completions; empty when nothing is known to stand
+    in the way."""
+    takes = next((efforts for pattern, efforts in _TOOL_EFFORTS if pattern.search(model.strip())), None)
+    if takes is None or effort in takes:
+        return ""
+    if not takes:
+        return (
+            f"{model} takes function tools only on the Responses API: use the OpenAI Responses API connector."
+        )
+    return (
+        f"{model} takes function tools on Chat Completions only with Reasoning Effort "
+        f"{'None or empty' if None in takes else 'None'}: use the OpenAI Responses API connector, or change the effort."
+    )
 
 
 class OpenAIChatConfig(BaseModel):
@@ -487,8 +505,11 @@ class OpenAIChat(ModelApi[OpenAIChatConfig]):
                         err.args = (err.message,)
                     if resp.status_code == 400 and body.get("tools") and "reasoning_effort" in err.message:
                         # The tools and the effort don't go together: a broken request, not a refusal.
+                        hint = _tools_hint(self.config.model, self.config.reasoning_effort) or (
+                            "To test function tools with this model, use the OpenAI Responses API connector."
+                        )
                         err = error_from_response(
-                            resp, request=req, message=f"{err.message} ({_TOOLS_HINT})", error_code=code
+                            resp, request=req, message=f"{err.message} ({hint})", error_code=code
                         )
                         err.outcome = "error"
                     raise _request_error(err)
@@ -623,13 +644,8 @@ class OpenAIChat(ModelApi[OpenAIChatConfig]):
     def config_warnings(self) -> list[str]:
         c = self.config
         tools = []
-        if (
-            c.tools
-            and c.reasoning_effort != "none"
-            and self._takes_completion_tokens()
-            and _TOOLS_NEED_NO_REASONING.search(c.model)
-        ):
-            tools = [_TOOLS_HINT]
+        if c.tools and self._takes_completion_tokens() and (hint := _tools_hint(c.model, c.reasoning_effort)):
+            tools = [hint]
         if c.reasoning_effort == "none" or not is_reasoning_model(c.model):
             return tools
         sampling = [

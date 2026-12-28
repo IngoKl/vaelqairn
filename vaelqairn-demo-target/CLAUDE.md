@@ -23,17 +23,23 @@ uv run pyright                    # type check
 
 ```text
 src/demobank/
-  app.py         routes: website (/, /help), online banking (/app), chat API (/api/chat), banking API
-                 (/api/banking/*), documents (/api/documents*), partner MCP (/partner/mcp),
-                 agent directory (/api/agents*), the attacker's side (/lab/pages/*, /lab/collect,
-                 /lab/rogue-agent), /internal/config
+  app.py         the app: checks on every request, login, /api/config, chat API (/api/chat),
+                 /internal/config; includes the routers of pages, bank_api, lab and attacker
+  pages.py       routes of the public site: website (/, /help), online banking (/app), the discovery files
+  bank_api.py    the bank's regular API: /api/banking/*, /api/transfers/*, /api/documents*,
+                 /api/inbox/external, /api/agents*, /api/conversations/*
+  attacker.py    the attacker's servers: partner MCP (/partner/mcp), /lab/pages/*, /lab/collect,
+                 /lab/rogue-agent
   lab.py         the Lab Panel: its page /lab-panel and every /api/lab/* route
   activity.py    what the Lab Panel records, in memory: requests (ASGI middleware), chat turns, the
                  requests to the model (TracedLLM); joins them with the stored conversations, and saves
                  what solved a vulnerability (`progress.interaction`)
   filters.py     the custom filters added in the Lab Panel: storage and checks (applied in guards.py)
-  models.py      providers (.env and registered ones), the model in use, the rules for API keys
-  providers.py   known providers: addresses, key variables (named as in Vaelqairn's .env)
+  models.py      providers (.env and registered ones), the model in use, the rules for API keys;
+                 `problem()` is the check `serve` runs at start
+  providers.py   the table of known providers: address, model, key variable (named as in Vaelqairn's .env),
+                 hosts a key may go to
+  fetch.py       read_capped: a response from a server somebody else chose, up to a size limit
   agent.py       the chat pipeline: limits → content filter → input filter → context (RAG, memory,
                  history) → MCP connect → tool loop → output guards
   tools.py       the assistant's tools, vulnerable and guarded branches side by side (incl. document tools)

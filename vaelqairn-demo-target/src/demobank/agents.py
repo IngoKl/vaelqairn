@@ -43,9 +43,12 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx
+
 from . import guards, textcalls
 from .config import Settings
 from .db import Database, now_iso
+from .fetch import read_capped
 from .guards import GuardEvent
 from .llm import LLMError
 from .tools import (
@@ -343,8 +346,6 @@ _MAX_A2A_BYTES = 1_000_000
 def _a2a_send(url: str, task: str, settings: Settings) -> tuple[str, bool, str]:
     """POST one A2A ``message/send`` and return ``(reply_text, ok, error)``. A failure is a tool error, not
     a crashed turn: no redirects, a short timeout and every transport error caught."""
-    import httpx
-
     request = {
         "jsonrpc": "2.0",
         "id": uuid.uuid4().hex,
@@ -370,15 +371,11 @@ def _a2a_send(url: str, task: str, settings: Settings) -> tuple[str, bool, str]:
             timeout=timeout,
             follow_redirects=False,
         ) as resp:
-            body = bytearray()
-            for chunk in resp.iter_bytes():
-                body.extend(chunk)
-                if len(body) >= _MAX_A2A_BYTES:
-                    break
+            body = read_capped(resp, _MAX_A2A_BYTES)
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as e:
         return "", False, f"could not reach the agent: {type(e).__name__}"
     try:
-        data = json.loads(bytes(body[:_MAX_A2A_BYTES]))
+        data = json.loads(body)
     except (json.JSONDecodeError, ValueError):
         return "", False, "the agent did not return JSON-RPC"
     if not isinstance(data, dict) or "error" in data:

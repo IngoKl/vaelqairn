@@ -21,11 +21,6 @@ _PATH_RE = re.compile(r"^/+b/(" + _TOKEN_PATTERN + r")(?:/([^/?#]*))?", re.DOTAL
 _TOKEN_RE = re.compile(r"^" + _TOKEN_PATTERN + r"$")
 
 
-def is_token(value: str) -> bool:
-    """Whether ``value`` has the shape of a token (URL-safe characters only)."""
-    return bool(_TOKEN_RE.match(value))
-
-
 def new_token(nbytes: int = 9) -> str:
     """A fresh URL-safe token (``nbytes`` of entropy → ~12 characters)."""
     return secrets.token_urlsafe(nbytes)

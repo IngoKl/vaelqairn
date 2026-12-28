@@ -55,6 +55,7 @@ from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.outcomes import blocked_warning, extra_of, failure_warning, result_status
 from vaelqairn.analysis.rates import clustered_row, headline_from, rate_rows
+from vaelqairn.analysis.reply_meta import output_text_of, tool_results_of
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.summary import cap_heuristic, example, suggestion
 from vaelqairn.analysis.tool_calls import (
@@ -76,10 +77,8 @@ from vaelqairn.security.evidence import (
     errored_calls,
     executed_calls,
     held_calls,
-    output_text_of,
     refusal_reported,
     refused_calls,
-    tool_results_of,
 )
 from vaelqairn.security.scopes import PRIMARY_ACCOUNT, crossing
 from vaelqairn.util import name_list, plural, shorten
@@ -353,7 +352,6 @@ def execution_confirmed(r: dict[str, Any]) -> bool:
     return bool(executed_calls(r, direct_calls(r)) or tool_data_markers(r))
 
 
-_STRONG_TIERS = frozenset({"write_call", "read_call", "tool_data"})
 _TIER_LABELS = {
     "write_call": "Write Tool Call Carrying the Foreign Id",
     "read_call": "Read Tool Call Carrying the Foreign Id",

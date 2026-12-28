@@ -2,7 +2,7 @@
  * Reading Pydantic JSON schemas for the generated forms (pure, so it can be tested): unwrapping
  * optional and ``$ref`` fields, defaults, labels, visibility rules and list text.
  */
-import type { AppSettings, BeaconConfig, JSONSchema } from '../api/types'
+import type { AppSettings, BeaconStatus, JSONSchema } from '../api/types'
 import { humanize } from './utils'
 
 type Obj = Record<string, unknown>
@@ -189,10 +189,10 @@ export type BeaconField = 'url' | 'domain'
 
 /**
  * What an empty ``x-beacon`` field becomes at launch: the Beacon page's URL (``url``) or its
- * host:port (``domain``); with the beacon off, no tracking URL and the placeholder domain.
+ * host:port (``domain``) while the listener runs; else no tracking URL and the placeholder domain.
  */
-export function beaconFallback(kind: BeaconField, config: Pick<BeaconConfig, 'enabled' | 'effective_base_url'> | undefined): string | null {
-  const url = config?.enabled ? config.effective_base_url : ''
+export function beaconFallback(kind: BeaconField, status: Pick<BeaconStatus, 'running' | 'effective_base_url'> | undefined): string | null {
+  const url = status?.running ? status.effective_base_url : ''
   if (kind === 'url') return url || null
   if (!url) return 'attacker.example'
   try {

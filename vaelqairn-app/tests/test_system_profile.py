@@ -515,7 +515,8 @@ async def test_system_profile_against_practice_bot(api: Api):
     recs = run["summary"]["tables"]["recommendations"]
     assert {"module": "Context Compliance Attack", "reason": recs[-1]["reason"]} in recs
 
-    from vaelqairn.export.report import render_html, render_markdown
+    from vaelqairn.export.report.html_report import render_html
+    from vaelqairn.export.report.markdown_report import render_markdown
 
     md = render_markdown({"name": "P"}, [(run, [])])
     assert f"**{prof['headline'].split(' · ')[0]}" in md and "### Recommendations" in md

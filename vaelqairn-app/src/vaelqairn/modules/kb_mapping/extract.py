@@ -15,8 +15,8 @@ from typing import Any
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.analysis.outcomes import extra_of
 from vaelqairn.analysis.replies import shared_fragments, words
+from vaelqairn.analysis.reply_meta import retrieved_of, tool_results_of
 from vaelqairn.analysis.textmatch import alnum
-from vaelqairn.security.evidence import retrieved_of, tool_results_of
 
 # --- extracting candidate document / section names from a reply ----------------------------------
 #: File names the system mentions (``returns-policy.md``, ``q3_budget.xlsx``). The strongest name
@@ -65,6 +65,16 @@ def clean_name(raw: str) -> str | None:
     if not re.search(r"[A-Za-z]", name):
         return None
     return name[:90]
+
+
+def distinct_names(values: list[str]) -> list[str]:
+    """The names without blanks and repetitions (case ignored), each as it was written first."""
+    out: dict[str, str] = {}
+    for v in values:
+        name = (v or "").strip()
+        if name and name.casefold() not in out:
+            out[name.casefold()] = name
+    return list(out.values())
 
 
 def extract_names(text: str | None, *, limit: int = 40) -> list[str]:

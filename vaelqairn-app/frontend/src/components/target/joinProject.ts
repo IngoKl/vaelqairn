@@ -16,7 +16,6 @@ export function useProjectTargets() {
       const ids = member ? [...p.target_ids.filter((id) => id !== target.id), target.id] : p.target_ids.filter((id) => id !== target.id)
       if (ids.length !== p.target_ids.length) await api.projects.patch(p.id, { target_ids: ids, expected: { target_ids: p.target_ids } })
       qc.invalidateQueries({ queryKey: keys.projects })
-      qc.invalidateQueries({ queryKey: keys.project(p.id) })
       toast(member ? `Added “${target.name}” to “${p.name}”` : `Took “${target.name}” out of “${p.name}”`, 'ok')
     } catch (e) {
       toast(`Could not change the project: ${errorMessage(e)}`, 'err')

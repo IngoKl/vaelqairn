@@ -15,7 +15,6 @@ export interface ScopeRows {
   excluded: ScopeRow[]
 }
 
-export const NO_SCOPE: ProjectScope = { hosts: [], excluded: [] }
 export const NO_ROWS: ScopeRows = { hosts: [], excluded: [] }
 export const REACHES: { value: Reach; label: string }[] = [
   { value: 'host', label: 'Only This Host' },
@@ -67,7 +66,7 @@ export function fromRows(rows: readonly ScopeRow[], list: ScopeList = 'hosts'): 
   return [...new Set(entries)]
 }
 
-export const rowsOf = (scope: ProjectScope | undefined): ScopeRows => ({ hosts: toRows(scope?.hosts ?? []), excluded: toRows(scope?.excluded ?? []) })
+export const rowsOf = (scope: ProjectScope): ScopeRows => ({ hosts: toRows(scope.hosts), excluded: toRows(scope.excluded) })
 export const scopeOf = (rows: ScopeRows): ProjectScope => ({ hosts: fromRows(rows.hosts), excluded: fromRows(rows.excluded, 'excluded') })
 
 /** A row once its field is left: the host alone, and a typed wildcard as the choice beside it. */

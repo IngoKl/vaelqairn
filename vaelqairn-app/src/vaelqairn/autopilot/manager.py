@@ -14,12 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn import __version__
 from vaelqairn.app_settings import helper_target_problem, load_app_settings
-from vaelqairn.autopilot import phases
 from vaelqairn.autopilot.accounts import clean_up, restore
 from vaelqairn.autopilot.application import section_of, update_note
 from vaelqairn.autopilot.connect import keep, recover
+from vaelqairn.autopilot.document import document
 from vaelqairn.autopilot.flight import BudgetSpentError, Finished, Flight, SessionFailedError, target_infos
 from vaelqairn.autopilot.journal import Journal, session_dict
+from vaelqairn.autopilot.phases import HANDLERS
 from vaelqairn.autopilot.plan import PlanEntry
 from vaelqairn.autopilot.schemas import (
     PHASE_LABELS,
@@ -27,6 +28,7 @@ from vaelqairn.autopilot.schemas import (
     WEB_PHASES,
     SessionIn,
 )
+from vaelqairn.autopilot.testing import settle
 from vaelqairn.browser.application import GUEST, WebApplication
 from vaelqairn.browser.available import availability
 from vaelqairn.browser.chrome import Chrome
@@ -430,13 +432,13 @@ class AutopilotManager:
                 continue
             await f.save(phase=phase)
             try:
-                await phases.HANDLERS[phase](f)
+                await HANDLERS[phase](f)
                 done.append(phase)
             except BudgetSpentError as e:
                 ended = str(e)
                 await f.journal.step("control", "The Budget Is Used Up", reason=ended)
         await f.save(phase="document")
-        await phases.document(f, ended=ended)
+        await document(f, ended=ended)
         await self._end(f, "completed", None)
 
     async def _stop_work(self, f: Flight) -> None:
@@ -451,7 +453,7 @@ class AutopilotManager:
         except Exception:  # the log is still written, and the session still ends
             log.exception("Could not close the work in progress of session %s", f.session.id)
         try:
-            await phases.document(f, ended=STOPPED, with_planner=False)
+            await document(f, ended=STOPPED, with_planner=False)
         except Exception:  # a session the user stopped ends, log or not
             log.exception("Could not write the test log of session %s", f.session.id)
         await self._end(f, "stopped", None)
@@ -461,7 +463,7 @@ class AutopilotManager:
         async with self.db.session() as s:
             run = await s.get(Run, test["run_id"]) if test.get("run_id") else None
         if run is not None and run.progress_done:
-            await phases.settle(f, test, Finished(run, run_digest(run)))
+            await settle(f, test, Finished(run, run_digest(run)))
         else:
             test.update(status="skipped", reason=STOPPED)
 

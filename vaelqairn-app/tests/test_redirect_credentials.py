@@ -12,8 +12,8 @@ import httpx
 import pytest
 
 from vaelqairn.connectors.http import keeps_credentials
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.engine.launch import build_connector
 
 SECRET = "s3cret-credential-value"
 REPLY = json.dumps(

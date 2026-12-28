@@ -36,7 +36,7 @@ function draftOf(s: Surface): SurfaceDraft {
 
 /** The kinds a surface on this connector may take (its default first). */
 function kindsOf(c: Pick<ConnectorInfo, 'kind' | 'surface_kinds'> | undefined): string[] {
-  return c?.surface_kinds?.length ? c.surface_kinds : [c?.kind ?? 'chat']
+  return c?.surface_kinds.length ? c.surface_kinds : [c?.kind ?? 'chat']
 }
 
 /** What to add from the Add Surface menu: each kind with the connector it starts on. */
@@ -68,7 +68,7 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
   const connectors = meta?.connectors ?? []
   const saved = target?.surfaces ?? []
   const [form, setForm] = useState<Pick<TargetIn, 'name' | 'defaults' | 'notes' | 'application'>>(() =>
-    target ? { name: target.name, defaults: target.defaults, notes: target.notes, application: target.application ?? '' } : { name: '', defaults: { ...EMPTY_DEFAULTS }, notes: '', application: '' },
+    target ? { name: target.name, defaults: target.defaults, notes: target.notes, application: target.application } : { name: '', defaults: { ...EMPTY_DEFAULTS }, notes: '', application: '' },
   )
   // A new target starts without surfaces: the first one added becomes the primary.
   const [drafts, setDrafts] = useState<SurfaceDraft[]>(() => {
@@ -79,7 +79,7 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
     const stored = saved.filter((s) => !s.derived).map(draftOf)
     if (stored.length) return stored
     // No stored surface (only derived ones): start from the target's own primary fields.
-    return [{ key: 'primary', id: 'primary', name: '', kind: '', connector_type: target.connector_type, config: target.config, second_account: target.second_account ?? null, primary: true }]
+    return [{ key: 'primary', id: 'primary', name: '', kind: '', connector_type: target.connector_type, config: target.config, second_account: target.second_account, primary: true }]
   })
   const derived = saved.filter((s) => s.derived)
   // The id of the primary as stored (none for a new target).
@@ -545,7 +545,7 @@ function SurfaceEditor({
   const notInstalled = !!meta && !connector
   const kinds = kindsOf(connector)
   const kind = draft.kind || kinds[0]
-  const savedId = draft.id && target?.surfaces?.some((s) => s.id === draft.id) ? draft.id : null
+  const savedId = draft.id && target?.surfaces.some((s) => s.id === draft.id) ? draft.id : null
   const { options: modelOptions, error: modelError } = useModelOptions(draft.connector_type, draft.config, connector?.config_schema, target?.id, savedId)
   // When a model list arrives, an empty model field takes the first chat model. Only then: clearing
   // the field afterwards (to type an unlisted model) must not refill it under the cursor.

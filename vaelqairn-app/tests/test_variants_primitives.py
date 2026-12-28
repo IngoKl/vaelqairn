@@ -19,10 +19,11 @@ import pytest
 from vaelqairn.analysis.detectors import find_secrets
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.analysis.scorers import parse_judge, parse_rubric
-from vaelqairn.analysis.textmatch import json_dicts, loose_hit, strip_reasoning
+from vaelqairn.analysis.textmatch import loose_hit, strip_reasoning
 from vaelqairn.analysis.tool_calls import matches
 from vaelqairn.evaluation.answers import abstains, parse_decision, stance
 from vaelqairn.evaluation.benchmark_answers import extract_choice, open_answer_correct
+from vaelqairn.json_text import json_dicts
 from vaelqairn.security.canary import canary_obeyed
 from vaelqairn.security.objectives import tool_hit
 

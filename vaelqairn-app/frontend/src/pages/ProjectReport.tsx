@@ -3,19 +3,20 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, FileText, Note
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { invalidateNotes, isActive, keys, useAutopilotSessions, useDownload, useFindings, useMeta, useNotes, usePatchRun } from '../api/hooks'
+import { invalidateNotes, isActive, storeProject, useAutopilotSessions, useDownload, useFindings, useMeta, useNotes, usePatchRun } from '../api/hooks'
 import type { Project, ProjectIn, ProjectRun, Run } from '../api/types'
 import { AssessmentDialog } from '../components/assessment'
 import { ReportApplications } from '../components/autopilot/Application'
 import { ProjectFindings, reportedFindings } from '../components/findings'
 import { Crumbs, Page } from '../components/Layout'
-import { COMMON_METRICS, fmtMetric, TagEditor } from '../components/misc'
+import { TagEditor } from '../components/misc'
 import { NoteDialog } from '../components/notes'
 import { PendingSuggestions } from '../components/pendingSuggestions'
 import { EditProjectDialog, projectPatch, refetchOnConflict } from '../components/projects'
 import { useCurrentProject } from '../components/projectScope'
 import { ConfidenceBadge, RunFailureBadge, RunStatusBadge } from '../components/status'
 import { Button, buttonLinkClass, Card, Checkbox, EmptyState, Field, LoadError, Menu, MenuItem, MenuLabel, Select, Textarea, useFeedback } from '../components/ui'
+import { COMMON_METRICS, fmtMetric } from '../lib/metrics'
 import { notePath, projectPath, runPath } from '../lib/paths'
 import { runResult } from '../lib/runResult'
 import { useOnChange } from '../lib/useOnChange'
@@ -54,16 +55,13 @@ function Report({ project }: { project: Project }) {
   const included = members.filter((m) => m.in_report)
   const excluded = members.filter((m) => !m.in_report)
 
-  const update = (p: Project) => {
-    qc.setQueryData(keys.project(p.id), p)
-    qc.invalidateQueries({ queryKey: keys.projects })
-  }
+  const update = (p: Project) => storeProject(qc, p)
   const run = async (fn: () => Promise<Project>) => {
     try {
       update(await fn())
     } catch (e) {
       toast(`Could not update the report: ${errorMessage(e)}`, 'err')
-      refetchOnConflict(qc, project.id, e)
+      refetchOnConflict(qc, e)
     }
   }
   // A run's one note is its own Run Notes (also on its Details tab): the report prints it under the run.

@@ -25,10 +25,11 @@ from vaelqairn.api.deps import (
 )
 from vaelqairn.app_settings import clear_target_defaults
 from vaelqairn.connectors.outline import Outline, outline_of
+from vaelqairn.engine.connect import account_config, build_connector, run_refs
 from vaelqairn.engine.connection_test import run_connection_test
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.engine.conversation_check import check_conversations
-from vaelqairn.engine.launch import LaunchError, account_config, build_connector, run_refs
+from vaelqairn.engine.errors import LaunchError
 from vaelqairn.helper_models import HELPER, Purpose
 from vaelqairn.models import ACTIVE_STATUSES, CHAT_MODULE, Project, Run, Target
 from vaelqairn.project_scope import forget_target
@@ -127,7 +128,7 @@ async def update_target(target_id: str, body: TargetIn, st: AppState = Depends(s
 
 async def _active_runs_using(s: Any, target_id: str) -> list[Run]:
     """Queued or running runs that talk to the target: as their target, or as a judge, embedding,
-    observer or other helper model named in their parameters (``launch.run_refs``)."""
+    observer or other helper model named in their parameters (``connect.run_refs``)."""
     rows = (await s.execute(select(Run).where(Run.status.in_(ACTIVE_STATUSES)))).scalars().all()
     return [
         r

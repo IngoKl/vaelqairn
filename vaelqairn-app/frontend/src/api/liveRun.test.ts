@@ -1,8 +1,8 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
-import { keys } from '../api/hooks'
-import type { Result } from '../api/types'
-import { appendNew, flushDelay, keepStreamed } from './RunDetail'
+import { keys } from './hooks'
+import { appendNew, flushDelay, keepStreamed } from './liveRun'
+import type { Result } from './types'
 
 const row = (id: number) => ({ id, run_id: 'r1', seq: id }) as Result
 

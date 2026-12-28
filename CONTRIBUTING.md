@@ -4,7 +4,7 @@ This repository contains the Vaelqairn workbench (`vaelqairn-app/`), the Demo Ba
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) (it installs the right Python: 3.13 for Vaelqairn, 3.11+ for Demo Bank) and Node.js **22.22 or newer** for the Vaelqairn UI.
+You need [uv](https://docs.astral.sh/uv/) (it installs the right Python, 3.13; Demo Bank's code also supports 3.11 and later) and Node.js **22.22 or newer** for the Vaelqairn UI.
 
 ```bash
 git clone https://github.com/IngoKl/vaelqairn.git
@@ -44,7 +44,10 @@ uv run pyright
 uv run docs/generator/build.py --strict
 
 # repository root, after changing the docs generator
-uvx ruff check docs/generator && uvx ruff format --check docs/generator
+uv run --project vaelqairn-app ruff check docs/generator
+uv run --project vaelqairn-app ruff format --check docs/generator
+# and after changing the dependencies at the top of build.py
+uv lock --script docs/generator/build.py
 ```
 
 The **Docs** workflow (`.github/workflows/docs.yml`) runs the same strict build on every push to `main` and every pull request, and publishes `main` to GitHub Pages. The **Checks** workflow (`.github/workflows/checks.yml`) runs all the checks above on the same triggers.

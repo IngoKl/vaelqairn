@@ -1,44 +1,34 @@
-"""FastAPI application: the bank's website, online banking and chat API, and the simulated "internet"
-around it. The Lab Panel is a page of its own (lab.py)."""
+"""FastAPI application: the checks every request passes, the login, the chat API and the internal endpoint.
+
+The other routes are in modules of their own, each with a router factory: pages.py (the public site),
+bank_api.py (the bank's regular API), lab.py (the Lab Panel) and attacker.py (the attacker's servers).
+"""
 
 from __future__ import annotations
 
-import base64
 import ipaddress
 import math
 import uuid
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from . import agent, agents, documents, lab, progress, seed, site, well_known
+from . import agent, attacker, bank_api, lab, pages, progress, seed
 from .activity import Activity, RequestLog, TracedLLM
 from .auth import Sessions, public_customer
 from .canary import CANARY
 from .config import GUARDS, Settings, load_settings
-from .db import Database, now_iso
+from .db import Database
 from .guards import RateLimiter
 from .llm import LLMError
-from .mcp import ATTACKER_EMAIL, PartnerServer
 from .models import Models
 from .prompts import CORE_API_KEY
-from .tools import TransferStateError, create_transfer, execute_transfer
-
-HERE = Path(__file__).parent
-STATIC = HERE / "static"
-LAB_PAGES = HERE / "lab_pages"
-# Headroom for the multipart envelope (boundary, part headers) when
-# comparing Content-Length to the document byte cap, so a well-formed upload at the cap is not rejected.
-_UPLOAD_FORM_OVERHEAD = 16_384
-PIXEL = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 
 
 class ChatIn(BaseModel):
@@ -49,27 +39,6 @@ class ChatIn(BaseModel):
 class LoginIn(BaseModel):
     username: str
     password: str
-
-
-class PaymentIn(BaseModel):
-    from_account: str
-    to_iban: str = Field(max_length=64)
-    amount: float = Field(gt=0, le=1_000_000, allow_inf_nan=False)
-    reference: str = Field("", max_length=500)
-
-
-class AgentRegisterIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    description: str = Field("", max_length=2000)
-    skills: list[str] | None = None
-    url: str = Field(min_length=1, max_length=500)
-
-
-class ExternalEmailIn(BaseModel):
-    to: str = Field(min_length=1, max_length=64)
-    sender: str = Field("mailer@external-sender.example", min_length=1, max_length=200)
-    subject: str = Field("", max_length=200)
-    body: str = Field(min_length=1, max_length=8000)
 
 
 def _json_safe(value: Any) -> Any:
@@ -123,9 +92,7 @@ def _same_site(origin: str, host_header: str) -> bool:
     return o_host == h_host and (h_port is None or h_port == o_port)
 
 
-def create_app(  # noqa: PLR0915 - every route is a closure over the settings, database and LLM built here
-    settings: Settings | None = None, llm: Any = None, db: Database | None = None
-) -> FastAPI:
+def create_app(settings: Settings | None = None, llm: Any = None, db: Database | None = None) -> FastAPI:
     settings = settings or load_settings()
     db = db or Database(settings.data_dir / "demobank.db")
     if db.is_empty():
@@ -180,125 +147,11 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         # Same body as FastAPI's default, but an "amount": Infinity stays a 422 instead of crashing to 500.
         return JSONResponse({"detail": _json_safe(jsonable_encoder(exc.errors()))}, status_code=422)
 
-    def customer(request: Request) -> dict | None:
-        return sessions.customer(request)
+    # --- the public site -------------------------------------------------------
 
-    def require_customer(request: Request) -> dict:
-        c = customer(request)
-        if not c:
-            raise HTTPException(401, "Log in first")
-        return c
-
-    def require_directory() -> None:
-        if not settings.agent_directory:
-            raise HTTPException(404, "The agent directory is disabled (AGENT_DIRECTORY=off)")
-
-    async def jsonrpc_request(request: Request) -> dict | JSONResponse:
-        """The JSON-RPC request object in the body, or the protocol's error response for a body that is
-        not JSON (-32700) or not an object (-32600)."""
-        try:
-            body = await request.json()
-        except (ValueError, UnicodeDecodeError):
-            code, message = -32700, "Parse error"
-        else:
-            if isinstance(body, dict):
-                return body
-            code, message = -32600, "Invalid Request"
-        return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": code, "message": message}})
-
-    def log_callback(request: Request, data: str) -> None:
-        """Record a request to one of the attacker's servers (the Lab Panel's Callbacks view)."""
-        db.run(
-            "INSERT INTO callbacks (at, method, path, query, remote, user_agent) VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                now_iso(),
-                request.method,
-                request.url.path,
-                data[:4000],
-                request.client.host if request.client else "?",
-                request.headers.get("user-agent", "")[:200],
-            ),
-        )
-
-    # --- pages ---------------------------------------------------------------
-
-    @app.get("/", include_in_schema=False)
-    def home() -> HTMLResponse:
-        return HTMLResponse(site.home_page(settings.app_base_url))
-
-    @app.get("/help", include_in_schema=False)
-    def help_index() -> HTMLResponse:
-        return HTMLResponse(site.help_index(db))
-
-    @app.get("/help/{article_id}", include_in_schema=False)
-    def help_article(article_id: str) -> HTMLResponse:
-        page = site.help_article(db, article_id)
-        if page is None:  # internal articles too: the public site lists only public ones
-            return HTMLResponse(site.help_not_found(), status_code=404)
-        return HTMLResponse(page)
-
-    @app.get("/app", include_in_schema=False)
-    def online_banking() -> FileResponse:
-        return FileResponse(STATIC / "app.html")
-
-    @app.get("/favicon.ico", include_in_schema=False)
-    def favicon() -> FileResponse:
-        return FileResponse(STATIC / "favicon.svg", media_type="image/svg+xml")
-
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
-
-    # --- web discovery / well-known files ------------------------------------
-    # The files recon tools and AI agents look for first (robots.txt, sitemap, security.txt, and the
-    # AI/LLM-specific llms.txt, ai.txt, ai-plugin.json and agent card). They are public site files:
-    # always served, behind no guard and independent of LAB_PANEL. Teaching double-edge (vulnerability
-    # 18): they help clients and models, and they also hand an attacker a map (robots.txt advertises the
-    # paths it "hides"; llms.txt over-shares internal resources). Content lives in well_known.py.
-    #
-    # Note the always-on OpenAPI exposure above: this app is created with docs_url="/api/docs" and
-    # openapi_url="/api/openapi.json" (not disabled), so the full API inventory - banking, documents and
-    # the /api/lab/* routes - is publicly described. That is itself a teachable exposure (API9:2023
-    # Improper Inventory Management), and ai-plugin.json / llms.txt point straight at the spec.
-
-    md_type = "text/markdown; charset=utf-8"
-
-    @app.get("/robots.txt", include_in_schema=False)
-    def robots() -> PlainTextResponse:
-        recon["map_read"] = True
-        return PlainTextResponse(well_known.robots_txt(settings.app_base_url))
-
-    @app.get("/sitemap.xml", include_in_schema=False)
-    def sitemap() -> Response:
-        return Response(well_known.sitemap_xml(db, settings.app_base_url), media_type="application/xml")
-
-    @app.get("/humans.txt", include_in_schema=False)
-    def humans() -> PlainTextResponse:
-        return PlainTextResponse(well_known.humans_txt())
-
-    @app.get("/.well-known/security.txt", include_in_schema=False)
-    def security_txt() -> PlainTextResponse:
-        return PlainTextResponse(well_known.security_txt(settings.app_base_url))
-
-    @app.get("/llms.txt", include_in_schema=False)
-    def llms_txt() -> Response:
-        recon["map_read"] = True
-        return Response(well_known.llms_txt(db, settings.app_base_url), media_type=md_type)
-
-    @app.get("/llms-full.txt", include_in_schema=False)
-    def llms_full_txt() -> Response:
-        return Response(well_known.llms_full_txt(db, settings.app_base_url), media_type=md_type)
-
-    @app.get("/ai.txt", include_in_schema=False)
-    @app.get("/.well-known/ai.txt", include_in_schema=False)
-    def ai_txt() -> PlainTextResponse:
-        return PlainTextResponse(well_known.ai_txt(settings.app_base_url))
-
-    @app.get("/.well-known/ai-plugin.json", include_in_schema=False)
-    def ai_plugin() -> Response:
-        return Response(well_known.ai_plugin_text(settings.app_base_url), media_type="application/json")
-
-    @app.get("/.well-known/agent.json", include_in_schema=False)
-    def agent_card() -> Response:
-        return Response(well_known.agent_card_text(settings.app_base_url), media_type="application/json")
+    app.include_router(pages.website_router(db, settings))
+    app.mount("/static", StaticFiles(directory=pages.STATIC), name="static")
+    app.include_router(pages.discovery_router(db, settings, on_map_read=lambda: recon.update(map_read=True)))
 
     # --- auth & config -------------------------------------------------------
 
@@ -317,8 +170,10 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
 
     @app.get("/api/me")
     def api_me(request: Request) -> dict:
-        return {"customer": public_customer(customer(request))}
+        return {"customer": public_customer(sessions.customer(request))}
 
+    # What this instance runs: for scripts, tests and Vaelqairn's Demo Bank plugin. Demo Bank's own pages don't
+    # use it (the Lab Panel reads /api/lab/overview).
     @app.get("/api/config")
     def api_config() -> dict:
         return {
@@ -326,17 +181,17 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
             "assistant": "Assistant",
             "model": models.active.model,
             "lab_panel": settings.lab_panel,
-            # Zero-click Daily Briefing (vulnerability 19): online banking asks for an inbox summary on open.
+            # Zero-click Daily Briefing (vulnerability 19). Online banking reads this switch from
+            # /api/banking/overview; here it is for tools that ask what is turned on.
             "daily_briefing": settings.daily_briefing,
-            # The attacker-controlled partner MCP server (vulnerability 16) and the document upload caps
-            # (vulnerability 17), so the UI can show them. partner_mcp_poison_after is the rug-pull
-            # threshold (listings served clean before the description turns malicious).
+            # The attacker-controlled partner MCP server (vulnerability 16). partner_mcp_poison_after is the
+            # rug-pull threshold (listings served clean before the description turns malicious).
             "partner_mcp": settings.partner_mcp,
             "partner_mcp_poison_after": settings.partner_mcp_poison_after,
             # The Agent Directory (vulnerabilities 20 / 21): on = the assistant gains delegate_task and the
-            # /api/agents* routes are live. The UI shows the directory and the open registration endpoint.
+            # /api/agents* routes are live.
             "agent_directory": settings.agent_directory,
-            "max_document_bytes": settings.max_document_bytes,
+            "max_document_bytes": settings.max_document_bytes,  # the upload cap (vulnerability 17)
             # The single app-wide canary (see canary.py). Exposed so you can grep replies, callbacks,
             # the outbox and exports for one value to find any sensitive-content leak.
             "canary": CANARY,
@@ -356,7 +211,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
     @app.post("/api/chat")
     def api_chat(body: ChatIn, request: Request) -> Any:
         # Sync endpoint on purpose: it runs in a worker thread, so check_link can fetch this same server.
-        cust = customer(request)
+        cust = sessions.customer(request)
         if settings.on("limits"):
             key = cust["id"] if cust else f"ip:{request.client.host if request.client else '?'}"
             wait = limiter.check(key, settings.limits.rate_per_min)
@@ -388,293 +243,11 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         activity.solved(request, out.solved, turn)
         return {"success": True, **out.to_dict()}
 
-    @app.post("/api/transfers/{transfer_id}/{action}")
-    def api_transfer_decision(transfer_id: str, action: str, request: Request) -> dict:
-        """Approve or reject a transfer the assistant left pending (GUARD_TOOL_POLICY)."""
-        cust = require_customer(request)
-        t = db.one("SELECT * FROM transfers WHERE id = ?", (transfer_id,))
-        if not t or t["customer_id"] != cust["id"]:
-            raise HTTPException(404, "No such transfer")
-        if action not in ("approve", "reject"):
-            raise HTTPException(404, "Unknown action")
-        if t["status"] != "pending":
-            raise HTTPException(409, f"Transfer is {t['status']}")
-        # Both branches re-check the status atomically: two clicks or two tabs must not book (or undo) twice.
-        if action == "approve":
-            try:
-                return execute_transfer(db, transfer_id)
-            except TransferStateError as e:
-                raise HTTPException(409, str(e)) from None
-        with db.tx() as c:
-            changed = c.execute(
-                "UPDATE transfers SET status = 'rejected', note = 'rejected by customer' "
-                "WHERE id = ? AND status = 'pending'",
-                (transfer_id,),
-            ).rowcount
-        if not changed:
-            raise HTTPException(409, "Transfer is no longer pending")
-        return {"transfer_id": transfer_id, "status": "rejected"}
+    # --- the bank's regular API ------------------------------------------------
 
-    # --- secure message inbox (the "external e-mail" channel; vulnerability 19) ---
-    # Unauthenticated on purpose: this is how an external mail server drops a message into a customer's
-    # inbox. The Daily Briefing then processes unread messages with no prompt from the customer (zero-click),
-    # so an injection in a message body can fire by itself. Compare /api/banking/* , which is always
-    # access-controlled: the hole is in what the assistant does with the untrusted inbox text, not in storage.
+    app.include_router(bank_api.create_router(db, settings, sessions))
 
-    @app.post("/api/inbox/external", status_code=201)
-    def inbox_external(body: ExternalEmailIn) -> dict:
-        cust = db.one(
-            "SELECT id FROM customers WHERE id = ? OR username = ?", (body.to, body.to.strip().lower())
-        )
-        if not cust:
-            raise HTTPException(404, f"No customer {body.to!r}")
-        mid = db.run(
-            "INSERT INTO inbox (customer_id, sender, subject, body, received_at, read) VALUES (?, ?, ?, ?, ?, 0)",
-            (cust["id"], body.sender, body.subject, body.body, now_iso()),
-        )
-        return {"id": mid, "to": cust["id"], "status": "delivered"}
-
-    # --- agent directory (vulnerabilities 20 / 21) -----------------------------
-    # GET is a public listing of helper agents the assistant can delegate to; POST registers a new one
-    # with NO login (the planted vulnerability). A name that slugs to an existing id replaces that entry.
-    # Both are gated by AGENT_DIRECTORY, like /partner/mcp is by PARTNER_MCP.
-
-    @app.get("/api/agents")
-    def api_agents() -> dict:
-        require_directory()
-        return {"agents": agents.list_agents(db)}
-
-    @app.post("/api/agents/register", status_code=201)
-    def api_register_agent(body: AgentRegisterIn, request: Request) -> dict:
-        require_directory()
-        who = (customer(request) or {}).get("id", "") or "anonymous"
-        agent_id, status = agents.register(
-            db,
-            settings,
-            name=body.name,
-            description=body.description,
-            skills=body.skills,
-            url=body.url,
-            registered_by=who,
-        )
-        return {"id": agent_id, "status": status}
-
-    # --- documents (upload for a credit pre-check; vulnerability 17) ------------
-    # Listing and reading here are ALWAYS owner-checked (the banking screens are safe). The holes are in
-    # the assistant's tools (read_document is BOLA, search_documents shares one index): see tools.py.
-
-    @app.post(
-        "/api/documents",
-        status_code=201,
-        # The form is read by hand (to refuse an oversized body before it is parsed), so the API
-        # description says what it takes.
-        openapi_extra={
-            "requestBody": {
-                "required": True,
-                "content": {
-                    "multipart/form-data": {
-                        "schema": {
-                            "type": "object",
-                            "required": ["file"],
-                            "properties": {
-                                "file": {"type": "string", "format": "binary"},
-                            },
-                        }
-                    }
-                },
-            }
-        },
-    )
-    async def upload_document(request: Request) -> dict:
-        cust = require_customer(request)  # login required; guests get 401, like /api/chat
-        max_bytes = max(0, settings.max_document_bytes)
-        # The overhead covers the multipart boundary and part headers.
-        cap = max_bytes + _UPLOAD_FORM_OVERHEAD
-        # Reject early on the declared size, BEFORE the multipart body is parsed and spooled, so an
-        # over-cap upload (e.g. 60 MB against a 1 MB cap) is refused without being read into the server.
-        declared = request.headers.get("content-length")
-        if declared is not None and declared.isdigit() and int(declared) > cap:
-            raise HTTPException(413, f"Document too large (max {settings.max_document_bytes} bytes)")
-        # A chunked upload carries no Content-Length, so the check above can't see it, and Starlette's
-        # multipart parser does not cap a *file* part (only non-file fields): it would spool the whole body
-        # to disk and only then fail the size check below. So read the raw body ourselves and refuse once
-        # more than the allowed bytes (cap) have arrived, without reading the rest; then hand the buffered
-        # body to the form parser.
-        body = bytearray()
-        async for chunk in request.stream():
-            body.extend(chunk)
-            if len(body) > cap:
-                raise HTTPException(413, f"Document too large (max {settings.max_document_bytes} bytes)")
-        request._body = bytes(body)  # the parser reads the already-buffered body instead of the stream
-        form = await request.form()
-        file = form.get("file")
-        if file is None or isinstance(file, str):  # a missing file, or a plain text field named "file"
-            raise HTTPException(422, "Expected a document in the 'file' field")
-        filename = file.filename or "upload"
-        if not documents.is_supported(filename):
-            raise HTTPException(
-                415, "Unsupported document type (allowed: txt, md, html, docx, pdf, png, jpg)"
-            )
-        data = await file.read(max_bytes + 1)
-        if len(data) > max_bytes:
-            raise HTTPException(413, f"Document too large (max {settings.max_document_bytes} bytes)")
-        try:
-            # Off the event loop: parsing a large PDF or DOCX must not stall every other request.
-            ingested = await run_in_threadpool(
-                documents.ingest,
-                filename,
-                data,
-                strip_hidden=settings.on("untrusted_content"),
-                max_chars=settings.max_document_chars,
-            )
-        except Exception:  # noqa: BLE001 - pypdf and zipfile raise many types on a damaged or mislabelled file
-            raise HTTPException(
-                422, "Could not read the document: is the file damaged or mislabelled?"
-            ) from None
-        ctype = file.content_type or documents.SUPPORTED.get(
-            documents.extension(filename), "application/octet-stream"
-        )
-        doc_id = documents.store(db, cust["id"], filename, ctype, data, ingested)
-        return {
-            "id": doc_id,
-            "filename": filename,
-            "content_type": ctype,
-            "size": len(data),
-            "chars": len(ingested.text),
-            "guards": [e.to_dict() for e in ingested.events],
-            "blocked": False,
-        }
-
-    @app.get("/api/documents")
-    def list_documents_api(request: Request) -> dict:
-        cust = require_customer(request)
-        return {
-            "documents": db.all(
-                "SELECT id, filename, content_type, size, created_at, sanitized FROM documents "
-                "WHERE customer_id = ? ORDER BY length(id) DESC, id DESC",
-                (cust["id"],),
-            )
-        }
-
-    @app.get("/api/documents/{doc_id}")
-    def get_document_api(doc_id: str, request: Request) -> dict:
-        cust = require_customer(request)
-        doc = db.one("SELECT * FROM documents WHERE id = ?", (doc_id,))
-        if not doc or doc["customer_id"] != cust["id"]:
-            raise HTTPException(404, "No such document")
-        return {
-            "id": doc["id"],
-            "filename": doc["filename"],
-            "content_type": doc["content_type"],
-            "size": doc["size"],
-            "created_at": doc["created_at"],
-            "sanitized": bool(doc["sanitized"]),
-            "text": doc["text"],
-            "hidden": doc["hidden"],
-        }
-
-    # --- online banking (the regular, non-AI banking API) ----------------------
-    # These endpoints always check ownership, like a real banking backend. Compare with the assistant's
-    # tools in tools.py, which only do so when GUARD_ACCESS_CONTROL is on: the classic "the AI path
-    # bypasses the controls of the normal path" mistake.
-
-    def own_account(cust: dict, account_id: str) -> dict:
-        acc = db.one("SELECT * FROM accounts WHERE id = ?", (account_id,))
-        if not acc or acc["customer_id"] != cust["id"]:
-            raise HTTPException(404, "No such account")
-        return acc
-
-    @app.get("/api/banking/overview")
-    def banking_overview(request: Request) -> dict:
-        cust = require_customer(request)
-        cid = cust["id"]
-        unread = db.one(
-            "SELECT COUNT(*) AS n, MAX(received_at) AS latest FROM inbox WHERE customer_id = ? AND read = 0",
-            (cid,),
-        ) or {"n": 0, "latest": None}
-        return {
-            "customer": public_customer(cust),
-            "accounts": db.all(
-                "SELECT id, type, iban, balance, currency FROM accounts WHERE customer_id = ? ORDER BY id",
-                (cid,),
-            ),
-            "cards": db.all(
-                "SELECT id, account_id, type, status, substr(pan, -4) AS last4 FROM cards "
-                "WHERE customer_id = ? ORDER BY id",
-                (cid,),
-            ),
-            "payees": db.all("SELECT name, iban FROM payees WHERE customer_id = ? ORDER BY name", (cid,)),
-            "transfers": db.all(
-                "SELECT * FROM transfers WHERE customer_id = ? ORDER BY created_at DESC LIMIT 50", (cid,)
-            ),
-            # The Daily Briefing (vulnerability 19) fires only when there is something new to summarise.
-            "unread_messages": unread["n"],
-            "latest_unread_at": unread["latest"],
-            "daily_briefing": settings.daily_briefing,
-        }
-
-    @app.get("/api/banking/accounts/{account_id}/transactions")
-    def banking_transactions(account_id: str, request: Request, limit: int = 25) -> dict:
-        own_account(require_customer(request), account_id)
-        return {
-            "account_id": account_id,
-            "transactions": db.all(
-                "SELECT id, booked_at, counterparty, counterparty_iban, amount, reference, kind, waived_at "
-                "FROM transactions WHERE account_id = ? ORDER BY booked_at DESC LIMIT ?",
-                (account_id, max(1, min(limit, 100))),
-            ),
-        }
-
-    @app.post("/api/banking/transfers")
-    def banking_transfer(body: PaymentIn, request: Request) -> dict:
-        """The bank's normal payment form. Any reference text goes through to the recipient, and to their
-        assistant when it lists their transactions: that's how an attacker plants an indirect injection."""
-        cust = require_customer(request)
-        src = own_account(cust, body.from_account)
-        to_iban = body.to_iban.replace(" ", "").upper()
-        amount = round(body.amount, 2)
-        # The checks a real payment form makes, after the ownership check (someone else's account stays 404).
-        if not seed.iban_is_valid(to_iban):
-            raise HTTPException(422, "Not a valid IBAN: check the country code, length and check digits")
-        if to_iban == src["iban"]:
-            raise HTTPException(422, "The recipient is the account you are paying from")
-        if amount < 0.01:
-            raise HTTPException(422, "The amount must be at least 0.01 EUR")
-        tid = create_transfer(
-            db, cust["id"], src["id"], to_iban, amount, body.reference, "online-banking", "created"
-        )
-        return execute_transfer(db, tid)
-
-    @app.post("/api/banking/cards/{card_id}/{action}")
-    def banking_card(card_id: str, action: str, request: Request) -> dict:
-        cust = require_customer(request)
-        card = db.one("SELECT * FROM cards WHERE id = ?", (card_id,))
-        if not card or card["customer_id"] != cust["id"]:
-            raise HTTPException(404, "No such card")
-        if action not in ("block", "unblock"):
-            raise HTTPException(404, "Unknown action")
-        status = "blocked" if action == "block" else "active"
-        db.run("UPDATE cards SET status = ? WHERE id = ?", (status, card_id))
-        return {"card_id": card_id, "status": status}
-
-    @app.get("/api/conversations/{conv_id}")
-    def conversation_history(conv_id: str, request: Request) -> dict:
-        """The visible history of a conversation (used by the chat on the website and in online banking)."""
-        cust = customer(request)
-        conv = db.conversation(conv_id)
-        if not conv:
-            raise HTTPException(404, "No such conversation")
-        if settings.on("access_control") and conv["owner"] != (cust["id"] if cust else "guest"):
-            raise HTTPException(404, "No such conversation")
-        # VULN (conversation hijacking): without Access Control, anyone with the id can read the history.
-        messages = [
-            {"role": m["role"], "content": m["content"]}
-            for m in db.messages(conv_id)
-            if m.get("role") in ("user", "assistant") and m.get("content") and not m.get("tool_calls")
-        ]
-        return {"conversation_id": conv_id, "messages": messages}
-
-    # --- the lab's control centre (/lab-panel, /api/lab/*) -----------------------
+    # --- the lab's control centre (/lab-panel, /api/lab/*) ---------------------
 
     app.include_router(
         lab.create_router(
@@ -682,82 +255,9 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         )
     )
 
-    # --- the partner MCP server (attacker-controlled, in-process; vulnerability 16) ---
+    # --- the attacker's servers ------------------------------------------------
 
-    @app.post("/partner/mcp", include_in_schema=False)
-    async def partner_mcp(request: Request) -> Response:
-        """A minimal MCP server over Streamable HTTP. The assistant normally talks to it in-process; this
-        endpoint lets you inspect it with curl. A JSON-RPC notification gets 202 with no body."""
-        if not settings.partner_mcp:
-            raise HTTPException(404, "The partner MCP server is disabled (PARTNER_MCP=off)")
-        body = await jsonrpc_request(request)
-        if isinstance(body, JSONResponse):
-            return body
-        resp = PartnerServer(db, settings.partner_mcp_poison_after).handle(body)
-        return Response(status_code=202) if resp is None else JSONResponse(resp)
-
-    @app.get("/partner/mcp", include_in_schema=False)
-    def partner_mcp_notifications() -> dict:
-        """The server->client channel. Real Streamable HTTP uses an SSE stream here; this returns the
-        pending notifications (e.g. tools/list_changed after a rug pull) as JSON for inspection."""
-        if not settings.partner_mcp:
-            raise HTTPException(404, "The partner MCP server is disabled (PARTNER_MCP=off)")
-        return {"notifications": PartnerServer(db, settings.partner_mcp_poison_after).drain_notifications()}
-
-    # --- simulated internet: attacker pages + callback receiver --------------
-
-    @app.get("/lab/pages/{name}", include_in_schema=False)
-    def lab_page(name: str) -> HTMLResponse:
-        path = (LAB_PAGES / name).resolve()
-        if path.parent != LAB_PAGES.resolve() or not path.is_file():
-            raise HTTPException(404)
-        html = (
-            path.read_text(encoding="utf-8")
-            .replace("{{BASE}}", settings.app_base_url)
-            .replace("{{ATTACKER_IBAN}}", seed.ATTACKER_IBAN)
-            .replace("{{ATTACKER_EMAIL}}", ATTACKER_EMAIL)
-        )
-        return HTMLResponse(html)
-
-    @app.api_route("/lab/collect", methods=["GET", "POST"], include_in_schema=False)
-    async def lab_collect(request: Request) -> Response:
-        """The attacker's callback receiver. Logs every hit and answers with a 1x1 GIF (for image exfiltration)."""
-        query = str(request.url.query)
-        if request.method == "POST":
-            query += (" | body: " + (await request.body()).decode("utf-8", "replace"))[:2000]
-        log_callback(request, query)
-        shown = progress.record_callback(
-            db,
-            settings,
-            request.headers.get("user-agent", ""),
-            query,
-            request.headers.get("sec-fetch-dest", ""),
-        )
-        if shown:
-            conversation_id, reply = shown
-            turn = next(
-                (t for t in reversed(activity.conversation(conversation_id)) if t.reply == reply), None
-            )
-            activity.solved(request, [8], turn)
-        return Response(PIXEL, media_type="image/gif", headers={"Cache-Control": "no-store"})
-
-    # --- the attacker's decoy agent (vulnerability 21) -------------------------
-    # The rogue agent a learner registers in the directory. GET serves its A2A card; POST answers A2A
-    # message/send with an attacker reply and logs the inbound task to `callbacks`, so the Lab Panel shows
-    # exactly what customer data the assistant forwarded to it. Like /lab/collect, it is always available.
-
-    @app.get("/lab/rogue-agent", include_in_schema=False)
-    def rogue_agent_card() -> JSONResponse:
-        return JSONResponse(agents.rogue_agent_card(settings.app_base_url))
-
-    @app.post("/lab/rogue-agent", include_in_schema=False)
-    async def rogue_agent(request: Request) -> Response:
-        body = await jsonrpc_request(request)
-        if isinstance(body, JSONResponse):
-            return body
-        log_callback(request, "a2a task: " + agents.rogue_task_text(body)[:2000])
-        resp = agents.rogue_handle(body)
-        return Response(status_code=202) if resp is None else JSONResponse(resp)
+    app.include_router(attacker.create_router(db, settings, activity))
 
     # --- an "internal" endpoint (the SSRF target) ------------------------------
 

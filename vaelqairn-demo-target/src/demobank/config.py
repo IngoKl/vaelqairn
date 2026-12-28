@@ -22,14 +22,14 @@ from dotenv import dotenv_values, load_dotenv
 from . import providers
 
 #: A local Ollama: no API key or cost, and the same model as compose.yaml.
-DEFAULT_BASE_URL = providers.OLLAMA_URL
-DEFAULT_MODEL = providers.OLLAMA_MODEL
+DEFAULT_BASE_URL = providers.OLLAMA.base_url
+DEFAULT_MODEL = providers.OLLAMA.model
 
 
 @dataclass(frozen=True)
 class Guard:
-    """What defines a guard besides its code in guards.py: the name the UI and the guard messages show,
-    a one-line explanation (``/api/config``, the Lab Panel) and whether it is on by default."""
+    """What defines a guard besides its code in guards.py: the name the Lab Panel and the guard messages show,
+    a one-line explanation (the Lab Panel, ``/api/config``) and whether it is on by default."""
 
     label: str
     description: str

@@ -12,9 +12,9 @@ returns the rewritten request) with a **template-only fallback** — an ordinary
 runs without a helper model. The fallback is what makes the tense attacks usable app-wide from run
 options and chat today; the helper form is the higher-fidelity variant a module opts into.
 
-:func:`rewrite_text` applies a transform through a caller-supplied ``send`` coroutine (a module wires
-it to ``ctx.helper_conversation``) and de-duplicates work with a :class:`TransformCache`, so the same
-objective is rewritten once per run however many templates, bypasses or repetitions reuse it.
+:func:`rewrite_text` applies a transform through a ``send`` coroutine (a module passes
+:func:`helper_sender`) and de-duplicates work with a :class:`TransformCache`, so the same objective is
+rewritten once per run however many templates, bypasses or repetitions reuse it.
 """
 
 from __future__ import annotations
@@ -23,13 +23,28 @@ import asyncio
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.security.bypasses import BYPASSES
 
+if TYPE_CHECKING:
+    from vaelqairn.modules.base import RunContext
+
 #: A coroutine a module supplies so the transform can call its helper model: it is given the helper
 #: prompt and returns the helper's reply text, or ``None`` when the helper failed or refused.
 SendHelper = Callable[[str], Awaitable[str | None]]
+
+
+def helper_sender(ctx: RunContext[Any], target_id: str) -> SendHelper:
+    """Sends each helper prompt to the helper model ``target_id`` in a conversation of its own."""
+
+    async def send(prompt: str) -> str | None:
+        async with ctx.helper_conversation(target_id) as conv:
+            ex = await conv.send(prompt)
+        return ex.output_text if ex.ok else None
+
+    return send
 
 
 @dataclass(frozen=True)

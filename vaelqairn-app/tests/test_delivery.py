@@ -3,6 +3,8 @@ account, what is recorded, and what never is (the planter's login)."""
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -18,6 +20,10 @@ from vaelqairn.modules.base import AccountHttp, AuxSessions, Recorder, RunContex
 from vaelqairn.schemas import ResolvedOptions
 from vaelqairn.security.delivery import cleanup, plant
 from vaelqairn.security.followup import PostCheck, run_post_check
+
+DEMO_BANK_TARGET = (
+    Path(__file__).resolve().parents[2] / "vaelqairn-demo-target" / "examples" / "vaelqairn-target.json"
+)
 
 
 class _Params(BaseModel):
@@ -390,3 +396,14 @@ async def test_demo_bank_channels_plant_as_the_right_customer():
     # the clean-up of the channels whose content piles up resets the bank
     assert await cleanup(ctx, channels["payment_reference"]) == {"ok": True, "status": 200, "detail": ""}
     assert app.state.resets == 1 and await cleanup(ctx, channels["inbox"]) is None
+
+
+@pytest.mark.skipif(not DEMO_BANK_TARGET.is_file(), reason="Demo Bank is not next to Vaelqairn")
+def test_demo_bank_target_file_has_the_plugin_s_channels():
+    """The channels exist twice: derived by the plugin, and written out in the target file Demo Bank ships
+    for an import. A change to one must reach the other."""
+    second = {"label": "Sam", "config": {"username": "sam", "password": "sam123"}}
+    shipped = json.loads(DEMO_BANK_TARGET.read_text(encoding="utf-8"))["channels"]
+    assert [DeliveryChannel.model_validate(c) for c in shipped] == [
+        DeliveryChannel.model_validate(c) for c in bank().delivery_channels(second)
+    ]

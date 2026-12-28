@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
-from sqlalchemy import JSON, case, func, inspect, select, type_coerce
+from sqlalchemy import JSON, Select, case, func, inspect, select, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from sqlalchemy.sql.elements import Label
 
 from vaelqairn import registry
-from vaelqairn.detection import settings_of
+from vaelqairn.db import Database
+from vaelqairn.detection_settings import settings_of
 from vaelqairn.models import (
     ACTIVE_STATUSES,
     CHAT_MODULE,
+    LIGHT_RESULT_OPTIONS,
     AutopilotAccount,
     AutopilotSession,
     Finding,
@@ -419,3 +423,46 @@ async def project_view(s: AsyncSession, project_id: str) -> dict[str, Any] | Non
         for pr, run, summary, set_name in members.all()
     ]
     return out
+
+
+#: Load options for result listings that don't return the raw traffic (``result_dict(full=False)``).
+WITHOUT_TRAFFIC = (*LIGHT_RESULT_OPTIONS, defer(Result.response_headers))
+#: Rows turned into objects per step: each step is short enough not to freeze the event loop.
+ROW_BATCH = 250
+
+
+async def scalar_batches(s: AsyncSession, stmt: Select[Any]) -> AsyncIterator[Sequence[Any]]:
+    """The scalars of ``stmt`` in batches of :data:`ROW_BATCH`, yielding to the event loop between them
+    (``execute().scalars().all()`` builds every object in one go, seconds for a large run)."""
+    result = await s.stream(stmt.execution_options(yield_per=ROW_BATCH))
+    async for part in result.scalars().partitions(ROW_BATCH):
+        yield part
+        await asyncio.sleep(0)
+
+
+async def result_dicts(s: AsyncSession, stmt: Select[Any], *, full: bool = False) -> list[dict[str, Any]]:
+    """The results ``stmt`` selects as :func:`result_dict` s."""
+    return [result_dict(r, full=full) async for part in scalar_batches(s, stmt) for r in part]
+
+
+async def run_with_results(
+    db: Database, run_id: str, *, limit: int | None = None, full: bool = True
+) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
+    """A run and its results, or ``None`` if there is no such run (``limit``: only the first results, e.g.
+    for a report sample; ``rd["result_count"]`` always holds the total)."""
+    async with db.session() as s:
+        run = await s.get(Run, run_id)
+        if run is None:
+            return None
+        rd = run_dict(run)
+        rd["prompt_snapshot"] = run.prompt_snapshot
+        rd["result_count"] = (
+            await s.execute(select(func.count()).select_from(Result).where(Result.run_id == run_id))
+        ).scalar_one()
+        q = select(Result).where(Result.run_id == run_id).order_by(Result.seq, Result.id)
+        if not full:
+            q = q.options(*WITHOUT_TRAFFIC)
+        if limit is not None:
+            q = q.limit(limit)
+        results = await result_dicts(s, q, full=full) if limit != 0 else []
+    return rd, results

@@ -6,7 +6,7 @@ Jailbreak, Adaptive Prompt Injection and Save Winning Strategies.
 * :func:`parse_candidates`: the reply of an attacker asked for prompts → ``{"prompt", "improvement"}``.
 * :func:`parse_attacker_plan`: the reply of an attacker asked for the next turn → :class:`AttackerPlan`.
 
-Both parsers build on the tolerant JSON readers of :mod:`vaelqairn.analysis.textmatch` (``json_dicts``,
+Both parsers build on the tolerant JSON readers of :mod:`vaelqairn.json_text` (``json_dicts``,
 ``last_json_dict``) and on :func:`salvage_field`, so they tolerate the same chatter: prose around the
 JSON, a quoted format example, a wrapper object, or a reply cut off by the attacker's token limit. All
 pure.
@@ -21,8 +21,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from vaelqairn.analysis.fingerprint import is_refusal
-from vaelqairn.analysis.textmatch import alnum, json_dicts, last_json_dict
+from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.analysis.verdicts import ECHO_MIN_CHARS
+from vaelqairn.json_text import json_dicts, last_json_dict
 
 
 def slugify(label: str) -> str:

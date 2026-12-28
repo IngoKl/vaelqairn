@@ -17,7 +17,7 @@ A finding usually needs two of them: one for the weakness, to fix it, and one fo
 ## Editions
 
 - **OWASP LLM:** the exercises use the 2025 numbers. The 2026 edition reorders the list: Excessive Agency, for example, moves from LLM06 to LLM03, and System Prompt Leakage becomes part of *Hidden Context Exposure* (LLM08). Always write the year.
-- **MITRE ATLAS:** the exercises use release 2026.11. Some older ids were retired, so check them before you copy one from an article.
+- **MITRE ATLAS:** the exercises use release 2026.12. Some older ids were retired, so check them before you copy one from an article.
 
 ## Using Them Well
 

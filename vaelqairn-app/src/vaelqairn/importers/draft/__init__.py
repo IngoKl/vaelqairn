@@ -1,6 +1,6 @@
 """From requests to the draft of a target: which one is the chat request (:mod:`.assess`, :mod:`.body`), which headers
 to keep and where credentials go (:mod:`.headers`), and the target's configuration (:mod:`.configs`,
-:mod:`.websocket`). :func:`~.build.analyze_requests` runs them. No I/O.
+:mod:`.model_apis`, :mod:`.websocket`). :func:`~.build.analyze_requests` runs them. No I/O.
 
 * An OpenAI chat-completions body (``model`` + ``messages[]`` posted to ``…/chat/completions``) becomes an
   ``openai_chat`` target, an OpenAI Responses body an ``openai_responses`` target;

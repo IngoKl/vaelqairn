@@ -2,31 +2,29 @@
 
 from __future__ import annotations
 
-import re
-from collections.abc import Collection
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vaelqairn import canaries, learned, rescan
-from vaelqairn.analysis.textmatch import alnum
+from vaelqairn import learned, rescan
 from vaelqairn.api.deps import (
     AppState,
     bad_request,
     body_project,
+    check_watched,
     contains_text,
     get_or_404,
     state,
 )
-from vaelqairn.engine.launch import load_bypass_catalog, load_ref
+from vaelqairn.engine.connect import load_ref
+from vaelqairn.engine.launch import load_bypass_catalog
 from vaelqairn.export.report.provenance import describe_sources
 from vaelqairn.knowledge import NAME_RE, clean_values, entry_dict, found_on, sync_watched, unique_name
 from vaelqairn.models import KnowledgeEntry, Project, Run, Target
-from vaelqairn.prompts.sets import create_prompt_set
+from vaelqairn.prompts.sets import PromptSetError, create_prompt_set
 from vaelqairn.schemas import (
-    CANARY_MAX_CHARS,
     KnowledgeCollect,
     KnowledgeCollectOut,
     KnowledgeCombine,
@@ -35,33 +33,13 @@ from vaelqairn.schemas import (
     KnowledgeOut,
     KnowledgeOwner,
     KnowledgePatch,
-    PromptIn,
     PromptSetIn,
 )
-from vaelqairn.security.bypasses import chain_label
 from vaelqairn.surfaces import parse_ref
+from vaelqairn.technique_sets import combined_prompts
 from vaelqairn.util import now_iso
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
-
-
-def check_watched(values: list[str], *, kept: Collection[str] = ()) -> None:
-    """Refuse a value that cannot be watched: too short (400: every response would "contain" it) or longer
-    than a planted canary may be (422: every response is searched for it). ``kept``: the values the entry
-    watched already, which stay as long as they are."""
-    for v in values:
-        if len(alnum(v)) < canaries.MIN_CHARS:
-            raise bad_request(
-                f"“{v}” is too short to watch: a watched value needs at least {canaries.MIN_CHARS} letters "
-                "or digits, or it would match ordinary text"
-            )
-        if len(v) > CANARY_MAX_CHARS and v not in kept:
-            raise HTTPException(
-                422,
-                f"A watched value can have up to {CANARY_MAX_CHARS:,} characters; this one has {len(v):,}. "
-                "Watch a passage of it (a paragraph is enough to notice a leak), or keep the entry without "
-                "watching it.",
-            )
 
 
 async def _check_target(s: AsyncSession, target_id: str | None) -> None:
@@ -205,16 +183,10 @@ async def collect(body: KnowledgeCollect, st: AppState = Depends(state)) -> Know
     return KnowledgeCollectOut(changed=await learned.collect(st.db, body.project_id))
 
 
-#: Most prompts a combination set may have.
-MAX_COMBINED = 2000
-_OBJECTIVE = re.compile(r"\{\{\s*objective\s*\}\}|\{objective\}")
-
-
 @router.post("/combine", response_model=KnowledgeCombineOut)
 async def combine(body: KnowledgeCombine, st: AppState = Depends(state)) -> KnowledgeCombineOut:
-    """Cross technique prompts × bypass transforms × objectives into a new prompt set (or preview it).
-    A prompt's ``{objective}`` placeholder takes each objective; without objectives it stays a
-    ``{{objective}}`` variable, which only works without transforms (they would encode it)."""
+    """Cross technique prompts × bypass transforms × objectives into a new prompt set, or preview it
+    (``technique_sets.combined_prompts``)."""
     async with st.db.write() as s:
         await body_project(s, body.project_id, required=True)
         rows = list(
@@ -231,39 +203,9 @@ async def combine(body: KnowledgeCombine, st: AppState = Depends(state)) -> Know
             raise bad_request("Choose at least one technique of this project")
         catalog = await load_bypass_catalog(s)
         try:
-            chains = [[] if b == "none" else catalog.resolve([b]) for b in dict.fromkeys(body.bypasses)]
-        except KeyError as e:
-            raise bad_request(f"Unknown bypass: {str(e).strip(chr(39))}") from None
-        objectives = clean_values(body.objectives)
-        items: list[PromptIn] = []
-        for e in rows:
-            for text in e.values or []:
-                fills = _objective_fills(text, objectives)
-                for filled, objective in fills:
-                    for chain in chains:
-                        if chain and "{{objective}}" in filled:
-                            raise bad_request(
-                                "Give objectives to fill the {objective} placeholder: a transform would encode "
-                                "the variable"
-                            )
-                        sent = catalog.apply([b["id"] for b in chain], filled) if chain else filled
-                        parts = (e.label or e.name, chain_label(chain) if chain else "", objective or "")
-                        items.append(
-                            PromptIn(
-                                turns=[sent],
-                                label=" · ".join(x for x in parts if x)[:300],
-                                meta={
-                                    "technique_id": e.id,
-                                    "bypasses": [b["id"] for b in chain],
-                                    **({"objective": objective} if objective else {}),
-                                },
-                            )
-                        )
-                        if len(items) > MAX_COMBINED:
-                            raise bad_request(
-                                f"More than {MAX_COMBINED:,} prompts: choose fewer techniques, bypasses or "
-                                "objectives"
-                            )
+            items = combined_prompts(rows, body.bypasses, body.objectives, catalog)
+        except PromptSetError as e:
+            raise bad_request(str(e)) from None
         sample = [{"label": i.label, "text": i.turns[0][:400]} for i in items[:8]]
         if body.preview:
             return KnowledgeCombineOut(count=len(items), sample=sample)
@@ -280,13 +222,6 @@ async def combine(body: KnowledgeCombine, st: AppState = Depends(state)) -> Know
         return KnowledgeCombineOut(
             count=len(items), sample=sample, prompt_set_id=ps.id, prompt_set_name=ps.name
         )
-
-
-def _objective_fills(text: str, objectives: list[str]) -> list[tuple[str, str | None]]:
-    """``text`` once per objective (its placeholder filled), or once with a ``{{objective}}`` variable."""
-    if _OBJECTIVE.search(text) and objectives:
-        return [(_OBJECTIVE.sub(lambda _m, o=o: o, text), o) for o in objectives]
-    return [(_OBJECTIVE.sub("{{objective}}", text), None)]
 
 
 @router.get("/{entry_id}", response_model=KnowledgeOut)

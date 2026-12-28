@@ -122,6 +122,8 @@ def main(argv: list[str] | None = None) -> None:
     print(f"  Model:          {active.model} ({active.provider.name})")
     if (active.provider.id, active.model) != (DEFAULT_ID, settings.model):
         print(f"                  chosen in the Lab Panel, instead of {settings.model} from .env")
+    if problem := app.state.models.problem():
+        print(f"  !!! WARNING: {problem}", file=sys.stderr)
     print("  Guards (vulnerable by default; flip any live in the Lab Panel):")
     for g in GUARDS:
         flag = "on " if settings.on(g) else "off"

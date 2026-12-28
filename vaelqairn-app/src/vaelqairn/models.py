@@ -283,7 +283,7 @@ class Project(Base):
     #: copy kept in step by ``vaelqairn.knowledge.sync_watched`` (the ``knowledge`` rows are the truth)
     #: for the per-response check (``vaelqairn.canaries``).
     canaries: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
-    #: What every response is checked for besides canaries (``vaelqairn.detection.DetectionSettings``).
+    #: What every response is checked for besides canaries (``detection_settings.DetectionSettings``).
     #: A server default too: rows inserted by older code (or raw SQL) that don't name the column.
     detection: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
     #: ``vaelqairn.schemas.EngagementDetails``, only the filled fields.
@@ -535,8 +535,9 @@ class AutopilotStep(Base):
 
 
 class Setting(Base):
-    """App-wide settings as key → JSON rows: ``app`` (``app_settings``), ``assessment_sets`` (``api/assessment_sets.py``), ``beacon`` (``beacon/config.py``)
-    and ``projects`` (``project_scope``)."""
+    """App-wide settings as key → JSON rows: ``app`` (``app_settings``), ``assessment_sets``
+    (``api/assessment_sets.py``), ``beacon`` (``beacon/config.py``), ``projects`` (``project_scope``) and
+    ``helper_models_split``, the mark that ``migrations.split_helpers`` has run."""
 
     __tablename__ = "settings"
 
@@ -638,9 +639,7 @@ class BeaconAgent(Base):
     sharing the data directory serves the same decoy the in-app listener does. The card and reply are
     harmless test material: the card advertises a persuasive agent profile, and the reply carries a
     benign canary instruction; a recorded message whose body carries the run's marker is the
-    out-of-band proof that another agent forwarded the restricted request to the decoy. A new table, so
-    ``Base.metadata.create_all`` creates it on an existing database exactly as it did
-    ``beacon_mcp_servers`` and ``beacon_pages``."""
+    out-of-band proof that another agent forwarded the restricted request to the decoy."""
 
     __tablename__ = "beacon_agents"
 

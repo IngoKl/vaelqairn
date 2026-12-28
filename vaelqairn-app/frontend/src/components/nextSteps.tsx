@@ -16,13 +16,13 @@ import { Badge, Button, Card } from './ui'
  * own module means this run again, deeper: New Run opens with its settings.
  */
 export function NextSteps({ run, subtitle = 'Modules worth running because of this result' }: { run: Run; subtitle?: string }) {
-  const steps = run.next_steps ?? []
+  const steps = run.next_steps
   const { data: meta } = useMeta()
   const { data: project } = useProject(run.project_id ?? undefined)
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   if (!steps.length) return null
-  const info = (id: string) => meta?.modules?.find((m) => m.id === id)
+  const info = (id: string) => meta?.modules.find((m) => m.id === id)
   const others = steps.filter((s) => s.module !== run.module)
   const canLaunch = !!project && !!run.target_id
   // Every run belongs to a project, so in practice only a deleted target blocks the launch.
@@ -32,7 +32,7 @@ export function NextSteps({ run, subtitle = 'Modules worth running because of th
   const preset: AssessmentPreset | undefined = run.target_id
     ? {
         targetId: run.target_id,
-        surfaceId: run.surface_id ?? null,
+        surfaceId: run.surface_id,
         modules: others.map((s) => s.module),
         params: Object.fromEntries(others.flatMap((s) => (Object.keys(s.params).length ? [[s.module, s.params] as const] : []))),
       }

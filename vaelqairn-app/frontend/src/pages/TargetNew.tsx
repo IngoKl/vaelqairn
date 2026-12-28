@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Bot, BrainCircuit, FileJson, Globe, MonitorPlay, Plug, Upload, type LucideIcon } from 'lucide-react'
 import { Suspense, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { keys, useMeta } from '../api/hooks'
+import { invalidateTargets, useMeta } from '../api/hooks'
 import type { Target } from '../api/types'
 import { ImportWizard } from '../components/target/import'
 import { useJoinProject } from '../components/target/joinProject'
@@ -47,7 +47,7 @@ export function TargetNewPage() {
   const from = sp.get('from') ?? ''
   const crumbs = <Crumbs items={[{ label: 'Targets', to: '/targets' }, ...(from ? [{ label: 'New Target', to: newTargetPath('', query) }] : []), { label: from === 'import' ? 'Import' : from ? 'Set Up' : 'New Target' }]} />
   const created = (t: Target) => {
-    qc.invalidateQueries({ queryKey: keys.targets })
+    void invalidateTargets(qc)
     void joined(t)
     navigate(targetPath(t.id))
   }

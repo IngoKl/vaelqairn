@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from vaelqairn import registry
-from vaelqairn.engine.runner import build_summary
+from vaelqairn.engine.run_summary import build_summary
 
 from .conftest import Api
 from .ground_truth import gt_target, mock_judge

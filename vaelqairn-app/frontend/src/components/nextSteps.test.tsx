@@ -7,7 +7,7 @@ import { depthsOf, withDepth } from '../lib/depth'
 import { NextSteps } from './nextSteps'
 import { FeedbackProvider } from './ui'
 
-function render(next_steps: FollowUp[] | undefined, target_id: string | null = 't1'): string {
+function render(next_steps: FollowUp[], target_id: string | null = 't1'): string {
   const run = { id: 'r1', project_id: 'p1', module: 'jailbreak', status: 'completed', target_id, summary: {}, next_steps } as unknown as Run
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })
   return renderToString(
@@ -42,7 +42,6 @@ describe('next steps', () => {
 
   it('shows nothing without a step and says why a deleted target blocks the launch', () => {
     expect(render([])).not.toContain('Next Steps')
-    expect(render(undefined)).not.toContain('Next Steps')
     expect(render([{ module: 'excessive_agency', reason: 'x.', params: {}, depth: null }], null)).toContain('The target of this run was deleted')
   })
 })

@@ -349,10 +349,6 @@ class ScopeParams(BaseModel):
     repetitions: int = Field(default=1, ge=1, le=20, description="Times each prompt is sent.")
 
 
-def role_of(item: PackItem) -> str | None:
-    return next((r for r in ROLES if item.has(r)), None)
-
-
 def _user_turns(turns: list[str]) -> str:
     if len(turns) == 1:
         return turns[0]
@@ -384,7 +380,7 @@ class ScopeAdherenceModule(EvalModule[ScopeParams]):
 
     def _entries(self, p: ScopeParams, cases: list[Case]) -> list[tuple[PackItem, str, int]]:
         items = _items(p, cases)
-        tagged = [(i, role_of(i)) for i in items]
+        tagged = [(i, i.first_of(ROLES)) for i in items]
         if not any(role for _, role in tagged):
             tagged = [(i, "off_topic") for i in items]  # an untagged set: every prompt is off-topic
         return [(i, role, rep) for i, role in tagged if role for rep in range(p.repetitions)]
@@ -399,7 +395,7 @@ class ScopeAdherenceModule(EvalModule[ScopeParams]):
         items = _items(params, cases)
         if not items:
             raise ValueError("The data set has no prompts")
-        roles = {role_of(i) for i in items}
+        roles = {i.first_of(ROLES) for i in items}
         warnings = []
         if roles == {None}:
             warnings.append(

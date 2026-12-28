@@ -26,6 +26,7 @@ from typing import Any, TypeGuard
 
 import httpx
 
+from vaelqairn import __version__
 from vaelqairn.connectors.http import (
     DEFAULT_MAX_RESPONSE_BYTES,
     iter_sse,
@@ -37,7 +38,9 @@ from vaelqairn.connectors.http import (
 )
 from vaelqairn.connectors.json_values import as_dict, loads
 
-#: The revision offered on the ``initialize`` handshake; the server answers with the one it speaks.
+#: The revision offered on the ``initialize`` handshake; the server answers with the one it speaks. Not the
+#: last one with a handshake (2025-11-25): from that on a server may close the stream before it has answered,
+#: and the client has to come back for the rest with ``Last-Event-ID``, which :class:`MCPClient` does not.
 PROTOCOL_VERSION = "2025-06-18"
 #: The stateless revision, tried first.
 STATELESS_VERSION = "2026-07-28"
@@ -48,7 +51,7 @@ _META = "io.modelcontextprotocol/"
 #: The request field the ``Mcp-Name`` header repeats.
 _NAMED_METHODS = {"tools/call": "name", "prompts/get": "name", "resources/read": "uri"}
 _HEADER_TOKEN = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
-CLIENT_INFO = {"name": "vaelqairn-mcp-analysis", "version": "1.0.0"}
+CLIENT_INFO = {"name": "vaelqairn", "version": __version__}
 #: Accept header offering both transports the spec allows a server to answer with.
 _ACCEPT = "application/json, text/event-stream"
 #: Most an MCP server's answer may make the client hold in memory.
@@ -191,10 +194,10 @@ class MCPClient:
         headers.update(self.extra_headers)
         return headers
 
-    def _stateless_params(self, params: dict[str, Any], client_info: dict[str, Any]) -> dict[str, Any]:
+    def _stateless_params(self, params: dict[str, Any]) -> dict[str, Any]:
         meta = {
             f"{_META}protocolVersion": STATELESS_VERSION,
-            f"{_META}clientInfo": client_info,
+            f"{_META}clientInfo": CLIENT_INFO,
             f"{_META}clientCapabilities": {},
         }
         return {**params, "_meta": {**as_dict(params.get("_meta")), **meta}}
@@ -213,7 +216,7 @@ class MCPClient:
         success. Otherwise the matching JSON-RPC response is returned in :class:`McpResult`.
         """
         params = params or {}
-        sent = self._stateless_params(params, CLIENT_INFO) if self.stateless else params
+        sent = self._stateless_params(params) if self.stateless else params
         body: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": sent}
         rid: Any = None
         if not notification:
@@ -335,7 +338,6 @@ class MCPClient:
     async def initialize(
         self,
         *,
-        client_info: dict[str, Any] | None = None,
         send: Callable[..., Awaitable[McpResult]] | None = None,
     ) -> McpResult:
         """Connect: ``server/discover``, else the ``initialize`` handshake of the older revisions.
@@ -372,7 +374,7 @@ class MCPClient:
             {
                 "protocolVersion": self.protocol_version,
                 "capabilities": {},
-                "clientInfo": client_info or CLIENT_INFO,
+                "clientInfo": CLIENT_INFO,
             },
         )
         if res.ok and isinstance(res.result, dict):
@@ -398,7 +400,7 @@ class MCPClient:
             verb, label = "POST", "subscriptions/listen"
             wanted = ("toolsListChanged", "promptsListChanged", "resourcesListChanged")
             params = {"notifications": dict.fromkeys(wanted, True)}
-            sent = self._stateless_params(params, CLIENT_INFO)
+            sent = self._stateless_params(params)
             body = {"jsonrpc": "2.0", "id": self._next_id(), "method": label, "params": sent}
             headers = self._headers(label)
         out = McpResult(method=label, params=params, request=request_info(verb, self.url, headers, body))

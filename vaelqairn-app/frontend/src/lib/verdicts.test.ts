@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Result } from '../api/types'
-import { judgeFailures } from '../modules/common'
 import { groupRepetitions, verdictLabels } from './repetitions'
 import { judgeFailure } from './triage'
-import { isJudgeFailure, JUDGE_FAILURE_LABELS, NO_VERDICT_LABELS } from './verdicts'
+import { isJudgeFailure, judgeFailures, JUDGE_FAILURE_LABELS, NO_VERDICT_LABELS } from './verdicts'
 
 const scored = (id: number, label: string, repetition = 0) =>
   ({ id, seq: id, prompt_id: null, prompt_index: 0, case_key: 'p0', variables: {}, repetition, conversation_key: null, turn_index: 0, input_text: 'Q', output_text: 'A', outcome: 'ok', http_status: null, error_code: null, meta: {}, extra: { scores: { judge: { label, hit: label === 'hit' ? true : label === 'no hit' ? false : null, detail: `why ${label}` } } } }) as unknown as Result

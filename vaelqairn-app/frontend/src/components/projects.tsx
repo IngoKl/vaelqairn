@@ -3,16 +3,16 @@ import { FolderInput, FolderPlus, Stethoscope, Trash } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
-import { keys, useMeta, useModule, useProjects, useHelperModels, useTargets, invalidateRuns } from '../api/hooks'
+import { keys, useMeta, useModule, useProjects, useHelperModels, useTargets, invalidateRuns, storeProject } from '../api/hooks'
 import type { ModuleInfo, Project, ProjectIn, Run, RunCreate, Target } from '../api/types'
 import { forgetProject, rememberProject } from '../lib/lastProject'
 import { newTargetPath, projectPath } from '../lib/paths'
-import { NO_ROWS, NO_SCOPE, rowsOf, rowsProblem, scopeOf } from '../lib/scope'
+import { NO_ROWS, rowsOf, rowsProblem, scopeOf } from '../lib/scope'
 import { moduleKinds, targetFits, unfitReason } from '../lib/surfaces'
 import { useOnChange, useResetOnOpen } from '../lib/useOnChange'
 import { errorMessage, fmtInt, fmtRelative, plural } from '../lib/utils'
 import { defaultsFor } from '../lib/schemaForm'
-import { EngagementFields, NO_ENGAGEMENT } from './engagement'
+import { EngagementFields } from './engagement'
 import { pendingTargetId } from './projectScope'
 import { ScopeSection } from './scope'
 import { Button, Checkbox, Dialog, ErrorBox, Field, Input, LoadError, Select, Textarea, useFeedback, useGuardedClose } from './ui'
@@ -123,9 +123,8 @@ export function projectPatch(project: Pick<Project, (typeof GUARDED_FIELDS)[numb
 }
 
 /** After a save refused because the project changed elsewhere (409): load it again, so the page shows the stored version. */
-export function refetchOnConflict(qc: QueryClient, projectId: string, e: unknown) {
+export function refetchOnConflict(qc: QueryClient, e: unknown) {
   if (!(e instanceof ApiError && e.status === 409)) return
-  void qc.invalidateQueries({ queryKey: keys.project(projectId) })
   void qc.invalidateQueries({ queryKey: keys.projects })
 }
 
@@ -138,13 +137,12 @@ function useAddProjectTarget() {
     if (!targetId || project.target_ids.includes(targetId)) return null
     try {
       const updated = await api.projects.patch(project.id, projectPatch(project, { target_ids: [...project.target_ids, targetId] }))
-      qc.setQueryData(keys.project(updated.id), (old: Project | undefined) => ({ ...updated, runs: old?.runs ?? updated.runs }))
-      qc.invalidateQueries({ queryKey: keys.projects })
+      storeProject(qc, updated)
       toast(`Added “${targets.find((t) => t.id === targetId)?.name ?? 'the target'}” to this project`, 'ok')
       return updated
     } catch (e) {
       toast(`Could not add the target to the project: ${errorMessage(e)}`, 'err')
-      refetchOnConflict(qc, project.id, e)
+      refetchOnConflict(qc, e)
       return null
     }
   }
@@ -362,7 +360,7 @@ export function EditProjectDialog({ project, open, onOpenChange, showEngagement,
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description)
   const [targetIds, setTargetIds] = useState<string[]>(project.target_ids)
-  const [engagement, setEngagement] = useState(project.engagement ?? NO_ENGAGEMENT)
+  const [engagement, setEngagement] = useState(project.engagement)
   const [scope, setScope] = useState(() => rowsOf(project.scope))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -371,11 +369,11 @@ export function EditProjectDialog({ project, open, onOpenChange, showEngagement,
     setName(project.name)
     setDescription(project.description)
     setTargetIds(project.target_ids)
-    setEngagement(project.engagement ?? NO_ENGAGEMENT)
+    setEngagement(project.engagement)
     setScope(rowsOf(project.scope))
     setError(null)
   })
-  const dirty = open && (name !== project.name || description !== project.description || targetIds.join() !== project.target_ids.join() || JSON.stringify(engagement) !== JSON.stringify(project.engagement ?? NO_ENGAGEMENT) || JSON.stringify(scopeOf(scope)) !== JSON.stringify(project.scope ?? NO_SCOPE))
+  const dirty = open && (name !== project.name || description !== project.description || targetIds.join() !== project.target_ids.join() || JSON.stringify(engagement) !== JSON.stringify(project.engagement) || JSON.stringify(scopeOf(scope)) !== JSON.stringify(project.scope))
   const problem = rowsProblem(scope)
   const guardedClose = useGuardedClose(onOpenChange, dirty)
   const save = async () => {
@@ -384,12 +382,11 @@ export function EditProjectDialog({ project, open, onOpenChange, showEngagement,
     setError(null)
     try {
       const p = await api.projects.patch(project.id, projectPatch(project, { name: name.trim(), description, target_ids: targetIds, engagement, scope: scopeOf(scope) }))
-      qc.setQueryData(keys.project(p.id), p)
-      qc.invalidateQueries({ queryKey: keys.projects })
+      storeProject(qc, p)
       onOpenChange(false)
     } catch (e) {
       setError(e)
-      refetchOnConflict(qc, project.id, e)
+      refetchOnConflict(qc, e)
     } finally {
       setBusy(false)
     }
@@ -486,9 +483,9 @@ export function DeleteProjectDialog({ project, open, onOpenChange }: { project: 
           <li>{plural(project.note_count ?? 0, 'note')}</li>
           <li>the report order</li>
         </ul>
-        {(project.created_account_count ?? 0) > 0 && (
+        {project.created_account_count > 0 && (
           <p className="rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-warn">
-            {plural(project.created_account_count ?? 0, 'account')} that Autopilot created in tested applications {project.created_account_count === 1 ? 'is' : 'are'} still there. Their passwords are deleted with the project: use Clean Up on the session’s Accounts tab first.
+            {plural(project.created_account_count, 'account')} that Autopilot created in tested applications {project.created_account_count === 1 ? 'is' : 'are'} still there. Their passwords are deleted with the project: use Clean Up on the session’s Accounts tab first.
           </p>
         )}
         {running && <p className="rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-warn">{plural(project.running_count, 'run is', 'runs are')} still running. Stop them first.</p>}

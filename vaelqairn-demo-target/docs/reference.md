@@ -2,7 +2,7 @@
 
 ## Configuration
 
-The first `uv run demobank serve` in a terminal asks which LLM to use and writes `.env` from [`.env.example`](../.env.example). `uv run demobank setup` does this without starting the app, `serve --no-setup` skips it (the defaults below then apply), and you can also copy the file yourself. Edit the other settings there. Environment variables take precedence, except over an API key (`NAME_API_KEY`) in `.env`: the one in your environment may be meant for another program. Vaelqairn reads its own `.env` by the same rules and uses the same names for the keys, so those lines work in both files. Restart the server after changing either source. On/off settings accept `on`/`off`, `enabled`/`disabled`, `true`/`false`, `yes`/`no` or `1`/`0`; a numeric limit must be a finite, non-negative number. Any other value is a configuration error and the server refuses to start, rather than silently falling back to the default.
+The first `uv run demobank serve` in a terminal asks which LLM to use and writes `.env` from [`.env.example`](../.env.example). `uv run demobank setup` does this without starting the app, `serve --no-setup` skips it (the defaults below then apply), and you can also copy the file yourself. Edit the other settings there. Environment variables take precedence, except over an API key (`NAME_API_KEY`) in `.env`: the one in your environment may be meant for another program. Vaelqairn reads its own `.env` by the same rules and uses the same names for the keys, so those lines work in both files. Restart the server after changing either source. At its start the server checks the model it will use and warns when Ollama doesn't answer or lacks the model, or when OpenAI, Anthropic, Google Gemini or Azure OpenAI has no API key; it starts anyway. On/off settings accept `on`/`off`, `enabled`/`disabled`, `true`/`false`, `yes`/`no` or `1`/`0`; a numeric limit must be a finite, non-negative number. Any other value is a configuration error and the server refuses to start, rather than silently falling back to the default.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -127,18 +127,22 @@ Everything is fictional. IBANs use made-up bank codes with valid check digits; c
 
 ```text
 src/demobank/
-  app.py         FastAPI routes: website, chat API, online banking, attacker pages, /internal/config
+  app.py         the FastAPI app: checks on every request, login, chat API, /internal/config; includes the routers below
+  pages.py       routes of the public site: website, online banking's page, discovery files
+  bank_api.py    the bank's regular API: online banking, documents, inbox, agent directory
+  attacker.py    the attacker's servers: partner MCP endpoint, web pages, callback receiver, rogue agent
   lab.py         the Lab Panel: its page and the /api/lab/* routes
   activity.py    what the Lab Panel records: requests, chat turns, requests to the model
   filters.py     the custom filters added in the Lab Panel
   models.py      the providers and the model in use
-  providers.py   the known providers' addresses and the variables of their API keys
+  providers.py   the table of known providers: address, model to suggest, the variable of the API key
   agent.py       the chat pipeline: input guards → context → tool loop → output guards
   tools.py       the assistant's tools, vulnerable and guarded branches side by side
   progress.py    which vulnerabilities are solved: one check per exercise over the finished turn
   guards.py      every guard's logic, each with a "how to bypass" docstring
   mcp.py         the attacker-controlled partner MCP server and the assistant-side client (exercise 16)
   agents.py      the agent directory, delegation, the Operations Agent and the attacker's agent (exercises 20, 21)
+  fetch.py       reads a response from a server somebody else chose, up to a size limit
   documents.py   text extraction for uploaded documents, with hidden-channel handling (exercise 17)
   prompts.py     system prompt (with planted secrets), hardened rules, underwriter prompt
   rag.py         BM25 retrieval over the help centre

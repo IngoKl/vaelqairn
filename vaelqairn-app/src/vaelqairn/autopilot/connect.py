@@ -141,11 +141,11 @@ async def _learn(f: Flight, drafts: Sequence[Draft]) -> tuple[Draft | None, str]
     for draft in drafts:
         body = LearnIn(connector_type=draft.connector_type, config=draft.config, message=LEARN_MESSAGE)
         learned = await f.learn(body)
-        if not learned["ok"]:
-            problem = problem or " ".join(x for x in (learned["error"], learned["hint"]) if x)
+        if not learned.ok:
+            problem = problem or " ".join(x for x in (learned.error, learned.hint) if x)
             continue
-        defaults = {**draft.defaults, **(learned["suggested_defaults"] or {})}
-        config = learned["config"] or draft.config
+        defaults = {**draft.defaults, **(learned.suggested_defaults or {})}
+        config = learned.config or draft.config
         if why := await _answers(f, draft.connector_type, config):
             problem = problem or why
             continue

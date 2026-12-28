@@ -15,12 +15,10 @@ import anyio
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import ValidationError
-from sqlalchemy import Select, delete, exists, func, select, true
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import exists, func, select, true
 
 from vaelqairn import rescan
 from vaelqairn.api.deps import (
-    WITHOUT_TRAFFIC,
     ZIP_LEVEL,
     AppState,
     attachment,
@@ -30,8 +28,8 @@ from vaelqairn.api.deps import (
     get_or_404,
     load_run,
     not_found,
+    refusals,
     safe_filename,
-    scalar_batches,
     spooled_download,
     sse_event,
     sse_live,
@@ -39,21 +37,14 @@ from vaelqairn.api.deps import (
     state,
     zip_download,
 )
-from vaelqairn.api.replay import start_replay
-from vaelqairn.db import SQL_CHUNK, rowcount
+from vaelqairn.db import SQL_CHUNK
 from vaelqairn.digest import next_steps, run_digest
-from vaelqairn.engine.launch import (
-    LaunchError,
-    PlannedRun,
-    add_run,
-    load_ref,
-    plan_rerun,
-    plan_run,
-    rerun_request,
-    surface_info,
-    widget_fields,
-)
-from vaelqairn.engine.runner import TIMING_MODULES
+from vaelqairn.engine.connect import load_ref, surface_info
+from vaelqairn.engine.errors import LaunchError
+from vaelqairn.engine.launch import PlannedRun, add_run, plan_run
+from vaelqairn.engine.recording import delete_run_data
+from vaelqairn.engine.repeat import repeat_run
+from vaelqairn.engine.run_summary import TIMING_MODULES
 from vaelqairn.engine.strategy_distil import StrategyError, save_winning_strategies
 from vaelqairn.export.exporters import (
     RunsArchive,
@@ -68,24 +59,16 @@ from vaelqairn.export.exporters import (
     write_tables,
 )
 from vaelqairn.export.xlsx import MEDIA_TYPE, Workbook
-from vaelqairn.jsonschema import param_title, validation_summary
+from vaelqairn.jsonschema import param_title, validation_summary, widget_fields
 from vaelqairn.models import (
     ACTIVE_STATUSES,
-    CHAT_MODULE,
     FINAL_STATUSES,
-    BeaconAgent,
-    BeaconHit,
-    BeaconMcpServer,
-    BeaconPage,
-    BeaconToken,
     Result,
     Run,
-    Target,
 )
 from vaelqairn.project_scope import move_run
 from vaelqairn.registry import NotRegisteredError
 from vaelqairn.schemas import (
-    RUN_NAME_MAX,
     SQLITE_INT_MAX,
     CostEstimate,
     ExportManyIn,
@@ -105,7 +88,14 @@ from vaelqairn.schemas import (
     VerdictsIn,
     unknown_names,
 )
-from vaelqairn.serialize import LIST_RUN_OPTIONS, list_columns, result_dict, run_dict
+from vaelqairn.serialize import (
+    LIST_RUN_OPTIONS,
+    WITHOUT_TRAFFIC,
+    list_columns,
+    result_dict,
+    run_dict,
+    scalar_batches,
+)
 from vaelqairn.surfaces import system_label
 from vaelqairn.usage import estimate_cost, run_usage
 from vaelqairn.util import name_list
@@ -297,19 +287,6 @@ async def patch_run(run_id: str, body: RunPatch, st: AppState = Depends(state)) 
     return await _run_out(st, run_id)
 
 
-#: What a run leaves in tables that only name it (no foreign key): its beacon tokens, pages, decoys and hits.
-_RUN_RECORDS = (BeaconHit, BeaconToken, BeaconPage, BeaconMcpServer, BeaconAgent)
-
-
-async def delete_run_data(s: AsyncSession, run_ids: list[str] | Select[Any]) -> int:
-    """Delete what these runs recorded, before the runs themselves are deleted: their results (the number
-    is returned) and their beacon records. ``run_ids``: the ids, or a query that selects them."""
-    results = rowcount(await s.execute(delete(Result).where(Result.run_id.in_(run_ids))))
-    for table in _RUN_RECORDS:
-        await s.execute(delete(table).where(table.run_id.in_(run_ids)))
-    return results
-
-
 @router.delete("/{run_id}")
 async def delete_run(run_id: str, st: AppState = Depends(state)) -> dict[str, bool]:
     await st.runs.cancel(run_id)
@@ -328,81 +305,13 @@ async def cancel_run(run_id: str, st: AppState = Depends(state)) -> RunOut:
     return await _run_out(st, run_id)
 
 
-async def _run_to_repeat(s: AsyncSession, run_id: str) -> Run:
-    old = await get_or_404(s, Run, run_id, "Run")
-    if old.module == CHAT_MODULE:
-        raise bad_request("Chat sessions cannot be re-run")
-    if not old.target_id or await s.get(Target, old.target_id) is None:
-        name = (old.target_snapshot or {}).get("name") or old.target_id or "its target"
-        # A replay has no Edit & Re-Run: it is one recorded exchange of one target.
-        replayed = (old.params or {}).get("replay_of")
-        remedy = "" if replayed else " Use Edit & Re-Run to choose another target."
-        raise bad_request(
-            f"The target of this run ({name}) was deleted, so it cannot be re-run as it was.{remedy}"
-        )
-    return old
-
-
-def _repeat_identity(old: Run, label: str, tag: str | None) -> tuple[str, list[str]]:
-    """The name and tags of a run that repeats ``old``."""
-    name = f"{old.name[: RUN_NAME_MAX - len(label) - 3]} ({label})"
-    return name, list(dict.fromkeys([*(old.tags or []), *([tag] if tag else [])]))
-
-
-async def plan_repeat(
-    s: AsyncSession,
-    run_id: str,
-    *,
-    project_id: str | None = None,
-    label: str = "re-run",
-    tag: str | None = None,
-) -> tuple[PlannedRun, RunCreate]:
-    """The plan and request that run a (non-replay) run again with the same snapshots."""
-    old = await _run_to_repeat(s, run_id)  # refuses a run without a target
-    name, tags = _repeat_identity(old, label, tag)
-    create = rerun_request(
-        old, name=name, tags=tags, project_id=project_id or old.project_id, notes=old.notes or ""
-    )
-    try:
-        plan = await plan_rerun(s, old, create)
-    except LaunchError as e:
-        raise bad_request(str(e)) from e
-    return plan, create
-
-
-def launch_in_order(st: AppState, run_ids: list[str], *, sequential: bool = True) -> None:
-    """Start the queued runs, each after the one before it unless ``sequential`` is off."""
-    prev: str | None = None
-    for run_id in run_ids:
-        st.runs.launch(
-            run_id, after=prev if sequential else None, together=run_ids if len(run_ids) > 1 else None
-        )
-        prev = run_id
-
-
-async def repeat_run(
-    st: AppState, run_id: str, *, project_id: str | None = None, label: str = "re-run", tag: str | None = None
-) -> dict[str, Any]:
-    """Start the run again with the same snapshots and return it."""
-    async with st.db.session() as s:
-        old = await _run_to_repeat(s, run_id)
-        if info := (old.params or {}).get("replay_of"):  # the same turns again, not the module's whole test
-            name, tags = _repeat_identity(old, label, tag)
-            return await start_replay(
-                st, old, info, project_id=project_id or old.project_id, name=name, tags=tags
-            )
-    async with st.db.write() as s:
-        plan, create = await plan_repeat(s, run_id, project_id=project_id, label=label, tag=tag)
-        run = await add_run(s, plan, create, await body_project(s, create.project_id))
-    st.runs.launch(run.id)
-    return run_dict(run)
-
-
 @router.post("/{run_id}/rerun", response_model=RunOut)
 async def rerun(run_id: str, body: RerunIn | None = None, st: AppState = Depends(state)) -> RunOut:
     """Run it again with the same snapshots, in the original's project unless ``project_id`` says
     otherwise."""
-    return RunOut(**await repeat_run(st, run_id, project_id=body.project_id if body else None))
+    with refusals():
+        run = await repeat_run(st.runs, run_id, project_id=body.project_id if body else None)
+    return RunOut(**run_dict(run))
 
 
 @router.post("/{run_id}/verdicts", response_model=RunOut)

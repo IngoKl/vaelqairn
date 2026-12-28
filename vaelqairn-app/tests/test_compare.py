@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 
-from vaelqairn.api.compare import _Attempt, _label, _row_keys, _test_of
 from vaelqairn.models import Result, Run
+from vaelqairn.run_compare import Attempt, _label, _row_keys, _test_of
 
 from .conftest import Api
 from .ground_truth import gt_target
@@ -77,9 +77,9 @@ async def test_separate_runs_on_built_in_data_line_up_despite_their_random_codes
     assert any(len(row["cells"]) == 1 for row in exact["rows"])
 
 
-def _attempts(*runs: list[tuple[str, dict[str, Any]]]) -> list[_Attempt]:
+def _attempts(*runs: list[tuple[str, dict[str, Any]]]) -> list[Attempt]:
     return [
-        _Attempt(str(n), f"{text}::0", _test_of({"extra": extra}), "", None, text, None, 0, {})
+        Attempt(str(n), f"{text}::0", _test_of({"extra": extra}), "", None, text, None, 0, {})
         for n, rows in enumerate(runs)
         for text, extra in rows
     ]

@@ -11,18 +11,27 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 import httpx
 from pydantic import BaseModel, Field
 
 from vaelqairn import registry
 from vaelqairn.connectors.declarative.ws_config import WsChatConfig
-from vaelqairn.connectors.declarative.ws_reply import assemble
+from vaelqairn.connectors.declarative.ws_reply import EndReason, assemble
 from vaelqairn.connectors.json_paths import jget
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession, Exchange
-from vaelqairn.engine.launch import LaunchError, build_connector
-from vaelqairn.importers.learning.response import detect_format, learn_http_chat, learn_ws_chat
+from vaelqairn.engine.errors import LaunchError
+from vaelqairn.importers.learning.response import (
+    CandidateOut,
+    ErrorShapeOut,
+    ResponseFormat,
+    SuggestedPacing,
+    detect_format,
+    learn_http_chat,
+    learn_ws_chat,
+)
 from vaelqairn.schemas import Strict
 from vaelqairn.scope import Scope
 from vaelqairn.secrets import (
@@ -61,6 +70,61 @@ class LearnIn(Strict):
     detect: bool = True
     #: Evaluate against this captured response instead of sending a request.
     replay: CapturedResponse | None = None
+
+
+class Verified(TypedDict):
+    """What a run would record for the captured answer, read with the learned config."""
+
+    ok: bool
+    outcome: str
+    error: str | None
+    reply_text: str | None
+    #: The ones below are absent where the connector or the failure has none.
+    error_code: NotRequired[str | None]
+    conversation_id: NotRequired[str | None]
+    meta: NotRequired[dict[str, Any]]
+    ended_by: NotRequired[EndReason | None]
+
+
+class SecondMessage(TypedDict):
+    """How the second message of a conversation went."""
+
+    ok: bool
+    status: int | None
+    error: str | None
+    reply_text: str | None
+
+
+class LearnOut(BaseModel):
+    """What one answer taught, or why there was none. ``LearnResult`` in the UI's ``api/targetImport.ts`` mirrors it."""
+
+    ok: bool = False
+    error: str | None = None
+    hint: str | None = None
+    status: int | None = None
+    elapsed_ms: float | None = None
+    content_type: str = ""
+    headers: dict[str, str] = Field(default_factory=dict)
+    body: str = ""
+    body_truncated: bool = False
+    format: ResponseFormat = "empty"
+    streamed: bool = False
+    reply_path: str | None = None
+    reply_text: str | None = None
+    reply_candidates: list[CandidateOut] = Field(default_factory=list)
+    chunk_path: str | None = None
+    conversation_id_path: str | None = None
+    conversation_id: str | None = None
+    error_shape: ErrorShapeOut | None = None
+    verified: Verified | None = None
+    #: A second message in a conversation of its own, for a target that sends it differently; None: not tried.
+    second_message: SecondMessage | None = None
+    #: The config with what was learned.
+    config: dict[str, Any] | None = None
+    notes: list[str] = Field(default_factory=list)
+    suggested_defaults: SuggestedPacing | None = None
+    #: The request that was sent, as a run records it; None for a replay.
+    request: dict[str, Any] | None = None
 
 
 def _secrets_of(connector_type: str, config: dict[str, Any]) -> tuple[str, ...]:
@@ -131,37 +195,6 @@ def _failure_hint(error: str | None, session: ConnectorSession | None, timeout_s
     return _network_hint(error or "", timeout_s)
 
 
-def _base(**kw: Any) -> dict[str, Any]:
-    out: dict[str, Any] = {
-        "ok": False,
-        "error": None,
-        "hint": None,
-        "status": None,
-        "elapsed_ms": None,
-        "content_type": "",
-        "headers": {},
-        "body": "",
-        "body_truncated": False,
-        "format": "empty",
-        "streamed": False,
-        "reply_path": None,
-        "reply_text": None,
-        "reply_candidates": [],
-        "chunk_path": None,
-        "conversation_id_path": None,
-        "conversation_id": None,
-        "error_shape": None,
-        "verified": None,
-        "second_message": None,
-        "config": None,
-        "notes": [],
-        "suggested_defaults": None,
-        "request": None,
-    }
-    out.update(kw)
-    return out
-
-
 def _header(headers: dict[str, Any], name: str) -> str:
     return next((str(v) for k, v in headers.items() if k.lower() == name), "")
 
@@ -213,7 +246,7 @@ async def _send_one(
     return ex, None, session, conv.state.get("conversation_id")
 
 
-async def _verify(config: dict[str, Any], captured: CapturedResponse, message: str) -> dict[str, Any]:
+async def _verify(config: dict[str, Any], captured: CapturedResponse, message: str) -> Verified:
     """Replay the captured answer through the connector with ``config``: what a run would record."""
     # The captured answer is the one with the reply: the follow-up's, where there is one.
     cfg = {
@@ -256,7 +289,7 @@ async def _verify(config: dict[str, Any], captured: CapturedResponse, message: s
 
 async def _learn_http_chat(
     transport: httpx.AsyncBaseTransport | None, body: LearnIn, scope: Scope | None
-) -> dict[str, Any]:
+) -> LearnOut:
     config = dict(body.config)
     sent_cid: str | None = None
     request: dict[str, Any] | None = None
@@ -272,7 +305,9 @@ async def _learn_http_chat(
         )
         try:
             if ex is None:
-                return _base(error=error, hint=_failure_hint(error, session, body.timeout_s), config=config)
+                return LearnOut(
+                    error=error, hint=_failure_hint(error, session, body.timeout_s), config=config
+                )
             request, elapsed = ex.request, ex.latency_ms
             if ex.http_status is None or (ex.error or "").startswith("Setup request"):
                 err = ex.error or ex.outcome
@@ -281,7 +316,7 @@ async def _learn_http_chat(
                     if ex.outcome in ("network_error", "timeout")
                     else "Check the configuration (and the setup requests, if any)."
                 )
-                return _base(
+                return LearnOut(
                     error=err,
                     hint=hint,
                     status=ex.http_status,
@@ -300,7 +335,7 @@ async def _learn_http_chat(
             if session is not None:
                 await session.aclose()
 
-    out = _base(
+    out = LearnOut(
         status=captured.status,
         elapsed_ms=elapsed,
         content_type=captured.content_type,
@@ -311,7 +346,7 @@ async def _learn_http_chat(
         request=request,
         config=config,
     )
-    out["streamed"] = out["format"] in ("sse", "ndjson")
+    out.streamed = out.format in ("sse", "ndjson")
     if body.detect:
         learned = learn_http_chat(
             config,
@@ -323,55 +358,54 @@ async def _learn_http_chat(
             sent_conversation_id=sent_cid,
         )
         config = learned.config
-        out.update(
-            reply_path=learned.reply_path,
-            reply_text=learned.reply_text,
-            reply_candidates=[c.to_dict() for c in learned.candidates[:8]],
-            chunk_path=learned.chunk_path,
-            conversation_id_path=learned.conversation_id_path,
-            conversation_id=learned.conversation_id,
-            error_shape=learned.error.to_dict(),
-            config=config,
-            notes=learned.notes,
-            suggested_defaults=learned.suggested_defaults,
-        )
+        out.reply_path = learned.reply_path
+        out.reply_text = learned.reply_text
+        out.reply_candidates = [c.to_dict() for c in learned.candidates[:8]]
+        out.chunk_path = learned.chunk_path
+        out.conversation_id_path = learned.conversation_id_path
+        out.conversation_id = learned.conversation_id
+        out.error_shape = learned.error.to_dict()
+        out.config = config
+        out.notes = learned.notes
+        out.suggested_defaults = learned.suggested_defaults
     verified = await _verify(config, captured, body.message)
-    out["verified"] = verified
-    out["ok"] = bool(verified.get("ok"))
+    out.verified = verified
+    out.ok = verified["ok"]
     if not body.detect:
-        out["reply_text"] = verified.get("reply_text")
-        out["reply_path"] = config.get("chunk_path") if out["streamed"] else config.get("reply_path")
-        out["conversation_id_path"] = config.get("conversation_id_path")
-        out["conversation_id"] = verified.get("conversation_id")
+        out.reply_text = verified["reply_text"]
+        out.reply_path = config.get("chunk_path") if out.streamed else config.get("reply_path")
+        out.conversation_id_path = config.get("conversation_id_path")
+        out.conversation_id = verified.get("conversation_id")
     if captured.status >= 400:
-        out["error"] = f"HTTP {captured.status}" + (f": {verified['error']}" if verified.get("error") else "")
-        out["hint"] = _status_hint(captured.status, captured.body)
-    elif not out["ok"]:
-        out["error"] = verified.get("error") or "No reply found in the response."
-        if out["format"] == "text" and "<html" in captured.body[:2000].lower():
-            out["hint"] = (
+        out.error = f"HTTP {captured.status}" + (f": {verified['error']}" if verified["error"] else "")
+        out.hint = _status_hint(captured.status, captured.body)
+    elif not out.ok:
+        out.error = verified["error"] or "No reply found in the response."
+        if out.format == "text" and "<html" in captured.body[:2000].lower():
+            out.hint = (
                 "The server answered with an HTML page (often a login page): the session cookie may have "
                 "expired. Import a fresh request."
             )
         else:
-            out["hint"] = "Check the paths below against the response, then press Check Paths."
-    if out["ok"] and body.replay is None and (config.get("next_message") or config.get("remember")):
-        out["second_message"] = await _two_messages(transport, config, body, scope)
+            out.hint = "Check the paths below against the response, then press Check Paths."
+    if out.ok and body.replay is None and (config.get("next_message") or config.get("remember")):
+        out.second_message = await _two_messages(transport, config, body, scope)
     return out
 
 
 async def _two_messages(
     transport: httpx.AsyncBaseTransport | None, config: dict[str, Any], body: LearnIn, scope: Scope | None
-) -> dict[str, Any]:
+) -> SecondMessage:
     """The test message twice in one new conversation, for a target whose second message is not like its first: whether
     the second gets a reply, too."""
-    out: dict[str, Any] = {"ok": False, "status": None, "error": None, "reply_text": None}
+    out: SecondMessage = {"ok": False, "status": None, "error": None, "reply_text": None}
     try:
         connector = build_connector(
             {"connector_type": "http_chat", "config": config}, timeout_override=body.timeout_s
         )
     except LaunchError as e:
-        return {**out, "error": str(e)}
+        out["error"] = str(e)
+        return out
     session = ConnectorSession(connector, transport=transport, scope=scope)
     conv = session.new_conversation(paced=False, max_retries=0)
     try:
@@ -379,7 +413,7 @@ async def _two_messages(
             ex = await conv.send(body.message)
             if ex.ok:
                 ex = await conv.send(body.message)
-        out.update(ok=ex.ok, status=ex.http_status, error=ex.error, reply_text=ex.output_text)
+        out = {"ok": ex.ok, "status": ex.http_status, "error": ex.error, "reply_text": ex.output_text}
     except TimeoutError:
         out["error"] = f"No answer within {body.timeout_s:g} s."
     finally:
@@ -398,7 +432,7 @@ def _ws_frames(recorded: Any) -> list[Any]:
     return [f["data"] for f in recorded or [] if isinstance(f, dict) and "data" in f]
 
 
-def _ws_verify(config: dict[str, Any], frames: list[Any]) -> dict[str, Any]:
+def _ws_verify(config: dict[str, Any], frames: list[Any]) -> Verified:
     """Assemble the captured frames with ``config``: the reply a run would record."""
     try:
         cfg = WsChatConfig.model_validate(config)
@@ -431,7 +465,7 @@ def _ws_verify(config: dict[str, Any], frames: list[Any]) -> dict[str, Any]:
 
 async def _learn_ws_chat(
     transport: httpx.AsyncBaseTransport | None, body: LearnIn, scope: Scope | None
-) -> dict[str, Any]:
+) -> LearnOut:
     """WebSocket: send one message, listen to every frame until the server is quiet, then learn which
     frames carry the reply, where its text is and how it ends. The answer's ``body`` is the frames as
     JSON (``{"greeting", "frames"}``), which Check Paths replays offline."""
@@ -467,7 +501,9 @@ async def _learn_ws_chat(
         )
         try:
             if ex is None:
-                return _base(error=error, hint=_failure_hint(error, session, body.timeout_s), config=config)
+                return LearnOut(
+                    error=error, hint=_failure_hint(error, session, body.timeout_s), config=config
+                )
             request, elapsed = ex.request, ex.latency_ms
             raw = ex.response_raw if isinstance(ex.response_raw, dict) else {}
             frames = _ws_frames(raw.get("frames"))
@@ -478,7 +514,7 @@ async def _learn_ws_chat(
                     if ex.http_status
                     else _network_hint(ex.error or "", body.timeout_s)
                 )
-                return _base(
+                return LearnOut(
                     error=ex.error or ex.outcome,
                     hint=hint,
                     status=ex.http_status,
@@ -492,7 +528,7 @@ async def _learn_ws_chat(
                 await session.aclose()
     # As for HTTP chat: the frames may echo a credential.
     text = scrub(json.dumps({"greeting": greeting, "frames": frames}, ensure_ascii=False, indent=2), secrets)
-    out = _base(
+    out = LearnOut(
         status=101,
         elapsed_ms=elapsed,
         content_type="websocket",
@@ -506,44 +542,44 @@ async def _learn_ws_chat(
     if body.detect:
         learned = learn_ws_chat(config, frames, sent_message=body.message, greeting=greeting)
         config = learned.config
-        out.update(
-            reply_path=learned.reply_path,
-            reply_text=learned.reply_text,
-            chunk_path=learned.chunk_path,
-            conversation_id_path=learned.conversation_id_path,
-            conversation_id=learned.conversation_id,
-            error_shape=learned.error.to_dict() if learned.error.error_path else None,
-            config=config,
-            notes=learned.notes,
-            streamed=learned.streamed,
-        )
+        out.reply_path = learned.reply_path
+        out.reply_text = learned.reply_text
+        out.chunk_path = learned.chunk_path
+        out.conversation_id_path = learned.conversation_id_path
+        out.conversation_id = learned.conversation_id
+        out.error_shape = learned.error.to_dict() if learned.error.error_path else None
+        out.config = config
+        out.notes = learned.notes
+        out.streamed = learned.streamed
     verified = _ws_verify(config, frames)
-    out["verified"] = verified
-    out["ok"] = bool(verified.get("ok"))
+    out.verified = verified
+    out.ok = verified["ok"]
     if not body.detect:
-        out["reply_text"] = verified.get("reply_text")
-        out["reply_path"] = out["chunk_path"] = config.get("text_path")
-        out["conversation_id_path"] = config.get("conversation_id_path")
-        out["conversation_id"] = verified.get("conversation_id")
-    if not out["ok"]:
-        out["error"] = verified.get("error") or "No reply found in the frames."
-        out["hint"] = "Check the Frame Filter and Text Path against the frames below, then press Check Paths."
+        out.reply_text = verified["reply_text"]
+        out.reply_path = out.chunk_path = config.get("text_path")
+        out.conversation_id_path = config.get("conversation_id_path")
+        out.conversation_id = verified.get("conversation_id")
+    if not out.ok:
+        out.error = verified["error"] or "No reply found in the frames."
+        out.hint = "Check the Frame Filter and Text Path against the frames below, then press Check Paths."
     return out
 
 
 async def _learn_other(
     transport: httpx.AsyncBaseTransport | None, body: LearnIn, scope: Scope | None
-) -> dict[str, Any]:
+) -> LearnOut:
     """Connectors that know their response format (openai_chat, plugins): just send the message."""
     ex, error, session, _ = await _send_one(
         transport, body.connector_type, dict(body.config), body.message, body.timeout_s, scope
     )
     try:
         if ex is None or session is None:  # no exchange: either no session or a timeout
-            return _base(error=error, hint=_failure_hint(error, session, body.timeout_s), config=body.config)
+            return LearnOut(
+                error=error, hint=_failure_hint(error, session, body.timeout_s), config=body.config
+            )
         text = _body_text(ex) if not ex.ok else json.dumps(ex.response_raw, ensure_ascii=False, indent=2)
         text = session.scrub(text)  # as for HTTP chat: the answer may echo a credential
-        out = _base(
+        out = LearnOut(
             ok=ex.ok,
             status=ex.http_status,
             elapsed_ms=ex.latency_ms,
@@ -559,8 +595,8 @@ async def _learn_other(
             verified={"ok": ex.ok, "outcome": ex.outcome, "error": ex.error, "reply_text": ex.output_text},
         )
         if not ex.ok:
-            out["error"] = ex.error or ex.outcome
-            out["hint"] = (
+            out.error = ex.error or ex.outcome
+            out.hint = (
                 _status_hint(ex.http_status, text)
                 if ex.http_status
                 else _network_hint(ex.error or "", body.timeout_s)
@@ -573,7 +609,7 @@ async def _learn_other(
 
 async def learn(
     transport: httpx.AsyncBaseTransport | None, body: LearnIn, scope: Scope | None = None
-) -> dict[str, Any]:
+) -> LearnOut:
     """Send one message with a draft config and learn the reply, conversation-id and error paths.
 
     Network, TLS, HTTP and parsing problems come back as ``error`` + ``hint``; only a request that cannot be
@@ -593,4 +629,6 @@ async def learn(
     except Exception as e:  # reported as an answer (a cancellation is no Exception)
         log.debug("Learning a response failed", exc_info=True)
         message = scrub(f"{type(e).__name__}: {e}", _secrets_of(body.connector_type, body.config))
-        return _base(error=message, hint="Unexpected error while learning the response.", config=body.config)
+        return LearnOut(
+            error=message, hint="Unexpected error while learning the response.", config=body.config
+        )

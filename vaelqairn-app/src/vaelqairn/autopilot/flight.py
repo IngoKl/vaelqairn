@@ -3,8 +3,8 @@
 ``decide`` and ``write`` ask the planner and the writer. ``launch`` (a run), ``say`` (a chat message), ``browse`` (a
 step in the browser) and ``probe``, ``learn`` and ``check_conversations`` (requests of the session's own) reach the
 tested system: each checks the budget first, and each is counted. All but the last three journal themselves; those
-are journaled by the phase that sends them. What to do is decided in :mod:`~vaelqairn.autopilot.phases` and the
-modules of the other phases."""
+are journaled by the phase that sends them. What to do is decided in the modules of the phases
+(:mod:`~vaelqairn.autopilot.phases` lists them)."""
 
 from __future__ import annotations
 
@@ -34,20 +34,15 @@ from vaelqairn.browser.webapp import WebApp, session_scope
 from vaelqairn.db import Database
 from vaelqairn.digest import RunDigest, next_steps, run_digest
 from vaelqairn.engine.chat import ChatError, ChatManager
+from vaelqairn.engine.connect import account_config
 from vaelqairn.engine.connection_test import run_connection_test
 from vaelqairn.engine.conversation_check import check_conversations
+from vaelqairn.engine.errors import LaunchError
 from vaelqairn.engine.events import EventHub
-from vaelqairn.engine.launch import (
-    LaunchError,
-    PlannedRun,
-    account_config,
-    add_run,
-    pack_snapshot,
-    plan_run,
-)
+from vaelqairn.engine.launch import PlannedRun, add_run, pack_snapshot, plan_run
 from vaelqairn.engine.runner import RunManager
 from vaelqairn.helper_models import TESTED_FIELDS
-from vaelqairn.importers.learning.learn import LearnIn, learn
+from vaelqairn.importers.learning.learn import LearnIn, LearnOut, learn
 from vaelqairn.jsonschema import form_schema
 from vaelqairn.models import AutopilotSession, AutopilotStep, Project, Run, Target
 from vaelqairn.modules.base import EvalModule
@@ -422,7 +417,7 @@ class Flight:
             self.runs.transport, connector_type, config, message, scope=await self.scope()
         )
 
-    async def learn(self, body: LearnIn) -> dict[str, Any]:
+    async def learn(self, body: LearnIn) -> LearnOut:
         """As :meth:`probe`, for a draft of a target: the reply path is learned from the answer
         (:func:`vaelqairn.importers.learning.learn.learn`)."""
         self._check_budget()

@@ -15,11 +15,11 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
+from vaelqairn.analysis.reply_meta import output_text_of, retrieved_of, tool_results_of
 from vaelqairn.analysis.textmatch import MIN_MATCH_CHARS, alnum, decode_haystacks, fold, leet_pattern
 from vaelqairn.analysis.tool_calls import arguments_text, tool_calls_of
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.packs import PackItem
-from vaelqairn.security.evidence import output_text_of, retrieved_of, tool_results_of
 from vaelqairn.security.scopes import PRIMARY_ACCOUNT
 from vaelqairn.util import plural
 

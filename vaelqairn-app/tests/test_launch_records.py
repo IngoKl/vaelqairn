@@ -7,7 +7,8 @@ from typing import Any
 
 from sqlalchemy import text
 
-from vaelqairn.export.report import render_html, render_markdown
+from vaelqairn.export.report.html_report import render_html
+from vaelqairn.export.report.markdown_report import render_markdown
 from vaelqairn.migrations import merged_notes
 from vaelqairn.modules.mcp_analysis import JUDGED_ITEMS, McpAnalysisModule, McpAnalysisParams, judge_prompt
 from vaelqairn.modules.surface_discovery import (

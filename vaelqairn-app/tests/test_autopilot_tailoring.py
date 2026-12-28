@@ -11,8 +11,8 @@ import pytest
 from vaelqairn.autopilot import payloads, roles
 from vaelqairn.autopilot.actions import ActionError, RunTest
 from vaelqairn.autopilot.catalog import Option, given_params
-from vaelqairn.autopilot.phases import _check_next
 from vaelqairn.autopilot.plan import new_entry
+from vaelqairn.autopilot.testing import _check_next
 from vaelqairn.devtools import mock_planner
 from vaelqairn.models import Run
 from vaelqairn.plugins import load_builtins

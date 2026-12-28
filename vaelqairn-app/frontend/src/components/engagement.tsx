@@ -1,8 +1,6 @@
 import type { Engagement } from '../api/types'
 import { Field, Input, Textarea } from './ui'
 
-export const NO_ENGAGEMENT: Engagement = { client: '', assessor: '', period_start: '', period_end: '', in_scope: '', out_of_scope: '', rules: '', classification: '' }
-
 /** The optional facts a report for a client starts with; collapsed, as most projects need none. */
 export function EngagementFields({ value, onChange, open }: { value: Engagement; onChange: (v: Engagement) => void; open?: boolean }) {
   const set = (k: keyof Engagement) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value })

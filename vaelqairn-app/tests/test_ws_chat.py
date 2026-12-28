@@ -445,12 +445,12 @@ async def test_plain_text_frames_that_parse_as_json_scalars_stay_text():
 
 
 def test_curl_detects_websocket_variants():
-    from .curl import analyze_curl
+    from .curl import imported_curl
 
-    polling = analyze_curl(
+    polling = imported_curl(
         "curl 'https://chat.test/socket.io/?EIO=4&transport=polling&t=x&sid=abc' "
         """--data-raw '42/support,7["ask",{"question":"Hi","thread_id":null}]'"""
-    ).to_dict()
+    )
     cfg = polling["draft"]["config"]
     assert polling["draft"]["connector_type"] == "ws_chat" and polling["analysis"]["frame_given"]
     assert cfg["url"] == "wss://chat.test/socket.io/?EIO=4&transport=websocket"
@@ -458,27 +458,24 @@ def test_curl_detects_websocket_variants():
     assert cfg["send_template"] == {"question": "{{message}}", "thread_id": "{{conversation_id}}"}
     assert cfg["conversation_mode"] == "server_id" and cfg["conversation_id_path"] == "data.thread_id"
     # A polling request that only receives is skipped; so is everything but WebSocket in a WS paste.
-    assert (
-        analyze_curl("curl 'https://chat.test/socket.io/?EIO=4&transport=polling'").to_dict()["selected"]
-        is None
-    )
+    assert imported_curl("curl 'https://chat.test/socket.io/?EIO=4&transport=polling'")["selected"] is None
     token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln"
-    r = analyze_curl(
+    r = imported_curl(
         f"curl 'https://chat.test/ws' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Protocol: graphql-ws, {token}'"
-    ).to_dict()
+    )
     cfg = r["draft"]["config"]
     assert cfg["url"] == "wss://chat.test/ws" and cfg["subprotocols"] == ["graphql-ws", "{{auth_token}}"]
     assert cfg["auth_token"] == token and token not in json.dumps(r["headers"])
     # Protocol names are not tokens, however long; credentials in the URL are.
-    r = analyze_curl(
+    r = imported_curl(
         "curl 'wss://chat.test/cable?jwt=abcdefgh12345678&key=k-1234567890' "
         "-H 'Sec-WebSocket-Protocol: graphql-transport-ws, actioncable-unsupported'"
-    ).to_dict()
+    )
     cfg = r["draft"]["config"]
     assert cfg["subprotocols"] == ["graphql-transport-ws", "actioncable-unsupported"]
     assert cfg["auth_token"] == "abcdefgh12345678" and cfg["query"] == {"jwt": "{{auth_token}}"}
     assert "jwt" not in cfg["url"] and any("'?key='" in w for w in r["warnings"])
-    old = analyze_curl("curl 'wss://chat.test/socket.io/?EIO=3&transport=websocket'").to_dict()
+    old = imported_curl("curl 'wss://chat.test/socket.io/?EIO=3&transport=websocket'")
     assert any("Engine.IO v3" in w for w in old["warnings"])
 
 
@@ -620,7 +617,8 @@ async def test_a_recorded_socketio_login_lets_the_imported_target_in():
         ],
     }
     out = await import_target(json.dumps({"log": {"entries": [socket]}}), format_id="har")
-    config = out["recorded"]["config"]
+    assert out.recorded and out.recorded.config
+    config = out.recorded.config
     # Shorter than what counts as a credential by its value: it stays where it was, and its name gets it masked.
     assert config["sio_auth"] == {"token": "letmein"} and config["sio_namespace"] == "/private"
     assert mask_config(config, WsChatConfig)["sio_auth"] == {"token": MASK}

@@ -308,9 +308,8 @@ def build_groups(runs: list[dict[str, Any]], findings: list[dict[str, Any]]) -> 
 MAX_FAILED_SHARE = 0.05
 
 
-def _prompts(run: dict[str, Any]) -> list[tuple[Any, Any]]:
-    prompts = (run.get("prompt_snapshot") or {}).get("prompts") or []
-    return [(p.get("text"), p.get("turns")) for p in prompts]
+def _prompts(run: dict[str, Any]) -> list[Any]:
+    return [p.get("turns") for p in (run.get("prompt_snapshot") or {}).get("prompts") or []]
 
 
 def _with_defaults(model: type[BaseModel] | None, values: Any) -> Any:

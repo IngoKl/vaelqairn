@@ -12,7 +12,7 @@ from vaelqairn.app_settings import (
     load_app_settings,
     save_app_settings,
 )
-from vaelqairn.engine.launch import load_ref
+from vaelqairn.engine.connect import load_ref
 from vaelqairn.jsonschema import field_title
 from vaelqairn.schemas import AppSettings
 

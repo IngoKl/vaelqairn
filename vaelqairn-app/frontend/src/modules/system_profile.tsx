@@ -8,7 +8,7 @@ import { UnconfirmedBadge } from '../components/status'
 import { Badge, Button, Card, type Tone } from '../components/ui'
 import { kindLabel } from '../lib/surfaces'
 import { isolate } from '../lib/utils'
-import { readProfile, readRetrievalSources, riskLevel, riskUnconfirmed, RISK_LABEL, type Confidence, type Matrix, type Observation, type ObsStatus, type TrifectaLeg } from '../lib/systemProfile'
+import { readProfile, readRetrievalSources, riskLevel, riskUnconfirmed, RISK_LABEL, type Confidence, type Matrix, type Observation, type ObsStatus } from '../lib/systemProfile'
 import { Outcomes, Warnings, type ModuleViewProps } from './common'
 
 const STATUS: Record<ObsStatus, { label: string; icon: ReactNode }> = {
@@ -41,7 +41,7 @@ function legMark(present: boolean | null) {
 
 function MatrixCard({ matrix }: { matrix: Matrix }) {
   const cells: { label: string; present: boolean | null; detail: string; unconfirmed?: boolean }[] = [
-    ...matrix.trifecta.map((l: TrifectaLeg) => ({ label: l.leg, present: l.present, detail: l.detail, unconfirmed: l.present === true && l.confirmed === false })),
+    ...matrix.trifecta.map((l) => ({ label: l.leg, present: l.present, detail: l.detail, unconfirmed: l.present === true && l.confirmed === false })),
     { label: 'State-Changing Actions', present: matrix.state_changing.present, detail: matrix.state_changing.detail },
   ]
   return (

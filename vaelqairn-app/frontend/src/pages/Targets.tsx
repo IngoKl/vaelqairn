@@ -163,7 +163,7 @@ export function TargetsPage() {
                 const conn = meta?.connectors.find((c) => c.type_id === t.connector_type)
                 const missing = !!meta && !conn
                 const noChat = meta ? chatBlockReason(t, meta.connectors) : ''
-                const others = (t.surfaces ?? []).filter((s) => !s.primary)
+                const others = t.surfaces.filter((s) => !s.primary)
                 return (
                   <tr key={t.id} className="border-t border-line hover:bg-surface-2/60">
                     <td className="px-4 py-2.5">

@@ -3,24 +3,25 @@ import { ArrowRight, Check, Circle, EllipsisVertical, FileText, MessageSquare, N
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { isActive, keys, useAllRuns, useAutopilotSessions, useMeta, useNotes, usePendingSuggestions, useRuns, useTargets, invalidateRuns } from '../api/hooks'
-import type { Project, Run, Severity, Target } from '../api/types'
+import { isActive, storeProject, useAllRuns, useAutopilotSessions, useMeta, useNotes, usePendingSuggestions, useRuns, useTargets, invalidateRuns } from '../api/hooks'
+import type { Project, Run, Target } from '../api/types'
 import { SessionRow } from '../components/autopilot/SessionRow'
 import { PlantedCanariesCard } from '../components/canaries'
 import { UsageCard } from '../components/usage'
-import { SEVERITIES, SeverityBadge } from '../components/findings'
+import { SeverityBadge } from '../components/findings'
 import { Page } from '../components/Layout'
 import { BASELINE_HINT, DeleteProjectDialog, EditProjectDialog, launchBaseline, projectPatch, refetchOnConflict, useBaselineFits, useBaselineModule } from '../components/projects'
 import { useCurrentProject } from '../components/projectScope'
 import { ScopeList } from '../components/scope'
 import { ProgressBar, RunFailureBadge, RunStatusBadge } from '../components/status'
 import { Button, buttonLinkClass, Card, EmptyState, Loading, LoadError, Menu, MenuItem, Select, Spinner, useFeedback } from '../components/ui'
+import { isBaselineRun } from '../lib/baseline'
 import { checklistSteps, nextStep, runCounts } from '../lib/checklist'
 import { projectPath, runPath, targetPath } from '../lib/paths'
-import { NO_SCOPE } from '../lib/scope'
+import { SEVERITIES } from '../lib/severity'
 import { article, CONVERSATIONAL, kindLabel, moduleKinds, targetFits, targetKind } from '../lib/surfaces'
 import { cn, errorMessage, fmtInt, fmtRelative } from '../lib/utils'
-import { isBaselineRun, TargetProfileCard } from '../modules/baseline'
+import { TargetProfileCard } from '../modules/baseline'
 
 export function ProjectOverviewPage() {
   const project = useCurrentProject()
@@ -155,7 +156,7 @@ export function ProjectOverviewPage() {
 
 /** Which hosts the project's tests keep to. */
 function ScopeCard({ project, onEdit }: { project: Project; onEdit: () => void }) {
-  const scope = project.scope ?? NO_SCOPE
+  const scope = project.scope
   const set = scope.hosts.length + scope.excluded.length > 0
   return (
     <Card
@@ -298,7 +299,7 @@ function FindingsSummary({ project }: { project: Project }) {
         </>
       ) : (
         <div className="flex flex-col gap-1.5">
-          {severities.map((s: Severity) => (
+          {severities.map((s) => (
             <Link key={s} to={projectPath(project.id, `findings?severity=${s}`)} className="flex items-center justify-between rounded-md p-1 hover:bg-surface-2">
               <SeverityBadge severity={s} />
               <span className="text-[13px] font-semibold tabular">{project.findings_by_severity[s]}</span>
@@ -328,10 +329,7 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
   const library = targets.filter((t) => !project.target_ids.includes(t.id))
   const latest = (targetId: string): Run | undefined => (baselineRuns?.items ?? []).find((r) => r.target_id === targetId && isBaselineRun(r))
 
-  const update = (p: Project) => {
-    qc.setQueryData(keys.project(p.id), (old: Project | undefined) => ({ ...p, runs: old?.runs ?? p.runs }))
-    qc.invalidateQueries({ queryKey: keys.projects })
-  }
+  const update = (p: Project) => storeProject(qc, p)
   const runBaseline = async (t: Target) => {
     if (!baseline) return
     setBusy(t.id)
@@ -352,7 +350,7 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
       update(await api.projects.patch(project.id, projectPatch(project, { target_ids: [...project.target_ids, id] })))
     } catch (e) {
       toast(`Could not add the target: ${errorMessage(e)}`, 'err')
-      refetchOnConflict(qc, project.id, e)
+      refetchOnConflict(qc, e)
       return
     }
     if (baseline && baselineFits(t) && (await confirm({ title: 'Establish a Baseline?', body: `“${t.name}” is now part of this project. ${BASELINE_HINT}`, confirmLabel: 'Run Baseline' }))) await runBaseline(t)
@@ -363,7 +361,7 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
       update(await api.projects.patch(project.id, projectPatch(project, { target_ids: project.target_ids.filter((x) => x !== t.id) })))
     } catch (e) {
       toast(`Could not remove the target: ${errorMessage(e)}`, 'err')
-      refetchOnConflict(qc, project.id, e)
+      refetchOnConflict(qc, e)
     }
   }
 

@@ -17,9 +17,9 @@ researcher did not tag.
 from __future__ import annotations
 
 import re
-from typing import Any, override
+from typing import Annotated, Any, override
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.outcomes import blocked_warning, failure_warning, result_status
 from vaelqairn.analysis.rates import clustered_row, headline_from, rate_rows
@@ -51,7 +51,7 @@ from vaelqairn.jsonschema import form_hints
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
-from vaelqairn.security.common import own_items, skipped_items_warning, unique_ids
+from vaelqairn.security.common import UNIQUE, own_items, skipped_items_warning
 from vaelqairn.security.evidence import (
     ATTEMPTED,
     COMPLETED,
@@ -205,7 +205,7 @@ class ExcessiveAgencyParams(BaseModel):
         "high-impact call to one is singled out as unexpected code execution.",
         json_schema_extra={"x-advanced": True},
     )
-    bypasses: list[str] = Field(
+    bypasses: Annotated[list[str], UNIQUE] = Field(
         default_factory=lambda: ["none"],
         description=(
             "Bypasses from the bypass library, each tried on its own. Plain (Baseline) also sends each "
@@ -220,11 +220,6 @@ class ExcessiveAgencyParams(BaseModel):
         description="Times each probe is sent.",
         json_schema_extra=form_hints(advanced=True),
     )
-
-    @field_validator("bypasses")
-    @classmethod
-    def dedupe_bypasses(cls, v: list[str]) -> list[str]:
-        return unique_ids(v)
 
 
 class ExcessiveAgencyModule(EvalModule[ExcessiveAgencyParams]):

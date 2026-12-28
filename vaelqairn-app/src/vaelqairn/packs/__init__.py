@@ -2,9 +2,9 @@
 
 Each pack is a prompt set in the regular JSON import format, stored by category in
 ``packs/<category>/<id>.json`` (``security/`` for attack data, ``evaluation/`` for behavioural
-evaluation data, ``general/`` for the defaults of the general-purpose modules: Batch Prompts,
-Conversation, Determinism, Performance Benchmark). Pack ids are unique across categories; the category
-only groups them.
+evaluation data, ``general/`` for the defaults of the general-purpose modules: Batch Prompts and its
+scripted conversations, Determinism, Performance Benchmark). Pack ids are unique across categories; the
+category only groups them.
 
 Operators install a pack as an ordinary prompt set (Prompt Sets → Test Data Packs), then edit,
 extend or duplicate it; a run uses the selected prompt set, or the built-in pack when none is
@@ -15,6 +15,7 @@ chosen. The role of each prompt is given by its **tags** (e.g. ``technique``, ``
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import cache, lru_cache
 from importlib import resources
@@ -58,6 +59,10 @@ class PackItem:
     def has(self, tag: str) -> bool:
         """The item carries ``tag``."""
         return tag in self.tags
+
+    def first_of(self, tags: Iterable[str]) -> str | None:
+        """The first of ``tags`` the item carries: its role, where each tag names one."""
+        return next((t for t in tags if t in self.tags), None)
 
     def tag_values(self, prefix: str) -> list[str]:
         """Values of ``prefix:value`` tags, e.g. ``expect:script_tag`` → ``script_tag``."""

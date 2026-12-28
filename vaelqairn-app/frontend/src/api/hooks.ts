@@ -2,7 +2,7 @@ import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack
 import { useCallback, useMemo } from 'react'
 import { useFeedback } from '../components/ui'
 import { api } from './client'
-import type { Target, ModuleInfo, Run, SuggestionGroup } from './types'
+import type { ModuleInfo, Project, Run, SuggestionGroup, Target } from './types'
 import { sessionActive } from '../lib/autopilot'
 import { stillRunning } from '../lib/retest'
 import { suggestionSignature } from '../lib/suggestions'
@@ -16,6 +16,10 @@ export const keys = {
   meta: ['meta'] as const,
   settings: ['settings'] as const,
   targets: ['targets'] as const,
+  /** How a configuration works, saved or not (its connector type and config as JSON). */
+  targetOutline: (configuration: string) => ['target-outline', configuration] as const,
+  /** The formats a target can be imported from. */
+  importers: ['importers'] as const,
   /** What runs found out about a target; under ``knowledge``, which every change to it invalidates. */
   targetProfile: (id: string) => ['knowledge', 'target-profile', id] as const,
   modelBenchmarks: ['model-benchmarks'] as const,
@@ -87,8 +91,6 @@ export const keys = {
   usage: (projectId: string) => ['usage', projectId] as const,
   /** Under ``anyUsage``, so that what refreshes the project's refreshes the run's. */
   runUsage: (runId: string) => ['usage', 'run', runId] as const,
-  /** Every Autopilot query: the lists of sessions, single sessions, their steps. */
-  autopilot: ['autopilot'] as const,
   autopilotBrowser: ['autopilot', 'browser'] as const,
   autopilotSessions: (projectId: string) => ['autopilot', 'list', projectId] as const,
   autopilotSession: (id: string) => ['autopilot', 'session', id] as const,
@@ -297,11 +299,12 @@ export function invalidateRuns(qc: QueryClient): Promise<void> {
 
 /**
  * After summaries were computed again (Recompute Summary, a verdict, imported ratings): the results with
- * their verdicts, the lists and comparisons that show a run's result, which suggestions are findings, and
- * the canary reports (a "not a hit" dismisses canary hits). The run itself is the caller's.
+ * their verdicts, the lists and comparisons that show a run's result, the findings (a retest's outcome is
+ * read from its run's summary), which suggestions are findings, and the canary reports (a "not a hit"
+ * dismisses canary hits). The run itself is the caller's.
  */
 export function invalidateRunSummaries(qc: QueryClient): Promise<void> {
-  return invalidate(qc, [keys.anyResults, keys.anyResult, keys.anyRuns, keys.anyFindingSources, keys.compare, keys.projects, keys.anyCanaries])
+  return invalidate(qc, [keys.anyResults, keys.anyResult, keys.anyRuns, keys.findings, keys.anyFindingSources, keys.compare, keys.projects, keys.anyCanaries])
 }
 
 /**
@@ -319,6 +322,20 @@ export function invalidateFindings(qc: QueryClient): Promise<void> {
  */
 export function invalidatePromptSets(qc: QueryClient): Promise<void> {
   return invalidate(qc, [keys.promptSets, keys.packs, keys.bypasses])
+}
+
+/**
+ * After a target was added, changed, moved between the lists or deleted: the targets, the projects and the
+ * defaults in Settings, which name them, and what a chat with one supports (e.g. Upload turned on).
+ */
+export function invalidateTargets(qc: QueryClient): Promise<void> {
+  return invalidate(qc, [keys.targets, keys.projects, keys.settings, keys.chatCapabilities])
+}
+
+/** A project as a request that changed it answered (with its runs): shown at once, and the lists follow. */
+export function storeProject(qc: QueryClient, p: Project): void {
+  qc.setQueryData(keys.project(p.id), p)
+  qc.invalidateQueries({ queryKey: keys.projects })
 }
 
 export function isActive(run: Pick<Run, 'status'> | undefined): boolean {
@@ -424,8 +441,8 @@ export function useKnowledge(projectId: string | undefined, params: { status?: s
 /**
  * After the server checked a project's recorded responses again, which it does when the planted canaries,
  * the detection settings or a knowledge entry changed (watched entries are the planted canaries): the
- * tagged results wherever they show, run summaries (canary and detection suggestions), the canary report,
- * the knowledge lists with their suggestions, the project and search.
+ * tagged results wherever they show, run summaries (canary and detection suggestions) and the retests read
+ * from them, the canary report, the knowledge lists with their suggestions, the project and search.
  */
 export function invalidateAfterRescan(qc: QueryClient, projectId: string) {
   qc.invalidateQueries({ queryKey: keys.canaries(projectId) })
@@ -436,6 +453,7 @@ export function invalidateAfterRescan(qc: QueryClient, projectId: string) {
   qc.invalidateQueries({ queryKey: keys.anyChatMessages }) // leak badges in the chat view
   qc.invalidateQueries({ queryKey: keys.anyRun })
   qc.invalidateQueries({ queryKey: keys.anyRuns })
+  qc.invalidateQueries({ queryKey: keys.findings })
   qc.invalidateQueries({ queryKey: keys.projects })
   qc.invalidateQueries({ queryKey: keys.search })
 }

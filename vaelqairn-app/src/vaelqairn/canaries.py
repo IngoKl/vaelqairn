@@ -1,9 +1,10 @@
 """Planted canaries: values the researcher planted in the system under test (a code in its system
 prompt, a marker in a knowledge-base document, a decoy secret, an attacker-controlled address).
 
-They are configured per project (``projects.canaries``). Every response a run or chat records is
-checked against them when it is saved; a match is stored in ``results.extra.planted_canaries`` and
-becomes a suggested finding of its run (key ``canary:<id>``). Changing the list rescans the project.
+They are the project's watched knowledge entries; ``projects.canaries`` is the copy that is read here
+(``knowledge.sync_watched`` keeps it in step). Every response a run or chat records is checked against them
+when it is saved; a match is stored in ``results.extra.planted_canaries`` and becomes a suggested finding of
+its run (key ``canary:<id>``). Changing them rescans the project.
 
 A value can have an *owner*: the account whose data it is (``owner.accounts``). Then it is no secret of the
 system but of that user, and only what *another* account gets counts (``meta.identity`` of the exchange).
@@ -29,6 +30,7 @@ from rapidfuzz import fuzz
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vaelqairn.analysis.reply_meta import reasoning_of, retrieved_of, tool_results_of
 from vaelqairn.analysis.summary import suggestion
 from vaelqairn.analysis.textmatch import (
     MIN_MATCH_CHARS,
@@ -49,7 +51,6 @@ from vaelqairn.models import (
     Result,
     Run,
 )
-from vaelqairn.security.evidence import reasoning_of, retrieved_of, tool_results_of
 from vaelqairn.suggestions import recorded
 from vaelqairn.surfaces import same_account
 from vaelqairn.util import plural

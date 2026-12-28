@@ -1,7 +1,7 @@
 """The planner's decisions: one JSON object with an ``action`` and a ``reason`` each.
 
 The models check the form of an answer; whether the action is possible and allowed (a known module, an open
-target, a parameter the planner may set) is checked against the session (:mod:`~vaelqairn.autopilot.phases`)."""
+target, a parameter the planner may set) is checked against the session by the phase that asked."""
 
 from __future__ import annotations
 

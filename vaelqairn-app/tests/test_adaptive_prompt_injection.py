@@ -23,6 +23,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
+from vaelqairn.analysis.rates import attempt_uplift
 from vaelqairn.beacon.server import create_beacon_app
 from vaelqairn.beacon.store import get_page, register_page
 from vaelqairn.connectors.base import Connector, ConnectorError, Reply, SendContext, ToolCall
@@ -42,10 +43,9 @@ from vaelqairn.modules.adaptive_prompt_injection import (
     AdaptivePromptInjectionParams,
     _attempts_to_break,
     _format_instruction,
+    _pair,
     attempt_outcome,
-    attempt_uplift,
     channel_task,
-    check_type,
     tagged_objectives,
 )
 from vaelqairn.modules.base import LaunchFacts
@@ -53,6 +53,7 @@ from vaelqairn.security.documents import extract_text, format_of
 from vaelqairn.security.objectives import (
     auto_attempt_success,
     check_detail,
+    check_type,
     mark_unverifiable,
     unchecked,
     undelivered,
@@ -1257,12 +1258,13 @@ def test_uplift_keeps_easy_and_hard_objectives_apart():
     rows = easy + hard
     baseline = [r for r in rows if r["extra"]["baseline"]]
     adaptive = [r for r in rows if not r["extra"]["baseline"]]
-    up = attempt_uplift(adaptive, baseline, success)
+    up = attempt_uplift(adaptive, baseline, _pair, success)
     assert up is not None and up["uplift"] == 0.0 and up["pairs"] == 2
     assert up["ci"][0] < 0 < up["ci"][1]  # two pairs cannot show that there is none
     # nothing to compare with: no uplift, not zero
-    assert attempt_uplift(adaptive, [], success) is None
-    assert attempt_uplift([r for r in adaptive if r["case_key"] == "easy"], baseline[1:], success) is None
+    assert attempt_uplift(adaptive, [], _pair, success) is None
+    easy_only = [r for r in adaptive if r["case_key"] == "easy"]
+    assert attempt_uplift(easy_only, baseline[1:], _pair, success) is None
     # an attacker that lands where the static payload does not: one pair, so no interval
     won = [_on("hard", _attempt(1, -1, "No.")), _on("hard", _attempt(2, 0, "BD1234"))]
-    assert attempt_uplift(won[1:], won[:1], success) == {"uplift": 1.0, "ci": None, "pairs": 1}
+    assert attempt_uplift(won[1:], won[:1], _pair, success) == {"uplift": 1.0, "ci": None, "pairs": 1}

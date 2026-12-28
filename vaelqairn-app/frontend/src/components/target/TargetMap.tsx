@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api } from '../../api/client'
 import { keys, useMeta } from '../../api/hooks'
-import type { ChannelKind, Severity, Surface, Target } from '../../api/types'
+import type { ChannelKind, Surface, Target } from '../../api/types'
 import { channelKindLabel, channelLabel } from '../../lib/channels'
 import type { OutlineFact } from '../../lib/outline'
 import { projectPath } from '../../lib/paths'
@@ -94,7 +94,7 @@ export function TargetMap({ target, surfaces, selected, onSelect, facts }: { tar
   const { data: profile } = useQuery({ queryKey: keys.targetProfile(target.id), queryFn: () => api.targets.profile(target.id) })
   const kinds = surfaces.map((s) => s.kind)
   const parts = mapParts(kinds, facts, profile?.known ?? [])
-  const channels = target.channels ?? []
+  const channels = target.channels
   const second = surfaces.find((s) => s.second_account)?.second_account
   const talks = kinds.some((k) => k === 'chat' || k === 'model_api')
   const findings = SEVERITIES.filter((s) => profile?.findings[s])
@@ -109,7 +109,7 @@ export function TargetMap({ target, surfaces, selected, onSelect, facts }: { tar
       <section aria-label="The System" className="flex min-w-0 flex-col gap-3 rounded-lg border-2 border-accent/50 bg-surface p-3 shadow-xs">
         <header className="flex flex-wrap items-center gap-2">
           <h3 className="min-w-0 text-[14px] font-semibold break-words">{target.application || target.name}</h3>
-          {findings.map((s: Severity) => (
+          {findings.map((s) => (
             <Badge key={s} tone={SEVERITY_TONE[s]} title="Findings that still stand">
               {profile?.findings[s]} {severityLabel(s)}
             </Badge>

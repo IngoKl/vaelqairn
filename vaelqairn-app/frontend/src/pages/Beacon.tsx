@@ -94,7 +94,7 @@ function BeaconPanel({ config }: { config: BeaconConfig }) {
     try {
       // Only the base URL: Host and Port are saved when the listener starts, so a half-typed host
       // (e.g. 0.0.0.0) is never stored for the next autostart by this button.
-      const saved = await api.beacon.updateConfig({ enabled: config.enabled, host: config.host, port: config.port, base_url: baseUrl })
+      const saved = await api.beacon.updateConfig({ host: config.host, port: config.port, base_url: baseUrl })
       qc.setQueryData(keys.beacon, saved)
       // The embedded URL (part of the status) follows the new base URL.
       await qc.invalidateQueries({ queryKey: keys.beaconStatus })
@@ -309,7 +309,7 @@ function HitRow({ hit, modules }: { hit: BeaconHit; modules?: ModuleInfo[] }) {
       <td className="px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {hit.run_id ? (
-            <Link to={runDetailPath({ id: hit.run_id, project_id: hit.project_id ?? null })} className="text-accent hover:underline">
+            <Link to={runDetailPath({ id: hit.run_id, project_id: hit.project_id })} className="text-accent hover:underline">
               {moduleName} · {hit.run_id.slice(0, 8)}
             </Link>
           ) : (

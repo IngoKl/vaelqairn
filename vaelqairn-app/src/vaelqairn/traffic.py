@@ -47,6 +47,35 @@ class Answer:
     body: str
 
 
+@dataclass(frozen=True)
+class Refusal:
+    """A request that was not let through."""
+
+    method: str
+    #: Without query and fragment, which can hold credentials.
+    url: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Trapped:
+    """A request to the made-up host of a page that is answered here (``Tab.stand_in``): never sent."""
+
+    #: The browser's resource type: what on the page asked for it.
+    kind: str
+    url: str
+
+
+@dataclass
+class Traffic:
+    """What a page sent, and what of it was not let through."""
+
+    requests: list[SeenRequest] = field(default_factory=list)
+    sockets: list[SeenSocket] = field(default_factory=list)
+    refused: list[Refusal] = field(default_factory=list)
+    trapped: list[Trapped] = field(default_factory=list)
+
+
 def carries(text: str | None, message: str) -> bool:
     """Whether a body, frame or URL holds ``message``, in any of the ways text is written there."""
     if not text:

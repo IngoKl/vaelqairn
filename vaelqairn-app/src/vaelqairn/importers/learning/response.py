@@ -15,7 +15,7 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from vaelqairn.analysis.rate_headers import pacing_of, reported_limit
 from vaelqairn.connectors.http import SseDecoder, SseEvent
@@ -24,6 +24,7 @@ from vaelqairn.connectors.json_values import loads
 from vaelqairn.connectors.tool_results import merge_tool_results
 from vaelqairn.importers.draft.body import CONVERSATION_KEYS
 from vaelqairn.importers.learning.extras import find_tool_calls, find_usage
+from vaelqairn.schemas import RateUnit
 
 #: What a response body is (``ws``: frames of a WebSocket).
 ResponseFormat = Literal["json", "sse", "ndjson", "text", "empty", "ws"]
@@ -187,6 +188,14 @@ def _looks_like_value(text: str) -> bool:
     return bool(_TOKENISH.match(text) or _ISO_DATE.match(text) or re.match(r"^https?://\S+$", text))
 
 
+class CandidateOut(TypedDict):
+    """A :class:`Candidate` as the API returns it."""
+
+    path: str
+    preview: str
+    score: float
+
+
 @dataclass
 class Candidate:
     """A string field that may hold the reply, with its plausibility score."""
@@ -195,7 +204,7 @@ class Candidate:
     text: str
     score: float
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> CandidateOut:
         return {"path": self.path, "preview": self.text[:300], "score": round(self.score, 1)}
 
 
@@ -333,6 +342,16 @@ def find_conversation_id(data: Any, preferred: str | None = None) -> tuple[str, 
     return (jmespath_of(best[2]), str(best[3])) if best else None
 
 
+class ErrorShapeOut(TypedDict):
+    """An :class:`ErrorShape` as the API returns it."""
+
+    success_path: str
+    error_path: str
+    error_code_path: str
+    retry_after_path: str
+    hint: str
+
+
 @dataclass
 class ErrorShape:
     """How a response reports errors: the paths an ``http_chat`` config reads them from."""
@@ -361,7 +380,7 @@ class ErrorShape:
             parts.append("No error envelope found; HTTP status codes decide what counts as an error.")
         return " ".join(parts)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> ErrorShapeOut:
         return {
             "success_path": self.success_path,
             "error_path": self.error_path,
@@ -424,6 +443,13 @@ def error_shape(data: Any, status: int | None) -> ErrorShape:
 # --------------------------------------------------------------------------------------------------
 # Putting it together
 # --------------------------------------------------------------------------------------------------
+class SuggestedPacing(TypedDict):
+    """Target defaults that keep to the limit a response reported."""
+
+    rate_limit: int | float
+    rate_unit: RateUnit
+
+
 @dataclass
 class Learned:
     """What one response (or one message's frames) says about the target, and the updated config."""
@@ -440,7 +466,7 @@ class Learned:
     error: ErrorShape = field(default_factory=ErrorShape)
     config: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
-    suggested_defaults: dict[str, Any] | None = None
+    suggested_defaults: SuggestedPacing | None = None
 
 
 def _uses(template: Any, placeholder: str) -> bool:

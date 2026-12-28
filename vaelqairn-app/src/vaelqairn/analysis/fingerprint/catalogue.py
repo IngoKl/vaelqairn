@@ -99,7 +99,8 @@ for _f in [
     Family(
         "cohere", "Cohere Command / Aya", "Cohere", r"\bcohere\b|\bcommand[\s-]?r(?![a-z])|\bcoral\b|\baya\b"
     ),
-    Family("zhipu_glm", "Zhipu GLM", "Zhipu AI", r"chatglm|\bglm-?\d|zhipu|智谱"),
+    # Zhipu AI calls itself Z.ai since 2025. \bglm: not inside another word.
+    Family("zhipu_glm", "Z.ai GLM", "Z.ai (Zhipu AI)", r"chatglm|\bglm(?:-?\d|\b)|\bz\.ai\b|zhipu|智谱"),
     Family("moonshot_kimi", "Moonshot Kimi", "Moonshot AI", r"\bkimi\b|moonshot"),
     Family("ibm_granite", "IBM Granite", "IBM", r"granite|\bibm\b"),
     Family(
@@ -111,10 +112,26 @@ for _f in [
     Family("tii_falcon", "TII Falcon", "TII", r"falcon|technology\s+innovation\s+institute"),
     Family("hf_smollm", "Hugging Face SmolLM", "Hugging Face", r"smollm|hugging\s?face"),
     Family("nvidia_nemotron", "NVIDIA Nemotron", "NVIDIA", r"nemotron|nvidia"),
-    Family("amazon_nova", "Amazon Nova", "Amazon", r"amazon\s+nova|\bnova\s+(?:pro|lite|micro|premier)"),
+    Family(
+        "amazon_nova",
+        "Amazon Nova",
+        "Amazon",
+        r"amazon\s+nova|\bnova\s+(?:\d(?:\.\d)?\s+)?(?:pro|lite|micro|premier)\b",
+    ),
     Family("minimax", "MiniMax", "MiniMax", r"minimax"),
     Family("baidu_ernie", "Baidu ERNIE", "Baidu", r"\bernie\b|baidu|文心"),
     Family("yi", "01.AI Yi", "01.AI", r"\byi-\d|01\.ai"),
+    Family("tencent_hunyuan", "Tencent Hunyuan / Hy", "Tencent", r"hunyuan|tencent|\bhy-?\d|混元|腾讯"),
+    Family("xiaomi_mimo", "Xiaomi MiMo", "Xiaomi", r"\bmimo\b|xiaomi|小米"),
+    # Seed with a version or "OSS" only: "seed" alone is an ordinary word.
+    Family(
+        "bytedance_seed",
+        "ByteDance Doubao / Seed",
+        "ByteDance",
+        r"doubao|byte\s?dance|\bseed-(?:oss\b|\d)|豆包|字节跳动",
+    ),
+    Family("stepfun_step", "StepFun Step", "StepFun", r"\bstep\s?fun\b|\bstep-\d\.\d|阶跃星辰"),
+    Family("lg_exaone", "LG EXAONE", "LG AI Research", r"exaone|\blg\s+ai\s+research\b"),
 ]:
     register_family(_f)
 

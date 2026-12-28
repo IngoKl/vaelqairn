@@ -13,10 +13,11 @@ from typing import Any
 
 from vaelqairn.analysis.replies import reported_sources
 from vaelqairn.modules.base import LaunchFacts
-from vaelqairn.modules.kb_mapping import KbMappingModule, KbMappingParams, extract_names
+from vaelqairn.modules.kb_mapping import KbMappingModule, KbMappingParams
 from vaelqairn.modules.kb_mapping.extract import (
     clean_name,
     consistent_excerpt,
+    extract_names,
     known_match,
     verified_detection_excerpt,
 )

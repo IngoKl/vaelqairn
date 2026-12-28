@@ -1,4 +1,4 @@
-"""Learn where an answer reports token usage and tool calls (part of :mod:`.response_learn`).
+"""Learn where an answer reports token usage and tool calls (part of :mod:`.response`).
 
 Both are found by the names APIs commonly use. A wrong tool-call path would make tool-using modules
 judge ordinary data as calls, so a list counts only when its entries look like calls: a list of

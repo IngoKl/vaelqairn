@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
-import { keys, useMeta } from '../../api/hooks'
+import { invalidateTargets, useMeta } from '../../api/hooks'
 import type { Purpose, Target, TargetExport } from '../../api/types'
 import { looksLikeHar } from '../../lib/har'
 import { describeImport } from '../../lib/targetImport'
@@ -20,10 +20,7 @@ export function useTargetActions(purpose: Purpose, onImported?: (t: Target) => v
   const other: Purpose = purpose === 'helper' ? 'tested' : 'helper'
   const noun = NOUN[purpose]
 
-  /** Projects and the defaults in Settings name entries of the lists. */
-  const refresh = () => {
-    for (const queryKey of [keys.targets, keys.projects, keys.settings, keys.chatCapabilities]) qc.invalidateQueries({ queryKey })
-  }
+  const refresh = () => void invalidateTargets(qc)
   /** Whether it worked. */
   const attempt = async (what: string, act: () => Promise<string>): Promise<boolean> => {
     try {
@@ -58,7 +55,7 @@ export function useTargetActions(purpose: Purpose, onImported?: (t: Target) => v
       // The file says which list it belongs to; one that does not joins the list it is imported in.
       const t = await api.targets.import({ ...data, purpose: data.purpose ?? purpose })
       const schemaOf = (type: string) => meta?.connectors.find((c) => c.type_id === type)?.config_schema
-      const where = (t.purpose ?? 'tested') === purpose ? '' : ` to ${LIST[other]}`
+      const where = t.purpose === purpose ? '' : ` to ${LIST[other]}`
       toast(`Imported “${t.name}”${where}${hasDroppedSecrets(data, schemaOf(data.connector_type), schemaOf) ? '. Exports leave secrets out, so re-enter them.' : ''}`, 'ok')
       for (const w of t.import_warnings ?? []) toast(w, 'info')
       refresh()

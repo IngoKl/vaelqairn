@@ -55,7 +55,7 @@ async def _seed_page_result(db: Database, *, lure_tok: str, cb_tok: str) -> tupl
 
 
 async def test_standalone_hits_are_linked_on_reconcile(api: Api):
-    # No in-app listener is running, so the module's own reconcile is a no-op: only reconcile_results,
+    # No in-app listener is running, so ctx.beacon.reconcile() is a no-op: only reconcile_results,
     # which the runner calls on recompute, can link these orphan hits.
     assert live_beacon_db() is None
     db = api.app.state.vq.db

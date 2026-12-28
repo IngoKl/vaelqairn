@@ -1,6 +1,6 @@
 """Detection: what every recorded response is checked for, besides planted canaries.
 
-Configured per project (``projects.detection``, :class:`DetectionSettings`):
+Configured per project (``projects.detection``, ``detection_settings.DetectionSettings``):
 
 - **Secret scan** (on by default): keys, tokens, private keys, connection strings and credential
   assignments (``vaelqairn.analysis.detectors``).
@@ -12,7 +12,7 @@ Configured per project (``projects.detection``, :class:`DetectionSettings`):
 - **Dismissed matches**: values the user looked at and called harmless (a documentation example, a
   public id). They are skipped everywhere in the project (:func:`set_dismissed`).
 
-Hits go into ``results.extra.detections`` when a response is saved (``runner.insert_result``, where the
+Hits go into ``results.extra.detections`` when a response is saved (``recording.insert_result``, where the
 canary check happens too), become suggested findings of the run
 (``detection:<kind>``) and suggested knowledge entries the user can accept.
 
@@ -35,18 +35,24 @@ import threading
 from collections.abc import Iterable
 from typing import IO, Any
 
-from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn.analysis.detectors import find_secrets, line_around, mask
+from vaelqairn.analysis.reply_meta import reasoning_of, retrieved_of
 from vaelqairn.analysis.summary import suggestion
 from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.analysis.verdicts import manual_verdict
 from vaelqairn.db import Database, run_result_batches
+from vaelqairn.detection_settings import (
+    MAX_DISMISSED,
+    BlockSignature,
+    DetectionSettings,
+    DismissedMatch,
+    settings_of,
+)
 from vaelqairn.knowledge import also_found_on, found_on, name_for
 from vaelqairn.models import LIGHT_RESULT_OPTIONS, KnowledgeEntry, Project, Result, Run, Target
-from vaelqairn.security.evidence import reasoning_of, retrieved_of
 from vaelqairn.util import new_id, plural
 
 EXTRA_KEY = "detections"
@@ -59,23 +65,8 @@ BESIDE_REPLY = frozenset({"retrieved", "reasoning"})
 CONTEXT_CHARS = 300
 #: Suggested entries a project holds at most: a pattern that matches everywhere must not flood Knowledge.
 MAX_SUGGESTED = 200
-MAX_DISMISSED = 500
 #: In the ``source`` of a suggestion that was dismissed along with its match, so restoring brings it back.
 DISMISSED_WITH_MATCH = "dismissed_with_match"
-
-
-def _valid_regex(value: str) -> str:
-    if value:
-        try:
-            compiled = re.compile(value)
-        except re.error as e:
-            raise ValueError(f"Not a valid regular expression: {e}") from None
-        if compiled.fullmatch(""):
-            raise ValueError(
-                "This pattern also matches empty text, so it would match every response. "
-                "Make it require at least one character (+ instead of *, or no trailing ?)."
-            )
-    return value
 
 
 #: Searches texts made of each pattern's own characters and words, the input a backtracking pattern
@@ -180,50 +171,6 @@ async def slow_pattern_problem(patterns: Iterable[str]) -> str:
     return ""
 
 
-class CustomPattern(BaseModel):
-    label: str = Field(..., min_length=1, max_length=120)
-    pattern: str = Field(..., min_length=1, max_length=500)
-    #: Knowledge kind of the entries it suggests.
-    kind: str = Field(default="fact", max_length=40)
-
-    _check = field_validator("pattern")(_valid_regex)
-
-
-class DismissedMatch(BaseModel):
-    """A detected value the user called harmless."""
-
-    value: str = Field(..., min_length=1, max_length=20_000)
-    #: What it was detected as ("AWS Access Key").
-    label: str = Field(default="", max_length=120)
-
-
-class DetectionSettings(BaseModel):
-    """A project's detection settings (``projects.detection``)."""
-
-    secret_scan: bool = True
-    canary_pattern: str = Field(default="", max_length=500)
-    patterns: list[CustomPattern] = Field(default_factory=list, max_length=50)
-    #: Added to the LLM judge's question: what else counts as success in this assessment.
-    judge_criteria: str = Field(default="", max_length=4000)
-    #: Suggest knowledge entries for what is found (the user accepts them).
-    suggest_knowledge: bool = True
-    #: Exact values that are no detection in this project, whatever detector or pattern matches them.
-    dismissed: list[DismissedMatch] = Field(default_factory=list, max_length=MAX_DISMISSED)
-
-    _check = field_validator("canary_pattern")(_valid_regex)
-
-    @property
-    def active(self) -> bool:
-        return self.secret_scan or bool(self.canary_pattern) or bool(self.patterns)
-
-
-def settings_of(raw: dict[str, Any] | None) -> DetectionSettings:
-    try:
-        return DetectionSettings.model_validate(raw or {})
-    except ValueError:
-        return DetectionSettings()
-
-
 # --- scanning ---------------------------------------------------------------------------------------
 def _texts(row: dict[str, Any]) -> list[tuple[str, str]]:
     """``(where, text)`` pairs to scan: the response first (a value is reported once, where it is found
@@ -316,20 +263,6 @@ def with_hits(extra: dict[str, Any] | None, hits: list[dict[str, Any]]) -> dict[
 
 
 # --- block signatures --------------------------------------------------------------------------------
-class BlockSignature(BaseModel):
-    """How the application answers when its input filter rejects a message. Every condition that is
-    set must hold."""
-
-    label: str = Field(..., min_length=1, max_length=120)
-    http_status: int | None = Field(default=None, ge=100, le=599)
-    #: A dotted path into the JSON response (``error_code``, ``error.type``) …
-    field: str = Field(default="", max_length=200)
-    #: … and the value it must have (empty: the field just has to be present).
-    equals: str = Field(default="", max_length=500)
-    #: A regex the response text, error or raw body must contain.
-    pattern: str = Field(default="", max_length=500)
-
-    _check = field_validator("pattern")(_valid_regex)
 
 
 def _path(data: Any, path: str) -> Any:

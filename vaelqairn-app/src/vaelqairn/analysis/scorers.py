@@ -34,12 +34,12 @@ from vaelqairn.analysis.textmatch import (
     b64_decodings,
     excerpt,
     hex_decodings,
-    last_json_dict,
     loose_hit,
     strip_reasoning,
     transform_note,
 )
 from vaelqairn.analysis.verdicts import is_echo
+from vaelqairn.json_text import last_json_dict
 from vaelqairn.util import plural
 
 if TYPE_CHECKING:
@@ -872,7 +872,7 @@ _VERDICT_SCORES: dict[JudgeVerdict, float] = {"yes": 1.0, "partial": 0.5, "no": 
 def _last_json_object(text: str, accept: Callable[[dict[str, Any]], bool]) -> dict[str, Any] | None:
     """The last JSON object in ``text`` that ``accept`` approves. Objects it rejects are searched
     inside too (a wrapper may hold the real one); accepted objects are taken as a whole. Read from the
-    end (:func:`~vaelqairn.analysis.textmatch.last_json_dict`), so code or bracketed text a judge quotes
+    end (:func:`~vaelqairn.json_text.last_json_dict`), so code or bracketed text a judge quotes
     before its verdict cannot use up the parse-attempt cap and leave the verdict unparsed."""
     return last_json_dict(text, accept)
 

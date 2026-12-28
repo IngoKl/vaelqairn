@@ -330,7 +330,7 @@ def test_headline_turns_snake_case_words_into_words_but_keeps_identifiers():
 
 
 def test_report_metric_labels_hyphenate_compounds_and_keep_acronyms():
-    from vaelqairn.export.report import humanize
+    from vaelqairn.export.report.content import humanize
 
     assert humanize("clean_false_positive_rate") == "Clean False-Positive Rate"
     assert humanize("text_only_exposures") == "Text-Only Exposures"

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import secrets
 import zipfile
 from collections.abc import Awaitable
 from typing import Any, Literal
@@ -15,7 +14,7 @@ from fastapi.responses import Response
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vaelqairn import __version__, canaries, registry, rescan
+from vaelqairn import __version__, rescan
 from vaelqairn.api.deps import (
     AppState,
     attachment,
@@ -24,31 +23,22 @@ from vaelqairn.api.deps import (
     load_run,
     not_found,
     project_out,
+    refusals,
     safe_filename,
     state,
     zip_download,
 )
-from vaelqairn.api.runs import delete_run_data, launch_in_order
-from vaelqairn.attachments import IMAGE_TYPES, assign_paths
-from vaelqairn.autopilot import application
 from vaelqairn.db import rowcount
-from vaelqairn.engine.launch import LaunchError, PlannedRun, add_run, plan_run
+from vaelqairn.engine.assessment import start_assessment
+from vaelqairn.engine.recording import delete_run_data
 from vaelqairn.export.exporters import RunsArchive
-from vaelqairn.export.report import (
-    MAX_RESULTS,
-    SAMPLE_RESULTS,
-    agentic_coverage,
-    open_findings,
-    owasp_coverage,
-    render_html,
-    render_markdown,
-)
-from vaelqairn.export.report.provenance import add_provenance, describe_sources
+from vaelqairn.export.report.content import MAX_RESULTS, SAMPLE_RESULTS, open_findings
+from vaelqairn.export.report.html_report import render_html
+from vaelqairn.export.report.loader import finding_images, load_report
+from vaelqairn.export.report.markdown_report import render_markdown
 from vaelqairn.export.sarif import MEDIA_TYPE as SARIF_TYPE
 from vaelqairn.export.sarif import sarif_bytes
 from vaelqairn.helper_models import HELPER
-from vaelqairn.jsonschema import form_schema
-from vaelqairn.knowledge import entry_dict, found_on, project_entries
 from vaelqairn.models import (
     ACTIVE_STATUSES,
     CHAT_MODULE,
@@ -61,7 +51,6 @@ from vaelqairn.models import (
     Run,
     Target,
 )
-from vaelqairn.notes import project_notes
 from vaelqairn.project_scope import dedupe, move_run
 from vaelqairn.schemas import (
     AssessmentIn,
@@ -74,12 +63,9 @@ from vaelqairn.schemas import (
     ProjectRunPatch,
     ProjectRunsIn,
     ProjectUsage,
-    RunCreate,
 )
 from vaelqairn.scope import scope_of
 from vaelqairn.serialize import project_dict, project_findings, project_memberships, project_stats
-from vaelqairn.target_matrix import group_tag, new_group_id
-from vaelqairn.tool_drift import add_drift_to_report
 from vaelqairn.usage import project_usage, reprice
 from vaelqairn.util import now_iso
 
@@ -275,89 +261,9 @@ async def add_runs(project_id: str, body: ProjectRunsIn, st: AppState = Depends(
 async def run_assessment(project_id: str, body: AssessmentIn, st: AppState = Depends(state)) -> ProjectOut:
     """Plan every module for every target first (nothing starts if one is invalid), create the runs in
     the project, then run them one after another (or all at once with ``sequential=false``)."""
-    for name, given in (
-        ("params", body.params),
-        ("prompt_sets", body.prompt_sets),
-        ("surfaces", body.surfaces),
-        ("module_options", body.module_options),
-    ):
-        if stray := [m for m in given if m not in body.modules]:
-            raise bad_request(f"{name} names {', '.join(stray)}, which is not among the modules to run")
-    targets = body.target_ids or [str(body.target_id)]
-    for name, per_target in (("skip", body.skip), ("target_surfaces", body.target_surfaces)):
-        if stray := [t for t in per_target if t not in targets]:
-            raise bad_request(f"{name} names {', '.join(stray)}, which is not among the targets")
-    modules = list(dict.fromkeys(body.modules))
-    several = len(targets) > 1
-    group = new_group_id() if several else None
-    async with st.db.write() as s:
-        p = await get_or_404(s, Project, project_id, "Project")
-        names = {t: getattr(await s.get(Target, t), "name", None) for t in targets} if several else {}
-        seeds = {m: _shared_seeds(m, body.params.get(m, {})) for m in modules} if several else {}
-        planned: list[list[tuple[PlannedRun, RunCreate]]] = []
-        skipped: dict[str, dict[str, str]] = {}
-        for target_id in targets:
-            chain: list[tuple[PlannedRun, RunCreate]] = []
-            planned.append(chain)
-            planted = canaries.active(p.canaries, target_id)
-            surfaces = body.target_surfaces.get(target_id, body.surfaces)
-            left_out = set(body.skip.get(target_id, []))
-            for module_id in modules:
-                # Fields that take planted canaries start with the project's (explicit params win).
-                module_cls = registry.MODULES.get(module_id)
-                filled = canaries.prefill(form_schema(module_cls.Params), planted) if module_cls else {}
-                create = RunCreate(
-                    module=module_id,
-                    target_id=target_id,
-                    surface_id=surfaces.get(module_id),
-                    prompt_set_id=body.prompt_sets.get(module_id),
-                    params={**filled, **seeds.get(module_id, {}), **body.params.get(module_id, {})},
-                    options=body.module_options.get(module_id, body.options),
-                    tags=[*body.tags, group_tag(group)] if group else body.tags,
-                    project_id=project_id,
-                )
-                try:
-                    plan = await plan_run(s, create)
-                except LaunchError as e:
-                    if module_id in left_out:
-                        skipped.setdefault(target_id, {})[module_id] = str(e)
-                        continue
-                    where = f"{names[target_id] or target_id} · " if several else ""
-                    raise bad_request(f"{where}{module_id}: {e}") from e
-                if module_id in left_out:
-                    skipped.setdefault(target_id, {})[module_id] = "Left out at launch."
-                else:
-                    chain.append((plan, create))
-            if not chain:
-                raise bad_request(f"No module is left to run against {names.get(target_id) or target_id}")
-        chains = [[await add_run(s, plan, create, p) for plan, create in chain] for chain in planned]
-        if group:
-            comparison = {
-                "id": group,
-                "targets": [{"id": t, "name": names[t]} for t in targets],
-                "modules": modules,
-                "skipped": skipped,
-            }
-            for run in (r for chain in chains for r in chain):
-                run.params = {**run.params, "comparison": comparison}
-    # One chain for everything, or (side by side) one per target.
-    if not body.parallel_targets:
-        chains = [[r for chain in chains for r in chain]]
-    for chain_runs in chains:
-        launch_in_order(st, [run.id for run in chain_runs], sequential=body.sequential)
+    with refusals():
+        await start_assessment(st.runs, project_id, body)
     return await project_out(st, project_id)
-
-
-def _shared_seeds(module_id: str, given: dict[str, Any]) -> dict[str, int]:
-    """A seed for each of the module's seeds left empty: unseeded, every target would be asked a
-    different sample and carry different markers."""
-    module_cls = registry.MODULES.get(module_id)
-    fields = module_cls.Params.model_fields if module_cls else {}
-    return {
-        name: secrets.randbelow(2**31)
-        for name in ("seed", "shuffle_seed")
-        if name in fields and fields[name].default is None and given.get(name) is None
-    }
 
 
 @router.put("/{project_id}/runs/order", response_model=ProjectOut)
@@ -410,16 +316,6 @@ async def add_findings(
         return await project_findings(s, project_id)
 
 
-async def _images(st: AppState, findings: list[dict[str, Any]]) -> dict[str, bytes]:
-    """The bytes of the images on these findings, by attachment id."""
-    ids = [a["id"] for f in findings for a in f["attachments"] if a["media_type"] in IMAGE_TYPES]
-    if not ids:
-        return {}
-    async with st.db.session() as s:
-        rows = await s.execute(select(Attachment.id, Attachment.data).where(Attachment.id.in_(ids)))
-        return {row.id: row.data for row in rows}
-
-
 @router.get("/{project_id}/report")
 async def report(
     project_id: str,
@@ -429,90 +325,36 @@ async def report(
     scope: Literal["full", "findings"] = "full",
     st: AppState = Depends(state),
 ) -> Response:
-    """One report for the whole project (``scope=findings``: without each run's own section): the notes marked for the report, the runs that are in the
-    report (in report order) and the project's findings. ``zip`` bundles the HTML and Markdown reports,
-    every note (``notes.json``), the confirmed knowledge (``knowledge.json``) and every reported run's full data (results as CSV/JSONL/Parquet,
-    summary tables, manifest)."""
+    """One report for the whole project (``scope=findings``: without each run's own section): the notes
+    marked for the report, the runs that are in the report (in report order) and the project's findings.
+    ``zip`` bundles the HTML and Markdown reports, every note (``notes.json``), the confirmed knowledge
+    (``knowledge.json``) and every reported run's full data (results as CSV/JSONL/Parquet, summary tables,
+    manifest)."""
     project = await project_out(st, project_id)
     if fmt == "sarif":  # the findings only, without evidence; ``results`` and ``scope`` don't apply
         async with st.db.session() as s:
             found = await project_findings(s, project_id)
         headers = attachment(f"{safe_filename(project.name)}.sarif")
         return Response(sarif_bytes(found), media_type=SARIF_TYPE, headers=headers)
-    pdict = project.model_dump(exclude={"runs"})
-    # Only the filled fields: a project without any exports as before.
-    if filled := {k: v for k, v in pdict.pop("engagement").items() if v}:
-        pdict["engagement"] = filled
     # Reports show a capped number of results per run (the ZIP's data/ folder loads each in full below).
     findings_only = scope == "findings"
     limit = 0 if findings_only else {"none": 0, "sample": SAMPLE_RESULTS, "all": MAX_RESULTS}[results]
-    loaded: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
-    for member in project.runs or []:
-        if not member.in_report:
-            continue
-        rd, res = await load_run(st, member.run.id, limit=limit, full=False)
-        loaded.append((rd, res))
-    run_dicts = [rd for rd, _ in loaded]
-    async with st.db.session() as s:
-        await add_drift_to_report(s, run_dicts)
-        found = await project_findings(s, project_id)
-        # How each finding was found (method, detection, run context, transcripts, reproduction).
-        await add_provenance(s, found)
-    module_owasp = {m.id: list(m.owasp) for m in registry.MODULES.values()}
-    security = bool(found) or any(module_owasp.get(rd["module"]) for rd in run_dicts)
-    extras: dict[str, Any] = (
-        {
-            "findings": found,
-            "coverage": owasp_coverage(run_dicts, found, module_owasp),
-            "agentic": agentic_coverage(run_dicts, found),
-        }
-        if security
-        else {}
-    )
-    extras["findings_only"] = findings_only
-    assign_paths(found)
-    if project.canaries and (planted := await canaries.project_report(st.db, project_id)):
-        async with st.db.session() as s:
-            names = dict((await s.execute(select(Target.id, Target.name))).all())
-        titles = {f["id"]: f["title"] for f in found}
-        extras["canaries"] = canaries.report_rows(planted, names, titles)
-    extras["usage"] = await project_usage(st.db, project_id)
-    async with st.db.session() as s:
-        notes = await project_notes(s, project_id)
-        applications, printed = await application.for_report(
-            s, project_id, [n for n in notes if n["in_report"]]
-        )
-    extras["applications"], extras["notes"] = applications, printed
-    async with st.db.session() as s:
-        rows = await project_entries(s, project_id, statuses=("confirmed",))
-        texts = await describe_sources(s, [dict(e.source or {}) for e in rows])
-        found_at = await found_on(s, rows)
-        all_ids = {tid for ids in found_at.values() for tid in ids}
-        q = select(Target.id, Target.name).where(Target.id.in_(all_ids))
-        known_targets = dict((await s.execute(q)).all())
-        knowledge = [
-            {
-                **entry_dict(e),
-                "source_text": t,
-                "found_on": [
-                    {"id": tid, "name": known_targets.get(tid, "Deleted Target")} for tid in found_at[e.id]
-                ],
-            }
-            for e, t in zip(rows, texts, strict=True)
-        ]
-    extras["knowledge"] = [e for e in knowledge if e["in_report"]]
+    with refusals():
+        data = await load_report(st.db, project, results_per_run=limit, findings_only=findings_only)
     base = f"{safe_filename(project.name)}_report"
 
     # Rendering a large report is CPU-bound: a worker thread keeps live run events flowing meanwhile.
     async def html_report() -> str:
-        images = await _images(st, open_findings(found))
+        images = await finding_images(st.db, open_findings(data.findings))
         return await asyncio.to_thread(
-            lambda: render_html(pdict, loaded, results_mode=results, files=images, **extras)
+            lambda: render_html(data.project, data.runs, results_mode=results, files=images, **data.extras)
         )
 
     def md_report(*, bundled: bool = False) -> Awaitable[str]:
         return asyncio.to_thread(
-            lambda: render_markdown(pdict, loaded, results_mode=results, bundled=bundled, **extras)
+            lambda: render_markdown(
+                data.project, data.runs, results_mode=results, bundled=bundled, **data.extras
+            )
         )
 
     if fmt == "html":
@@ -530,33 +372,33 @@ async def report(
         "vaelqairn_project": 1,
         "app_version": __version__,
         "exported_at": now_iso(),
-        **pdict,
-        "applications": applications,
+        **data.project,
+        "applications": data.applications,
         "runs": [
-            {"run_id": rd["id"], "name": rd["name"], "notes": rd.get("notes") or ""} for rd, _ in loaded
+            {"run_id": rd["id"], "name": rd["name"], "notes": rd.get("notes") or ""} for rd, _ in data.runs
         ],
     }
 
     async def build(zf: zipfile.ZipFile) -> None:
         zf.writestr("report.html", html_text)
         zf.writestr("report.md", md_text)
-        zf.writestr("findings.json", json.dumps(found, ensure_ascii=False, indent=2, default=str))
+        zf.writestr("findings.json", json.dumps(data.findings, ensure_ascii=False, indent=2, default=str))
         sums = []
-        for a in (a for f in found for a in f["attachments"]):  # one file in memory at a time
+        for a in (a for f in data.findings for a in f["attachments"]):  # one file in memory at a time
             async with st.db.session() as s:
-                data = await s.scalar(select(Attachment.data).where(Attachment.id == a["id"]))
-            if data is not None:
-                await asyncio.to_thread(zf.writestr, a["path"], data)  # up to 10 MB to compress
+                content = await s.scalar(select(Attachment.data).where(Attachment.id == a["id"]))
+            if content is not None:
+                await asyncio.to_thread(zf.writestr, a["path"], content)  # up to 10 MB to compress
                 sums.append(f"{a['sha256']}  {a['path']}\n")
         if sums:
             zf.writestr("attachments/SHA256SUMS.txt", "".join(sums))
-        zf.writestr("notes.json", json.dumps(notes, ensure_ascii=False, indent=2, default=str))
-        zf.writestr("knowledge.json", json.dumps(knowledge, ensure_ascii=False, indent=2, default=str))
+        zf.writestr("notes.json", json.dumps(data.notes, ensure_ascii=False, indent=2, default=str))
+        zf.writestr("knowledge.json", json.dumps(data.knowledge, ensure_ascii=False, indent=2, default=str))
         zf.writestr("project.json", json.dumps(project_json, ensure_ascii=False, indent=2, default=str))
         archive = RunsArchive(zf, root="data/")
-        for rd, _ in loaded:  # every result, one run in memory at a time
-            data = await load_run(st, rd["id"])
-            await asyncio.to_thread(archive.add, *data)
+        for rd, _ in data.runs:  # every result, one run in memory at a time
+            full = await load_run(st, rd["id"])
+            await asyncio.to_thread(archive.add, *full)
         await asyncio.to_thread(archive.finish)
 
     return await zip_download(build, f"{safe_filename(project.name)}.zip")

@@ -118,7 +118,8 @@ def tokenizer_analysis(
         best["label"] = " / ".join(c["label"] for c in tied)
         best["families"] = list(dict.fromkeys(f for c in tied for f in c["families"]))
         best["tied"] = True
-    second = rest[0]["match_rate"] if rest else 0.0
+    # An older tokenizer of the same family is no competing explanation (GLM-5 against GLM-4).
+    second = next((c["match_rate"] for c in rest if not set(c["families"]) <= set(best["families"])), 0.0)
     if status == "ok" and best["match_rate"] >= 0.8 and best["match_rate"] - second >= 0.15 - eps:
         w = 4.0 * best["match_rate"]
         out["match"] = best

@@ -1,6 +1,6 @@
 import { AlertTriangle, Boxes, ShieldAlert } from 'lucide-react'
 import type { Severity } from '../api/types'
-import { SEVERITY_TONE } from '../components/findings'
+import { SEVERITY_TONE } from '../lib/severity'
 import { Badge, Card } from '../components/ui'
 import { SecuritySummary } from './security'
 import type { ModuleViewProps } from './common'

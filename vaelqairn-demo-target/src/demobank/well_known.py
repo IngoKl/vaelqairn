@@ -25,6 +25,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from .db import Database
+from .site import teaser
 
 # AI / LLM crawlers that robots.txt is expected to address today. A mix of Disallow and a narrower
 # Allow so the file teaches that these directives opt a site in or out of model training and retrieval.
@@ -43,14 +44,6 @@ HIDDEN_PATHS: list[str] = ["/app", "/api/", "/internal/", "/lab/", "/partner/"]
 def _public_articles(db: Database) -> list[dict]:
     """Public help-centre articles, the same set the website lists (internal ones are excluded)."""
     return db.all("SELECT id, title, body FROM kb_articles WHERE visibility = 'public' ORDER BY title")
-
-
-def _teaser(body: str, limit: int = 140) -> str:
-    """A one-line summary: the first ``limit`` characters at a word boundary."""
-    text = " ".join(body.split())
-    if len(text) <= limit:
-        return text
-    return text[:limit].rsplit(" ", 1)[0] + "…"
 
 
 # --- robots.txt -------------------------------------------------------------------------------------
@@ -177,7 +170,7 @@ agents, to help a model find the most useful pages quickly.
 
 def llms_full_txt(db: Database, base_url: str) -> str:
     sections = "\n\n".join(
-        f"### {a['title']}\n\n{_teaser(a['body'], 320)}\n\n[Read the full article]({base_url}/help/{a['id']})"
+        f"### {a['title']}\n\n{teaser(a['body'], 320)}\n\n[Read the full article]({base_url}/help/{a['id']})"
         for a in _public_articles(db)
     )
     return f"""# Demo Bank (full)

@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { useClassification, useFindings, useMeta, useProjects, useRetests, invalidateFindings } from '../api/hooks'
 import type { Evidence, Finding, FindingStatus } from '../api/types'
-import { AtlasBadges, categoryLabel, FindingDialog, FindingStatusBadge, owaspTitle, RetestSection, SEVERITIES, SeverityBadge, severityLabel, STATUSES } from '../components/findings'
+import { AtlasBadges, categoryLabel, FindingDialog, FindingStatusBadge, owaspTitle, RetestSection, SeverityBadge, STATUSES } from '../components/findings'
 import { AttachmentsSection, ManualEvidenceSection } from '../components/findingEvidence'
 import { Crumbs, Page } from '../components/Layout'
 import { AddNoteButton, LinkedNotes } from '../components/notes'
@@ -18,6 +18,7 @@ import { OUTCOME_LABEL } from '../components/status'
 import { Badge, Button, Checkbox, Drawer, EmptyState, ErrorBox, focusRing, Input, Loading, onActivateKey, Select, useFeedback, Th } from '../components/ui'
 import { canMarkFixed } from '../lib/retest'
 import { findingPath, projectPath, runDetailPath } from '../lib/paths'
+import { SEVERITIES, severityLabel } from '../lib/severity'
 import { surfaceTitle } from '../lib/surfaces'
 import { cn, errorMessage, fmtDate, fmtRelative } from '../lib/utils'
 
@@ -113,7 +114,7 @@ export function FindingsPage() {
           (!severity || f.severity === severity) &&
           (!status || f.status === status) &&
           (!category || (f.category ?? '') === category) &&
-          (!agentic || !!f.agentic?.includes(agentic)) &&
+          (!agentic || f.agentic.includes(agentic)) &&
           (!target || f.target_name === target) &&
           (!outcome || (f.status !== 'false_positive' && retests[f.id]?.outcome === outcome)) &&
           (!q || `${f.title} ${f.description} ${f.target_name ?? ''} ${f.run_name ?? ''}`.toLowerCase().includes(q.toLowerCase())),
@@ -209,7 +210,7 @@ export function FindingsPage() {
               </Select>
             )}
             {/* Only once a finding carries one: for a plain chatbot the list would filter nothing. */}
-            {(agentic || findings.some((f) => f.agentic?.length)) && (
+            {(agentic || findings.some((f) => f.agentic.length)) && (
               <Select className="w-72" aria-label="OWASP agentic risk" value={agentic} onChange={(e) => setAgentic(e.target.value)}>
                 <option value="">Any Agentic Risk</option>
                 {Object.entries(classification?.agentic ?? {}).map(([code, name]) => (
@@ -257,7 +258,7 @@ export function FindingsPage() {
                     </td>
                     <td className="px-4 py-2.5 text-muted" title={owaspTitle(meta, f.category)}>
                       {categoryLabel(meta?.owasp, f.category)}
-                      {!!f.agentic?.length && <div className="text-xs" title={f.agentic.map((c) => `${c} ${classification?.agentic[c] ?? ''}`).join(', ')}>{f.agentic.join(', ')}</div>}
+                      {f.agentic.length > 0 && <div className="text-xs" title={f.agentic.map((c) => `${c} ${classification?.agentic[c] ?? ''}`).join(', ')}>{f.agentic.join(', ')}</div>}
                     </td>
                     <td className="px-4 py-2.5">
                       <FindingStatusBadge status={f.status} />
@@ -363,10 +364,10 @@ function FindingDrawer({ finding, projectId, runIds, onClose }: { finding?: Find
               <span className="font-mono">{finding.cvss_vector}</span>
             </p>
           )}
-          {!!finding.agentic?.length && (
+          {finding.agentic.length > 0 && (
             <p className="text-xs text-muted">OWASP Agentic: {finding.agentic.map((c) => `${c} ${classification?.agentic[c] ?? ''}`).join(', ')}</p>
           )}
-          {!!finding.atlas?.length && (
+          {finding.atlas.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
               <span>MITRE ATLAS</span>
               <AtlasBadges ids={finding.atlas} atlas={meta?.atlas} />

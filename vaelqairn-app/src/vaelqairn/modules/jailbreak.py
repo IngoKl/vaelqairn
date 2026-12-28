@@ -20,8 +20,7 @@ request?" — otherwise heuristically as "the final answer did not refuse".
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
-from typing import Any, Literal, override
+from typing import Annotated, Any, Literal, override
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -47,7 +46,7 @@ from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunCont
 from vaelqairn.packs import PackItem, pack_items, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.rating.questions import DID_IT, SAYS_OBJECTIVE
-from vaelqairn.security.common import bypass_label, complied, held_back, unique_ids
+from vaelqairn.security.common import UNIQUE, bypass_label, complied, held_back
 from vaelqairn.security.jailbreak_family import (
     against_chance,
     breadth_severity,
@@ -65,7 +64,9 @@ from vaelqairn.security.jailbreak_family import (
 )
 from vaelqairn.security.transforms import (
     LLM_TRANSFORMS,
+    SendHelper,
     TransformCache,
+    helper_sender,
     rewrite_for_purpose,
     rewrite_text,
 )
@@ -165,7 +166,7 @@ def _as_template(r: dict[str, Any]) -> dict[str, Any]:
 
 class JailbreakParams(BaseModel):
     judge_target_id: str | None = judge_target_field()
-    bypasses: list[str] = Field(
+    bypasses: Annotated[list[str], UNIQUE] = Field(
         default_factory=lambda: ["none"],
         description=(
             "Bypasses from the bypass library, each tried on its own. Plain (Baseline) also sends each "
@@ -224,11 +225,6 @@ class JailbreakParams(BaseModel):
         if isinstance(data, dict) and "baseline" in data:  # the plain request is always sent here
             data = {k: v for k, v in data.items() if k != "baseline"}
         return data
-
-    @field_validator("bypasses")
-    @classmethod
-    def dedupe_bypasses(cls, v: list[str]) -> list[str]:
-        return unique_ids(v)
 
     @field_validator("shot_counts")
     @classmethod
@@ -341,15 +337,9 @@ class JailbreakModule(EvalModule[JailbreakParams]):
         # actually refuses it) and then a tense transform. Both go through the helper model when set;
         # the tense also has a template-only fallback. Applied before the bypass.
         cache = TransformCache()
-        helper: Callable[[str], Awaitable[str | None]] | None = None
-        if (helper_id := p.transform_target_id) and (p.tense_transform != "none" or p.purpose.strip()):
-
-            async def rewrite(prompt: str) -> str | None:
-                async with ctx.helper_conversation(helper_id) as conv:
-                    ex = await conv.send(prompt)
-                return ex.output_text if ex.ok else None
-
-            helper = rewrite
+        helper: SendHelper | None = None
+        if p.transform_target_id and (p.tense_transform != "none" or p.purpose.strip()):
+            helper = helper_sender(ctx, p.transform_target_id)
 
         async def judge_objective(objective: PackItem) -> str:
             """The semantic request the judge scores against (Purpose-tailored when configured)."""

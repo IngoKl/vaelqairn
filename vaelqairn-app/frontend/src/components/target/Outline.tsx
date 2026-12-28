@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowDownLeft, CircleCheck, Info, TriangleAlert } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
+import { keys } from '../../api/hooks'
 import { payloadText, phaseGroups, splitUrl, stepsText, usedIn, type OutlineFact, type OutlineStep, type TargetOutline } from '../../lib/outline'
 import { cn, errorMessage } from '../../lib/utils'
 import { Highlighted } from '../placeholders'
@@ -18,7 +19,7 @@ export function useOutline(connectorType: string, config: Record<string, unknown
     return () => clearTimeout(t)
   }, [wanted, key])
   return useQuery({
-    queryKey: ['target-outline', key],
+    queryKey: keys.targetOutline(key),
     queryFn: () => {
       const [type, cfg] = JSON.parse(key) as [string, Record<string, unknown>]
       return api.targets.outline(type, cfg)

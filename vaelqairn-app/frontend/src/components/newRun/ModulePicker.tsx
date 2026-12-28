@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { MessageSquare, Search, ShieldCheck, TriangleExclamationPoint } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { keys } from '../../api/hooks'
+import { storeProject } from '../../api/hooks'
 import type { ModuleInfo, Project, PromptSet } from '../../api/types'
 import { groupModules, MODULE_GROUPS, moduleSections } from '../../lib/moduleGroups'
 import { moduleNeeds } from '../../lib/moduleNeeds'
@@ -155,8 +155,7 @@ export function AssessmentLauncher({ project, open, onOpenChange }: { project: P
       open={open}
       onOpenChange={onOpenChange}
       onLaunched={(p) => {
-        qc.setQueryData(keys.project(p.id), p)
-        qc.invalidateQueries({ queryKey: keys.projects })
+        storeProject(qc, p)
         navigate(projectPath(p.id, 'runs'))
       }}
     />

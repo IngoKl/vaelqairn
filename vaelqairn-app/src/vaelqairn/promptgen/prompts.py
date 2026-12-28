@@ -17,7 +17,7 @@ import secrets
 from collections.abc import Iterable
 from typing import Any
 
-from vaelqairn.analysis.textmatch import json_values
+from vaelqairn.json_text import json_values
 from vaelqairn.promptgen.catalog import Category
 from vaelqairn.promptgen.fetch import SiteSnapshot
 from vaelqairn.util import headline

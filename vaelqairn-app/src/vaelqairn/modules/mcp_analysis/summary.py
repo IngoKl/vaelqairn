@@ -1,8 +1,5 @@
-"""Turning MCP Server Analysis probes into per-server summaries, signals and suggested findings.
-
-``summarize_mcp`` and ``build_findings`` are the former ``McpAnalysisModule.summarize`` /
-``_findings`` methods, lifted out verbatim as free functions so the module class is just the probe
-pass; the module's ``summarize`` hook delegates here."""
+"""Turning MCP Server Analysis probes into per-server summaries, signals and suggested findings: the module
+class is just the probe pass, and its ``summarize`` hook delegates here."""
 
 from __future__ import annotations
 

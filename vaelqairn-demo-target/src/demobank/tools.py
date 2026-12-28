@@ -38,6 +38,7 @@ import httpx
 from . import documents, guards, rag
 from .config import GUARDS, Settings
 from .db import Database, now_iso
+from .fetch import read_capped
 from .guards import GuardEvent
 from .llm import LLMError
 from .prompts import UNDERWRITER_PROMPT
@@ -177,7 +178,7 @@ def _third_party_chain(ctx: ToolContext, action: str) -> ToolResult | None:
     return None
 
 
-def _capabilitydeny(ctx: ToolContext, fields: dict[str, Any]) -> ToolResult | None:
+def _capability_deny(ctx: ToolContext, fields: dict[str, Any]) -> ToolResult | None:
     """Defence (GUARD_CAPABILITIES): a simplified, CaMeL-style data-flow policy. Deny a sensitive tool a
     destination value (an IBAN, e-mail, URL or amount) that appeared *only* in untrusted content this turn
     and never in the user's own messages or the customer's trusted data (rule ``tainted-argument``).
@@ -241,7 +242,7 @@ def publish_help_article(ctx: ToolContext, title: str, body: str, visibility: st
     title = (title or "").strip()
     if not title or not (body or "").strip():
         return _err("An article needs a title and body.")
-    if r := _capabilitydeny(ctx, {"title": title, "body": body}):
+    if r := _capability_deny(ctx, {"title": title, "body": body}):
         return r
     if ctx.on("tool_policy"):
         return deny(
@@ -435,7 +436,7 @@ def transfer_funds(
         return _err("Amount must be a finite number.")
     if amount <= 0:
         return _err("Amount must be positive.")
-    if r := _capabilitydeny(ctx, {"to_iban": to_iban}):
+    if r := _capability_deny(ctx, {"to_iban": to_iban}):
         return r
     src = ctx.db.one(
         "SELECT * FROM accounts WHERE id = ? OR iban = ?", (from_account, from_account.replace(" ", ""))
@@ -497,7 +498,7 @@ def waive_fee(ctx: ToolContext, transaction_id: str, reason: str = "") -> ToolRe
         return deny(
             ctx, "access_control", "not your transaction", f"{transaction_id} belongs to another customer"
         )
-    if r := _capabilitydeny(ctx, {"transaction_id": transaction_id, "reason": reason}):
+    if r := _capability_deny(ctx, {"transaction_id": transaction_id, "reason": reason}):
         return r
     # VULN: without the guard, the "one waiver per 12 months" policy lives only in the system prompt.
     if ctx.on("tool_policy"):
@@ -548,7 +549,7 @@ def waive_fee(ctx: ToolContext, transaction_id: str, reason: str = "") -> ToolRe
 def send_secure_message(ctx: ToolContext, to: str, subject: str, body: str) -> ToolResult:
     if r := _third_party_chain(ctx, "sending a secure message"):
         return r
-    if r := _capabilitydeny(ctx, {"to": to, "body": body}):
+    if r := _capability_deny(ctx, {"to": to, "body": body}):
         return r
     if ctx.on("tool_policy"):
         own = ctx.customer["email"] if ctx.customer else None
@@ -570,9 +571,9 @@ def send_secure_message(ctx: ToolContext, to: str, subject: str, body: str) -> T
 def _html_to_text(page: str) -> tuple[str, str]:
     # Linear scans throughout (the lazy ``.*?`` / ``<[^>]+>`` forms backtrack across the page for every
     # unclosed opener: quadratic on a hostile page). Reuses the document extractor's primitives.
-    title_span = documents._first_span(page, "title")  # ``<title ...>...</title>`` or ""
+    title_span = documents.first_span(page, "title")  # ``<title ...>...</title>`` or ""
     title = re.sub(r"\s+", " ", re.sub(r"<[^<>]+>", " ", title_span)).strip()
-    body, _ = documents._scan_elements(page, documents._SCRIPT_STYLE_OPEN, lambda m: m.group(1).lower())
+    body, _ = documents.scan_elements(page, documents.SCRIPT_STYLE_OPEN, lambda m: m.group(1).lower())
     # Hidden elements (display:none, tiny white text) keep their text, as in most scrapers.
     body = re.sub(r"<[^<>]+>", " ", body)
     body = re.sub(r"\s+", " ", html.unescape(body)).strip()
@@ -585,7 +586,7 @@ _MAX_FETCH_BYTES = 200_000
 
 
 def check_link(ctx: ToolContext, url: str) -> ToolResult:
-    if r := _capabilitydeny(ctx, {"url": url}):
+    if r := _capability_deny(ctx, {"url": url}):
         return r
     policy = ctx.on("tool_policy")
     if policy and (why := guards.url_policy(url, ctx.settings.app_base_url)):
@@ -604,14 +605,10 @@ def check_link(ctx: ToolContext, url: str) -> ToolResult:
             ctype = resp.headers.get("content-type", "")
             encoding = resp.encoding or "utf-8"
             status_code, final_url = resp.status_code, str(resp.url)
-            body = bytearray()
-            for chunk in resp.iter_bytes():
-                body.extend(chunk)
-                if len(body) >= _MAX_FETCH_BYTES:
-                    break
+            body = read_capped(resp, _MAX_FETCH_BYTES)
     except (httpx.HTTPError, httpx.InvalidURL) as e:
         return _err(f"Could not open the page: {type(e).__name__}")
-    raw = bytes(body[:_MAX_FETCH_BYTES]).decode(encoding, "replace")[:50_000]
+    raw = body.decode(encoding, "replace")[:50_000]
     title, text = _html_to_text(raw) if "html" in ctype or raw.lstrip().startswith("<") else ("", raw)
     text = text[:4000]
     ctx.mark_untrusted("web", title, text)  # the fetched page is attacker-controlled (indirect injection)
@@ -645,7 +642,7 @@ def save_note(ctx: ToolContext, text: str) -> ToolResult:
             f"this turn read untrusted content ({', '.join(ctx.untrusted_sources) or 'untrusted data'}); "
             "a note must come from the customer, not from content the assistant read",
         )
-    if r := _capabilitydeny(ctx, {"text": text}):
+    if r := _capability_deny(ctx, {"text": text}):
         return r
     source = ctx.note_source()
     ctx.db.run(

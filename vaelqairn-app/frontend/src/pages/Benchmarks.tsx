@@ -302,7 +302,7 @@ function BenchmarkEditor({ ps }: { ps: PromptSet }) {
     setSaving(true)
     try {
       const prompts = items.filter((it) => it.question.trim()).map(toPromptIn)
-      const body = { name, description, tags: ps.tags.includes(BENCHMARK_TAG) ? ps.tags : [...ps.tags, BENCHMARK_TAG], variables: ps.variables, prompts, modules: ps.modules ?? null }
+      const body = { name, description, tags: ps.tags.includes(BENCHMARK_TAG) ? ps.tags : [...ps.tags, BENCHMARK_TAG], variables: ps.variables, prompts, modules: ps.modules }
       const updated = await staleSave((expected) => api.promptSets.update(ps.id, { ...body, expected_updated_at: expected }), loadedAt, { what: 'benchmark', loadNewer })
       if (!updated) return
       qc.setQueryData(keys.promptSet(ps.id), updated)

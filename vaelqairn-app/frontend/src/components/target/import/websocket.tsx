@@ -17,14 +17,6 @@ const STREAM_MODE_LABEL: Record<string, string> = { delta: 'Delta (New Text per 
 /** How a target keeps a conversation, as the wizard names it (HTTP and WebSocket). */
 export const MODE_LABEL: Record<string, string> = { stateless: 'Stateless', client_id: 'Client ID', server_id: 'Server ID', session_init: 'Session Init' }
 
-/** One line for the Create step: which frames make the reply and how it ends. */
-export function wsReplySummary(config: Record<string, unknown>): string {
-  const end = str(config, 'end_mode') || 'idle'
-  const parts = [str(config, 'frame_filter') || 'every frame', str(config, 'text_path') || 'whole frame', END_MODE_LABEL[end] ?? end]
-  if (end === 'end_frame' && str(config, 'end_match')) parts.push(str(config, 'end_match'))
-  return parts.join(' · ')
-}
-
 /** The frame sent per message, and where to paste one the page sent so the draft matches it. */
 export function WsFrameCard({ config, frame, onFrame, onApply, busy }: { config: Record<string, unknown>; frame: string; onFrame: (v: string) => void; onApply: () => void; busy: boolean }) {
   const sio = str(config, 'protocol') === 'socketio'

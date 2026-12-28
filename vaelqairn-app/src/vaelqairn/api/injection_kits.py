@@ -14,10 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn import rescan
 from vaelqairn.api.deps import AppState, attachment, bad_request, get_or_404, not_found, state
+from vaelqairn.beacon.manager import live_beacon_base
 from vaelqairn.beacon.store import register_token
 from vaelqairn.beacon.tokens import beacon_url, new_token
 from vaelqairn.channels import target_channels
-from vaelqairn.engine.launch import live_beacon_base
 from vaelqairn.injection_kits import copy_sheet, is_kit, kit_out, new_kit
 from vaelqairn.knowledge import sync_watched, unique_name
 from vaelqairn.models import KnowledgeEntry, Project, Target

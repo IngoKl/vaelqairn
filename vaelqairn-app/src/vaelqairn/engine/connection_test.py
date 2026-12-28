@@ -8,8 +8,9 @@ from typing import Any
 
 import httpx
 
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.engine.launch import LaunchError, build_connector
+from vaelqairn.engine.errors import LaunchError
 from vaelqairn.schemas import TargetTestOut
 from vaelqairn.scope import Scope
 from vaelqairn.secrets import missing_env, missing_env_message

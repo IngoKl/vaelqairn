@@ -1,10 +1,6 @@
 """Folding Site & API Discovery probes back into the endpoint map, the AI-surface summary and the
-suggested findings.
-
-``summarize_discovery`` and ``build_findings`` are the former ``SurfaceDiscoveryModule.summarize`` /
-``_findings`` methods, lifted out verbatim as free functions so the module class is just the read-only
-mapping pass; the module's ``summarize`` hook delegates here. The ``_auto_*`` predicates and the
-endpoint-rebuild helpers are the pure, recompute-safe summary layer."""
+suggested findings: the module class is just the read-only mapping pass, and its ``summarize`` hook
+delegates here. Everything is a pure function of the stored results, so a recompute repeats it."""
 
 from __future__ import annotations
 

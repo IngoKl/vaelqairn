@@ -13,7 +13,7 @@ COPY docs/ ../docs/
 # Writes the UI into ../src/vaelqairn/static, where the Python package serves it from.
 RUN npm run build
 
-FROM ghcr.io/astral-sh/uv:0.11-python3.13-trixie-slim
+FROM ghcr.io/astral-sh/uv:0.14-python3.13-trixie-slim
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE THIRD_PARTY_NOTICES.md ./

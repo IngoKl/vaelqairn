@@ -11,7 +11,7 @@ import time
 import pytest
 
 from vaelqairn import canaries
-from vaelqairn.engine.runner import insert_result
+from vaelqairn.engine.recording import insert_result
 from vaelqairn.knowledge import sync_watched
 from vaelqairn.models import KnowledgeEntry, Project, Run
 from vaelqairn.notes import body_for_report, plain_line, title_from

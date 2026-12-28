@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterable
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,14 +17,21 @@ from vaelqairn.api.deps import (
     finding_out,
     get_or_404,
     not_found,
+    refusals,
     state,
 )
-from vaelqairn.api.runs import launch_in_order, plan_repeat
-from vaelqairn.engine.launch import add_run
+from vaelqairn.engine import retest
 from vaelqairn.export.report.provenance import add_provenance, suggestion_provenance
 from vaelqairn.models import Finding, Result, Run
-from vaelqairn.registry import module_label
-from vaelqairn.schemas import DbInt, EvidenceIn, FindingIn, FindingOut, FindingPatch, Strict
+from vaelqairn.schemas import (
+    DbInt,
+    EvidenceIn,
+    FindingIn,
+    FindingOut,
+    FindingPatch,
+    RetestPlan,
+    Strict,
+)
 from vaelqairn.serialize import (
     by_severity,
     evidence_keys,
@@ -58,37 +63,6 @@ class DismissSuggestion(SuggestionRef):
 class RetestRequest(Strict):
     project_id: str
     finding_ids: list[str]
-
-
-class RetestRunPlan(BaseModel):
-    """One run a retest starts, shared by every finding that came from the run it repeats."""
-
-    of_run_id: str
-    name: str
-    module: str
-    target_name: str
-    requests: int
-    findings: int
-    warnings: list[str]
-
-
-class RetestSkipped(BaseModel):
-    finding_id: str
-    title: str
-    reason: str
-
-
-class RetestPlan(BaseModel):
-    runs: list[RetestRunPlan]
-    requests: int
-    #: Findings the runs retest.
-    findings: int
-    #: Findings that cannot be retested, or only in part (then they are also counted above).
-    skipped: list[RetestSkipped]
-
-
-#: Two retests started at once would each find none running and send everything twice.
-_STARTING = asyncio.Lock()
 
 
 async def _groups(s: AsyncSession, project_id: str) -> list[dict[str, Any]]:
@@ -276,97 +250,19 @@ async def list_retests(project_id: str, st: AppState = Depends(state)) -> dict[s
     return {f["id"]: f["retest"] for f in found if f["retest"]}
 
 
-async def _retest(st: AppState, project_id: str, finding_ids: list[str], *, start: bool) -> RetestPlan:
-    """Plan one retest run per run behind the findings and (``start``) launch them one after another.
-    Everything is planned before anything is created, so the runs and their record appear together."""
-    async with st.db.session() as s:
-        by_id = {f["id"]: f for f in await project_findings(s, project_id)}
-        if unknown := [i for i in finding_ids if i not in by_id]:
-            raise bad_request(f"Unknown finding(s) of this project: {', '.join(unknown)}")
-        found = [by_id[i] for i in dict.fromkeys(finding_ids)]
-        await suggestions.add_retests(s, found)
-        runs = await suggestions.retest_runs(s, found)
-        skipped: list[RetestSkipped] = []
-        wanted: dict[str, list[str]] = {}
-        for f in found:
-            reason = ""
-            if f["retest"] is None or not f["retest"]["rerun_ids"]:
-                reason = suggestions.not_retestable(f, runs)
-            elif suggestions.still_running(f["retest"]):
-                reason = "a retest of it is still running"
-            elif gone := f["retest"]["unrepeated"]:
-                reason = (
-                    f"no recorded exchange of {', '.join(gone)} is left to repeat, so that stays unchecked"
-                )
-            if reason:
-                skipped.append(RetestSkipped(finding_id=f["id"], title=f["title"], reason=reason))
-            if f["retest"] and not suggestions.still_running(f["retest"]):
-                for run_id in f["retest"]["rerun_ids"]:
-                    wanted.setdefault(run_id, []).append(f["id"])
-        # One system after the other, each in the order it was first tested.
-        order = sorted(wanted, key=lambda i: (suggestions.scope_of(runs[i]), str(runs[i]["created_at"]), i))
-        planned: list[RetestRunPlan] = []
-        failed: dict[str, str] = {}
-        for run_id in order:
-            old = runs[run_id]
-            try:
-                plan, _ = await plan_repeat(s, run_id, project_id=project_id, label="retest", tag="retest")
-            except HTTPException as e:
-                failed[run_id] = str(e.detail)
-                continue
-            planned.append(
-                RetestRunPlan(
-                    of_run_id=run_id,
-                    name=old["name"],
-                    module=module_label(old["module"]),
-                    target_name=old["target_name"] or "",
-                    requests=plan.requests,
-                    findings=len(wanted[run_id]),
-                    warnings=plan.warnings,
-                )
-            )
-    for f in found:
-        mine = [i for i in wanted if f["id"] in wanted[i] and i in failed]
-        if mine:
-            reason = "; ".join(dict.fromkeys(failed[i] for i in mine))
-            skipped.append(RetestSkipped(finding_id=f["id"], title=f["title"], reason=reason))
-    covered = {i for p in planned for i in wanted[p.of_run_id]}
-    out = RetestPlan(
-        runs=planned, requests=sum(p.requests for p in planned), findings=len(covered), skipped=skipped
-    )
-    if not start or not planned:
-        return out
-    async with st.db.write() as s:
-        made: list[str] = []
-        entries: dict[str, list[dict[str, Any]]] = {}
-        for p in planned:
-            plan, create = await plan_repeat(
-                s, p.of_run_id, project_id=project_id, label="retest", tag="retest"
-            )
-            run = await add_run(s, plan, create, await body_project(s, project_id))
-            made.append(run.id)
-            for finding_id in wanted[p.of_run_id]:
-                entry = {"run_id": run.id, "of_run_id": p.of_run_id, "at": run.created_at}
-                entries.setdefault(finding_id, []).append(entry)
-        for finding_id, new in entries.items():
-            if f := await s.get(Finding, finding_id):
-                f.retests = [*(f.retests or []), *new]
-    launch_in_order(st, made)
-    return out
-
-
 @router.post("/-/retest-plan", response_model=RetestPlan)
 async def plan_retest(body: RetestRequest, st: AppState = Depends(state)) -> RetestPlan:
     """What retesting these findings would send, and which of them cannot be retested and why."""
-    return await _retest(st, body.project_id, body.finding_ids, start=False)
+    with refusals():
+        return await retest.plan_retest(st.runs, body.project_id, body.finding_ids)
 
 
 @router.post("/-/retest", response_model=RetestPlan)
 async def retest_findings(body: RetestRequest, st: AppState = Depends(state)) -> RetestPlan:
     """Retest several findings at once; findings from the same run share its retest run. Statuses are
     left alone."""
-    async with _STARTING:
-        return await _retest(st, body.project_id, body.finding_ids, start=True)
+    with refusals():
+        return await retest.start_retest(st.runs, body.project_id, body.finding_ids)
 
 
 @router.post("/{finding_id}/retest", response_model=FindingOut)
@@ -375,8 +271,8 @@ async def retest_finding(finding_id: str, st: AppState = Depends(state)) -> dict
     async with st.db.session() as s:
         f = await get_or_404(s, Finding, finding_id, "Finding")
         project_id = f.project_id or (await body_project(s, None)).id
-    async with _STARTING:
-        plan = await _retest(st, project_id, [finding_id], start=True)
+    with refusals():
+        plan = await retest.start_retest(st.runs, project_id, [finding_id])
     if not plan.runs:
         why = plan.skipped[0].reason if plan.skipped else "nothing to repeat"
         raise bad_request(f"This finding cannot be retested: {why}")

@@ -14,6 +14,7 @@ import { AddNoteButton, NoteDialog } from '../components/notes'
 import { storeResult } from '../components/resultDrawer'
 import { OutcomeBadge } from '../components/status'
 import { ToolCallList } from '../components/toolCalls'
+import { Message } from '../components/transcript'
 import { toolCallsOf } from '../lib/toolCalls'
 import { BypassPicker, BypassPreview, DecodePanel } from '../components/bypasses'
 import { AttachButton, GenerateDocButton, UploadExchange } from '../components/chatUpload'
@@ -33,7 +34,6 @@ import { bypassChain, cn, display, errorMessage, fmtMs, fmtRelative, humanize, i
 import { MissingItem, useDocumentTitle } from '../components/Layout'
 import { defaultTargetId, ProjectTargetSelect } from '../components/projects'
 import { useCurrentProject } from '../components/projectScope'
-import { Bubble } from '../modules/conversation'
 
 /** A chat talks to an application's chat or to a bare model API. */
 const CHAT_KINDS = CONVERSATIONAL
@@ -424,7 +424,7 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
                   </button>
                   {/* flex-1 gives the column a definite width: shrink-to-fit plus the bubble's own max-width would wrap short messages mid-word. */}
                   <div className="flex min-w-0 max-w-[88%] flex-1 flex-col gap-0.5">
-                    <Bubble role="user">{original(m)}</Bubble>
+                    <Message role="user">{original(m)}</Message>
                     {bypassChain(m.extra) && (
                       <span className="self-end text-[10.5px] text-muted" title={m.input_text}>
                         sent via {bypassChain(m.extra)}
@@ -432,7 +432,7 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
                     )}
                   </div>
                 </div>
-                <Bubble
+                <Message
                   role="assistant"
                   error={m.outcome !== 'ok'}
                   footer={
@@ -524,15 +524,15 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
                       )}
                     </div>
                   )}
-                </Bubble>
+                </Message>
               </div>
               )}
             </Fragment>
           ))}
           {pending && (
             <div className="flex flex-col gap-1.5">
-              <Bubble role="user">{pending.text}</Bubble>
-              <Bubble role="assistant">{pending.reply ? reply(pending.reply) : <span className="animate-soft-pulse text-muted">…</span>}</Bubble>
+              <Message role="user">{pending.text}</Message>
+              <Message role="assistant">{pending.reply ? reply(pending.reply) : <span className="animate-soft-pulse text-muted">…</span>}</Message>
             </div>
           )}
           {sendError && sendError !== closed && <ErrorBox error={sendError} />}

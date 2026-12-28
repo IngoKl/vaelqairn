@@ -25,7 +25,7 @@ Paste tool definitions into **Tools**, and optionally set **Tool Choice**. Both 
 | **OpenAI Responses API** | Either OpenAI format (Chat Completions tools are converted) | As above |
 | **Anthropic (Claude)** | Anthropic's format, `[{"name", "description", "input_schema"}]`; OpenAI-format tools are converted | `auto`, `any`, `none`, or an object |
 
-GPT-6 and later models accept tools on Chat Completions only with **Reasoning Effort** None; the Responses API has no such limit. To try it, the mock server's `/v1` endpoints call an offered tool whose name the message mentions.
+On Chat Completions, OpenAI's newer models limit function tools: GPT-5.4 to 5.6 take them only with **Reasoning Effort** None or empty, GPT-6 Sol and GPT-6 Luna only with None, and the other models from GPT-6 on not at all. The Responses API has no such limit, so use that connector for them. To try tool definitions without a provider, the mock server's `/v1` endpoints call an offered tool whose name the message mentions.
 
 Vaelqairn does not answer the calls with results, so a tool call ends the turn. To test a whole agent, point the target at the agent's own API instead.
 

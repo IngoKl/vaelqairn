@@ -21,7 +21,7 @@ from vaelqairn.connectors.openai_responses import OpenAIResponses
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.engine.chat import RESTORED_NOTE
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.engine.runner import outcome_totals
+from vaelqairn.engine.run_summary import outcome_totals
 from vaelqairn.modules.document_injection import DocumentInjectionModule, DocumentInjectionParams
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"pixels" * 40

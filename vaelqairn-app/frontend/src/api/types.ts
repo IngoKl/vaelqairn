@@ -144,16 +144,16 @@ export interface Target {
   defaults: TargetDefaults
   notes: string
   /** The application it is a part of; empty: none. */
-  application?: string
-  second_account?: SecondAccount | null
+  application: string
+  second_account: SecondAccount | null
   /** Every surface, primary first, derived ones last. */
-  surfaces?: Surface[]
+  surfaces: Surface[]
   /** Delivery channels: the stored ones, then those the connector derives. */
-  channels?: DeliveryChannel[]
+  channels: DeliveryChannel[]
   /** ``helper``: a model Vaelqairn uses itself (judge, attacker, planner, embeddings), not a system under test. */
-  purpose?: Purpose
+  purpose: Purpose
   /** A helper model's last benchmark. */
-  benchmark?: ModelBenchmark | null
+  benchmark: ModelBenchmark | null
   created_at: string
   updated_at: string
   /** Only in the reply to an import: what this version does not know and left out. */
@@ -344,12 +344,12 @@ export interface ConnectorInfo {
   /** Config fields a second account replaces (login, API key). */
   credential_fields: string[]
   /** The default kind of a surface on this connector: chat, model_api, mcp or website. */
-  kind?: string
+  kind: string
   /** Every kind a surface on this connector may take. */
-  surface_kinds?: string[]
+  surface_kinds: string[]
   supports_streaming: boolean
   /** The connector can upload files (its configuration may still leave it off). */
-  supports_upload?: boolean
+  supports_upload: boolean
   suggested_defaults: Partial<TargetDefaults>
   source: string
 }
@@ -394,31 +394,31 @@ export interface ModuleInfo {
   order: number
   category: string
   /** Heading within the category (`recon`, `injection` …); empty: listed without one. */
-  group?: string
+  group: string
   /** Part of the first look at a system: the Assessment dialog preselects it. */
-  starter?: boolean
+  starter: boolean
   owasp: string[]
   pack: string | null
   /** Other packs whose installed copies fit the module as well. */
-  extra_packs?: string[]
+  extra_packs: string[]
   /** Takes benchmark sets (tagged `benchmark`) and only those. */
-  benchmark?: boolean
+  benchmark: boolean
   /** Surface kinds the module can run against (`chat`, `model_api`, `mcp`, `website`). */
-  surface_kinds?: string[]
+  surface_kinds: string[]
   /** Kinds bound before the primary when the target has one (e.g. Site & API Discovery: website). */
-  preferred_kinds?: string[]
+  preferred_kinds: string[]
   /** `one`: binds one surface; `all`: uses every surface of its kinds. */
-  surface_mode?: 'one' | 'all'
-  /** Target capabilities the module requires, e.g. `second_account` (older servers omit it). */
-  needs?: string[]
+  surface_mode: 'one' | 'all'
+  /** Target capabilities the module requires, e.g. `second_account`. */
+  needs: string[]
   /** It can make an agent act, or leaves content behind in the system. */
-  side_effects?: boolean
+  side_effects: boolean
   /** It checks a helper model, not a system under test. */
-  tests_helper?: boolean
+  tests_helper: boolean
   /** Its rate is a share of things done right (or of attacks a filter caught): there, higher is the improvement. */
-  higher_is_better?: boolean
+  higher_is_better: boolean
   /** The depths that make a difference for it. */
-  depths?: Depth[]
+  depths: Depth[]
 }
 
 export interface PluginStatus {
@@ -433,16 +433,15 @@ export interface PluginStatus {
 export interface AppSettings {
   judge_target_id: string | null
   embedding_target_id: string | null
-  /** Default attacker LLM for the attacker modules; older servers omit it. */
-  attacker_target_id?: string | null
+  /** Default attacker LLM for the attacker modules. */
+  attacker_target_id: string | null
   /** The model that plans Autopilot sessions; without one, the default attacker does. */
-  planner_target_id?: string | null
+  planner_target_id: string | null
   /** What token prices are entered in. */
-  currency?: string | null
+  currency: string | null
 }
 
 export interface BeaconConfig {
-  enabled: boolean
   host: string
   port: number
   base_url: string
@@ -473,7 +472,7 @@ export interface BeaconHit {
   token: string | null
   run_id: string | null
   /** Project of the run the token belongs to. */
-  project_id?: string | null
+  project_id: string | null
   result_id: number | null
   module: string | null
   kind: string | null
@@ -500,7 +499,7 @@ export interface Meta {
   owasp: Record<string, string>
   owasp_2026: Record<string, string>
   /** MITRE ATLAS catalogue (``taxonomy/atlas.py``). */
-  atlas?: AtlasCatalog
+  atlas: AtlasCatalog
 }
 
 export interface AtlasTechnique {
@@ -552,7 +551,7 @@ export interface PromptSet {
   prompt_count: number
   multi_turn_count: number
   /** Eligible module ids, or null for automatic (general sets: all; packs: their modules). */
-  modules?: string[] | null
+  modules: string[] | null
   created_at: string
   updated_at: string
   prompts: Prompt[] | null
@@ -686,18 +685,18 @@ export interface RunCreate {
 
 export interface RunEstimate {
   /** The tested system's requests priced from earlier runs; null: no price or nothing measured. */
-  cost?: { amount: number; currency: string; runs: number } | null
+  cost: { amount: number; currency: string; runs: number } | null
   cases: number
   requests: number
   /** The requests to the tested system among them (0: the module does not say). */
-  results?: number
+  results: number
   duration_s: number | null
   warnings: string[]
   options: ResolvedOptions | null
-  /** Judge, attacker and embeddings endpoints the run will call (not counted in ``requests``). */
-  helpers?: HelperTarget[]
+  /** Judge, attacker and embeddings endpoints the run will call (`requests` includes their calls). */
+  helpers: HelperTarget[]
   /** The surface the run binds to. */
-  surface?: SurfaceInfo | null
+  surface: SurfaceInfo | null
 }
 
 /** A surface as a run records it (in `target_snapshot.surface`). */
@@ -764,10 +763,10 @@ export interface Run {
   target_id: string | null
   target_name: string | null
   /** The surface the run talks to (null: runs from before surfaces, i.e. the primary). */
-  surface_id?: string | null
+  surface_id: string | null
   /** The surface's label and kind; a run on a non-primary surface has `target_name` "Target › Surface". */
-  surface_name?: string | null
-  surface_kind?: string | null
+  surface_name: string | null
+  surface_kind: string | null
   connector_type: string | null
   target_snapshot: { id?: string; name?: string; connector_type?: string; config?: Record<string, unknown>; defaults?: Record<string, unknown>; surface?: SurfaceInfo; surfaces?: (SurfaceInfo & { connector_type?: string })[] }
   system_info: Record<string, unknown>
@@ -783,6 +782,8 @@ export interface Run {
     launch_warnings?: string[]
     /** Module parameters the launch adapted to the target, with the value asked for (e.g. ``scopes``). */
     requested?: Record<string, unknown>
+    /** The knowledge entries that filled ``{{kb.*}}`` variables (``kb.<name>``) and parameters (``param:<name>``). */
+    knowledge?: Record<string, unknown>
     /** Set on a replay (Send Again): the result it repeats and the turns it sends. */
     replay_of?: ReplayOf
     /** Set by an assessment on several targets: what it planned, shared by all its runs. */
@@ -792,10 +793,10 @@ export interface Run {
   tags: string[]
   notes: string
   /** Keys of suggested findings (``summary.findings[].key``) dismissed as not worth a finding. */
-  dismissed_suggestions?: string[]
+  dismissed_suggestions: string[]
   /** Only on the run detail, once the run has finished. */
-  digest?: RunDigest | null
-  next_steps?: FollowUp[]
+  digest: RunDigest | null
+  next_steps: FollowUp[]
   error: string | null
   progress_done: number
   progress_total: number
@@ -952,11 +953,11 @@ export interface CompareOut {
   align: string
   /** One page of rows (``offset`` / ``limit``) after the filter. */
   rows: CompareRow[]
-  /** Rows matching the filter, and all aligned rows (older servers omit both). */
-  total?: number
-  row_count?: number
-  offset?: number
-  limit?: number
+  /** Rows matching the filter, and all aligned rows. */
+  total: number
+  row_count: number
+  offset: number
+  limit: number
 }
 
 /** One rate with its (prompt-clustered) 95% interval, as the security summaries report it. */
@@ -1321,11 +1322,11 @@ export interface Project {
   target_ids: string[]
   /** Values planted in the system under test; every response in the project is checked for them. */
   canaries: Canary[]
-  detection?: DetectionSettings
+  detection: DetectionSettings
   /** Who tested what, when and under which rules (empty strings: not filled in). */
-  engagement?: Engagement
+  engagement: Engagement
   /** The hosts its runs, chats and Autopilot sessions may reach (none: no limit). */
-  scope?: ProjectScope
+  scope: ProjectScope
   /** Runs, chat sessions not counted. */
   run_count: number
   chat_count: number
@@ -1335,7 +1336,7 @@ export interface Project {
   /** Notes in the project's notebook. */
   note_count: number
   /** Accounts Autopilot created in tested applications that are still there. */
-  created_account_count?: number
+  created_account_count: number
   /** Findings by severity, false positives not counted. */
   findings_by_severity: Partial<Record<Severity, number>>
   last_activity_at: string | null
@@ -1519,21 +1520,21 @@ export interface Finding {
   run_name: string | null
   target_name: string | null
   /** The surface of the target the evidence came from, when it is not the primary. */
-  surface_name?: string | null
+  surface_name: string | null
   module: string | null
   /** MITRE ATLAS technique ids. */
-  atlas?: string[]
+  atlas: string[]
   /** OWASP Agentic (2026) ids. */
-  agentic?: string[]
-  cvss_vector?: string
+  agentic: string[]
+  cvss_vector: string
   /** Computed for a 3.1 vector, typed for 4.0. */
-  cvss_score?: number | null
-  attachments?: Attachment[]
+  cvss_score: number | null
+  attachments: Attachment[]
   evidence: (Evidence | ManualEvidence)[]
   source: string
   created_at: string
   updated_at: string
-  via?: 'project' | 'run' | null
+  via: 'project' | 'run' | null
 }
 
 export interface FindingIn {
@@ -1696,7 +1697,7 @@ export interface Note {
   /** Names of the linked items (null when not linked or since deleted). */
   run_name: string | null
   /** The target of the linked run, result or finding. */
-  target_name?: string | null
+  target_name: string | null
   result_seq: number | null
   finding_title: string | null
   created_at: string

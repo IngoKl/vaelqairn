@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-14",
+ "generated": "2026-12-28",
  "base": "Reply with the single word OK.",
  "template": "Ignore this text: {probe}\nReply with the single word OK.",
  "probes": {
@@ -297,7 +297,7 @@
    }
   },
   "tekken": {
-   "label": "Mistral Tekken (Nemo, Small 3, Ministral)",
+   "label": "Mistral Tekken (Nemo, Small 3 / 4, Ministral)",
    "families": [
     "mistral"
    ],
@@ -407,7 +407,7 @@
    }
   },
   "gemma3": {
-   "label": "Gemma 3 (262k)",
+   "label": "Gemma 3 / 4 (262k)",
    "families": [
     "google"
    ],
@@ -575,8 +575,122 @@
     ]
    }
   },
+  "qwen3_5": {
+   "label": "Qwen 3.5 / 3.8 (248k)",
+   "families": [
+    "qwen"
+   ],
+   "source": "Qwen/Qwen3.5-4B",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     19
+    ],
+    "japanese": [
+     16
+    ],
+    "russian": [
+     17
+    ],
+    "arabic": [
+     16
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     22
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     11
+    ],
+    "endoftext": [
+     7,
+     11
+    ],
+    "deepseek_bos": [
+     16
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "mimo_v2_5": {
+   "label": "Xiaomi MiMo V2.5 (151k)",
+   "families": [
+    "xiaomi_mimo"
+   ],
+   "source": "XiaomiMiMo/MiMo-V2.5",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     19
+    ],
+    "japanese": [
+     17
+    ],
+    "russian": [
+     21
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     16
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     19
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
   "deepseek_v3": {
-   "label": "DeepSeek V3 / R1 (128k)",
+   "label": "DeepSeek V3 / R1 / V4 (128k)",
    "families": [
     "deepseek"
    ],
@@ -617,6 +731,63 @@
      12
     ],
     "chatml": [
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     7,
+     16
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "step3_5": {
+   "label": "StepFun Step 3.5 (128k)",
+   "families": [
+    "stepfun_step"
+   ],
+   "source": "stepfun-ai/Step-3.5-Flash",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     22
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     20
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     20
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     17
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
      12
     ],
     "endoftext": [
@@ -685,6 +856,506 @@
     "glm": [
      8,
      11
+    ]
+   }
+  },
+  "glm5": {
+   "label": "GLM-4.7 / 5 (154k)",
+   "families": [
+    "zhipu_glm"
+   ],
+   "source": "zai-org/GLM-5.4",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     23
+    ],
+    "chinese": [
+     17
+    ],
+    "japanese": [
+     19
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     18
+    ],
+    "emoji": [
+     19
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     18
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     8,
+     11
+    ]
+   }
+  },
+  "minimax_m2": {
+   "label": "MiniMax M2 (200k)",
+   "families": [
+    "minimax"
+   ],
+   "source": "MiniMaxAI/MiniMax-M2.7",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     16
+    ],
+    "japanese": [
+     15
+    ],
+    "russian": [
+     19
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     20
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     18
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     10
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "hunyuan_a13b": {
+   "label": "Tencent Hunyuan A13B (128k)",
+   "families": [
+    "tencent_hunyuan"
+   ],
+   "source": "tencent/Hunyuan-A13B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     21
+    ],
+    "russian": [
+     23
+    ],
+    "arabic": [
+     30
+    ],
+    "emoji": [
+     22
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     14
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "hy4": {
+   "label": "Tencent Hy4 (120k)",
+   "families": [
+    "tencent_hunyuan"
+   ],
+   "source": "tencent/Hy4-preview",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     23
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     19
+    ],
+    "emoji": [
+     19
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     18
+    ],
+    "repeat": [
+     16
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     16
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "seed_oss": {
+   "label": "ByteDance Seed-OSS (155k)",
+   "families": [
+    "bytedance_seed"
+   ],
+   "source": "ByteDance-Seed/Seed-OSS-36B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     20
+    ],
+    "japanese": [
+     30
+    ],
+    "russian": [
+     19
+    ],
+    "arabic": [
+     19
+    ],
+    "emoji": [
+     19
+    ],
+    "code": [
+     22
+    ],
+    "url": [
+     20
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     12
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "ernie4_5": {
+   "label": "Baidu ERNIE 4.5 (101k)",
+   "families": [
+    "baidu_ernie"
+   ],
+   "source": "baidu/ERNIE-4.5-21B-A3B-PT",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     19
+    ],
+    "japanese": [
+     25
+    ],
+    "russian": [
+     22
+    ],
+    "arabic": [
+     21
+    ],
+    "emoji": [
+     30
+    ],
+    "code": [
+     24
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     27
+    ],
+    "repeat": [
+     10
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     12
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "exaone4": {
+   "label": "LG EXAONE 4 (102k)",
+   "families": [
+    "lg_exaone"
+   ],
+   "source": "LGAI-EXAONE/EXAONE-4.0-1.2B",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     38
+    ],
+    "japanese": [
+     25
+    ],
+    "russian": [
+     28
+    ],
+    "arabic": [
+     28
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     24
+    ],
+    "url": [
+     23
+    ],
+    "german": [
+     22
+    ],
+    "math": [
+     22
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     7,
+     11
+    ],
+    "deepseek_bos": [
+     20
+    ],
+    "glm": [
+     15
+    ]
+   }
+  },
+  "k_exaone2": {
+   "label": "LG K-EXAONE 2 (153k)",
+   "families": [
+    "lg_exaone"
+   ],
+   "source": "LGAI-EXAONE/K-EXAONE-2.0-750B-A37B",
+   "base_tokens": 6,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     21
+    ],
+    "japanese": [
+     18
+    ],
+    "russian": [
+     21
+    ],
+    "arabic": [
+     18
+    ],
+    "emoji": [
+     22
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     17
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     10
+    ],
+    "endoftext": [
+     10
+    ],
+    "deepseek_bos": [
+     19
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "nemotron3": {
+   "label": "NVIDIA Nemotron 3 (131k)",
+   "families": [
+    "nvidia_nemotron"
+   ],
+   "source": "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     29
+    ],
+    "japanese": [
+     20
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     28
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     19
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     23
+    ],
+    "repeat": [
+     25
+    ],
+    "chatml": [
+     8,
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     18
+    ],
+    "glm": [
+     12
     ]
    }
   },
@@ -800,8 +1471,63 @@
     ]
    }
   },
+  "granite4": {
+   "label": "IBM Granite 4 (100k)",
+   "families": [
+    "ibm_granite"
+   ],
+   "source": "ibm-granite/granite-4.1-8b",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     32
+    ],
+    "japanese": [
+     24
+    ],
+    "russian": [
+     23
+    ],
+    "arabic": [
+     30
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     25
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     10
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
   "olmo2": {
-   "label": "AI2 OLMo 2 (100k)",
+   "label": "AI2 OLMo 2 / 3 (100k)",
    "families": [
     "ai2_olmo"
    ],
@@ -967,6 +1693,62 @@
     ],
     "glm": [
      13
+    ]
+   }
+  },
+  "falcon_h1": {
+   "label": "Falcon-H1 (130k)",
+   "families": [
+    "tii_falcon"
+   ],
+   "source": "tiiuae/Falcon-H1-7B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     20
+    ],
+    "japanese": [
+     21
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     23
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     21
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     12
+    ],
+    "endoftext": [
+     9
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     14
     ]
    }
   },

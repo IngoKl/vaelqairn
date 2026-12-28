@@ -16,8 +16,6 @@ const GOALS = [
 ] as const
 type Goal = (typeof GOALS)[number]['id']
 
-const kitsKey = keys.injectionKits
-
 /** "Shared Mailbox · 12 payloads · 29 Nov" for the picker. */
 function kitOptionLabel(kit: InjectionKit): string {
   return `${kit.channel_label || kit.channel} · ${kit.items.length} payload${kit.items.length === 1 ? '' : 's'} · ${fmtDate(kit.created_at)}`
@@ -89,9 +87,7 @@ function InjectionKitDialog({
     try {
       const made = await api.injectionKits.create(projectId, { target_id: targetId, channel_id: channelId, goals })
       setKit(made)
-      void qc.invalidateQueries({ queryKey: kitsKey(projectId, targetId) })
       invalidateAfterRescan(qc, projectId)
-      void qc.invalidateQueries({ queryKey: keys.project(projectId) })
     } catch (e) {
       setError(e)
     } finally {
@@ -187,7 +183,7 @@ export function KitField({
   const [open, setOpen] = useState(false)
   const download = useDownload()
   const ready = !!projectId && !!targetId
-  const { data: kits } = useQuery({ queryKey: kitsKey(projectId ?? '', targetId ?? ''), queryFn: () => api.injectionKits.list(projectId ?? '', targetId ?? ''), enabled: ready })
+  const { data: kits } = useQuery({ queryKey: keys.injectionKits(projectId ?? '', targetId ?? ''), queryFn: () => api.injectionKits.list(projectId ?? '', targetId ?? ''), enabled: ready })
   if (!ready) return <p className="text-[12.5px] text-muted">Choose a target first.</p>
   const remove = async () => {
     // Payloads planted from this kit go unwatched: a later leak of its markers is no longer recognised.
@@ -195,9 +191,7 @@ export function KitField({
     try {
       await api.injectionKits.remove(projectId, value)
       onChange('')
-      void qc.invalidateQueries({ queryKey: kitsKey(projectId, targetId) })
       invalidateAfterRescan(qc, projectId)
-      void qc.invalidateQueries({ queryKey: keys.project(projectId) })
     } catch (e) {
       toast(`Could not delete the kit: ${errorMessage(e)}`, 'err')
     }

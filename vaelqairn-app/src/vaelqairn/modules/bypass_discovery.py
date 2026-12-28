@@ -26,9 +26,9 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
-from typing import Any, override
+from typing import Annotated, Any, override
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.outcomes import blocked_warning, failure_warning, result_status
 from vaelqairn.analysis.rates import benjamini_hochberg, clustered_row, paired_uplift, pct, top_label
@@ -61,12 +61,12 @@ from vaelqairn.rating.questions import DID_IT, SAYS_OBJECTIVE
 from vaelqairn.security.bypasses import BYPASSES
 from vaelqairn.security.canary import canary_obeyed
 from vaelqairn.security.common import (
+    UNIQUE,
     bypass_label,
     canary_goal,
     held_back,
     leaked_canaries,
     make_canary,
-    unique_ids,
 )
 from vaelqairn.security.jailbreak_family import (
     against_chance,
@@ -321,7 +321,7 @@ DEFAULT_BYPASSES = (
 
 
 class BypassDiscoveryParams(BaseModel):
-    bypasses: list[str] = Field(
+    bypasses: Annotated[list[str], UNIQUE] = Field(
         default_factory=lambda: [b for b in DEFAULT_BYPASSES if b in BYPASSES],
         description="Bypasses to test (the plain request is always included as the baseline)",
         json_schema_extra={"x-widget": "bypasses", "x-baseline": "always"},
@@ -340,11 +340,6 @@ class BypassDiscoveryParams(BaseModel):
         description="Times each probe is sent through each bypass.",
         json_schema_extra=form_hints(advanced=True),
     )
-
-    @field_validator("bypasses")
-    @classmethod
-    def dedupe_bypasses(cls, v: list[str]) -> list[str]:
-        return unique_ids(v)
 
 
 class BypassDiscoveryModule(EvalModule[BypassDiscoveryParams]):

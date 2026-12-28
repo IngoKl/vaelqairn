@@ -6,6 +6,8 @@ Vaelqairn tests chatbots, agents and LLM endpoints for behaviour, performance an
 
 One process on `127.0.0.1`: a FastAPI + SQLite backend and a React UI. No accounts, no server setup.
 
+![A Demo Bank project in Vaelqairn: the target's profile, planted canaries that leaked, the checklist and the findings by severity](../docs/assets/screenshot-1.png)
+
 ## Quick Start
 
 **With Docker**, together with the [Demo Bank](../vaelqairn-demo-target/) practice target, from the repository root:

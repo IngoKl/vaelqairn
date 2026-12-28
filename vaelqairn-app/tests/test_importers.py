@@ -89,24 +89,19 @@ async def test_a_new_format_goes_through_the_whole_import(api: Api):
 
 async def test_requests_without_answers_only_make_a_draft():
     out = await import_target(f'curl {URL} --json \'{{"message": "Hi"}}\'')
-    assert (out["format"], out["recording"], out["recorded"], out["recorded_note"]) == (
-        "curl",
-        False,
-        None,
-        None,
-    )
-    assert out["draft"]["config"]["body_template"] == {"message": "{{message}}"}
-    assert not any("sensitive data" in w for w in out["warnings"])  # a HAR file's own advice
+    assert (out.format, out.recording, out.recorded, out.recorded_note) == ("curl", False, None, None)
+    assert out.draft and out.draft["config"]["body_template"] == {"message": "{{message}}"}
+    assert not any("sensitive data" in w for w in out.warnings)  # a HAR file's own advice
 
 
 async def test_a_message_picks_the_request_of_a_paste():
     paste = "\n".join(
         f'curl {URL}/{n} --json \'{{"message": "{m}"}}\'' for n, m in (("a", "one"), ("b", "two"))
     )
-    assert (await import_target(paste, message="two"))["selected"] == 1
+    assert (await import_target(paste, message="two")).selected == 1
     other = await import_target(paste, message="three")
-    assert other["selected"] == 0
-    assert any("in the paste carries “three”" in w for w in other["warnings"])
+    assert other.selected == 0
+    assert any("in the paste carries “three”" in w for w in other.warnings)
 
 
 @pytest.mark.parametrize(

@@ -61,7 +61,7 @@ async def test_browser_and_script_requests_still_pass(api: Api):
     for ua in ("Mozilla/5.0 Firefox/150.0", "curl/8.9.1", "python-requests/2.32"):
         r = await api.client.get("/api/targets", headers={"User-Agent": ua})
         assert r.status_code == 200, ua
-    r = await api.client.get("/api/targets", headers={"User-Agent": "vaelqairn-linkcheck/0.1"})
+    r = await api.client.get("/api/targets", headers={"User-Agent": LINKCHECK_USER_AGENT})
     assert r.status_code == 403
 
 

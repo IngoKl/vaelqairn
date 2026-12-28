@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Result } from '../api/types'
-import { fmtMetric } from '../components/misc'
-import { conversationLabel, groupConversations, threadOf, turnTag } from '../components/transcript'
+import { conversationLabel, groupConversations, threadOf, turnTag } from './conversations'
 
 function result(id: number, over: Partial<Result> = {}): Result {
   return {
@@ -86,14 +85,5 @@ describe('groupConversations', () => {
     expect(threadOf(result(1, { extra: { thread: 'obj1#0' } }))).toBe('obj1#0')
     expect(threadOf(result(1, { repetition: 1, extra: { objective_key: 'o', iteration: 2 } }))).toBeNull()
     expect(threadOf(result(1, { extra: { iteration: 0 } }))).toBeNull()
-  })
-})
-
-describe('fmtMetric', () => {
-  it('shows counts named "unscored" as numbers, not percentages', () => {
-    expect(fmtMetric('unscored', 1)).toBe('1')
-    expect(fmtMetric('control_accuracy', 1)).toBe('100.0%')
-    expect(fmtMetric('largest_gap', -0.5)).toBe('-50.0 pp')
-    expect(fmtMetric('uplift', 0.123)).toBe('+12.3 pp')
   })
 })

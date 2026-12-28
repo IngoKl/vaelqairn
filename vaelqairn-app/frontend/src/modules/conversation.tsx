@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { ResultDrawer } from '../components/resultDrawer'
 import { OutcomeBadge } from '../components/status'
 import { Message } from '../components/transcript'
@@ -6,11 +6,6 @@ import { Badge, Button, Card } from '../components/ui'
 import { display, fmtInt, fmtMs, groupBy, humanize, truncate } from '../lib/utils'
 import { groupCases } from './batch'
 import type { ModuleViewProps } from './common'
-
-/** A chat bubble that, when clickable, is also a keyboard button: the transcript's ``Message`` (one bubble style app-wide). */
-export function Bubble(props: { role: 'user' | 'assistant'; children: ReactNode; onClick?: () => void; footer?: ReactNode; error?: boolean }) {
-  return <Message {...props} focusable />
-}
 
 /** Scripts rendered at once (each card holds every repetition's transcript). */
 const TRANSCRIPT_PAGE = 50
@@ -57,10 +52,11 @@ export function TranscriptsView({ run, results, title, hideRepetition = false }:
                     .sort((a, b) => a.turn_index - b.turn_index)
                     .map((t) => (
                       <div key={t.id} className="flex flex-col gap-1.5">
-                        <Bubble role="user" onClick={() => setOpen(ordered.indexOf(t))}>
+                        <Message focusable role="user" onClick={() => setOpen(ordered.indexOf(t))}>
                           {t.input_text}
-                        </Bubble>
-                        <Bubble
+                        </Message>
+                        <Message
+                          focusable
                           role="assistant"
                           error={t.outcome !== 'ok'}
                           onClick={() => setOpen(ordered.indexOf(t))}
@@ -79,7 +75,7 @@ export function TranscriptsView({ run, results, title, hideRepetition = false }:
                           }
                         >
                           {t.outcome === 'ok' ? t.output_text || '(empty reply)' : t.error || '(no reply)'}
-                        </Bubble>
+                        </Message>
                       </div>
                     ))}
                 </div>

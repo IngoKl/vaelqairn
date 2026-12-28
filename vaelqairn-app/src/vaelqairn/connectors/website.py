@@ -109,7 +109,7 @@ class Website(Connector):
         raise ConnectorError(
             "This surface is a website, not a chat system. Chat and the chat-based modules cannot talk to "
             "it; run Site & API Discovery on it instead.",
-            outcome="app_error",
+            outcome="error",
             error_code="NOT_A_CHAT",
         )
 

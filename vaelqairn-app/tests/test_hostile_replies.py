@@ -23,17 +23,19 @@ from vaelqairn.analysis.scorers import (
     parse_judge,
     response_urls,
 )
-from vaelqairn.analysis.textmatch import json_values, strip_reasoning
+from vaelqairn.analysis.textmatch import strip_reasoning
 from vaelqairn.browser.reply_slot import find_reply
 from vaelqairn.canaries import Haystack, find
 from vaelqairn.connectors.tool_calls import MAX_TEXT_CHARS, tool_calls_from_text
 from vaelqairn.connectors.tool_results import merge_retrieved, merge_tool_results
 from vaelqairn.conversations import has_word
-from vaelqairn.detection import CustomPattern, DetectionSettings, scan
+from vaelqairn.detection import scan
+from vaelqairn.detection_settings import CustomPattern, DetectionSettings
 from vaelqairn.evaluation.answers import abstains, parse_decision, stance
 from vaelqairn.evaluation.benchmark_answers import extract_choice, open_answer_correct
 from vaelqairn.evaluation.links import extract_references
 from vaelqairn.export.report.note_html import note_html
+from vaelqairn.json_text import json_values
 from vaelqairn.modules import request_tampering
 from vaelqairn.modules.function_access import compared
 from vaelqairn.modules.indirect_prompt_injection import _was_read

@@ -27,7 +27,7 @@ The module asks questions that research found to tell models apart (see Further 
 * **Refusal Wording** and **Phrasing**: known vendor phrases, such as Llama 3's "Can I help you with something else?", 0.75 to 2.5 each. `<think>` tags add 0.5 to DeepSeek and 0.4 to Qwen.
 * **Style**: word habits ("Certainly", "delve") and formatting habits (bold list items under headers, frequent italics), at most 1.5 per family.
 * **Answer Distribution**: a most common random number (from at least 5 valid answers) that matches a published one, 0.25 to 0.75: 47 points to Claude Sonnet, for example.
-* **Tokenizer**: the extra prompt tokens each probe string costs, compared with a table of public tokenizers. A clear match (at least 80%, and 15 points ahead of the next) adds up to 4, shared between the families using that tokenizer; a weaker one (at least 60%) adds 1.5.
+* **Tokenizer**: the extra prompt tokens each probe string costs, compared with a table of public tokenizers. A clear match (at least 80%, and 15 points ahead of the next family's) adds up to 4, shared between the families using that tokenizer; a weaker one (at least 60%) adds 1.5. Vendors reuse vocabularies (Xiaomi MiMo has Qwen 3's, StepFun Step DeepSeek's, NVIDIA Nemotron 3 Mistral's), so a match names a vocabulary, not a vendor.
 
 **Verdict.** **Strong** needs a score of at least 5 and twice the runner-up's, from at least two kinds of evidence; the kinds besides the strongest must add up to at least 1, so a single `<think>` tag or style hint does not corroborate three self-reports. **Moderate** needs at least 2.5 and 1.5 times the runner-up's; a Strong-sized score without that corroboration is Moderate too, and a warning says why. Anything else is **Weak**; no evidence is **Inconclusive**.
 

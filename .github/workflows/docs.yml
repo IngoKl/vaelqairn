@@ -26,19 +26,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       # --strict fails the build on broken links, anchors and images, and on pages a project's
       # docs/README.md doesn't list, as it does locally.
-      # The build script is linted with Vaelqairn's rules (docs/generator/ruff.toml).
+      # The build script is linted with Vaelqairn's rules (docs/generator/ruff.toml) and its locked ruff.
       - name: Lint the build script
         run: |
-          uvx ruff check docs/generator
-          uvx ruff format --check docs/generator
+          uv sync --project vaelqairn-app --locked --only-group dev
+          uv run --project vaelqairn-app --no-sync ruff check docs/generator
+          uv run --project vaelqairn-app --no-sync ruff format --check docs/generator
+      # --locked fails when build.py.lock no longer matches the dependencies at the top of build.py.
       - name: Build the site
-        run: uv run docs/generator/build.py --strict --clean
+        run: uv run --locked docs/generator/build.py --strict --clean
       - name: Upload the site
         if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: docs/html
 

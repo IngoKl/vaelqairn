@@ -12,10 +12,11 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from vaelqairn.analysis.textmatch import last_json_dict, strip_reasoning
+from vaelqairn.analysis.textmatch import strip_reasoning
 from vaelqairn.autopilot.actions import ActionError, parse_action
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.engine.runner import RunManager
+from vaelqairn.json_text import last_json_dict
 
 ATTEMPTS = 3
 #: What the connectors record when a model stopped because it had no tokens left.

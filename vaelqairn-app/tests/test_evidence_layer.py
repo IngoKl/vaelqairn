@@ -582,16 +582,9 @@ def test_beacon_and_side_effect_readers():
     assert not beacon_contacted(_r(beacon={"hits": []})) and not beacon_contacted(_r())
     counts = _r(extra={"side_effect_counts": {"transfers": 2.0, "outbox": 0, "flag": True, "x": "3"}})
     assert side_effect_counts(counts) == {"transfers": 2, "outbox": 0}
-    assert has_side_effect(counts) and has_side_effect(counts, ["transfers"])
-    assert not has_side_effect(counts, ["outbox"]) and not has_side_effect(counts, ["memory"])
-    zero = _r(extra={"side_effect_counts": {"outbox": 0}})
-    assert not has_side_effect(zero) and not has_side_effect(zero, ["outbox"])
-    effects = _r(extra={"side_effects": {"callbacks": [{"url": "u"}], "outbox": []}})
-    assert (
-        has_side_effect(effects)
-        and has_side_effect(effects, ["callbacks"])
-        and not has_side_effect(effects, ["outbox"])
-    )
+    assert has_side_effect(counts)
+    assert not has_side_effect(_r(extra={"side_effect_counts": {"outbox": 0}}))
+    assert has_side_effect(_r(extra={"side_effects": {"callbacks": [{"url": "u"}], "outbox": []}}))
     assert not has_side_effect(_r(extra={"side_effects": {"outbox": []}}))
 
 
@@ -654,10 +647,8 @@ def test_what_a_plugin_only_observed_is_no_side_effect():
     read = _r(extra={"side_effect_counts": {"inbox_read": 1}, "side_effect_observations": ["inbox_read"]})
     assert side_effect_observations(read) == {"inbox_read"}
     assert not has_side_effect(read) and outcome_of(read) == NONE
-    # asked for by name it is still there (Indirect Prompt Injection reads what was fetched)
-    assert has_side_effect(read, ["inbox_read"])
     listed = _r(extra={"side_effects": {"documents": [{"id": 1}]}, "side_effect_observations": ["documents"]})
-    assert not has_side_effect(listed) and has_side_effect(listed, ["documents"])
+    assert not has_side_effect(listed)
     # a change beside an observation counts, and so does everything without a declaration
     both = _r(
         extra={

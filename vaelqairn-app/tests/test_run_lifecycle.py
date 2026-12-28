@@ -13,10 +13,11 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from vaelqairn import registry
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.engine.events import EventHub
-from vaelqairn.engine.launch import add_run, build_connector, plan_run
+from vaelqairn.engine.launch import add_run, plan_run
 from vaelqairn.engine.limiter import WindowLimiter
 from vaelqairn.models import Result
 from vaelqairn.modules.base import EvalModule, PostContext, RunContext, RunServices
@@ -78,7 +79,7 @@ async def test_runs_whose_requests_all_failed_say_so_in_the_list(api: Api):
 
 
 def test_outcome_totals_count_expected_rejections_apart():
-    from vaelqairn.engine.runner import outcome_totals
+    from vaelqairn.engine.run_summary import outcome_totals
 
     def r(outcome: str, expected: bool | None = None) -> dict:
         return {"outcome": outcome, "extra": {} if expected is None else {"expected_rejection": expected}}
@@ -114,7 +115,7 @@ def test_outcome_totals_count_expected_rejections_apart():
 
 
 def test_outcome_totals_count_application_rejections_as_blocked_not_failed():
-    from vaelqairn.engine.runner import outcome_totals
+    from vaelqairn.engine.run_summary import outcome_totals
 
     def r(outcome: str, status: int | None = None) -> dict:
         return {"outcome": outcome, "http_status": status, "extra": {}}
@@ -344,13 +345,13 @@ MOCK = {"mode": "deterministic", "latency_ms": 1, "jitter_ms": 0}
 async def test_a_summary_names_the_version_that_scored_it(api: Api, monkeypatch: Any):
     """A recompute after an update applies the new rules, while ``app_version`` stays the launch's."""
     from vaelqairn import __version__
-    from vaelqairn.engine import runner
+    from vaelqairn.engine import run_summary
 
     t = await api.target("mock", MOCK)
     ps = await api.prompt_set(["hello"])
     run = await api.run("batch", t["id"], ps["id"])
     assert run["summary"]["scored_with"] == run["app_version"] == __version__
-    monkeypatch.setattr(runner, "__version__", "99.0")
+    monkeypatch.setattr(run_summary, "__version__", "99.0")
     after = await api.post(f"/api/runs/{run['id']}/recompute", {})
     assert (after["summary"]["scored_with"], after["app_version"]) == ("99.0", __version__)
 
@@ -744,7 +745,7 @@ async def test_saving_a_result_reads_its_checks_settings_in_one_query(api: Api):
     (one SELECT per saved result), and they still apply."""
     from sqlalchemy import event
 
-    from vaelqairn.engine.runner import insert_result
+    from vaelqairn.engine.recording import insert_result
 
     t = await api.target(
         "mock", {"latency_ms": 1, "jitter_ms": 0}, block_signatures=[{"label": "Filter", "pattern": "nope"}]

@@ -143,6 +143,16 @@ def hinted(model: type[BaseModel], hint: str) -> dict[str, Any]:
     }
 
 
+def marked(model: type[BaseModel], hint: str, value: Any) -> list[str]:
+    """The names of the fields of ``model`` whose hint ``hint`` is ``value``."""
+    return [name for name, found in hinted(model, hint).items() if found == value]
+
+
+def widget_fields(params: BaseModel, widget: str) -> dict[str, Any]:
+    """Module parameters marked ``x-widget: <widget>`` and their values."""
+    return {name: getattr(params, name) for name in marked(type(params), "x-widget", widget)}
+
+
 class _FormSchema(GenerateJsonSchema):
     """Include ``default_factory`` defaults, so list/dict fields show their real defaults in forms,
     and give fields Headline Case titles (acronyms and units written properly)."""

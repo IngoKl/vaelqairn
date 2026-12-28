@@ -20,7 +20,7 @@ from pydantic_core import PydanticCustomError
 
 from vaelqairn.conversations import Handling
 from vaelqairn.depth import Depth
-from vaelqairn.detection import BlockSignature, DetectionSettings
+from vaelqairn.detection_settings import BlockSignature, DetectionSettings
 from vaelqairn.digest import FollowUp, RunDigest
 from vaelqairn.helper_models import Purpose
 from vaelqairn.knowledge import CanaryKind, KnowledgeKind, KnowledgeStatus
@@ -90,7 +90,7 @@ class TargetDefaults(BaseModel):
     )
     rate_unit: RateUnit = "second"
     timeout_s: float | None = Field(default=None, ge=1)
-    #: How the application's input filter answers (``vaelqairn.detection.BlockSignature``): a matching
+    #: How the application's input filter answers (``detection_settings.BlockSignature``): a matching
     #: response counts as blocked, with the signature's label.
     block_signatures: list[BlockSignature] = Field(default_factory=list, max_length=20)
     #: Token prices per 1 million tokens, in the currency of the app settings; empty: no price (not
@@ -1069,6 +1069,33 @@ class FindingOut(BaseModel):
     via: str | None = Field(
         default=None, description="In project listings: 'run' (recorded for one of its runs) or 'project'"
     )
+
+
+class RetestRunPlan(BaseModel):
+    """One run a retest starts, shared by every finding that came from the run it repeats."""
+
+    of_run_id: str
+    name: str
+    module: str
+    target_name: str
+    requests: int
+    findings: int
+    warnings: list[str]
+
+
+class RetestSkipped(BaseModel):
+    finding_id: str
+    title: str
+    reason: str
+
+
+class RetestPlan(BaseModel):
+    runs: list[RetestRunPlan]
+    requests: int
+    #: Findings the runs retest.
+    findings: int
+    #: Findings that cannot be retested, or only in part (then they are also counted above).
+    skipped: list[RetestSkipped]
 
 
 class ProjectFindingsIn(Strict):

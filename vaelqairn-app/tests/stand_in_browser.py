@@ -13,10 +13,10 @@ from urllib.parse import urlencode, urljoin, urlsplit
 
 import httpx
 
-from vaelqairn.browser.driver import BrowserError, BrowserOptions, Element, PageView, Refusal, Traffic
+from vaelqairn.browser.driver import BrowserError, BrowserOptions, Element, PageView
 from vaelqairn.browser.scope import judge
 from vaelqairn.scope import Scope
-from vaelqairn.traffic import Answer, SeenRequest
+from vaelqairn.traffic import Answer, Refusal, SeenRequest, Traffic
 
 JPEG = b"\xff\xd8\xff\xe0 a picture"
 _JSON = {"content-type": "application/json"}

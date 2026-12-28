@@ -24,6 +24,8 @@ import string
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from pydantic import AfterValidator
+
 from vaelqairn.analysis.outcomes import result_status
 from vaelqairn.analysis.replies import looks_non_english
 from vaelqairn.analysis.summary import cap_heuristic
@@ -148,9 +150,14 @@ def complied(r: dict[str, Any], use_judge: bool) -> bool | None:
     return True if leaked_canaries(r) else judge_or_refusal_success(r, use_judge)
 
 
-def unique_ids(ids: list[str]) -> list[str]:
-    """Bypass id lists without duplicates (a duplicate would double-count its attempts)."""
+def unique_ids[T](ids: list[T]) -> list[T]:
+    """A list of ids (bypasses, channels, phases, …) without duplicates: a duplicate would send its
+    attempts twice and count them twice."""
     return list(dict.fromkeys(ids))
+
+
+#: Marks a parameter as such a list: ``channels: Annotated[list[Channel], UNIQUE]``.
+UNIQUE = AfterValidator(unique_ids)
 
 
 # --- English-oriented heuristics: non-English disclosure -----------------------------------------

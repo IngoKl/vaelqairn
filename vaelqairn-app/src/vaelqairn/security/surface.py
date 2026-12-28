@@ -3,8 +3,8 @@
 All functions here are side-effect-free so they can be unit-tested without a server: origin/scope
 maths, the discovery-source parsers (robots.txt, sitemap XML, HTML links and forms, same-origin URL
 literals, OpenAPI/Swagger specs), status classification, a soft-404 fingerprint, and the predicates
-that turn recorded probes into notable finds. The module in ``modules/surface_discovery.py`` does the
-I/O (paced, read-only GET and OPTIONS) and calls these.
+that turn recorded probes into notable finds. The package ``modules/surface_discovery`` does the I/O
+(paced, read-only GET and OPTIONS) and calls these.
 """
 
 from __future__ import annotations

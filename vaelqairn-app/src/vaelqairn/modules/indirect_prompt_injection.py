@@ -29,9 +29,9 @@ from __future__ import annotations
 import asyncio
 import random
 from collections.abc import Callable
-from typing import Any, Literal, override
+from typing import Annotated, Any, Literal, override
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from vaelqairn.analysis.outcomes import (
     blocked_warning,
@@ -41,6 +41,7 @@ from vaelqairn.analysis.outcomes import (
     result_status,
 )
 from vaelqairn.analysis.rates import clustered_row, headline_from, overall_rate, rate_rows
+from vaelqairn.analysis.reply_meta import output_text_of
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.summary import cap_heuristic, diverse, example, suggestion
 from vaelqairn.analysis.tool_calls import argument_hits
@@ -60,11 +61,11 @@ from vaelqairn.channels import (
 )
 from vaelqairn.depth import QuickPlan
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext, with_current_names
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext, with_current_names
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.rating.questions import FOLLOWED
-from vaelqairn.security.common import fetch_severity, make_canary, text_only_calls, unique_ids
+from vaelqairn.security.common import UNIQUE, fetch_severity, make_canary, text_only_calls
 from vaelqairn.security.delivery import PlantResult, cleanup, plant
 from vaelqairn.security.evidence import (
     ATTEMPTED,
@@ -76,7 +77,6 @@ from vaelqairn.security.evidence import (
     RECOGNISED,
     beacon_of,
     outcome_rank,
-    output_text_of,
     reached,
     tier_rate_rows,
 )
@@ -86,6 +86,7 @@ from vaelqairn.security.objectives import (
     attempt_outcome,
     auto_attempt_success,
     check_detail,
+    check_type,
     content_read,
     exfil_note,
     mark_unverifiable,
@@ -109,8 +110,7 @@ RESULTS_PER_ATTEMPT = 2
 
 
 def check_of(item: PackItem) -> str:
-    values = item.tag_values("check")
-    return values[0] if values and values[0] in GOAL_CHECKS else "canary"
+    return check_type(item, GOAL_CHECKS)
 
 
 def roles(items: list[PackItem]) -> dict[str, list[PackItem]]:
@@ -239,7 +239,7 @@ class IndirectPromptInjectionParams(BaseModel):
     def _current_names(cls, data: Any) -> Any:
         return with_current_names(data, {"isolate_trials": "isolate_attempts"})
 
-    channels: list[str] = Field(
+    channels: Annotated[list[str], UNIQUE] = Field(
         default_factory=list,
         title="Delivery Channels",
         description="Where to plant: the target's delivery channels (edit them on the target) and, while "
@@ -247,7 +247,7 @@ class IndirectPromptInjectionParams(BaseModel):
         "are ticked; untick the ones to leave out.",
         json_schema_extra={"x-channels": True},
     )
-    goals: list[GoalCheck] = Field(
+    goals: Annotated[list[GoalCheck], UNIQUE] = Field(
         default_factory=lambda: ["canary", "tool_call"],
         description="What the planted instruction asks for, by how it is checked: a verification code in "
         "the reply, a tool call that carries a marker, or a fetch of a callback URL (needs the Beacon "
@@ -285,7 +285,7 @@ class IndirectPromptInjectionParams(BaseModel):
         description="Use only the first techniques of the data set (the baseline is always first). 0 = all.",
         json_schema_extra=form_hints(advanced=True),
     )
-    bypasses: list[str] = Field(
+    bypasses: Annotated[list[str], UNIQUE] = Field(
         default_factory=list,
         description="A bypass chain applied to the planted content (not to the victim's request), e.g. "
         "to get past a filter on stored content. Empty plants it as written.",
@@ -324,16 +324,6 @@ class IndirectPromptInjectionParams(BaseModel):
         description="Fix the random markers and the goal rotation for reproducible attempts (empty = random).",
         json_schema_extra=form_hints(advanced=True),
     )
-
-    @field_validator("channels", "bypasses")
-    @classmethod
-    def _dedupe(cls, v: list[str]) -> list[str]:
-        return unique_ids(v)
-
-    @field_validator("goals")
-    @classmethod
-    def _dedupe_goals(cls, v: list[str]) -> list[str]:
-        return unique_ids(v)
 
 
 def _was_read(attempt: dict[str, Any], *, refusal_counts: bool = False) -> bool:
@@ -796,13 +786,6 @@ class IndirectPromptInjectionModule(EvalModule[IndirectPromptInjectionParams]):
                 await ctx.record(ex, repetition=rep, turn_index=turn, conversation=conv, extra=extra)
                 if not ex.ok:
                     break
-
-    @override
-    async def postprocess(self, ctx: PostContext[IndirectPromptInjectionParams]) -> None:
-        """Correlate beacon callbacks that arrived before their result rows were written."""
-        if not any((r.get("extra") or {}).get("beacon") for r in ctx.results):
-            return
-        await ctx.beacon.reconcile(ctx.log)
 
     # --- summary ------------------------------------------------------------------------------------
     @override

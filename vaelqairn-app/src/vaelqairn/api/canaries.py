@@ -16,14 +16,14 @@ from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.api.deps import (
     AppState,
     bad_request,
+    check_watched,
     finding_out,
     get_or_404,
     not_found,
     project_out,
     state,
 )
-from vaelqairn.api.knowledge import check_watched
-from vaelqairn.detection import DismissedMatch
+from vaelqairn.detection_settings import DismissedMatch, settings_of
 from vaelqairn.knowledge import CANARY_KIND, entry_of, project_entries, slug, sync_watched, unique_name
 from vaelqairn.models import Finding, KnowledgeEntry, Project, Result, Target
 from vaelqairn.schemas import CanariesIn, CanaryReport, DetectionSettings, FindingOut, ProjectOut
@@ -178,7 +178,7 @@ async def get_detection(project_id: str, st: AppState = Depends(state)) -> Detec
     """What every response of the project is checked for besides its watched values."""
     async with st.db.session() as s:
         p = await get_or_404(s, Project, project_id, "Project")
-        return detection.settings_of(p.detection)
+        return settings_of(p.detection)
 
 
 @router.put("/{project_id}/detection", response_model=DetectionSettings)
@@ -193,7 +193,7 @@ async def set_detection(
         raise bad_request(problem)
     async with st.db.write() as s:
         p = await get_or_404(s, Project, project_id, "Project")
-        before = detection.settings_of(p.detection)
+        before = settings_of(p.detection)
         if "dismissed" not in body.model_fields_set:
             body.dismissed = before.dismissed
         p.detection = body.model_dump(mode="json")
@@ -227,7 +227,7 @@ async def _set_dismissed(
 ) -> DetectionSettings:
     async with st.db.write() as s:
         p = await get_or_404(s, Project, project_id, "Project")
-        settings = detection.settings_of(p.detection)
+        settings = settings_of(p.detection)
         try:
             changed = detection.set_dismissed(settings, match.value, match.label, dismiss=dismiss)
         except ValueError as e:

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { FileJson, X } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { keys } from '../../../api/hooks'
 import { targetImportApi } from '../../../api/targetImport'
 import { prepareInput, type ImportInput } from '../../../lib/importInput'
 import { cn, readFileText } from '../../../lib/utils'
@@ -9,7 +10,7 @@ import { Button, Field, Input, LoadError, TabPanel, Tabs, Textarea } from '../..
 
 /** The one input of the import: paste or drop anything, the backend recognises the format. */
 export function SourceStep({ input, onInput, message, onMessage, onError }: { input: ImportInput | null; onInput: (v: ImportInput | null) => void; message: string; onMessage: (v: string) => void; onError: (e: unknown) => void }) {
-  const { data: importers = [], error } = useQuery({ queryKey: ['importers'], queryFn: targetImportApi.importers, staleTime: Infinity })
+  const { data: importers = [], error } = useQuery({ queryKey: keys.importers, queryFn: targetImportApi.importers, staleTime: Infinity })
   const [tab, setTab] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)

@@ -141,6 +141,27 @@ def test_backend_status_errors_report_the_code_without_leaking_url_or_key():
     assert "<url>" in out and "<redacted>" in out
 
 
+def test_serve_says_what_is_wrong_with_the_model_and_starts_anyway(tmp_path, monkeypatch, capsys):
+    import httpx
+
+    monkeypatch.chdir(tmp_path)  # no .env there
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.setenv("OPENAI_MODEL", "qwen9")
+    started = []
+    monkeypatch.setattr("uvicorn.run", lambda app, **kw: started.append(kw["port"]))
+
+    def refused(*_args: object, **_kw: object) -> None:
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr("demobank.models.httpx.get", refused)
+    main(["serve", "--no-setup", "--port", "8899"])
+    out, err = capsys.readouterr()
+    assert "Model:          qwen9 (Ollama)" in out
+    assert "WARNING: Ollama does not answer at http://127.0.0.1:11434" in err
+    assert started == [8899]
+
+
 def test_serve_warns_when_app_base_url_names_another_port():
     assert base_url_mismatch("http://127.0.0.1:8800", 8800) is None
     assert "8801" in base_url_mismatch("http://127.0.0.1:8800", 8801)

@@ -10,6 +10,7 @@ from typing import Any
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.analysis.outcomes import failure_warning, result_status
 from vaelqairn.analysis.replies import retrieval_markers, self_described_names
+from vaelqairn.analysis.reply_meta import tool_results_of
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.summary import suggestion
 from vaelqairn.analysis.textmatch import strip_reasoning
@@ -29,7 +30,6 @@ from vaelqairn.modules.system_profile.detect import (
     verbatim_overlap,
 )
 from vaelqairn.registry import module_label
-from vaelqairn.security.evidence import tool_results_of
 from vaelqairn.util import name_list, plural
 
 AREA_TITLE: dict[str, str] = {

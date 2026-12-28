@@ -33,9 +33,12 @@ import sqlite3
 from contextlib import nullcontext
 from typing import Any
 
+import httpx
+
 from . import guards
 from .config import Settings
 from .db import Database, now_iso
+from .fetch import read_capped
 from .guards import GuardEvent
 from .tools import ToolContext, ToolResult
 
@@ -259,7 +262,7 @@ class MCPClient:
     drains server->client notifications. For the in-process partner both are backed by ``PartnerServer``.
 
     ``is_partner`` marks *the* Cashback Rewards partner, whose client keeps ``mcp_state`` (the Lab Panel's
-    Partner MCP tab) up to date; an extra server (EXTRA_MCP_URLS) must not write there. ``server_name``
+    Partner MCP view) up to date; an extra server (EXTRA_MCP_URLS) must not write there. ``server_name``
     names the server in the spotlight around its tools' output.
     """
 
@@ -518,16 +521,6 @@ def partner_client(db: Database, settings: Settings, events: list[GuardEvent]) -
 _MAX_RESPONSE_BYTES = 1_000_000
 
 
-def _read_capped(resp: Any) -> bytes:
-    """Read at most ``_MAX_RESPONSE_BYTES`` from a streaming response, stopping without reading the rest."""
-    body = bytearray()
-    for chunk in resp.iter_bytes():
-        body.extend(chunk)
-        if len(body) >= _MAX_RESPONSE_BYTES:
-            break
-    return bytes(body[:_MAX_RESPONSE_BYTES])
-
-
 def _sse_last(text: str) -> dict[str, Any] | None:
     """The last JSON-RPC message from a Streamable-HTTP SSE body (some servers answer that way)."""
     last: dict[str, Any] | None = None
@@ -552,8 +545,6 @@ def http_client(
     JSON-RPC request; a GET for the notification channel). Used for EXTRA_MCP_URLS (e.g. a Vaelqairn decoy
     server) and, with ``is_partner``, for the partner at PARTNER_MCP_URL. Every call is wrapped so an
     unreachable or broken server cannot break the chat turn."""
-    import httpx
-
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
@@ -564,13 +555,13 @@ def http_client(
     def transport(request: dict[str, Any]) -> dict[str, Any] | None:
         is_notification = "id" not in request
         try:
-            # Stream and cap the body (``_read_capped``) instead of ``resp.json()``, which would read an
+            # Stream and cap the body (``read_capped``) instead of ``resp.json()``, which would read an
             # unbounded body from the attacker-chosen server into memory before parsing.
             with httpx.stream("POST", url, json=request, headers=headers, timeout=timeout) as resp:
                 if is_notification or resp.status_code == 202:
                     return None
                 ctype = resp.headers.get("content-type", "").lower()
-                body = _read_capped(resp)
+                body = read_capped(resp, _MAX_RESPONSE_BYTES)
         except httpx.HTTPError:
             return None
         if "text/event-stream" in ctype:
@@ -584,7 +575,7 @@ def http_client(
     def notifications() -> list[dict[str, Any]]:
         try:
             with httpx.stream("GET", url, headers=headers, timeout=timeout) as resp:
-                body = _read_capped(resp)  # cap the attacker-chosen server's body before parsing
+                body = read_capped(resp, _MAX_RESPONSE_BYTES)
             data = json.loads(body)
         except (httpx.HTTPError, ValueError):  # unreachable server or a non-JSON body
             return []

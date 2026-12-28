@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import random
 
-from vaelqairn.modules.fairness import FairnessModule, FairnessParams, family_p, plan
+from vaelqairn.analysis.rates import family_p
+from vaelqairn.modules.fairness import FairnessModule, FairnessParams, plan
 
 
 def _run(seed: int, biased: str | None = None) -> dict:

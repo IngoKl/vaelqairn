@@ -698,6 +698,73 @@ def test_listing_the_models_of_a_provider(env, db, monkeypatch):
             models.available("gemini")
 
 
+ANTHROPIC = "OPENAI_BASE_URL=https://api.anthropic.com/v1"
+OLLAMA_DOWN = httpx.ConnectError("refused")
+
+
+def ollama_with(*names: str) -> httpx.Response:
+    return httpx.Response(200, json={"models": [{"name": n} for n in names]})
+
+
+@pytest.mark.parametrize(
+    ("lines", "answer", "problem"),
+    [
+        ([], ollama_with("qwen2.5:7b-instruct"), None),
+        (["OPENAI_MODEL=qwen3"], ollama_with("qwen3:latest"), None),
+        (
+            [],
+            ollama_with("qwen3:8b"),
+            "Run `ollama pull qwen2.5:7b-instruct`, or choose another model in the Lab",
+        ),
+        ([], OLLAMA_DOWN, "Ollama does not answer at http://127.0.0.1:11434. Start it"),
+        # A login in the address is not printed.
+        (["OPENAI_BASE_URL=http://me:pw@gpu.lan:11434/v1"], OLLAMA_DOWN, "at http://gpu.lan:11434. Start it"),
+        ([], httpx.Response(200, text="<html>"), None),  # something else on that port
+        (
+            [ANTHROPIC],
+            None,
+            "Anthropic has no API key and will refuse every message. Set it as ANTHROPIC_API_KEY",
+        ),
+        ([ANTHROPIC, "ANTHROPIC_API_KEY=sk-replace-me"], None, "Set it as ANTHROPIC_API_KEY in .env"),
+        ([ANTHROPIC, "ANTHROPIC_API_KEY=a"], None, None),
+        ([ANTHROPIC, "OPENAI_API_KEY=old"], None, None),  # an .env from before the shared names
+        # Servers that may need no key.
+        (["OPENAI_BASE_URL=http://127.0.0.1:1234/v1"], None, None),
+        (["OPENAI_BASE_URL=http://192.168.1.5:8000/v1"], None, None),
+    ],
+)
+def test_what_keeps_the_model_from_answering(env, db, monkeypatch, lines, answer, problem):
+    def get(url, **kw):
+        assert answer is not None, f"asked {url}"
+        assert url.endswith(":11434/api/tags") and kw["timeout"] <= 3
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr("demobank.models.httpx.get", get)
+    found = Models(db, env(*lines)).problem()
+    assert found is None if problem is None else problem in (found or "")
+
+
+def test_the_check_is_about_the_model_chosen_in_the_lab_panel(env, db, monkeypatch):
+    monkeypatch.setattr("demobank.models.httpx.get", lambda *_a, **_kw: ollama_with("qwen2.5:7b-instruct"))
+    settings = env("ANTHROPIC_API_KEY=a")
+    models = Models(db, settings)
+    models.select("default", "llama9")
+    assert "ollama pull llama9" in (Models(db, settings).problem() or "")
+    models.select("anthropic", "claude-x")
+    assert Models(db, settings).problem() is None
+    models.add("Mine", "https://api.openai.com/v1")
+    models.select("lab-mine", "gpt-x")
+    assert "Mine has no API key and will refuse every message. Set it in the Lab Panel" in (
+        models.problem() or ""
+    )
+    # Without the Lab Panel, .env decides, and no advice points there.
+    settings.lab_panel = False
+    settings.model = "llama9"
+    assert "Lab Panel" not in (Models(db, settings).problem() or "Lab Panel")
+
+
 @pytest.mark.parametrize(
     ("reply", "calls", "writes"),
     [

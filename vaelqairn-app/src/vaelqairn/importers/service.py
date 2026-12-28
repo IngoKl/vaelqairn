@@ -7,11 +7,14 @@ import asyncio
 import json
 from typing import Any
 
+from pydantic import BaseModel
+
 from vaelqairn.importers.base import Entry, Recording, Source, importer_for
-from vaelqairn.importers.draft.assess import assess, ws_kind
-from vaelqairn.importers.draft.build import ImportResult, analyze_requests
+from vaelqairn.importers.draft.assess import RequestSummary, assess, ws_kind
+from vaelqairn.importers.draft.build import DraftTarget, ImportResult, analyze_requests
+from vaelqairn.importers.draft.headers import HeaderRowOut
 from vaelqairn.importers.ids import looks_like_id
-from vaelqairn.importers.learning.learn import CapturedResponse, LearnIn, learn
+from vaelqairn.importers.learning.learn import CapturedResponse, LearnIn, LearnOut, learn
 from vaelqairn.importers.request import url_parts
 from vaelqairn.importers.trace.conversation import (
     continues_elsewhere,
@@ -40,6 +43,33 @@ KNOWN_FORMAT = (
     "The answers of this API have a known format, so there is nothing to learn. Send a test message to check the "
     "access."
 )
+
+
+class TargetDraftOut(BaseModel):
+    """What an importer made of its input. ``TargetDraft`` in the UI's ``api/targetImport.ts`` mirrors it."""
+
+    requests: list[RequestSummary]
+    #: The ``index`` of the request the draft was made from.
+    selected: int | None
+    draft: DraftTarget | None
+    headers: list[HeaderRowOut]
+    warnings: list[str]
+    #: What was found in the request (fields and values of the message and the conversation, protocol, …); the keys
+    #: depend on the connector.
+    analysis: dict[str, Any]
+    #: The importer that read the input, and what it calls it.
+    format: str
+    source: str
+    #: The input holds answers too.
+    recording: bool
+    #: What the recorded answer teaches, shaped like a test message's.
+    recorded: LearnOut | None
+    #: Why a recording has nothing to learn from.
+    recorded_note: str | None
+    #: The WebSocket frame with the message.
+    ws_frame: str | None
+    #: How many requests aren't listed.
+    omitted: int
 
 
 def _wire_reply(entries: list[Entry], index: int, result: ImportResult, message: str) -> int:
@@ -82,7 +112,7 @@ def _wire_reply(entries: list[Entry], index: int, result: ImportResult, message:
 
 async def _learn_recorded(
     entry: Entry, result: ImportResult, frame: str | None, message: str | None
-) -> tuple[dict[str, Any] | None, str | None]:
+) -> tuple[LearnOut | None, str | None]:
     """``(what the recorded answer teaches, why there is nothing to learn from)``."""
     if result.draft is None:
         return None, None
@@ -200,15 +230,17 @@ def _wire(entries: list[Entry], source: Source, index: int, result: ImportResult
     return replied
 
 
-def _keep_single_turn(result: ImportResult, recorded: dict[str, Any] | None) -> None:
+def _keep_single_turn(result: ImportResult, recorded: LearnOut | None) -> None:
     """The recording shows that a conversation goes on at another address, so the id in the answer is no use in the
     next message, which learning from the one answer would conclude."""
-    if recorded is None or result.draft is None or "continues_with" not in result.analysis:
+    if recorded is None or recorded.config is None or result.draft is None:
         return
-    learned, config = recorded["config"], result.draft["config"]
+    if "continues_with" not in result.analysis:
+        return
+    learned, config = recorded.config, result.draft["config"]
     if learned["conversation_mode"] != config["conversation_mode"]:
         learned.update({k: config[k] for k in ("conversation_mode", "conversation_id_path", "body_template")})
-        recorded["notes"] = [n for n in recorded["notes"] if "(Server ID)" not in n]
+        recorded.notes = [n for n in recorded.notes if "(Server ID)" not in n]
 
 
 async def import_target(
@@ -219,14 +251,9 @@ async def import_target(
     keep: dict[str, bool] | None = None,
     message: str = "",
     ws_frame: str | None = None,
-) -> dict[str, Any]:
+) -> TargetDraftOut:
     """The draft of a target from an input of any known format (``format_id``; default: recognised), without sending
-    anything: ``ImportResult.to_dict`` with
-
-    * ``format`` and ``source``: what it was;
-    * ``recording``: whether it holds answers, so ``recorded`` is what the recorded one teaches, shaped like a test
-      message's, or ``recorded_note`` why there is none;
-    * ``ws_frame``: the frame with the message; ``omitted``: how many requests aren't listed.
+    anything.
 
     ``index`` picks a request of the list, ``keep`` headers, ``message`` is a text the user typed into the chat
     meanwhile. Raises :class:`~.request.TargetImportError` for an input that cannot be read."""
@@ -250,15 +277,18 @@ async def import_target(
         or r.index == result.selected
         or not (r.skip_reason or "").startswith("static")
     ]
-    out = result.to_dict()
-    out.update(
+    return TargetDraftOut(
+        requests=listed,
+        selected=result.selected,
+        draft=result.draft,
+        headers=[h.to_dict() for h in result.headers],
+        warnings=result.warnings,
+        analysis=result.analysis,
         format=importer.id,
         source=source.name,
         recording=source.recording,
-        requests=[r.to_dict() for r in listed],
         recorded=recorded,
         recorded_note=note,
         ws_frame=frame,
         omitted=recording.omitted + len(result.requests) - len(listed),
     )
-    return out

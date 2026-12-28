@@ -60,8 +60,6 @@ async def test_a_failed_run_says_why_and_a_cancelled_one_nothing(api: Api):
 
 
 async def test_runs_started_together_share_one(api: Api):
-    from vaelqairn.api.runs import launch_in_order
-
     vq = api.app.state.vq
     t = await api.target("openai_chat", MOCK)
     s = await api.prompt_set(["hi"])
@@ -70,7 +68,7 @@ async def test_runs_started_together_share_one(api: Api):
     for _ in range(3):
         await api.post("/api/runs", {"module": "batch", "target_id": t["id"], "prompt_set_id": s["id"]})
     vq.runs.launch = real
-    launch_in_order(vq, held)
+    vq.runs.launch_in_order(held)
     for rid in held:
         await vq.runs.wait(rid)
     n = (await listed(api, 1))["items"][0]

@@ -15,13 +15,13 @@ from fastapi.responses import HTMLResponse
 from tests.conftest import Api, fast_mock_config
 from tests.test_browser import serve
 from vaelqairn.browser.available import availability
-from vaelqairn.browser.driver import Element, PageView, StandIn, Traffic, Trapped
+from vaelqairn.browser.driver import Element, PageView, StandIn
 from vaelqairn.browser.reply_slot import find_reply
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.modules import rendered_output
 from vaelqairn.modules.rendered_output import RenderedOutputParams, address_pattern, effect_of, observed
 from vaelqairn.packs import run_items
-from vaelqairn.traffic import Answer
+from vaelqairn.traffic import Answer, Traffic, Trapped
 
 needs_browser = pytest.mark.skipif(not availability().ok, reason=availability().problem)
 HOST = "vq-abc.invalid"
@@ -262,7 +262,7 @@ async def test_a_reply_that_was_never_served_is_not_scored(used: bool):
     captured = rendered_output._Captured(
         "POST", "https://a.example/chat", None, Answer(200, "application/json", body), slot
     )
-    item = next(i for i in run_items("rendered_output", []) if rendered_output.part_of(i))
+    item = next(i for i in run_items("rendered_output", []) if i.first_of(rendered_output.PARTS))
     await stage.show(Tab(), captured, item, "probe")  # type: ignore[arg-type]
     [(ex, extra)] = recorded
     row = {"outcome": "ok" if ex.status == "ok" else "error", "extra": extra}

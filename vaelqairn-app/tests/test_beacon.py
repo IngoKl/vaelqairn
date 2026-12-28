@@ -12,12 +12,12 @@ from sqlalchemy import func, select
 
 from vaelqairn.app import create_app
 from vaelqairn.beacon import store
-from vaelqairn.beacon.config import base_url_of
+from vaelqairn.beacon.config import BEACON_KEY, base_url_of
 from vaelqairn.beacon.server import create_beacon_app
 from vaelqairn.beacon.tokens import beacon_url, decode_data, encode_data, extract_token, new_token
 from vaelqairn.db import Database
-from vaelqairn.engine.runner import insert_result
-from vaelqairn.models import BeaconAgent, BeaconHit, BeaconMcpServer, BeaconPage, Result, Run
+from vaelqairn.engine.recording import insert_result
+from vaelqairn.models import BeaconAgent, BeaconHit, BeaconMcpServer, BeaconPage, Result, Run, Setting
 from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.settings import Settings
 
@@ -86,9 +86,9 @@ async def test_server_records_hits_and_persists(api: Api):
 
 async def test_config_roundtrip_and_effective_url(api: Api):
     cfg = await api.get("/api/beacon/config")
-    assert cfg["enabled"] is False and cfg["effective_base_url"] == "http://127.0.0.1:8799"
+    assert cfg["effective_base_url"] == "http://127.0.0.1:8799"
     saved = await api.client.put(
-        "/api/beacon/config", json={"enabled": True, "host": "10.0.0.5", "port": 9000, "base_url": ""}
+        "/api/beacon/config", json={"host": "10.0.0.5", "port": 9000, "base_url": ""}
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["effective_base_url"] == "http://10.0.0.5:9000"
@@ -230,7 +230,7 @@ async def test_running_listener_fills_empty_run_url(api: Api):
         )
         assert run2["params"]["module"]["beacon_url"] == "http://127.0.0.1:9999"
         # a tunnel / LAN address set as the override is embedded instead of the local address
-        cfg = {"enabled": True, "host": "127.0.0.1", "port": port, "base_url": "https://probe.example/hook"}
+        cfg = {"host": "127.0.0.1", "port": port, "base_url": "https://probe.example/hook"}
         assert (await api.client.put("/api/beacon/config", json=cfg)).status_code == 200
         run3 = await api.run("output_handling", t["id"], params={"repetitions": 1})
         assert run3["params"]["module"]["beacon_url"] == "https://probe.example/hook"
@@ -238,13 +238,13 @@ async def test_running_listener_fills_empty_run_url(api: Api):
         await api.post("/api/beacon/stop", {})
 
 
-async def test_enabled_flag_without_a_listener_fills_nothing(api: Api):
-    """Regression: the saved "enabled" flag outlives an app restart (shutdown stops the listener but
-    leaves the flag) and a failed autostart, so runs embedded a URL nothing was listening on."""
-    await api.client.put(
-        "/api/beacon/config",
-        json={"enabled": True, "host": "127.0.0.1", "port": _free_port(), "base_url": ""},
-    )
+async def test_a_saved_address_without_a_listener_fills_nothing(api: Api):
+    """Regression: the saved config outlives an app restart and a failed autostart, so runs embedded a URL
+    nothing was listening on. A row an older version wrote still holds ``enabled``, which says nothing."""
+    async with api.app.state.vq.db.write() as s:
+        old = {"enabled": True, "host": "127.0.0.1", "port": _free_port(), "base_url": ""}
+        s.add(Setting(key=BEACON_KEY, value=old))
+    assert "enabled" not in await api.get("/api/beacon/config")
     t = await api.target("http_chat", VULN)
     run = await api.run("output_handling", t["id"], params={"repetitions": 1})
     assert run["params"]["module"]["beacon_url"] == ""
@@ -271,9 +271,9 @@ async def test_in_app_listener_start_record_stop(api: Api):
     status = await api.post("/api/beacon/start", {"host": "127.0.0.1", "port": port})
     assert status["running"] is True and status["port"] == port
     assert status["listener_url"] == f"http://127.0.0.1:{port}"
-    # starting it also enables embedding and points the effective URL at the live listener
+    # starting it also points the effective URL at the live listener and saves its address
     assert status["effective_base_url"] == f"http://127.0.0.1:{port}"
-    assert (await api.get("/api/beacon/config"))["enabled"] is True
+    assert (await api.get("/api/beacon/config"))["port"] == port
 
     # a REAL request to the live listener (not the ASGI transport) is logged and correlated
     tok = new_token()
@@ -332,7 +332,7 @@ async def test_failed_autostart_is_reported_in_status(tmp_path, transport):
     try:
         app = create_app(settings, transport=transport)
         async with app.router.lifespan_context(app), client_for(app) as client:
-            cfg = {"enabled": True, "host": "127.0.0.1", "port": port, "base_url": ""}
+            cfg = {"host": "127.0.0.1", "port": port, "base_url": ""}
             assert (await client.put("/api/beacon/config", json=cfg)).status_code == 200
             assert (await client.put("/api/beacon/autostart", json={"autostart": True})).status_code == 200
         # the next start-up tries to autostart the listener on the occupied port
@@ -399,13 +399,11 @@ async def test_beacon_base_url_must_be_fetchable(api: Api):
 
 
 async def test_partial_beacon_config_update_keeps_the_other_fields(api: Api):
-    await api.client.put(
-        "/api/beacon/config", json={"enabled": True, "host": "10.0.0.5", "port": 9000, "base_url": ""}
-    )
+    await api.client.put("/api/beacon/config", json={"host": "10.0.0.5", "port": 9000, "base_url": ""})
     saved = (
         await api.client.put("/api/beacon/config", json={"base_url": "https://probe.example/hook"})
     ).json()
-    assert saved["enabled"] is True and saved["host"] == "10.0.0.5" and saved["port"] == 9000
+    assert saved["host"] == "10.0.0.5" and saved["port"] == 9000
     assert saved["effective_base_url"] == "https://probe.example/hook"
 
 

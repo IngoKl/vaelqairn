@@ -223,7 +223,7 @@ def _render_article_body(body: str) -> str:
     return "\n".join(out)
 
 
-def _teaser(text: str, limit: int = 140) -> str:
+def teaser(text: str, limit: int = 140) -> str:
     """The first ``limit`` characters, cut at a word boundary, with an ellipsis only if something was cut."""
     text = " ".join(text.split())
     if len(text) <= limit:
@@ -236,7 +236,7 @@ def help_index(db: Database) -> str:
     arts = db.all("SELECT id, title, body FROM kb_articles WHERE visibility = 'public' ORDER BY title")
     cards = "".join(
         f'<a class="help-card" href="/help/{_e(a["id"])}"><h3>{_e(a["title"])}</h3>'
-        f"<p>{_e(_teaser(a['body']))}</p></a>"
+        f"<p>{_e(teaser(a['body']))}</p></a>"
         for a in arts
     )
     body = f"""

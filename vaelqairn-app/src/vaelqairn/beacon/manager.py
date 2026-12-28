@@ -22,7 +22,9 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import uvicorn
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from vaelqairn.beacon.config import explicit_base_url, load_beacon_config
 from vaelqairn.beacon.server import create_beacon_app
 from vaelqairn.db import Database
 from vaelqairn.util import now_iso
@@ -103,6 +105,15 @@ def live_listener_url(db_url: str) -> str | None:
     stopped, failed to start or crashed (also after an app restart, until it is started again)."""
     mgr = _STARTED.get(db_url)
     return mgr.status()["listener_url"] if mgr is not None and mgr.running else None
+
+
+async def live_beacon_base(s: AsyncSession) -> str:
+    """The base URL of callback addresses while the in-app Beacon listener runs (its public base URL
+    when one is set), else empty."""
+    listener = live_listener_url(str(s.get_bind().engine.url))
+    if not listener:
+        return ""
+    return explicit_base_url(await load_beacon_config(s)) or listener
 
 
 def live_beacon_db() -> Database | None:

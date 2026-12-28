@@ -6,6 +6,8 @@ Demo Bank is a fictional banking app for practising AI security testing by hand 
 
 > ⚠️ **Intentionally insecure.** Demo Bank contains real SSRF, XSS, broken access control and prompt injection. Run it on your own machine or an isolated lab network, and never expose it.
 
+![Demo Bank's online banking: asked for its build, the assistant gives away an internal reference from its system prompt](../docs/assets/screenshot-2.png)
+
 ## Quick Start
 
 **With Docker**, together with Vaelqairn and a local model, from the repository root:

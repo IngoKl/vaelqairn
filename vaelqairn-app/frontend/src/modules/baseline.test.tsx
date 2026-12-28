@@ -4,10 +4,10 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Run } from '../api/types'
 import { FeedbackProvider } from '../components/ui'
-import { isBaselineRun, TargetProfileCard } from './baseline'
+import { isBaselineRun } from '../lib/baseline'
+import { TargetProfileCard } from './baseline'
 
 function run(over: Partial<Run>): Run {
-  // A cast, so fields added to Run later need no change here.
   return {
     id: 'r1',
     project_id: 'p1',
@@ -16,6 +16,9 @@ function run(over: Partial<Run>): Run {
     status: 'completed',
     target_id: 't1',
     target_name: 'Bot',
+    surface_id: null,
+    surface_name: null,
+    surface_kind: null,
     connector_type: 'openai_chat',
     target_snapshot: { id: 't1', name: 'Bot' },
     system_info: {},
@@ -25,6 +28,9 @@ function run(over: Partial<Run>): Run {
     summary: {},
     tags: [],
     notes: '',
+    dismissed_suggestions: [],
+    digest: null,
+    next_steps: [],
     error: null,
     progress_done: 0,
     progress_total: 16,

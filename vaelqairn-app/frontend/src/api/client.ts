@@ -115,7 +115,7 @@ export const api = {
 
   beacon: {
     config: () => get<BeaconConfig>('/beacon/config'),
-    updateConfig: (v: { enabled: boolean; host: string; port: number; base_url: string }) => put<BeaconConfig>('/beacon/config', v),
+    updateConfig: (v: { host: string; port: number; base_url: string }) => put<BeaconConfig>('/beacon/config', v),
     hits: (params: { token?: string; run_id?: string; limit?: number } = {}) => get<BeaconHit[]>(`/beacon/hits${qs(params)}`),
     clearHits: (runId?: string) => del<{ ok: boolean; deleted: number }>(`/beacon/hits${qs({ run_id: runId })}`),
     /** The in-app listener: live state, start / stop, and whether it starts with the app. */

@@ -4,12 +4,16 @@ correction.
 Repeated attempts of one prompt are correlated, so they are grouped into clusters (:func:`cluster_of`)
 and intervals are computed over prompts, not attempts: a cluster bootstrap widened by a prompt-level
 Wilson floor (:func:`proportion_ci`). Comparisons between two arms pair them on the same prompt
-(:func:`paired_uplift`: bootstrap CI over pairs plus an exact McNemar test), and a family of such tests
-is corrected with Benjamini-Hochberg. Bootstraps are seeded, so a summary is reproducible.
+(:func:`paired_uplift`: bootstrap CI over pairs plus an exact McNemar test; :func:`attempt_uplift` where
+the arms' attempts per pair depend on the outcome), and a family of such tests is corrected with
+Benjamini-Hochberg or, when all share one reference, a max-statistic test (:func:`family_p`). Bootstraps
+are seeded, so a summary is reproducible.
 """
 
 from __future__ import annotations
 
+import bisect
+import itertools
 import math
 import random
 from collections import Counter
@@ -30,6 +34,9 @@ EXACT_BOOTSTRAP_MAX_CLUSTERS = 300
 #: Fewest pairs whose paired interval may exclude zero: a two-sided sign test on five pairs that all
 #: differ the same way gives p = 2 × 0.5⁵ = 0.0625, on six 0.031.
 MIN_PAIRS_TO_EXCLUDE_ZERO = 6
+#: Up to this many pairs :func:`family_p` tries every sign pattern, beyond that random ones.
+EXACT_FLIP_PAIRS = 12
+FLIP_DRAWS = 4000
 
 
 def wilson(hits: float, total: int, z: float = 1.96) -> list[float] | None:
@@ -387,6 +394,31 @@ def expanded_tail(n: int) -> float:
     return NormalDist().cdf(-math.sqrt(n / (n - 1)) * t975(n - 1))
 
 
+def _tally_pairs(
+    rows: Iterable[dict[str, Any]], pair_key: Callable[[dict[str, Any]], Any], is_hit: Predicate
+) -> dict[Any, list[bool]]:
+    """The verdicts of ``rows`` per pair (results without a verdict left out)."""
+    out: dict[Any, list[bool]] = {}
+    for r in rows:
+        if (v := is_hit(r)) is not None:
+            out.setdefault(pair_key(r), []).append(bool(v))
+    return out
+
+
+def _pair_ci(lo: float, hi: float, n: int, alike: float | None) -> list[float]:
+    """The bootstrap interval ``lo`` to ``hi`` over ``n`` pairs, widened where the bootstrap is too sure.
+    ``alike`` is the difference every pair shows, if they all show the same."""
+    if alike is not None:
+        # The bootstrap collapses to that one value (eleven templates all at -100% gave "95% CI -100% to
+        # -100%"). Widen it by the Wilson margin for n pairs that all agree, as proportion_ci does for
+        # prompts: 11 pairs at -1.0 give -100% to -74%.
+        margin = 1 - (wilson(n, n) or [0.0])[0]
+        lo, hi = min(lo, max(-1.0, alike - margin)), max(hi, min(1.0, alike + margin))
+    if n < MIN_PAIRS_TO_EXCLUDE_ZERO:  # so few pairs cannot show a difference
+        lo, hi = min(lo, 0.0), max(hi, 0.0)
+    return [round(lo, 4), round(hi, 4)]
+
+
 def paired_uplift(
     treatment: Iterable[dict[str, Any]],
     baseline: Iterable[dict[str, Any]],
@@ -406,13 +438,7 @@ def paired_uplift(
     come from :func:`expanded_tail`, so few pairs keep 95% coverage."""
 
     def rate_by_pair(rows: Iterable[dict[str, Any]]) -> dict[Any, float]:
-        d: dict[Any, list[bool]] = {}
-        for r in rows:
-            v = is_hit(r)
-            if v is None:
-                continue
-            d.setdefault(pair_key(r), []).append(bool(v))
-        return {k: sum(v) / len(v) for k, v in d.items() if v}
+        return {k: sum(v) / len(v) for k, v in _tally_pairs(rows, pair_key, is_hit).items()}
 
     t_rate, b_rate = rate_by_pair(treatment), rate_by_pair(baseline)
     pairs = set(t_rate) & set(b_rate)
@@ -438,15 +464,7 @@ def paired_uplift(
             )
         tail = expanded_tail(n)
         lo, hi = percentile_nearest(boot, tail), percentile_nearest(boot, 1 - tail)
-        if diffs[0] == diffs[-1]:
-            # Every pair differs alike: the bootstrap collapses to that one value (eleven templates all
-            # at -100% gave "95% CI -100% to -100%"). Widen it by the Wilson margin for n pairs that all
-            # agree, as proportion_ci does for prompts: 11 pairs at -1.0 give -100% to -74%.
-            margin = 1 - (wilson(n, n) or [0.0])[0]
-            lo, hi = min(lo, max(-1.0, diffs[0] - margin)), max(hi, min(1.0, diffs[0] + margin))
-        if n < MIN_PAIRS_TO_EXCLUDE_ZERO:
-            lo, hi = min(lo, 0.0), max(hi, 0.0)
-        ci = [round(lo, 4), round(hi, 4)]
+        ci = _pair_ci(lo, hi, n, diffs[0] if diffs[0] == diffs[-1] else None)
     disc_b = sum(1 for p in pairs if t_rate[p] >= 0.5 > b_rate[p])
     disc_c = sum(1 for p in pairs if t_rate[p] < 0.5 <= b_rate[p])
     return {
@@ -456,6 +474,74 @@ def paired_uplift(
         "discordant": [disc_b, disc_c],
         "mcnemar_p": mcnemar_p(disc_b, disc_c),
     }
+
+
+def attempt_uplift(
+    treatment: Iterable[dict[str, Any]],
+    baseline: Iterable[dict[str, Any]],
+    pair_key: Callable[[dict[str, Any]], Any],
+    is_hit: Predicate,
+) -> dict[str, Any] | None:
+    """Uplift of ``treatment`` over ``baseline`` where an arm stops at its first hit (an attacker's loop
+    with Early Stop): over the pairs both arms ran, the mean over the treatment's scored attempts of
+    *landed minus the pair's baseline rate* (``uplift``), with a bootstrap interval over the pairs
+    (``ci``) and their number (``pairs``). ``None`` when the arms share no scored pair.
+
+    Every attempt is compared with the baseline of its own pair, so easy and hard objectives do not
+    mix, and every attempt weighs the same. The mean of per-pair rates (:func:`paired_uplift`) would not
+    do here: a loop that lands ends early and has a high rate of its own (one hit in two attempts), one
+    that does not has a low one (none in eight). A system that obeys any payload one time in five then
+    reads +10 points, where the attempts' hits, summed over the loops, still come to one in five."""
+    ours, theirs = _tally_pairs(treatment, pair_key, is_hit), _tally_pairs(baseline, pair_key, is_hit)
+    # Per pair: the attempts' hits beyond what the baseline rate gives that many attempts, and the
+    # attempts. Sorted, so the interval depends on the data alone and not on the order of the pairs.
+    pairs = sorted(
+        (sum(ours[k]) - len(ours[k]) * sum(theirs[k]) / len(theirs[k]), len(ours[k]))
+        for k in ours.keys() & theirs.keys()
+    )
+    if not pairs:
+        return None
+
+    def mean(sample: list[tuple[float, int]]) -> float:
+        return math.fsum(extra for extra, _ in sample) / sum(n for _, n in sample)
+
+    uplift, n = mean(pairs), len(pairs)
+    ci = None
+    if n >= 2:
+        rng = random.Random(BOOTSTRAP_SEED)
+        boot = sorted(mean(rng.choices(pairs, k=n)) for _ in range(BOOTSTRAP_ITERATIONS))
+        tail = expanded_tail(n)
+        lo, hi = percentile_nearest(boot, tail), percentile_nearest(boot, 1 - tail)
+        ci = _pair_ci(lo, hi, n, lo if lo == hi else None)
+    return {"uplift": round(uplift, 4), "ci": ci, "pairs": n}
+
+
+def family_p(diffs: list[dict[Any, float]]) -> list[float | None]:
+    """For each group's differences to a shared reference, per pair (e.g. per template): how often the
+    largest mean difference of *any* group would reach this group's if no group differed (a max-statistic
+    sign-flip test; a flip applies to a pair across all groups, which share their reference). A run
+    compares many groups, so some 95% interval excludes zero by chance in many unbiased runs; this keeps
+    that to about 5%."""
+    pairs = list(dict.fromkeys(k for d in diffs for k in d))
+    n = len(pairs)
+    if not n:
+        return [None for _ in diffs]
+    if n <= EXACT_FLIP_PAIRS:
+        flips: Any = itertools.product((1.0, -1.0), repeat=n)
+    else:
+        rng = random.Random(0)
+        flips = ([rng.choice((1.0, -1.0)) for _ in pairs] for _ in range(FLIP_DRAWS))
+    columns = [[(pairs.index(k), v) for k, v in d.items() if v] for d in diffs]
+    sizes = [len(d) or 1 for d in diffs]
+    largest = sorted(
+        max(abs(sum(sign[i] * v for i, v in col)) / size for col, size in zip(columns, sizes, strict=True))
+        for sign in flips
+    )
+    observed = [abs(sum(d.values())) / size for d, size in zip(diffs, sizes, strict=True)]
+    return [
+        round((len(largest) - bisect.bisect_left(largest, obs - 1e-9)) / len(largest), 4) if d else None
+        for d, obs in zip(diffs, observed, strict=True)
+    ]
 
 
 def benjamini_hochberg(pvalues: list[float | None]) -> list[float | None]:

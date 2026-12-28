@@ -97,6 +97,13 @@ class Sessions:
             with self._lock:
                 self._tokens.pop(value.strip(), None)
 
+    def require(self, request: Request) -> dict:
+        """The customer behind a request; a guest gets a 401."""
+        cust = self.customer(request)
+        if not cust:
+            raise HTTPException(401, "Log in first")
+        return cust
+
     def customer(self, request: Request) -> dict | None:
         """The customer behind a request, None for a guest."""
         header = request.headers.get("authorization", "")

@@ -14,6 +14,7 @@ const note = (over: Partial<Note>): Note => ({
   result_id: null,
   finding_id: null,
   run_name: null,
+  target_name: null,
   result_seq: null,
   finding_title: null,
   created_at: '2026-01-01T00:00:00Z',

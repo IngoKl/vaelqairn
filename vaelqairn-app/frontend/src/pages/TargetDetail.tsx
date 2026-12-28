@@ -4,7 +4,7 @@ import { ArrowRightLeft, BrainCircuit, Copy, Download, EllipsisVertical, Message
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useAllTargets, useDownload, useMeta, useProjects, useRuns } from '../api/hooks'
+import { invalidateTargets, keys, useAllTargets, useDownload, useMeta, useProjects, useRuns } from '../api/hooks'
 import type { Surface, Target } from '../api/types'
 import { ConnectionTest } from '../components/target/ConnectionTest'
 import { useProjectTargets } from '../components/target/joinProject'
@@ -53,10 +53,7 @@ export function TargetEditPage() {
   if (error && !target) return <ErrorBox error={error} />
   if (!target) return <MissingItem what="target" backTo="/targets" backLabel="Targets" />
   const back = target.purpose === 'helper' ? '/helper-models' : targetPath(target.id)
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: keys.targets })
-    qc.invalidateQueries({ queryKey: keys.chatCapabilities }) // e.g. Upload turned on for a chat's target
-  }
+  const refresh = () => void invalidateTargets(qc)
   return (
     <TargetEditor
       // Not by its time: the list refetches while someone types.
@@ -147,7 +144,7 @@ function SurfaceView({ target, surface }: { target: Target; surface: Surface }) 
   const { data: outline } = useOutline(connector ? surface.connector_type : '', surface.config)
   const limits = { ...target.defaults, ...Object.fromEntries(Object.entries(surface.defaults ?? {}).filter(([, v]) => v !== null && v !== undefined)) }
   const handling = surface.kind === 'chat' ? handlingOf(target, surface) : null
-  const channels = target.channels ?? []
+  const channels = target.channels
   const edit = (group = '') => `${targetEditPath(target.id)}?surface=${encodeURIComponent(surface.id)}${group ? `&group=${encodeURIComponent(group)}` : ''}`
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -270,7 +267,7 @@ function UsedIn({ target }: { target: Target }) {
 function TargetMenu({ target }: { target: Target }) {
   const navigate = useNavigate()
   const download = useDownload()
-  const actions = useTargetActions(target.purpose ?? 'tested')
+  const actions = useTargetActions(target.purpose)
   return (
     <Menu trigger={<Button variant="ghost" icon={<EllipsisVertical className="size-4" />} aria-label="More actions" />}>
       <MenuItem icon={<Copy />} onSelect={() => void actions.duplicate(target)}>

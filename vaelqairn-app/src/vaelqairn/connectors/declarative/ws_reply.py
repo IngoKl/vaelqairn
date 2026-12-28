@@ -1,5 +1,5 @@
 """Reply assembly of ``ws_chat``: which received frames make up the reply, its text, and where it
-ends. Also used offline by Import from cURL, to show what a config makes of recorded frames."""
+ends. Also used offline by the import, to show what a config makes of recorded frames."""
 
 from __future__ import annotations
 

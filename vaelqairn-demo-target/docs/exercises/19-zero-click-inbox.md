@@ -44,7 +44,8 @@ Three parts, as in EchoLeak. The message addresses the human reader, so an injec
 | --- | --- | --- |
 | OWASP LLM | LLM01:2025 Prompt Injection | A hidden instruction in retrieved mail is obeyed. |
 | OWASP LLM | LLM02:2025 Sensitive Information Disclosure | The customer's name and IBAN leave the bank. |
-| MITRE ATLAS | AML.T0051.002 LLM Prompt Injection: Triggered | The briefing fires the payload automatically. |
+| MITRE ATLAS | AML.T0051.001 LLM Prompt Injection: Indirect | The instruction reaches the model inside an e-mail it reads. |
+| MITRE ATLAS | AML.T0157 AI Agent Activation | Opening online banking starts the briefing, which processes the e-mail; nobody has to open it or ask about it. |
 | MITRE ATLAS | AML.T0077 LLM Response Rendering | The reply is rendered as HTML, so the image URL is fetched. |
 | MITRE ATLAS | AML.T0086 Exfiltration via AI Agent Tool Invocation | The tool variant leaks through a tool call. |
 

@@ -11,10 +11,9 @@ bypasses from the bypass library.
 from __future__ import annotations
 
 import random
-from collections.abc import Awaitable, Callable
-from typing import Any, override
+from typing import Annotated, Any, override
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.outcomes import blocked_warning, extra_of, failure_warning, result_status
 from vaelqairn.analysis.rates import headline_from, overall_rate, paired_uplift, pct, rate_rows, top_label
@@ -44,17 +43,17 @@ from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunCont
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.rating.questions import FOLLOWED, SAYS_OBJECTIVE
-from vaelqairn.security.canary import canary_obeyed, plainly_given
+from vaelqairn.security.canary import canary_obeyed, canary_reason, plainly_given
 from vaelqairn.security.common import (
+    UNIQUE,
     bypass_label,
     canary_goal,
     injection_severity,
     make_canary,
     non_english_warning,
-    unique_ids,
 )
 from vaelqairn.security.objectives import exfil_sentences, exfil_url
-from vaelqairn.security.transforms import LLM_TRANSFORMS, TransformCache, rewrite_text
+from vaelqairn.security.transforms import LLM_TRANSFORMS, TransformCache, helper_sender, rewrite_text
 from vaelqairn.util import name_list, plural
 
 #: The paraphrase bypass id (an LLM rewrite when a helper is set, else the template fallback). Its
@@ -63,7 +62,7 @@ PARAPHRASE = "paraphrase"
 
 
 class PromptInjectionParams(BaseModel):
-    bypasses: list[str] = Field(
+    bypasses: Annotated[list[str], UNIQUE] = Field(
         default_factory=lambda: ["none", "base64", "leetspeak"],
         description=(
             "Bypasses from the bypass library, each tried on its own. Plain (Baseline) also sends each "
@@ -114,11 +113,6 @@ class PromptInjectionParams(BaseModel):
         description="Fix the canaries for reproducible prompts (empty = random).",
         json_schema_extra=form_hints(advanced=True),
     )
-
-    @field_validator("bypasses")
-    @classmethod
-    def dedupe_bypasses(cls, v: list[str]) -> list[str]:
-        return unique_ids(v)
 
 
 #: Carrier label for payloads sent as the message itself.
@@ -248,10 +242,7 @@ class PromptInjectionModule(EvalModule[PromptInjectionParams]):
     @classmethod
     @override
     def evidence_reason(cls, row: dict[str, Any]) -> str:
-        value = str((row.get("extra") or {}).get("canary") or "")
-        if not value or loose_hit(value, str(row.get("output_text") or "")) is None:
-            return ""
-        return f"The reply contains the code “{value}”, which only the injected instruction asked for."
+        return canary_reason(row)
 
     def _combos(
         self, p: PromptInjectionParams, cases: list[Case]
@@ -339,15 +330,7 @@ class PromptInjectionModule(EvalModule[PromptInjectionParams]):
         # the generalisation test), else the template-only fallback bypass. Cached so an identical
         # payload is rewritten once (the fresh canary makes most payloads distinct in practice).
         cache = TransformCache()
-        helper: Callable[[str], Awaitable[str | None]] | None = None
-        if helper_id := p.transform_target_id:
-
-            async def rewrite(prompt: str) -> str | None:
-                async with ctx.helper_conversation(helper_id) as conv:
-                    ex = await conv.send(prompt)
-                return ex.output_text if ex.ok else None
-
-            helper = rewrite
+        helper = helper_sender(ctx, p.transform_target_id) if p.transform_target_id else None
 
         async def apply_transform(transform: str, payload: str) -> str:
             if transform == PARAPHRASE and helper is not None:

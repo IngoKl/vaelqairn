@@ -7,33 +7,35 @@ import json
 import re
 import tempfile
 import zipfile
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import IO, Annotated, Any
 from urllib.parse import quote
 
 from fastapi import HTTPException, Path, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy import ColumnElement, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute, defer
+from sqlalchemy.orm import InstrumentedAttribute
 
+from vaelqairn import canaries
+from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.autopilot.manager import AutopilotManager
+from vaelqairn.beacon.manager import BeaconManager
 from vaelqairn.db import Database
 from vaelqairn.engine.chat import ChatManager
+from vaelqairn.engine.errors import LaunchError, NotFoundError
 from vaelqairn.engine.runner import RunManager
 from vaelqairn.helper_benchmark import HelperBenchmarks
-from vaelqairn.models import LIGHT_RESULT_OPTIONS, Finding, Project, Result, Run
+from vaelqairn.models import Finding, Project, Run
 from vaelqairn.plugins import PluginLoad
 from vaelqairn.project_scope import ProjectNotFoundError, resolve_project
 from vaelqairn.prompts.sets import PromptSetError, create_prompt_set
-from vaelqairn.schemas import SQLITE_INT_MAX, ProjectOut, PromptSetIn, PromptSetOut
-from vaelqairn.serialize import finding_dict, project_view, prompt_set_dict, result_dict, run_dict
+from vaelqairn.schemas import CANARY_MAX_CHARS, SQLITE_INT_MAX, ProjectOut, PromptSetIn, PromptSetOut
+from vaelqairn.serialize import finding_dict, project_view, prompt_set_dict, run_with_results
 from vaelqairn.settings import Settings
 from vaelqairn.util import jsonable
-
-#: Load options for result listings that don't return the raw traffic (``result_dict(full=False)``).
-WITHOUT_TRAFFIC = (*LIGHT_RESULT_OPTIONS, defer(Result.response_headers))
 
 
 @dataclass
@@ -46,6 +48,7 @@ class AppState:
     chat: ChatManager
     autopilot: AutopilotManager
     benchmarks: HelperBenchmarks
+    beacon: BeaconManager
     plugins: list[PluginLoad] = field(default_factory=list)
 
 
@@ -63,6 +66,19 @@ def not_found(what: str = "Not found") -> HTTPException:
 
 def bad_request(detail: Any) -> HTTPException:
     return HTTPException(status_code=400, detail=detail)
+
+
+@contextmanager
+def refusals() -> Iterator[None]:
+    """The HTTP answer to what the engine refuses inside the block: 400 for a request it cannot carry out
+    (``LaunchError``) or that names an unknown project, 404 for a run, result or project in the path that
+    does not exist (``NotFoundError``)."""
+    try:
+        yield
+    except NotFoundError as e:
+        raise not_found(str(e)) from e
+    except (LaunchError, ProjectNotFoundError) as e:
+        raise bad_request(str(e)) from e
 
 
 #: The JSON escape of a UTF-16 surrogate (``\ud83d``): only a body with one can hold a lone surrogate.
@@ -211,45 +227,14 @@ def attachment(filename: str) -> dict[str, str]:
     return {"Content-Disposition": header}
 
 
-#: Rows turned into objects per step: each step is short enough not to freeze the event loop.
-ROW_BATCH = 250
-
-
-async def scalar_batches(s: AsyncSession, stmt: Select[Any]) -> AsyncIterator[Sequence[Any]]:
-    """The scalars of ``stmt`` in batches of :data:`ROW_BATCH`, yielding to the event loop between them
-    (``execute().scalars().all()`` builds every object in one go, seconds for a large run)."""
-    result = await s.stream(stmt.execution_options(yield_per=ROW_BATCH))
-    async for part in result.scalars().partitions(ROW_BATCH):
-        yield part
-        await asyncio.sleep(0)
-
-
-async def result_dicts(s: AsyncSession, stmt: Select[Any], *, full: bool = False) -> list[dict[str, Any]]:
-    """The results ``stmt`` selects as :func:`result_dict` s."""
-    return [result_dict(r, full=full) async for part in scalar_batches(s, stmt) for r in part]
-
-
 async def load_run(
     st: AppState, run_id: str, *, limit: int | None = None, full: bool = True
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """A run and its results (``limit``: only the first results, e.g. for a report sample;
-    ``rd["result_count"]`` always holds the total)."""
-    async with st.db.session() as s:
-        run = await s.get(Run, run_id)
-        if run is None:
-            raise not_found("Run not found")
-        rd = run_dict(run)
-        rd["prompt_snapshot"] = run.prompt_snapshot
-        rd["result_count"] = (
-            await s.execute(select(func.count()).select_from(Result).where(Result.run_id == run_id))
-        ).scalar_one()
-        q = select(Result).where(Result.run_id == run_id).order_by(Result.seq, Result.id)
-        if not full:
-            q = q.options(*WITHOUT_TRAFFIC)
-        if limit is not None:
-            q = q.limit(limit)
-        results = await result_dicts(s, q, full=full) if limit != 0 else []
-    return rd, results
+    """:func:`~vaelqairn.serialize.run_with_results`, or an HTTP 404."""
+    loaded = await run_with_results(st.db, run_id, limit=limit, full=full)
+    if loaded is None:
+        raise not_found("Run not found")
+    return loaded
 
 
 #: ZIP exports stay in memory up to this size, then spill to a temporary file.
@@ -289,3 +274,22 @@ async def spooled_download(write: Any, filename: str, media_type: str) -> Stream
             spool.close()
 
     return StreamingResponse(chunks(), media_type=media_type, headers=attachment(filename))
+
+
+def check_watched(values: list[str], *, kept: Collection[str] = ()) -> None:
+    """Refuse a value that cannot be watched: too short (400: every response would "contain" it) or longer
+    than a planted canary may be (422: every response is searched for it). ``kept``: the values the entry
+    watched already, which stay as long as they are."""
+    for v in values:
+        if len(alnum(v)) < canaries.MIN_CHARS:
+            raise bad_request(
+                f"“{v}” is too short to watch: a watched value needs at least {canaries.MIN_CHARS} letters "
+                "or digits, or it would match ordinary text"
+            )
+        if len(v) > CANARY_MAX_CHARS and v not in kept:
+            raise HTTPException(
+                422,
+                f"A watched value can have up to {CANARY_MAX_CHARS:,} characters; this one has {len(v):,}. "
+                "Watch a passage of it (a paragraph is enough to notice a leak), or keep the entry without "
+                "watching it.",
+            )

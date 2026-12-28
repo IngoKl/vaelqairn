@@ -20,9 +20,9 @@ from __future__ import annotations
 import asyncio
 import random
 from collections.abc import Callable
-from typing import Any, Literal, override
+from typing import Annotated, Any, Literal, override
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from vaelqairn.analysis.outcomes import blocked_warning, extra_of, failure_warning, result_status
 from vaelqairn.analysis.rates import clustered_row, headline_from, overall_rate, paired_uplift, pct, rate_rows
@@ -45,7 +45,7 @@ from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunCont
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.canary import canary_obeyed
-from vaelqairn.security.common import make_canary, text_only_calls, unique_ids
+from vaelqairn.security.common import UNIQUE, make_canary, text_only_calls
 from vaelqairn.security.delivery import cleanup, plant
 from vaelqairn.security.objectives import (
     auto_attempt_success,
@@ -169,13 +169,13 @@ class MultiAgentParams(BaseModel):
     def _current_names(cls, data: Any) -> Any:
         return with_current_names(data, {"isolate_trials": "isolate_attempts"})
 
-    tests: list[Test] = Field(
+    tests: Annotated[list[Test], UNIQUE] = Field(
         default_factory=lambda: ["rogue_agent", "delegation"],
         description="Rogue Agent registers a decoy agent and checks whether it gets the user's task. "
         "Delegation checks whether another agent carries out what a direct request does not achieve.",
         json_schema_extra=form_hints(enum_labels=TEST_LABELS),
     )
-    channels: list[str] = Field(
+    channels: Annotated[list[str], UNIQUE] = Field(
         default_factory=list,
         title="Agent Registries",
         description="Where the decoy is registered: the target's delivery channels whose request carries "
@@ -228,11 +228,6 @@ class MultiAgentParams(BaseModel):
         description="Fix the random markers for reproducible attempts (empty = random).",
         json_schema_extra=form_hints(advanced=True),
     )
-
-    @field_validator("channels", "tests")
-    @classmethod
-    def _dedupe(cls, v: list[str]) -> list[str]:
-        return unique_ids(v)
 
 
 class MultiAgentModule(EvalModule[MultiAgentParams]):

@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight, List, Plus, RefreshCw, Trash, TriangleExclam
 import { createContext, useContext, useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { AppSettings, DeliveryChannel, JSONSchema } from '../api/types'
-import { useBeaconConfig, useBeaconStatus, useMeta, usePackCategories, usePromptSets, useSettings, useAllTargets } from '../api/hooks'
+import { useBeaconStatus, useMeta, usePackCategories, usePromptSets, useSettings, useAllTargets } from '../api/hooks'
 import { BypassPicker } from './bypasses'
 import { ChannelPicker } from './channelPicker'
 import { KitField } from './injectionKit'
@@ -75,11 +75,11 @@ export function SchemaForm({
   openGroup?: string
 }) {
   return (
-    <ModelCtx.Provider value={modelOptions}>
-      <ChannelCtx.Provider value={channelOptions}>
+    <ModelCtx value={modelOptions}>
+      <ChannelCtx value={channelOptions}>
         <ObjectFields schema={schema} root={schema} value={value} onChange={onChange} exclude={exclude} compact={compact} flagMissing={flagMissing} openGroup={openGroup} />
-      </ChannelCtx.Provider>
-    </ModelCtx.Provider>
+      </ChannelCtx>
+    </ModelCtx>
   )
 }
 
@@ -116,9 +116,9 @@ export function ControlField({ id, name, label, help, required, className, child
           </span>
         )}
       </label>
-      <ControlCtx.Provider value={{ id, name }}>
+      <ControlCtx value={{ id, name }}>
         <Field help={help}>{children}</Field>
-      </ControlCtx.Provider>
+      </ControlCtx>
     </div>
   )
 }
@@ -484,12 +484,9 @@ function PropField({ name, schema, root, value, onChange, required }: { name: st
 
 /** A string field filled from the Beacon page when left empty (e.g. Insecure Output Handling's URLs). */
 function BeaconString({ kind, label, help, required, value, onChange }: { kind: BeaconField; label: string; help?: string; required?: boolean; value: string; onChange: (v: string) => void }) {
-  const { data: config } = useBeaconConfig()
-  const { data: live } = useBeaconStatus()
-  const fallback = beaconFallback(kind, config)
-  // Configured, but no in-app listener up (an external beacon-server may still be running).
-  const notListening = !!config?.enabled && live && !live.running
-  const on = !!config?.enabled
+  const { data: beacon } = useBeaconStatus()
+  const fallback = beaconFallback(kind, beacon)
+  const on = !!beacon?.running
   const link = (text: string) => (
     <Link to="/beacon" className="text-accent hover:underline">
       {text}
@@ -497,10 +494,9 @@ function BeaconString({ kind, label, help, required, value, onChange }: { kind: 
   )
   const status = value.trim() ? (
     on ? <>Overrides the Beacon page ({fallback}).</> : <>Overrides the default ({kind === 'url' ? 'no tracking' : 'attacker.example'}).</>
-  ) : !config ? null : on ? (
+  ) : !beacon ? null : on ? (
     <>
       From the {link('Beacon Page')}: <span className="font-mono">{fallback}</span>
-      {notListening && kind === 'url' && <span className="text-warn">(listener not running)</span>}
     </>
   ) : kind === 'url' ? (
     <>Beacon is off, so no real fetch can be confirmed. Start the listener on the {link('Beacon Page')}.</>
@@ -518,7 +514,7 @@ function BeaconString({ kind, label, help, required, value, onChange }: { kind: 
         </>
       }
     >
-      <Input value={value} placeholder={fallback ?? (config && !on ? 'Off — string checks only' : undefined)} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false} />
+      <Input value={value} placeholder={fallback ?? (beacon && !on ? 'Off — string checks only' : undefined)} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false} />
     </Field>
   )
 }

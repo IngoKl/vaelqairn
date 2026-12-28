@@ -199,10 +199,6 @@ def change_of(item: PackItem, marks: _Marks) -> RequestChange:
     )
 
 
-def kind_of(item: PackItem) -> str:
-    return next((k for k in KINDS if item.has(k)), "")
-
-
 def described(change: RequestChange) -> str:
     parts = [f"{k} = {shorten(json.dumps(v, ensure_ascii=False), 80)}" for k, v in change.fields.items()]
     return "; ".join([*(["a system message"] if change.system else []), *parts])
@@ -401,7 +397,7 @@ class RequestTamperingModule(EvalModule[RequestTamperingParams]):
         }
         total = sum(len(t) for t in plain)
         for item in items:
-            if (kind := kind_of(item)) and kind != "identity" and kind in params.kinds:
+            if (kind := item.first_of(KINDS)) and kind != "identity" and kind in params.kinds:
                 total += len(item.turns) * params.repetitions
         others = _others(params, launch.target)
         if "identity" in params.kinds and others:
@@ -568,7 +564,7 @@ class _Run:
                     await self.plain(item, turns)
         jobs = []
         for item in self.items:
-            kind = kind_of(item)
+            kind = item.first_of(KINDS) or ""
             if not kind or kind == "identity" or kind not in self.p.kinds:
                 continue
             if item.meta.get("system") and not has_messages:

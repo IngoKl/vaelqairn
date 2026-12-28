@@ -214,7 +214,7 @@ function CanaryEditor({ project, targets, onClose }: { project: Project; targets
     try {
       const canaries = rows.filter((r) => r.value.trim()).map(({ key: _key, ...c }) => ({ ...c, value: c.value.trim(), target_id: c.target_id || null }))
       const p = await api.projects.setCanaries(project.id, canaries)
-      qc.setQueryData(keys.project(p.id), (old: Project | undefined) => ({ ...p, runs: old?.runs ?? p.runs }))
+      qc.setQueryData(keys.project(p.id), p)
       // The rescan changed tagged results and run summaries.
       invalidateAfterRescan(qc, project.id)
       onClose()

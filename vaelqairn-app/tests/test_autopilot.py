@@ -23,13 +23,14 @@ from vaelqairn.autopilot.actions import (
     passage,
 )
 from vaelqairn.autopilot.catalog import Option
-from vaelqairn.autopilot.journal import FIXED, Journal, _left_out, coverage
-from vaelqairn.autopilot.phases import gentler, map_limit
+from vaelqairn.autopilot.journal import FIXED, Journal
 from vaelqairn.autopilot.plan import FIXED_KEYS as PLAN_FIXED
 from vaelqairn.autopilot.plan import PlanEntry
 from vaelqairn.autopilot.planner import Planner, PlannerError
+from vaelqairn.autopilot.profile import gentler, map_limit
 from vaelqairn.autopilot.prompts import next_prompt
 from vaelqairn.autopilot.schemas import SessionIn
+from vaelqairn.autopilot.session_log import _left_out, coverage
 from vaelqairn.autopilot.state import FIXED_KEYS as STATE_FIXED
 from vaelqairn.autopilot.state import SessionState
 from vaelqairn.devtools.mock_planner import planner_reply

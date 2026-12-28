@@ -2,11 +2,12 @@ import { MessagesSquare } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type { Result, Run } from '../api/types'
+import { groupConversations, type Conversation } from '../lib/conversations'
 import { cn, display } from '../lib/utils'
 import { VerdictBadge } from './results'
 import { detectedIds, verdictOf, type VerdictLabel } from '../lib/triage'
 import { ResultDrawer } from './resultDrawer'
-import { groupConversations, Transcript, type Conversation } from './transcript'
+import { Transcript } from './transcript'
 import { Badge, Card, EmptyState, Input } from './ui'
 
 /** List rows rendered at once; refine the search to reach the rest. */

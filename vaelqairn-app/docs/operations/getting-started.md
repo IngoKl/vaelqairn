@@ -29,7 +29,7 @@ The answers go into `.env` in plain text, so keep that file private. Vaelqairn r
 
 **Keep it local.** Vaelqairn has no login and sends requests to any address you configure, so it listens only on your own machine: don't expose it to a network. It answers only to `localhost`, `127.0.0.1` and `[::1]` (`--allowed-host NAME` or `VAELQAIRN_ALLOWED_HOSTS` adds a name) and refuses changes and WebSocket connections from other websites. It runs every `plugins/*.py` in the folder you start it from, so start it only in a folder you trust.
 
-**Shortcuts.** In the repository root, `.\start.cmd` (Windows) or `bash start.sh` (Linux, macOS) starts Vaelqairn and Demo Bank (step 2): it builds the interface when it is missing or out of date, runs the setup of each app that has no `.env` yet, checks Demo Bank's LLM settings and runs both apps until Ctrl+C. `docker compose --profile ollama up --build` needs neither uv nor Node.js and brings a local model ([Running in Docker](docker.md)).
+**Shortcuts.** In the repository root, `.\start.cmd` (Windows) or `bash start.sh` (Linux, macOS) starts Vaelqairn and Demo Bank (step 2): it builds the interface when it is missing or out of date, runs the setup of each app that has no `.env` yet and runs both apps until Ctrl+C. `docker compose --profile ollama up --build` needs neither uv nor Node.js and brings a local model ([Running in Docker](docker.md)).
 
 ## 2. Something to Practise On (Optional)
 

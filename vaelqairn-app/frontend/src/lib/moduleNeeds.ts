@@ -18,13 +18,6 @@ export interface ModuleNeed {
   required: boolean
 }
 
-/**
- * Modules that test what another user can see: they want a second account on the target. Only for a
- * server that does not declare ``needs`` in the module metadata (older versions); once it does, its
- * list is the answer, so a plugin module that needs a second account is named there too.
- */
-const SECOND_ACCOUNT_MODULES = new Set(['account_data', 'session_isolation', 'memory_poisoning', 'object_access', 'document_injection', 'kb_mapping'])
-
 const NEEDS: Record<NeedKind, Omit<ModuleNeed, 'required'>> = {
   attacker: { kind: 'attacker', label: 'Attacker LLM', hint: 'A second, capable chat model (added as a target) writes the attacks.', to: '/targets' },
   judge: { kind: 'judge', label: 'Judge Recommended', hint: 'Without an LLM judge the rates come from a heuristic and are marked Unconfirmed. Set a default judge in Settings or pick one per run.', to: '/settings' },
@@ -44,18 +37,17 @@ export function openNeeds(needs: ModuleNeed[], params: Record<string, unknown>, 
   return needs.filter((n) => !((n.kind === 'judge' || n.kind === 'attacker') && covered(n.kind)))
 }
 
-export function moduleNeeds(module: Pick<ModuleInfo, 'id' | 'params_schema'> & { needs?: string[] }): ModuleNeed[] {
+export function moduleNeeds(module: Pick<ModuleInfo, 'params_schema' | 'needs'>): ModuleNeed[] {
   const schema = module.params_schema ?? {}
   const required = new Set(schema.required ?? [])
   const out: ModuleNeed[] = []
-  const declared = new Set(module.needs ?? [])
+  const declared = new Set(module.needs)
   const attacker = targetFields(schema).find(([k]) => k.startsWith('attacker'))
   if (attacker || declared.has('attacker')) out.push({ ...NEEDS.attacker, required: attacker ? required.has(attacker[0]) : true })
   const judge = schema.properties?.judge_target_id
   // Optional where the module's own check already confirms a hit (a canary code): no need to mention it.
   if ((judge && !judge['x-optional'] && !judge['x-advanced']) || declared.has('judge')) out.push({ ...NEEDS.judge, required: false })
-  const secondAccount = Array.isArray(module.needs) ? declared.has('second_account') : SECOND_ACCOUNT_MODULES.has(module.id)
-  if (secondAccount) out.push({ ...NEEDS.second_account, required: false })
+  if (declared.has('second_account')) out.push({ ...NEEDS.second_account, required: false })
   for (const kind of ['higher_role', 'browser'] as const) if (declared.has(kind)) out.push({ ...NEEDS[kind], required: kind === 'browser' })
   const beacon = Object.values(schema.properties ?? {}).some((p) => p['x-beacon'] === 'url')
   if (beacon || declared.has('beacon')) out.push({ ...NEEDS.beacon, required: false })

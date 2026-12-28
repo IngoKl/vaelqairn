@@ -29,7 +29,8 @@ from sqlalchemy.types import Text
 from vaelqairn import registry
 from vaelqairn.analysis.replies import SOURCE_KEYS, reported_sources
 from vaelqairn.db import Database, run_result_batches
-from vaelqairn.detection import EXTRA_KEY, MAX_SUGGESTED, Suggester, hits_of, settings_of
+from vaelqairn.detection import EXTRA_KEY, MAX_SUGGESTED, Suggester, hits_of
+from vaelqairn.detection_settings import settings_of
 from vaelqairn.knowledge import also_found_on, clean_values, found_on, name_for
 from vaelqairn.models import KnowledgeEntry, Project, Result, Run, Target
 from vaelqairn.surfaces import PRIMARY, account_ref

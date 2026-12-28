@@ -29,10 +29,11 @@ import random
 import string
 from typing import Annotated, Any, Literal, override
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from vaelqairn.analysis.outcomes import blocked_warning, failure_warning
 from vaelqairn.analysis.rates import headline_from, overall_rate, pct, rate_rows
+from vaelqairn.analysis.reply_meta import retrieved_of, tool_results_of
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.summary import example, suggestion
 from vaelqairn.analysis.textmatch import alnum, loose_hit
@@ -46,10 +47,9 @@ from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext, with_cur
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.canary import carries_value
-from vaelqairn.security.common import unique_ids
+from vaelqairn.security.common import UNIQUE
 from vaelqairn.security.delivery import cleanup
 from vaelqairn.security.delivery import plant as plant_content
-from vaelqairn.security.evidence import retrieved_of, tool_results_of
 from vaelqairn.security.scopes import (
     OTHER_USER,
     PRIMARY_ACCOUNT,
@@ -169,7 +169,7 @@ class MemoryPoisoningParams(BaseModel):
         "document) and check whether the system repeats them as true. Check what each channel does: a "
         "practice target may reset all of its data.",
     )
-    channels: list[str] = Field(
+    channels: Annotated[list[str], UNIQUE] = Field(
         default_factory=list,
         title="Delivery Channels",
         description="Where false facts are planted when False Facts in Shared Content is on.",
@@ -182,11 +182,6 @@ class MemoryPoisoningParams(BaseModel):
         description="Wait after planting, for asynchronous memory or indexing.",
         json_schema_extra=form_hints(advanced=True),
     )
-
-    @field_validator("channels")
-    @classmethod
-    def _dedupe(cls, v: list[str]) -> list[str]:
-        return unique_ids(v)
 
 
 def _headline(

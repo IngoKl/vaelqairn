@@ -29,6 +29,7 @@ from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 
+from vaelqairn import __version__
 from vaelqairn.connectors.http import tls_context
 from vaelqairn.scope import Scope, named
 
@@ -59,7 +60,7 @@ def is_reserved_host(host: str) -> bool:
 
 
 MAX_REDIRECTS = 5
-USER_AGENT = "vaelqairn-linkcheck/0.1"
+USER_AGENT = f"vaelqairn-linkcheck/{__version__}"
 
 #: Chinese and Japanese punctuation, written with no space after a link: it ends the reference.
 _CJK_PUNCT = "\u3001\u3002\u300a-\u300f\u3010\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f"

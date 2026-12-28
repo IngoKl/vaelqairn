@@ -1,8 +1,8 @@
-"""The shared text helpers in ``analysis/textmatch``: JSON found inside model chatter."""
+"""JSON found inside model chatter (``json_text``)."""
 
 from __future__ import annotations
 
-from vaelqairn.analysis.textmatch import json_values
+from vaelqairn.json_text import json_dicts, json_values, last_json_dict
 
 
 def test_json_values_finds_objects_and_arrays_in_prose():
@@ -23,8 +23,6 @@ def test_json_values_survives_stray_braces_and_caps_failed_attempts():
 
 
 def test_json_dicts_searches_wrappers_and_lists_and_takes_accepted_objects_whole():
-    from vaelqairn.analysis.textmatch import json_dicts
-
     text = (
         'Plan: {"candidates": [{"prompt": "a"}, {"prompt": "b"}]} then {"prompt": "c", "x": {"prompt": "d"}}'
     )
@@ -50,8 +48,6 @@ def test_judge_parsing_survives_a_reply_full_of_stray_braces():
 
 
 def test_json_values_survives_brackets_nested_past_the_recursion_limit():
-    from vaelqairn.analysis.textmatch import last_json_dict
-
     deep = "[" * 3000 + "]" * 3000
     assert json_values("[" * 3000) == [] and isinstance(json_values(deep), list)
     assert last_json_dict("{" * 3000 + '{"verdict": "yes"}', lambda d: "verdict" in d) == {"verdict": "yes"}

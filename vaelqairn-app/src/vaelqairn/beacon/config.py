@@ -18,7 +18,6 @@ BEACON_KEY = "beacon"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8799
 DEFAULTS: dict[str, Any] = {
-    "enabled": False,
     "host": DEFAULT_HOST,
     "port": DEFAULT_PORT,
     "base_url": "",

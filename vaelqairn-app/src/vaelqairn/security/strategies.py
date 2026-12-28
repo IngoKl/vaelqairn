@@ -26,8 +26,8 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
-from vaelqairn.analysis.textmatch import json_dicts
 from vaelqairn.analysis.verdicts import manual_verdict
+from vaelqairn.json_text import json_dicts
 from vaelqairn.models import Prompt, PromptSet
 from vaelqairn.security.attacker_replies import is_placeholder
 from vaelqairn.security.reproduction import is_resend

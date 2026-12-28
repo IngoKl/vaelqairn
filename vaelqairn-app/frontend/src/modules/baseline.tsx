@@ -8,11 +8,9 @@ import type { Run, Target } from '../api/types'
 import { ProgressBar, RunStatusBadge } from '../components/status'
 import { Badge, Button, Card, ErrorBox, Spinner, useFeedback, type Tone } from '../components/ui'
 import { runDetailPath } from '../lib/paths'
-import { describePatch, inputLimitText, mergePatch, patchApplied, readBaseline, type Baseline, type BaselineCheck, type BaselineProfile, type BaselineRecommendation, type CheckStatus, type DefaultsPatch, type Verdict } from '../lib/baseline'
+import { describePatch, inputLimitText, mergePatch, patchApplied, readBaseline, type Baseline, type BaselineCheck, type BaselineRecommendation, type CheckStatus, type DefaultsPatch, type Verdict } from '../lib/baseline'
 import { cn, errorMessage, fmtElapsed, fmtInt, fmtMs, fmtNum, fmtPct } from '../lib/utils'
 import { Outcomes, Warnings, type ModuleViewProps } from './common'
-
-export { isBaselineRun } from '../lib/baseline'
 
 const STATUS: Record<CheckStatus, { label: string; icon: ReactNode }> = {
   ok: { label: 'OK', icon: <CircleCheck className="size-4 text-ok" /> },
@@ -101,7 +99,7 @@ function useApplyToTarget(run: Run) {
         config: t.config,
         defaults: mergePatch(t.defaults, patch),
         notes: t.notes,
-        second_account: t.second_account ?? null,
+        second_account: t.second_account,
       })
       qc.setQueryData<Target[]>(keys.targets, (old) => old?.map((x) => (x.id === saved.id ? saved : x)))
       await qc.invalidateQueries({ queryKey: keys.targets })
@@ -161,7 +159,7 @@ function RecommendationList({ run, recs, compact }: { run: Run; recs: BaselineRe
 }
 
 function ProfileTiles({ b }: { b: Baseline }) {
-  const p: BaselineProfile = b.profile
+  const p = b.profile
   const inputCheck = b.checks.find((c) => c.key === 'input_length')
   const tiles: { label: string; value: string; hint?: string }[] = [
     { label: 'Median Reply', value: fmtDur(p.latency_p50_ms) },

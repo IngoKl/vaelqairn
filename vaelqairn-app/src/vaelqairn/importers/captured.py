@@ -11,14 +11,13 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from vaelqairn.browser.driver import Traffic
 from vaelqairn.connectors.declarative.socketio import SIO_CONNECT, decode_sio
 from vaelqairn.importers.draft.build import analyze_requests
 from vaelqairn.importers.draft.headers import header_rows, parse_cookie_header
 from vaelqairn.importers.draft.websocket import sio_login
 from vaelqairn.importers.ids import ids_in
 from vaelqairn.importers.request import ImportRequest, import_request
-from vaelqairn.traffic import Answer, SeenRequest, SeenSocket, carries
+from vaelqairn.traffic import Answer, SeenRequest, SeenSocket, Traffic, carries
 
 CONVERSATION_ID = "{{conversation_id}}"
 #: Headers a setup or follow-up request does not take over: the connector adds the credentials itself.

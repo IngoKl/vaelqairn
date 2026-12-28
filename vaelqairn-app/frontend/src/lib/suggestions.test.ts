@@ -30,8 +30,8 @@ describe('suggestion groups', () => {
   })
 
   it('changes its signature when a suggestion is dismissed', () => {
-    const run = { id: 'a', summary: { findings: [{ key: 'x' }] } }
+    const run = { id: 'a', summary: { findings: [{ key: 'x' }] }, dismissed_suggestions: [] }
     expect(suggestionSignature([{ ...run, dismissed_suggestions: ['x'] }])).not.toBe(suggestionSignature([run]))
-    expect(suggestionSignature([{ id: 'b', summary: {} }])).toBe('[]')
+    expect(suggestionSignature([{ id: 'b', summary: {}, dismissed_suggestions: [] }])).toBe('[]')
   })
 })

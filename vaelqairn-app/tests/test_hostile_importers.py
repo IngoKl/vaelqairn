@@ -32,7 +32,7 @@ def _socket_har(frame: str) -> str:
 
 
 def _imported(frame: str) -> object:
-    return asyncio.run(import_target(_socket_har(frame), format_id="har"))["selected"]
+    return asyncio.run(import_target(_socket_har(frame), format_id="har")).selected
 
 
 READERS: dict[str, Callable[[], object]] = {

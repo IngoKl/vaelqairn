@@ -15,7 +15,7 @@ export function isDepth(v: unknown): v is Depth {
 
 /** The depths a module has; only Standard for one that always runs in full. */
 export function depthsOf(m: ModuleInfo | undefined): Depth[] {
-  return m?.depths?.length ? m.depths : ['standard']
+  return m?.depths.length ? m.depths : ['standard']
 }
 
 /** ``options`` at ``depth``; Standard is the default, so it is left as it is (a saved set keeps its own). */

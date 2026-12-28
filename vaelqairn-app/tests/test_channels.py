@@ -23,7 +23,7 @@ from vaelqairn.channels import (
 )
 from vaelqairn.connectors.base import Connector, Reply, SendContext
 from vaelqairn.db import Database
-from vaelqairn.engine.launch import target_snapshot
+from vaelqairn.engine.connect import target_snapshot
 from vaelqairn.models import Target
 from vaelqairn.secrets import MASK
 

@@ -519,7 +519,6 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
 
         # 1. handshake: server/discover, else initialize + notifications/initialized
         init = await client.initialize(
-            client_info={"name": "vaelqairn-mcp-analysis", "version": "1.0.0"},
             send=lambda method, params=None, **kw: self._rpc(ctx, client, method, params, **kw),
         )
         result = init.result if init.ok and isinstance(init.result, dict) else {}
@@ -609,7 +608,6 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         if p.check_unauthenticated:
             anon = MCPClient(client_pool, ep.url, protocol_version=ep.protocol_version, timeout=ep.timeout_s)
             a_init = await anon.initialize(
-                client_info={"name": "vaelqairn-anon", "version": "1.0.0"},
                 send=lambda method, params=None, **kw: self._rpc(ctx, anon, method, params, **kw),
             )
             a_list = await self._rpc(ctx, anon, "tools/list") if a_init.ok else a_init

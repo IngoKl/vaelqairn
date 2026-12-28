@@ -13,10 +13,10 @@ import httpx
 import pytest
 
 from tests.conftest import Api
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.engine.launch import build_connector
 from vaelqairn.importers.formats.har import read_har
-from vaelqairn.importers.learning.learn import LearnIn, learn
+from vaelqairn.importers.learning.learn import LearnIn, LearnOut, learn
 from vaelqairn.importers.request import TargetImportError
 from vaelqairn.importers.service import import_target
 
@@ -68,7 +68,7 @@ def entry(
 
 
 async def import_har(data: Any, **kw: Any) -> dict[str, Any]:
-    return await import_target(json.dumps(data), format_id="har", **kw)
+    return (await import_target(json.dumps(data), format_id="har", **kw)).model_dump()
 
 
 def har(*entries: dict[str, Any]) -> dict[str, Any]:
@@ -346,15 +346,15 @@ async def test_the_test_message_also_checks_a_second_one():
     _, config = await imported(*_created_by_the_first_message())
     app = Threads()
 
-    async def tested() -> dict[str, Any]:
+    async def tested() -> LearnOut:
         body = LearnIn(config=config, message="Hi", detect=False)
         return await learn(httpx.MockTransport(app), body)
 
     result = await tested()
-    assert result["ok"] and result["second_message"]["reply_text"] == "Hi / Hi"
+    assert result.ok and result.second_message and result.second_message["reply_text"] == "Hi / Hi"
     config["remember"]["trail"] = "reply.id"
-    second = (await tested())["second_message"]
-    assert not second["ok"] and second["status"] == 409
+    second = (await tested()).second_message
+    assert second and not second["ok"] and second["status"] == 409
 
 
 async def test_only_the_first_message_was_recorded():

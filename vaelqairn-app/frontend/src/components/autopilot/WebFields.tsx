@@ -5,7 +5,7 @@ import { api } from '../../api/client'
 import { keys } from '../../api/hooks'
 import type { AutopilotLogin, AutopilotWeb, Project } from '../../api/types'
 import { scopeMode, type SessionScope } from '../../lib/autopilot'
-import { inWords, NO_SCOPE } from '../../lib/scope'
+import { inWords } from '../../lib/scope'
 import { EditProjectDialog } from '../projects'
 import { ScopeFields } from '../scope'
 import { Button, Checkbox, Field, Input, Segmented } from '../ui'
@@ -46,7 +46,7 @@ export function NewAccountsFields({ on, onToggle, value, onChange }: { on: boole
 /** Where the session may go: all of the project's scope, one host, or hosts chosen for it. */
 function ScopeChoice({ url, project, value, onChange }: { url: string; project: Project; value: SessionScope; onChange: (s: SessionScope) => void }) {
   const [editing, setEditing] = useState(false)
-  const { hosts, excluded } = project.scope ?? NO_SCOPE
+  const { hosts, excluded } = project.scope
   const mode = scopeMode(value, project.scope)
   const start = URL.canParse(url.trim()) ? new URL(url.trim()).host : 'the host of the address'
   const except = excluded.length ? ` Never: ${inWords(excluded)}.` : ''

@@ -13,49 +13,40 @@ from typing import Any, override
 
 import httpx
 from sqlalchemy import func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from vaelqairn import __version__, canaries, detection, learned, notifications, registry
-from vaelqairn.analysis.agreement import agreement_summary
+from vaelqairn import learned, notifications, registry
 from vaelqairn.analysis.embeddings import EmbeddingError, embed_texts
-from vaelqairn.analysis.outcomes import answered_requests, result_status
-from vaelqairn.analysis.stats import basic_summary
-from vaelqairn.analysis.verdicts import detector_verdicts, row_memo
 from vaelqairn.beacon import manager as beacon_manager  # looked up when used: the listener comes and goes
 from vaelqairn.beacon.access import BeaconAccess
 from vaelqairn.beacon.store import reconcile_results
 from vaelqairn.channels import target_channels
 from vaelqairn.connectors.base import Connector
 from vaelqairn.connectors.http import HttpFactory
-from vaelqairn.connectors.inline_files import discount_refused_files
-from vaelqairn.conversations import ONE_BY_ONE, SHARED, SHARED_WARNING
+from vaelqairn.conversations import ONE_BY_ONE
 from vaelqairn.costs import PRICE_FIELDS, price_of
 from vaelqairn.db import SQL_CHUNK, Database, rowcount
 from vaelqairn.detection import signatures_of
-from vaelqairn.digest import partial_note
-from vaelqairn.engine.conversation import ConnectorSession, UsageLedger
-from vaelqairn.engine.errors import RequestCapReached
-from vaelqairn.engine.events import EventHub
-from vaelqairn.engine.launch import (
-    LaunchError,
+from vaelqairn.engine.connect import (
     account_config,
     build_connector,
-    cases_for,
-    check_helper_targets,
-    check_param_names,
     identity_of,
     load_ref,
     run_refs,
     tested_refs,
 )
+from vaelqairn.engine.conversation import ConnectorSession, UsageLedger
+from vaelqairn.engine.errors import LaunchError, RequestCapReached
+from vaelqairn.engine.events import EventHub
+from vaelqairn.engine.launch import cases_for, check_helper_targets, check_param_names
 from vaelqairn.engine.limiter import PacingPool, SurfaceActivity, SurfaceUse, Turns
-from vaelqairn.engine.replay import execute_replay, replay_summary
+from vaelqairn.engine.recording import insert_result
+from vaelqairn.engine.replay import execute_replay
+from vaelqairn.engine.run_summary import build_summary, no_request_succeeded, with_run_notes
 from vaelqairn.models import (
     ACTIVE_STATUSES,
     INTERRUPTED_ERROR,
     LIGHT_RESULT_OPTIONS,
     UNFINISHED_STATUSES,
-    Project,
     ProjectRun,
     Result,
     Run,
@@ -76,15 +67,12 @@ from vaelqairn.secrets import (
     scrub_list,
 )
 from vaelqairn.security.bypasses import BypassCatalog
-from vaelqairn.security.manual import apply_manual_verdicts
 from vaelqairn.serialize import result_dict, run_dict
 from vaelqairn.surfaces import Surface, get_surface, parse_ref
-from vaelqairn.util import jsonable, name_list, now_iso
+from vaelqairn.util import jsonable, now_iso
 
 log = logging.getLogger("vaelqairn.runner")
 
-#: Modules whose result is a timing or a limit, which other traffic on the same system distorts.
-TIMING_MODULES = ("performance_benchmark", "limits", "consumption")
 #: Entries of a run's log kept in memory while it runs and stored as ``summary.log``.
 MAX_LOG = 300
 #: Retries of a helper session (judge, attacker, observer) on a target other than the run's own.
@@ -94,211 +82,6 @@ AUX_MAX_RETRIES = 2
 PROGRESS_WRITE_S = 0.5
 #: Results read per step when a whole run is loaded: other runs and the UI get their turn in between.
 LOAD_BATCH = 500
-
-
-def _no_request_succeeded(summary: dict[str, Any] | None) -> bool:
-    """The summary's run sent requests and none of them got an answer (``outcome_totals``)."""
-    totals = (summary or {}).get("outcome_totals")
-    if not isinstance(totals, dict):
-        return False
-    return int(totals.get("total") or 0) > 0 and not answered_requests(totals)
-
-
-def with_partial_note(summary: dict[str, Any], status: str | None, done: int, planned: int) -> dict[str, Any]:
-    """``summary`` with :func:`~vaelqairn.digest.partial_note` as its first warning and ``summary.partial`` set (for a run
-    that ended early; a finished run's summary is returned unchanged)."""
-    note = partial_note(status, done, planned)
-    if not note:
-        return summary
-    warnings = [w for w in summary.get("warnings") or [] if not str(w).startswith("Partial run:")]
-    summary["warnings"] = [note, *warnings]
-    summary["partial"] = {"status": status, "recorded": done, "planned": planned}
-    return summary
-
-
-def shared_note(names: list[str]) -> str:
-    """The warning of a timing run that did not have its system to itself."""
-    listed = name_list((f"“{n}”" for n in names), 3)
-    return (
-        f"Shared system: {listed} sent requests to the same system while this run did, so its latencies, "
-        "throughput and limits include that load. Run it alone for figures you can compare."
-    )
-
-
-def with_shared_note(summary: dict[str, Any], module: str, params: dict[str, Any] | None) -> dict[str, Any]:
-    """``summary`` with :func:`shared_note` first among its warnings, for a module in
-    :data:`TIMING_MODULES` whose run recorded others on its surface (``params.shared_surface``)."""
-    others = (params or {}).get("shared_surface") or []
-    if module in TIMING_MODULES and others:
-        warnings = [w for w in summary.get("warnings") or [] if not str(w).startswith("Shared system:")]
-        summary["warnings"] = [shared_note([str(o.get("name")) for o in others]), *warnings]
-    return summary
-
-
-def with_conversation_note(summary: dict[str, Any], params: dict[str, Any] | None) -> dict[str, Any]:
-    """``summary`` with a warning first when every conversation of the run went into one history."""
-    if ((params or {}).get("resolved") or {}).get("conversations") == SHARED:
-        rest = [w for w in summary.get("warnings") or [] if w != SHARED_WARNING]
-        summary["warnings"] = [SHARED_WARNING, *rest]
-    return summary
-
-
-def with_run_notes(
-    summary: dict[str, Any],
-    *,
-    status: str | None,
-    done: int,
-    planned: int,
-    module: str,
-    params: dict[str, Any] | None,
-) -> dict[str, Any]:
-    """``summary`` with the warnings that come from the run, not from its module: other runs on its system
-    (:func:`with_shared_note`), one history for all its conversations (:func:`with_conversation_note`) and
-    an early end (:func:`with_partial_note`, first). Every place that stores a summary adds them, as a
-    module's ``summarize`` builds the summary anew each time."""
-    summary = with_shared_note(summary, module, params)
-    summary = with_conversation_note(summary, params)
-    return with_partial_note(summary, status, done, planned)
-
-
-def outcome_totals(results: list[dict[str, Any]]) -> dict[str, Any]:
-    """Module-independent request health, stored as ``summary.outcome_totals`` of every run, so a
-    list can flag a "completed" run whose requests all failed (e.g. the target was down).
-
-    ``total = ok + expected + blocked + failed``. ``ok`` are the replies the application did not flag
-    as blocked. ``expected`` counts results a module marked
-    ``extra.expected_rejection`` (a probe meant to be rejected, e.g. an over-long message, that the
-    target did reject). ``blocked`` counts the other rejections by the application (``app_error``,
-    HTTP 4xx or a reply its guard flagged, see :func:`~vaelqairn.analysis.outcomes.attempt_status`):
-    a defence, not a failure.
-    ``failed`` is what is left, the infrastructure failures (timeouts, network errors, rate limits,
-    HTTP 5xx). Expected and blocked are counted only when at least one request succeeded, though: a
-    run with no successful request at all counts everything as failed, so a target that rejects every
-    request still shows as failed. ``by_outcome`` counts every result by its outcome. Runs stored
-    before ``blocked`` existed lack it and count their rejections as failed."""
-    # An inline upload sent nothing: it is not an answered request.
-    results = [r for r in results if not (r.get("attempts") == 0 and r.get("outcome") == "ok")]
-    by: dict[str, int] = {}
-    for r in results:
-        outcome = r.get("outcome") or "ok"
-        by[outcome] = by.get(outcome, 0) + 1
-    ok = expected = blocked = 0
-    if by.get("ok"):
-        for r in results:
-            if result_status(r) == "ok":
-                ok += 1
-            elif (r.get("extra") or {}).get("expected_rejection") is True:
-                expected += 1
-            elif result_status(r) == "blocked":
-                blocked += 1
-    return {
-        "total": len(results),
-        "ok": ok,
-        "expected": expected,
-        "blocked": blocked,
-        "failed": len(results) - ok - expected - blocked,
-        "by_outcome": dict(sorted(by.items())),
-    }
-
-
-def shared_summary(
-    summary: dict[str, Any],
-    results: list[dict[str, Any]],
-    *,
-    module_name: str,
-    owasp: list[str],
-    detected: tuple[dict[Any, bool], list[str]] | None = None,
-) -> dict[str, Any]:
-    """What every run's summary gets on top of its module's (runs and chat sessions alike): the manual
-    verdicts (``apply_manual_verdicts``), the planted-canary suggestions, ``outcome_totals`` and
-    ``scored_with``, the version whose rules gave the verdicts (``run.app_version`` launched it)."""
-    summary = apply_manual_verdicts(summary, results, module_name=module_name, owasp=owasp)
-    summary = canaries.refresh_summary(summary, results)
-    summary = detection.refresh_summary(summary, results)
-    summary["outcome_totals"] = outcome_totals(results)
-    verdicts, name = detected or ({}, [])
-    if agreement := agreement_summary(results, verdicts, name[0] if name else ""):
-        summary["agreement"] = agreement
-    summary["scored_with"] = __version__
-    return summary
-
-
-def build_summary(
-    module: EvalModule, results: list[dict[str, Any]], params: Any, replay: dict[str, Any] | None = None
-) -> dict[str, Any]:
-    """The module's summary of ``results`` plus the shared parts (:func:`shared_summary`). A failing
-    ``summarize`` yields the basic summary with ``summary_error``. CPU-bound: over thousands of results
-    it takes seconds, so the runner calls it in a worker thread."""
-    results, refused_files = discount_refused_files(results)
-    with row_memo(), detector_verdicts() as detected:
-        try:
-            if replay:  # a replay counts one exchange; the module's tables would compare what is not there
-                summary = replay_summary(module, results, params, replay)
-            else:
-                summary = module.summarize(results, params) or {}
-        except Exception as e:
-            log.exception("Summary failed for %s", module.id)
-            summary = {**basic_summary(results), "summary_error": f"{type(e).__name__}: {e}"}
-        if refused_files:
-            summary["warnings"] = [refused_files, *(summary.get("warnings") or [])]
-        return shared_summary(
-            summary,
-            results,
-            module_name=module.name or module.id,
-            owasp=list(module.owasp),
-            detected=detected,
-        )
-
-
-async def insert_result(s: AsyncSession, run_id: str, row: dict[str, Any]) -> Result:
-    """Write one result row: the one way results are stored (``DbRecorder.save`` for runs, the chat
-    engine for chat sessions). The row is checked for the project's planted canaries
-    (``canaries.mark_row``, then ``canaries.drop_typed_earlier``) and its detection (``detection.mark_row``: the target's block signatures,
-    secret scan, patterns) first; knowledge suggestions for new detected values and for the documents the
-    system's retrieval reported follow the insert.
-    ``row`` is updated in place (storable values, the checks' additions).
-
-    The settings of all three checks come from one query per row (read live, not cached: a canary
-    planted or a pattern added during a run applies to the next response). Reading the row (a reply can
-    be megabytes) is done in a worker thread, so the app keeps answering meanwhile; the caller's write
-    session stays open, which keeps the settings and the insert one step for every other writer."""
-    # A module may have added to the row (extra, variables): keep everything storable.
-    row.update({k: jsonable(v) for k, v in row.items() if isinstance(v, (str, dict, list))})
-    ctx = (
-        await s.execute(
-            select(
-                Run.project_id,
-                Run.target_id,
-                Run.module,
-                Project.canaries,
-                Project.detection,
-                Target.defaults,
-            )
-            .select_from(Run)
-            .outerjoin(Project, Project.id == Run.project_id)
-            .outerjoin(Target, Target.id == Run.target_id)
-            .where(Run.id == run_id)
-        )
-    ).first()
-    found: list[dict[str, Any]] = []
-    settings = None
-    if ctx is not None:
-        has_project = bool(ctx.project_id)
-        if planted := canaries.active(ctx.canaries, ctx.target_id) if has_project else []:
-            await asyncio.to_thread(canaries.mark_row, row, planted)
-        await canaries.drop_typed_earlier(s, run_id, row)
-        settings = detection.settings_of(ctx.detection) if has_project else None
-        found = await asyncio.to_thread(detection.mark_row, row, signatures_of(ctx.defaults), settings)
-    r = Result(run_id=run_id, **row)
-    s.add(r)
-    await s.flush()
-    if found and ctx is not None and settings is not None:
-        await detection.suggest_knowledge(
-            s, run_id, r.id, found, project=(ctx.project_id, ctx.module, settings)
-        )
-    if settings is not None and settings.suggest_knowledge:
-        await learned.suggest_documents(s, run_id, r.id, row.get("meta"))
-    return r
 
 
 def _uncancel() -> None:
@@ -452,6 +235,15 @@ class RunManager:
         task.add_done_callback(lambda _t, rid=run_id: self.tasks.pop(rid, None))
         if not quiet:
             task.add_done_callback(lambda _t: self._ended(run_id, together))
+
+    def launch_in_order(self, run_ids: list[str], *, sequential: bool = True) -> None:
+        """Start the queued runs, each after the one before it unless ``sequential`` is off."""
+        prev: str | None = None
+        for run_id in run_ids:
+            self.launch(
+                run_id, after=prev if sequential else None, together=run_ids if len(run_ids) > 1 else None
+            )
+            prev = run_id
 
     def _ended(self, run_id: str, together: list[str] | None) -> None:
         """Notify the user in the background: of the run, or of the group it was the last one of."""
@@ -718,9 +510,33 @@ class RunManager:
                 params=run.params,
             )
             run.params = {**(run.params or {}), "module": params.model_dump(mode="json")}
+        await self._summary_stored(run_id, summary)
+        return summary
+
+    async def _store_summary(self, run: Run, summary: dict[str, Any], *, done: int) -> None:
+        """Store a summary built anew for a run that has ended (``run``: its row as it was read before),
+        with the run's own warnings (:func:`with_run_notes`)."""
+        summary = with_run_notes(
+            summary,
+            status=run.status,
+            done=done,
+            planned=run.progress_total,
+            module=run.module,
+            params=run.params,
+        )
+        async with self.db.write() as s:
+            await s.execute(
+                update(Run)
+                .where(Run.id == run.id, Run.status == run.status)
+                .values(summary=jsonable(summary), progress_done=done)
+            )
+        await self._summary_stored(run.id, summary)
+
+    async def _summary_stored(self, run_id: str, summary: dict[str, Any]) -> None:
+        """What follows a summary stored after the run's end: the knowledge it suggests, and the event
+        that makes open run views load it."""
         await self._suggest_knowledge(run_id, summary)
         self.hub.publish(run_id, {"type": "summary"})
-        return summary
 
     def summarize_interrupted_later(self, run_ids: list[str]) -> None:
         """Start :meth:`summarize_interrupted` in the background (at app start; ``shutdown`` stops it)."""
@@ -748,30 +564,14 @@ class RunManager:
                             select(func.count()).select_from(Result).where(Result.run_id == run_id)
                         )
                     ).scalar_one()
-                    module_name, run_params, planned = run.module, run.params, run.progress_total
                 if not recorded:
                     continue
-                module_cls = registry.get_module(module_name)
-                params = module_cls.Params.model_validate((run_params or {}).get("module") or {})
+                module_cls = registry.get_module(run.module)
+                params = module_cls.Params.model_validate((run.params or {}).get("module") or {})
                 summary = await self._finalize(run_id, module_cls(), params, cancelled=True, post=False)
                 note = "Summarised at start-up from the recorded results; Recompute Summary runs the post-processing"
                 summary["log"] = [*self.logs.pop(run_id, ()), {"ts": now_iso(), "message": note}]
-                summary = with_run_notes(
-                    summary,
-                    status="interrupted",
-                    done=recorded,
-                    planned=planned,
-                    module=module_name,
-                    params=run_params,
-                )
-                async with self.db.write() as s:
-                    await s.execute(
-                        update(Run)
-                        .where(Run.id == run_id, Run.status == "interrupted")
-                        .values(summary=jsonable(summary), progress_done=recorded)
-                    )
-                await self._suggest_knowledge(run_id, summary)
-                self.hub.publish(run_id, {"type": "summary"})
+                await self._store_summary(run, summary, done=recorded)
             except asyncio.CancelledError:
                 raise
             except Exception:  # e.g. a plugin module no longer installed: Recompute shows the error
@@ -863,21 +663,12 @@ class RunManager:
                 return
             module_cls = registry.get_module(run.module)
             params = module_cls.Params.model_validate((run.params or {}).get("module") or {})
-            status, log_entries = run.status, (run.summary or {}).get("log")
-            module_id, run_params = run.module, run.params
-            done, planned = run.progress_done, run.progress_total
         summary = await self._finalize(
-            run_id, module_cls(), params, cancelled=status in ("cancelled", "interrupted"), post=False
+            run_id, module_cls(), params, cancelled=run.status in ("cancelled", "interrupted"), post=False
         )
-        if log_entries:
+        if log_entries := (run.summary or {}).get("log"):
             summary["log"] = log_entries
-        summary = with_run_notes(
-            summary, status=status, done=done, planned=planned, module=module_id, params=run_params
-        )
-        async with self.db.write() as s:
-            await s.execute(update(Run).where(Run.id == run_id).values(summary=jsonable(summary)))
-        await self._suggest_knowledge(run_id, summary)
-        self.hub.publish(run_id, {"type": "summary"})
+        await self._store_summary(run, summary, done=run.progress_done)
 
     async def _run(self, run_id: str) -> None:
         async with self.db.session() as s:
@@ -1113,7 +904,7 @@ class RunManager:
     ) -> None:
         """A run that did not finish its work, or finished without one successful request (the target
         was down, say), starts out of its project's report; the user can tick it back."""
-        if status not in UNFINISHED_STATUSES and not _no_request_succeeded(summary):
+        if status not in UNFINISHED_STATUSES and not no_request_succeeded(summary):
             return
         try:
             async with self.db.write() as s:

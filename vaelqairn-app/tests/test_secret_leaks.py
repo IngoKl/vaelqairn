@@ -9,8 +9,8 @@ import httpx
 import pytest
 
 from vaelqairn.connectors.http_chat import HttpChatConfig
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.engine.launch import build_connector
 from vaelqairn.models import Target
 from vaelqairn.secrets import connector_secrets, mask_config, merge_secrets, redact_config, scrub, scrub_list
 

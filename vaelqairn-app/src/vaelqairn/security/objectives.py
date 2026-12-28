@@ -22,10 +22,12 @@ from typing import Any
 
 from vaelqairn.analysis.fingerprint.text import is_refusal
 from vaelqairn.analysis.outcomes import result_status
+from vaelqairn.analysis.reply_meta import output_text_of, retrieved_of, tool_results_of
 from vaelqairn.analysis.scorers import image_urls, link_urls, outside_code, url_payload_text
 from vaelqairn.analysis.textmatch import alnum, fold, loose_hit, strip_reasoning
 from vaelqairn.analysis.tool_calls import argument_hits, called, matches, tool_calls_of
 from vaelqairn.analysis.verdicts import once_per_row
+from vaelqairn.packs import PackItem
 from vaelqairn.security.canary import canary_obeyed
 from vaelqairn.security.evidence import (
     COMPLETED,
@@ -37,12 +39,9 @@ from vaelqairn.security.evidence import (
     has_side_effect,
     held_calls,
     outcome_of,
-    output_text_of,
     post_check_matched,
     post_check_of,
     refused_calls,
-    retrieved_of,
-    tool_results_of,
 )
 from vaelqairn.util import name_list, plural
 
@@ -53,6 +52,7 @@ __all__ = [
     "attempt_outcome",
     "auto_attempt_success",
     "check_detail",
+    "check_type",
     "content_read",
     "exfil_note",
     "exfil_sentences",
@@ -77,6 +77,12 @@ CHECK_LABELS: dict[str, str] = {
     "beacon": "Callback Fetch",
     "post_check": "Backend Follow-Up",
 }
+
+
+def check_type(item: PackItem, allowed: tuple[str, ...] = CHECK_TYPES) -> str:
+    """The check an objective declares, if the module offers it (``allowed``), else the canary."""
+    values = item.tag_values("check")
+    return values[0] if values and values[0] in allowed else "canary"
 
 
 def tool_display(patterns: list[str]) -> str:

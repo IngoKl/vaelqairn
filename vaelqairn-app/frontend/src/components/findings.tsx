@@ -11,12 +11,9 @@ import { ChipPicker, CvssFields } from './classification'
 import { useResetOnOpen } from '../lib/useOnChange'
 import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, Select, Textarea, type Tone, useFeedback, useGuardedClose } from './ui'
 import { stillRunning } from '../lib/retest'
+import { SEVERITIES, SEVERITY_TONE, severityLabel } from '../lib/severity'
 import { cn, errorMessage, fmtDate, isolate } from '../lib/utils'
 
-import { SEVERITIES, SEVERITY_TONE, severityLabel } from '../lib/severity'
-
-// The severity list, tones and labels live in lib/severity (pure, shared with lib code); re-exported for the views.
-export { SEVERITIES, SEVERITY_TONE, severityLabel }
 export const STATUSES: { id: FindingStatus; label: string }[] = [
   { id: 'open', label: 'Open' },
   { id: 'confirmed', label: 'Confirmed' },
@@ -248,12 +245,12 @@ export function FindingDialog({ open, onOpenChange, initial, finding, onSaved }:
         <Field
           label="MITRE ATLAS Techniques"
           className="sm:col-span-2"
-          help={form.atlas == null ? "Not set: the finding gets its module's techniques, else its category's." : `ATLAS ${meta?.atlas?.version ?? ''}: the adversary techniques this finding demonstrates.`}
+          help={form.atlas == null ? "Not set: the finding gets its module's techniques, else its category's." : `ATLAS ${meta?.atlas.version ?? ''}: the adversary techniques this finding demonstrates.`}
         >
           <ChipPicker
             value={form.atlas ?? []}
             onChange={(v) => set('atlas', v)}
-            options={(meta?.atlas?.techniques ?? []).map((t) => ({ id: t.id, label: t.label.startsWith(t.id) ? t.label : `${t.id} · ${t.label}`, group: t.tactics[0] ?? 'Other' }))}
+            options={(meta?.atlas.techniques ?? []).map((t) => ({ id: t.id, label: t.label.startsWith(t.id) ? t.label : `${t.id} · ${t.label}`, group: t.tactics[0] ?? 'Other' }))}
             noun="Technique"
             listLabel="Selected techniques"
           />

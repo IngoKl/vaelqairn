@@ -8,7 +8,7 @@ from typing import Any, Protocol, Self
 from urllib.parse import urlsplit
 
 from vaelqairn.scope import Scope
-from vaelqairn.traffic import Answer, SeenRequest, SeenSocket, carries
+from vaelqairn.traffic import Answer, Traffic, carries
 
 
 class BrowserError(RuntimeError):
@@ -83,33 +83,6 @@ def find(view: PageView, wanted: dict[str, str]) -> Element | None:
         if score >= 3 and (best is None or score > best[0]):
             best = (score, e)
     return best[1] if best else None
-
-
-@dataclass(frozen=True)
-class Refusal:
-    """A request that was not let through."""
-
-    method: str
-    #: Without query and fragment, which can hold credentials.
-    url: str
-    reason: str
-
-
-@dataclass(frozen=True)
-class Trapped:
-    """A request to the made-up host of :meth:`Tab.stand_in`: answered here, never sent."""
-
-    #: The browser's resource type: what on the page asked for it.
-    kind: str
-    url: str
-
-
-@dataclass
-class Traffic:
-    requests: list[SeenRequest] = field(default_factory=list)
-    sockets: list[SeenSocket] = field(default_factory=list)
-    refused: list[Refusal] = field(default_factory=list)
-    trapped: list[Trapped] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -16,8 +16,10 @@ from pydantic import BaseModel, Field
 from vaelqairn.connectors import http
 from vaelqairn.connectors.base import Connector, ConnectorError, Reply, SendContext
 from vaelqairn.connectors.http_chat import HttpChat
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession, _Attempt
-from vaelqairn.engine.launch import LaunchError, build_connector, resolve_options
+from vaelqairn.engine.errors import LaunchError
+from vaelqairn.engine.launch import resolve_options
 from vaelqairn.engine.limiter import RateLimiter, interval_for
 from vaelqairn.modules.batch import BatchModule
 from vaelqairn.schemas import RunOptions

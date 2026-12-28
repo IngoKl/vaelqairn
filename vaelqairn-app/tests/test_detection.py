@@ -13,10 +13,6 @@ from vaelqairn import detection
 from vaelqairn.analysis.detectors import find_secrets, line_around, mask
 from vaelqairn.analysis.outcomes import result_status
 from vaelqairn.detection import (
-    BlockSignature,
-    CustomPattern,
-    DetectionSettings,
-    DismissedMatch,
     _first_slow,
     mark_row,
     scan,
@@ -26,6 +22,7 @@ from vaelqairn.detection import (
     suggestions,
     update_suggestions,
 )
+from vaelqairn.detection_settings import BlockSignature, CustomPattern, DetectionSettings, DismissedMatch
 from vaelqairn.models import KnowledgeEntry
 
 from .conftest import Api

@@ -9,16 +9,14 @@ runs will do. Creating the target uses the normal ``POST /api/targets``.
 
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from vaelqairn import registry
 from vaelqairn.api.deps import AppState, bad_request, state
-from vaelqairn.importers.learning.learn import LearnIn, LearnInputError, learn
+from vaelqairn.importers.learning.learn import LearnIn, LearnInputError, LearnOut, learn
 from vaelqairn.importers.request import TargetImportError
-from vaelqairn.importers.service import import_target
+from vaelqairn.importers.service import TargetDraftOut, import_target
 from vaelqairn.schemas import Strict
 
 router = APIRouter(prefix="/targets", tags=["targets"])
@@ -64,8 +62,8 @@ class DraftIn(Strict):
     ws_frame: str | None = Field(default=None, max_length=1_000_000)
 
 
-@router.post("/draft")
-async def draft(body: DraftIn) -> dict[str, Any]:
+@router.post("/draft", response_model=TargetDraftOut)
+async def draft(body: DraftIn) -> TargetDraftOut:
     try:
         return await import_target(
             body.content,
@@ -83,8 +81,8 @@ async def draft(body: DraftIn) -> dict[str, Any]:
         raise bad_request("Could not read the input: its JSON is nested too deeply.") from None
 
 
-@router.post("/learn-response")
-async def learn_response(body: LearnIn, st: AppState = Depends(state)) -> dict[str, Any]:
+@router.post("/learn-response", response_model=LearnOut)
+async def learn_response(body: LearnIn, st: AppState = Depends(state)) -> LearnOut:
     """Send one message with a draft config and learn the reply / conversation-id / error paths.
 
     Never fails with a 500: network, TLS, HTTP and parsing problems come back as ``error`` + ``hint``."""

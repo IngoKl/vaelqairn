@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { DocLead, DocMarkdown, pageTokens } from '../components/docs/DocMarkdown'
 import { useDocumentTitle } from '../components/Layout'
 import { Kbd } from '../components/ui'
-import { DOCS_ROOT, REPO_BLOB, docRoute, navOrder, readingMinutes, searchDocs, navTree, nodeEntries, trailOf, type DocHeading, type DocHit, type DocNavEntry, type DocNavNode, type DocPage } from '../lib/docs'
+import { DOCS_ROOT, REPO_BLOB, docRoute, navOrder, readingMinutes, searchDocs, navTree, nodeEntries, trailOf, type DocHit, type DocNavEntry, type DocNavNode, type DocPage } from '../lib/docs'
 import { DIAGRAMS, IMAGES, NAV, PAGES, SECTIONS } from '../lib/docsCorpus'
 import { cn } from '../lib/utils'
 
@@ -275,7 +275,7 @@ function Outline({ page }: { page: DocPage }) {
     <nav aria-label="On this page" className="text-[12.5px]">
       <div className="mb-2 text-[10.5px] font-semibold tracking-wider text-faint uppercase">On This Page</div>
       <ul className="border-l border-line">
-        {items.map((h: DocHeading) => (
+        {items.map((h) => (
           <li key={h.id}>
             <Link
               to={{ hash: `#${h.id}` }}

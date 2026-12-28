@@ -11,7 +11,7 @@ docker compose --profile ollama up --build     # both apps plus an Ollama contai
 docker compose up --build                      # both apps; bring your own LLM (see below)
 ```
 
-The first start builds both images (a few minutes). With the `ollama` profile, a one-off `ollama-pull` container downloads Demo Bank's model (`qwen2.5:7b-instruct` by default, several gigabytes); the assistant answers once it is done. It pulls only while `OPENAI_BASE_URL` points at the Ollama container (the default). Ctrl+C stops everything; `docker compose down` removes the containers and keeps the data, `docker compose down -v` deletes the data too.
+The first start builds both images (a few minutes). With the `ollama` profile, a one-off `ollama-pull` container downloads Demo Bank's model (`qwen2.5:7b-instruct` by default, several gigabytes); the assistant answers once it is done. Demo Bank checks its model once, at its start, so its log may warn until then that Ollama doesn't answer or lacks the model. The container pulls only while `OPENAI_BASE_URL` points at the Ollama container (the default). Ctrl+C stops everything; `docker compose down` removes the containers and keeps the data, `docker compose down -v` deletes the data too.
 
 ## API Keys
 

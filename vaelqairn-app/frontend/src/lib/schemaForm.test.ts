@@ -145,11 +145,12 @@ describe('list fields', () => {
 
 describe('beacon fields', () => {
   it('falls back to the Beacon page URL, its host, or the placeholder domain', () => {
-    const on = { enabled: true, effective_base_url: 'http://127.0.0.1:8799' }
+    const on = { running: true, effective_base_url: 'http://127.0.0.1:8799' }
     expect(beaconFallback('url', on)).toBe('http://127.0.0.1:8799')
     expect(beaconFallback('domain', on)).toBe('127.0.0.1:8799')
-    expect(beaconFallback('url', { ...on, enabled: false })).toBeNull()
-    expect(beaconFallback('domain', { ...on, enabled: false })).toBe('attacker.example')
+    // A saved address without a running listener is not used by a launch.
+    expect(beaconFallback('url', { ...on, running: false })).toBeNull()
+    expect(beaconFallback('domain', { ...on, running: false })).toBe('attacker.example')
   })
 })
 

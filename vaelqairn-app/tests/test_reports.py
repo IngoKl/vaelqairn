@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from vaelqairn.export.report import render_html, render_markdown
+from vaelqairn.export.report.html_report import render_html
+from vaelqairn.export.report.markdown_report import render_markdown
 from vaelqairn.export.report.note_html import note_html
 from vaelqairn.registry import module_label
 
@@ -56,7 +57,7 @@ def test_markdown_report_neutralises_untrusted_run_fields():
 
 
 def test_html_report_escapes_every_untrusted_field():
-    from vaelqairn.export.report import render_html
+    from vaelqairn.export.report.html_report import render_html
 
     x = "\"'><script>alert(1)</script><img src=x onerror=alert(2)>"
     run = {
@@ -290,7 +291,7 @@ def test_reports_show_manual_verdicts_and_finding_runs():
 
 
 def test_report_survives_a_plugin_headline_with_missing_or_odd_fields():
-    from vaelqairn.export.report import headline
+    from vaelqairn.export.report.content import headline
 
     run = {"summary": {"security": {"headline": {"value": "high", "format": "pct"}}}}
     assert headline(run) == "Result: high"
@@ -317,8 +318,7 @@ def test_report_says_when_versions_with_different_rules_scored_the_runs():
 def test_report_labels_match_the_run_page():
     """The report printed Performance Benchmark's "Tokens per S Mean" and "Llm01"; the run page shows
     "Tokens/s Mean" and "LLM01" (``humanize`` in ``frontend/src/lib/utils.ts``)."""
-    from vaelqairn.export.report import humanize
-    from vaelqairn.export.report.content import module_metrics
+    from vaelqairn.export.report.content import humanize, module_metrics
 
     assert humanize("tokens_per_s_mean") == "Tokens/s Mean"
     assert humanize("tokens_per_success") == "Tokens per Success"
@@ -420,7 +420,7 @@ def test_both_reports_take_their_content_from_one_place():
 def test_report_numbers_round_like_the_ui_and_differences_read_in_points():
     """Ties round away from zero as the UI's ``toFixed`` does (1 of 8 is 13%, not Python's 12%), and a
     difference of two rates is in percentage points, not a relative "%"."""
-    from vaelqairn.export.report import fmt_value, headline, tidy_rows
+    from vaelqairn.export.report.content import fmt_value, headline, tidy_rows
 
     assert fmt_value("success_rate", 0.0625) == "6.3%"
     assert fmt_value("uplift", 0.125) == "+12.5 pp" and fmt_value("age_gap", -0.5) == "-50.0 pp"

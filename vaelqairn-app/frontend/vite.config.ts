@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -22,5 +23,7 @@ export default defineConfig({
     emptyOutDir: true,
     chunkSizeWarningLimit: 2000,
   },
-  // Vitest reads this file too; its default `node` environment suits the pure-logic tests.
+  // Vitest reads this file too; its default `node` environment suits the pure-logic tests. The first test of a
+  // file that renders pages loads much of the app, which can take longer than Vitest's 5 s on a busy machine.
+  test: { testTimeout: 20_000 },
 })

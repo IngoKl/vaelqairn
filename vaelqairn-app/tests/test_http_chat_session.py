@@ -17,8 +17,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from tests.conftest import ROOT, Api
 from vaelqairn.connectors.declarative import CookieJar, StreamText
 from vaelqairn.connectors.http_chat import HttpChat, HttpChatConfig
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.engine.launch import build_connector
 from vaelqairn.models import Target
 
 BASE = "http://mock"

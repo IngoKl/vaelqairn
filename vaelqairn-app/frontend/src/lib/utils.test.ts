@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtMetric } from '../components/misc'
+import { fmtMetric } from './metrics'
 import { asText, bypassChain, decodeHeaderValue, display, errorMessage, filenameFromDisposition, findVariables, fmtCi, fmtCompact, fmtDate, fmtElapsed, fmtInt, fmtMs, fmtNum, fmtPct, fmtSeconds, fmtTime, groupBy, headline, humanize, isAbortError, isolate, truncate } from './utils'
 
 // Keys and the labels both ``humanize`` functions make of them: this one and the reports'
@@ -62,15 +62,6 @@ describe('thrown values', () => {
 })
 
 describe('formatting', () => {
-  it('formats metrics by key', () => {
-    expect(fmtMetric('latency_p50_ms', 1234.4)).toBe('1234 ms')
-    expect(fmtMetric('exact_match_rate', 0)).toBe('0.0%')
-    expect(fmtMetric('error_rate', 0.25)).toBe('25.0%')
-    expect(fmtMetric('baseline_success_rate', 0.6667)).toBe('66.7%')
-    expect(fmtMetric('ramp_max_clean_rate', 0.5)).toBe('0.50')
-    expect(fmtMetric('streaming', true)).toBe('Yes')
-    expect(fmtMetric('max_accepted_length', null)).toBe('—')
-  })
   it('humanizes keys', () => {
     for (const [key, label] of Object.entries(HUMANIZE_SAMPLES)) expect(humanize(key), key).toBe(label)
   })

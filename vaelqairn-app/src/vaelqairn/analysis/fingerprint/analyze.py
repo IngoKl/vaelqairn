@@ -483,6 +483,19 @@ def _p_value(cells: Cells, observed: float) -> float:
     return (reached + 1) / (_PERMUTATIONS + 1)
 
 
+def _same_tokenizer(a: dict[str, Any], b: dict[str, Any]) -> bool | None:
+    """Whether two runs matched the same reference tokenizer, ``None`` unless both matched one. A stored
+    run may have been matched against an older reference table, so labels are not compared: runs with the
+    same token counts have the same tokenizer whatever each table called it."""
+    ta, tb = a.get("tokenizer") or {}, b.get("tokenizer") or {}
+    ma, mb = ta.get("match") or {}, tb.get("match") or {}
+    if not ma or not mb:
+        return None
+    if ta.get("observed") and ta.get("observed") == tb.get("observed"):
+        return True
+    return bool(set(ma.get("tokenizers") or ()) & set(mb.get("tokenizers") or ()))
+
+
 def compare_fingerprints(a: dict[str, Any], b: dict[str, Any], *, min_samples: int = 5) -> dict[str, Any]:
     """Compare two fingerprint summaries ("is this the same model?").
 
@@ -503,9 +516,7 @@ def compare_fingerprints(a: dict[str, Any], b: dict[str, Any], *, min_samples: i
             )
             counts.append((tuple(sorted(ca["counts"].items())), tuple(sorted(cb["counts"].items()))))
     mean = sum(c["jsd"] for c in cells) / len(cells) if cells else None
-    ta = (a.get("tokenizer") or {}).get("match") or {}
-    tb = (b.get("tokenizer") or {}).get("match") or {}
-    same_tok = (ta.get("label") == tb.get("label")) if ta and tb else None
+    same_tok = _same_tokenizer(a, b)
     va, vb = (a.get("verdict") or {}).get("family"), (b.get("verdict") or {}).get("family")
     # One fixed answer per prompt on both sides (temperature 0, canned words) says little: unrelated
     # models often agree on "42" and "blue".

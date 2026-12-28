@@ -27,5 +27,5 @@
     "session_scope": "conversation"
   },
   "defaults": {"max_concurrency": 2},
-  "notes": "Anthropic's native Messages API with streaming. Set ANTHROPIC_API_KEY and ANTHROPIC_MODEL (a model id) before starting Vaelqairn. A system prompt goes into the body as \"system\" (not History System: the API takes no system role in messages)."
+  "notes": "Anthropic's native Messages API with streaming. Set ANTHROPIC_API_KEY and ANTHROPIC_MODEL (a model id) before starting Vaelqairn. A system prompt goes into the body as \"system\" (not History System: the API takes no system message at the start of messages)."
 }

@@ -21,7 +21,7 @@ from vaelqairn.autopilot.explore import MAX_OPENINGS, _add_assistant, _check, _W
 from vaelqairn.browser import reading, webapp
 from vaelqairn.browser.application import Login, WebApplication
 from vaelqairn.browser.available import Availability, availability
-from vaelqairn.browser.driver import BrowserOptions, Element, PageView, Traffic
+from vaelqairn.browser.driver import BrowserOptions, Element, PageView
 from vaelqairn.browser.webapp import WebApp
 from vaelqairn.devtools.mock_portal import PortalLog
 from vaelqairn.devtools.mock_server import create_mock_app
@@ -32,7 +32,7 @@ from vaelqairn.scope import Scope
 from vaelqairn.secrets import scrub_list
 from vaelqairn.settings import Settings
 from vaelqairn.surfaces import get_surface
-from vaelqairn.traffic import Answer, SeenRequest, SeenSocket, carries
+from vaelqairn.traffic import Answer, SeenRequest, SeenSocket, Traffic, carries
 
 from .conftest import PLUGINS, Api, fast_mock_config
 from .stand_in_browser import JPEG, StandInBrowser, opener

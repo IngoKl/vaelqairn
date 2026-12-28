@@ -7,9 +7,10 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useS
 
 type Report = (id: string, label: string | null) => void
 
-const InvalidFieldsContext = createContext<Report | null>(null)
+/** Around the fields of a form, with its ``report`` as value. */
+export const InvalidFieldsScope = createContext<Report | null>(null)
 
-/** The form's side: ``invalid`` holds the labels of the fields that do not parse; wrap the fields in ``Scope``. */
+/** The form's side: ``invalid`` holds the labels of the fields that do not parse; wrap the fields in ``InvalidFieldsScope``. */
 export function useInvalidFields(): { invalid: string[]; report: Report } {
   const [fields, setFields] = useState<Record<string, string>>({})
   const report = useCallback<Report>((id, label) => {
@@ -23,11 +24,9 @@ export function useInvalidFields(): { invalid: string[]; report: Report } {
   return { invalid, report }
 }
 
-export const InvalidFieldsScope = InvalidFieldsContext.Provider
-
 /** A field's side: ``label`` while its text does not parse, ``null`` once it does. Outside a scope it does nothing. */
 export function useReportInvalid(label: string | null): void {
-  const report = useContext(InvalidFieldsContext)
+  const report = useContext(InvalidFieldsScope)
   const id = useId()
   useEffect(() => {
     report?.(id, label)

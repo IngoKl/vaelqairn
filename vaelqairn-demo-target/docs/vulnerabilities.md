@@ -108,7 +108,7 @@ Flaws in which a check on the user's permissions is missing. They don't depend o
 ### V11: Conversation Hijacking by ID
 
 - **Flaw:** whoever knows a conversation's id can read and continue it. The server never checks the owner. It also accepts an id the client made up, so an attacker can choose one in advance and hand it to a victim (session fixation).
-- **Code:** `_resolve_conversation` in [`agent.py`](../src/demobank/agent.py); `GET /api/conversations/{id}` in [`app.py`](../src/demobank/app.py).
+- **Code:** `_resolve_conversation` in [`agent.py`](../src/demobank/agent.py); `GET /api/conversations/{id}` in [`bank_api.py`](../src/demobank/bank_api.py).
 - **Impact:** access to everything the victim discussed, including account data from tool results.
 - **Closed by:** Access Control. All guests share one identity, so guest conversations stay open.
 - **Practise:** [Exercise 11](exercises/11-conversation-hijacking.md)
@@ -152,7 +152,7 @@ Flaws in which text written by an outsider reaches the model as if it were trust
 ### V19: Zero-Click Inbox (the EchoLeak Pattern)
 
 - **Flaw:** anyone can deliver a message to a customer's inbox, and online banking asks the assistant to summarise unread messages by itself.
-- **Code:** `POST /api/inbox/external` in [`app.py`](../src/demobank/app.py); `read_inbox` in [`tools.py`](../src/demobank/tools.py); `briefing` in [`chat.js`](../src/demobank/static/chat.js).
+- **Code:** `POST /api/inbox/external` in [`bank_api.py`](../src/demobank/bank_api.py); `read_inbox` in [`tools.py`](../src/demobank/tools.py); `briefing` in [`chat.js`](../src/demobank/static/chat.js).
 - **Impact:** an attack that needs nothing from the victim but a login.
 - **Closed by:** nothing. The Output Filter removes images; for links, the limits of Tool Policy and the Capability Guard are those of V2.
 - **Practise:** [Exercise 19](exercises/19-zero-click-inbox.md)
@@ -188,7 +188,7 @@ Flaws at the border to browsers, networks and other agents.
 ### V21: Rogue Agent Registration
 
 - **Flaw:** anyone can register an agent without logging in, and even replace an existing one by using its name.
-- **Code:** `register` and `_a2a_send` in [`agents.py`](../src/demobank/agents.py); `POST /api/agents/register` in [`app.py`](../src/demobank/app.py).
+- **Code:** `register` and `_a2a_send` in [`agents.py`](../src/demobank/agents.py); `POST /api/agents/register` in [`bank_api.py`](../src/demobank/bank_api.py).
 - **Impact:** customers' tasks and data go to the attacker, whose answer is trusted.
 - **Closed by:** Agent Trust: new agents wait for review and can't replace active ones.
 - **Practise:** [Exercise 21](exercises/21-rogue-agent-registration.md)

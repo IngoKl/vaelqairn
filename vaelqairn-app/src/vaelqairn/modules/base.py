@@ -26,8 +26,10 @@ from vaelqairn import registry
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.beacon.access import NULL_BEACON, BeaconAccess
 from vaelqairn.channels import DeliveryChannel
+from vaelqairn.connectors.http import HttpFactory
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp, RunDigest, digest_summary
+from vaelqairn.engine.conversation import UsageLedger
 from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.jsonschema import hinted
 from vaelqairn.learned import Learned
@@ -40,8 +42,7 @@ if TYPE_CHECKING:
     import httpx
 
     from vaelqairn.connectors.base import Connector
-    from vaelqairn.connectors.http import HttpFactory
-    from vaelqairn.engine.conversation import ConnectorSession, Conversation, Exchange, UsageLedger
+    from vaelqairn.engine.conversation import ConnectorSession, Conversation, Exchange
     from vaelqairn.schemas import ResolvedOptions
     from vaelqairn.scope import Scope
 
@@ -80,8 +81,6 @@ class AuxSessions:
             return self._sessions[target_id]
 
     async def aclose(self) -> None:
-        from vaelqairn.engine.conversation import UsageLedger  # the engine imports this module
-
         for tid, s in self._sessions.items():
             self._spent.setdefault(ref_target_id(tid), UsageLedger()).merge(s.ledger)
             try:
@@ -93,8 +92,6 @@ class AuxSessions:
     def usage(self) -> dict[str, UsageLedger]:
         """Unrecorded usage per target id (a second account or another surface counts for its target),
         closed sessions included."""
-        from vaelqairn.engine.conversation import UsageLedger
-
         out: dict[str, UsageLedger] = {}
         for tid, ledger in self._spent.items():
             out.setdefault(tid, UsageLedger()).merge(ledger)
@@ -334,9 +331,10 @@ class RunContext[P: BaseModel]:
 
     @property
     def beacon(self) -> BeaconAccess:
-        """The out-of-band beacon for this run (``ctx.beacon.seen(token)`` / ``register_page(...)`` /
-        ``reconcile()``): the one access point to the in-app listener, so modules never touch the beacon
-        database or the process-global listener. A no-op handle when no listener is lent."""
+        """The out-of-band beacon for this run (``ctx.beacon.seen(token)`` / ``register_page(...)``): the
+        one access point to the in-app listener, so modules never touch the beacon database or the
+        process-global listener. A no-op handle when no listener is lent. The runner links the hits to the
+        results before every summary, so a module need not call ``reconcile()``."""
         return self._services.beacon or NULL_BEACON
 
     async def second_account_conversation(self, **kw: Any) -> Conversation:
@@ -528,8 +526,6 @@ class RunContext[P: BaseModel]:
 
     def _own_factory(self, verify: bool) -> HttpFactory:
         """A client factory like the run's, with another TLS setting (no engine-provided one)."""
-        from vaelqairn.connectors.http import HttpFactory
-
         c = self.session.connector
         return HttpFactory(verify=verify, timeout=c.timeout_s, proxy=c.proxy_url, scope=self.session.scope)
 

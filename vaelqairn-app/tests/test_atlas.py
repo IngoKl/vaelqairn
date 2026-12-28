@@ -63,7 +63,7 @@ async def test_findings_get_default_atlas_and_can_edit_it(api: Api):
     cleared = await api.client.patch(f"/api/findings/{f['id']}", json={"atlas": []})
     assert cleared.json()["atlas"] == []
     meta = await api.get("/api/meta")
-    assert meta["atlas"]["version"] == "2026.11"
+    assert meta["atlas"]["version"] == "2026.12"
     assert any(x["id"] == "AML.T0051.001" for x in meta["atlas"]["techniques"])
 
 

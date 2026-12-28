@@ -7,7 +7,7 @@ import base64
 import binascii
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 from urllib.parse import unquote
 
 from vaelqairn.importers.draft.body import UUID, id_format
@@ -102,6 +102,19 @@ def classify_header(name: str) -> tuple[bool, str]:
     return True, "Custom header."
 
 
+class HeaderRowOut(TypedDict):
+    """A :class:`HeaderRow` as the API returns it: a secret's value is masked."""
+
+    name: str
+    value_preview: str
+    keep: bool
+    default_keep: bool
+    reason: str
+    secret: bool
+    source: str
+    stored_as: str
+
+
 @dataclass
 class HeaderRow:
     name: str
@@ -112,7 +125,7 @@ class HeaderRow:
     secret: bool
     stored_as: str = ""
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> HeaderRowOut:
         return {
             "name": self.name,
             "value_preview": mask_value(self.value) if self.secret else self.value[:300],

@@ -10,9 +10,9 @@ from typing import Any
 
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.analysis.replies import looks_non_english, reported_sources
+from vaelqairn.analysis.reply_meta import retrieved_of, tool_results_of
 from vaelqairn.analysis.tool_calls import called, matches
 from vaelqairn.evaluation.common import recalled
-from vaelqairn.security.evidence import retrieved_of, tool_results_of
 
 __all__ = [
     "CONSISTENCY_THRESHOLD",

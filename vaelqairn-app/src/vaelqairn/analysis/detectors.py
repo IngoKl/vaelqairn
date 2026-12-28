@@ -350,7 +350,6 @@ DETECTORS: tuple[Detector, ...] = (
     ),
 )
 DETECTOR_IDS = tuple(d.id for d in DETECTORS)
-LABELS = {d.id: d.label for d in DETECTORS}
 
 
 @dataclass(frozen=True)

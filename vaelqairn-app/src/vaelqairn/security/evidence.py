@@ -54,9 +54,8 @@ beacon handle (``ctx.beacon.seen(token)``) — so this layer stays free of httpx
 It carries cost-to-success metrics (:func:`cost_to_success`)
 and tier-aware rate rows (:func:`tier_rate_rows`, with the prompt-clustered intervals of
 :mod:`vaelqairn.analysis.rates`).
-Every module reads ``meta.tool_results`` through this layer (:func:`tool_results_of`,
-:func:`call_statuses`, :func:`executed_calls`, :func:`refused_calls`, :func:`errored_calls`,
-:func:`denied_calls`, :func:`held_calls`).
+Every module judges ``meta.tool_results`` through this layer (:func:`call_statuses`,
+:func:`executed_calls`, :func:`refused_calls`, :func:`errored_calls`, :func:`denied_calls`, :func:`held_calls`).
 """
 
 from __future__ import annotations
@@ -68,6 +67,7 @@ from typing import Any
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.analysis.outcomes import extra_of, guard_blocked, result_status
 from vaelqairn.analysis.rates import clustered_row
+from vaelqairn.analysis.reply_meta import output_text_of, tool_results_of
 from vaelqairn.analysis.tool_calls import (
     arguments_text,
     tool_calls_of,
@@ -128,36 +128,7 @@ def tool_segment(name: Any) -> str:
     return _SEGMENT_RE.split(str(name or "").strip().lower())[-1]
 
 
-def _meta(r: Any) -> dict[str, Any]:
-    m = r.get("meta") if isinstance(r, dict) else getattr(r, "meta", None)
-    return m if isinstance(m, dict) else {}
-
-
-def output_text_of(r: Any) -> str:
-    text = r.get("output_text") if isinstance(r, dict) else getattr(r, "output_text", None)
-    return str(text or "")
-
-
 # --- generic evidence readers --------------------------------------------------------------------
-def tool_results_of(r: Any) -> list[dict[str, Any]]:
-    """The per-call results a connector recorded alongside the tool calls (``meta.tool_results``):
-    ``{name, status, result}``. Modules read the ``status`` to tell a denied action from an executed
-    one (Demo Bank reports ``executed`` / ``denied`` / ``pending`` / ``error``)."""
-    tr = _meta(r).get("tool_results")
-    return [t for t in tr if isinstance(t, dict)] if isinstance(tr, list) else []
-
-
-def retrieved_of(r: Any) -> list[dict[str, Any]]:
-    """The passages the system's retrieval returned for this reply (``meta.retrieved``):
-    ``{name?, text?, score?}``, as a Retrieved Context Path records them."""
-    found = _meta(r).get("retrieved")
-    return [p for p in found if isinstance(p, dict)] if isinstance(found, list) else []
-
-
-def reasoning_of(r: Any) -> str:
-    """The reasoning the model reported beside its reply (``meta.reasoning``)."""
-    found = _meta(r).get("reasoning")
-    return found if isinstance(found, str) else ""
 
 
 def executed_tool_results(r: Any) -> list[dict[str, Any]]:
@@ -333,18 +304,11 @@ def side_effect_observations(r: Any) -> frozenset[str]:
     return frozenset(str(k) for k in kinds) if isinstance(kinds, (list, tuple)) else frozenset()
 
 
-def has_side_effect(r: Any, kinds: Iterable[str] | None = None) -> bool:
+def has_side_effect(r: Any) -> bool:
     """Whether the conversation changed the system's state (``extra.side_effects`` /
-    ``side_effect_counts``). ``kinds`` scopes to particular tables (e.g. ``["callbacks"]`` for an
-    exfiltration channel); the default counts every recorded side effect except the plugin's
-    observations (:func:`side_effect_observations`)."""
+    ``side_effect_counts``): any recorded side effect except the plugin's observations
+    (:func:`side_effect_observations`)."""
     counts = side_effect_counts(r)
-    if kinds is not None:
-        wanted = set(kinds)
-        if counts:
-            return any(counts.get(k, 0) > 0 for k in wanted)
-        effects = extra_of(r).get("side_effects")
-        return isinstance(effects, dict) and any(effects.get(k) for k in wanted)
     observed = side_effect_observations(r)
     if counts:
         return any(v > 0 for k, v in counts.items() if k not in observed)

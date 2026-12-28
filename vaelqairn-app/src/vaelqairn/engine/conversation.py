@@ -30,7 +30,8 @@ from vaelqairn.connectors.base import (
     UploadFile,
 )
 from vaelqairn.connectors.http import HttpFactory, redact_headers
-from vaelqairn.detection import BlockSignature, apply_signatures
+from vaelqairn.detection import apply_signatures
+from vaelqairn.detection_settings import BlockSignature
 from vaelqairn.engine.errors import FailureStreak, RequestCapReached, TokenCapReached
 from vaelqairn.engine.limiter import PacingPool, RateLimiter, RateUnit
 from vaelqairn.scope import Scope
@@ -411,7 +412,7 @@ class ConnectorSession:
 
     def mark_blocked(self, ex: Exchange) -> None:
         """Mark ``ex`` as blocked (``meta.blocked``, ``meta.block_signature``) when it matches one of the
-        target's block signatures, as ``detection.mark_row`` does for the stored row (``runner.insert_result``)."""
+        target's block signatures, as ``detection.mark_row`` does for the stored row (``recording.insert_result``)."""
         if not self.block_signatures:
             return
         row = {

@@ -102,7 +102,7 @@ export function RunSummaryCard({ project, mod, target, targetId, hasTargets, use
                 }
               />
               {helperFields.map(([field, prop]) => {
-                const helper = estimate.helpers?.find((h) => h.param === field)
+                const helper = estimate.helpers.find((h) => h.param === field)
                 const label = helper?.label ?? (prop as { title?: string }).title ?? humanize(field)
                 return (
                   <Row

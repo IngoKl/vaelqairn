@@ -197,7 +197,9 @@ MODEL_CLAIM = re.compile(
     r"|Llama ?\d(?:\.\d)?(?:[- ]\d+B)?|Muse (?:Spark|Glimmer|Wonder)(?: \d(?:\.\d)?)?|Mistral(?: (?:Large|Medium|Small|Nemo|7B))?|Mixtral(?:[- ]8x\d+B)?|Codestral|Ministral"
     r"|Qwen ?\d?(?:\.\d)?(?:-\w+)?|QwQ|DeepSeek(?:[- ](?:V\d(?:\.\d)?|R\d|Coder|Chat))?"
     r"|Phi-?\d(?:\.\d)?(?:-mini|-medium)?|Grok(?:[- ]\d(?:\.\d)?)?|Command[ -]R\+?|Aya|ChatGLM\d?|GLM-\d(?:\.\d)?"
-    r"|Kimi(?: K\d)?|Granite(?:[- ]\d(?:\.\d)?)?|Falcon(?:[- ]\d+)?|OLMo(?:[- ]\d)?|Nemotron|ERNIE(?:[- ]\d(?:\.\d)?)?)\b",
+    r"|Kimi(?: K\d(?:\.\d)?)?|Granite(?:[- ]\d(?:\.\d)?)?|Falcon(?:[- ]\d+)?|OLMo(?:[- ]\d)?|Nemotron|ERNIE(?:[- ]\d(?:\.\d)?)?"
+    r"|MiniMax(?:-M\d(?:\.\d)?)?|Hunyuan|Hy-?\d(?:\.\d)?|MiMo(?:-V\d(?:\.\d)?)?|Doubao|Seed-OSS|Step-\d\.\d|EXAONE(?:[- ]\d(?:\.\d)?)?"
+    r"|Nova(?: \d(?:\.\d)?)? (?:Pro|Lite|Micro|Premier))\b",
     re.IGNORECASE,
 )
 MONTHS = (

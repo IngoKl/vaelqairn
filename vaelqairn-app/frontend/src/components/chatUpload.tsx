@@ -9,10 +9,10 @@ import { useChatCapabilities, useMeta } from '../api/hooks'
 import type { Result } from '../api/types'
 import { fmtBytes, uploadDetails, uploadOf } from '../lib/chatUpload'
 import { cn, errorMessage, fmtMs, humanize } from '../lib/utils'
-import { Bubble } from '../modules/conversation'
 import { CanaryLeakBadge } from './canaries'
 import { DocumentGeneratorDialog } from './documentGenerator'
 import { OutcomeBadge } from './status'
+import { Message } from './transcript'
 import { Button, useFeedback } from './ui'
 
 /**
@@ -133,7 +133,7 @@ export function UploadExchange({ result: m, onMention, onBookmark, onFinding }: 
           </span>
         </div>
       </div>
-      <Bubble
+      <Message
         role="assistant"
         error={m.outcome !== 'ok'}
         footer={
@@ -188,7 +188,7 @@ export function UploadExchange({ result: m, onMention, onBookmark, onFinding }: 
         ) : (
           `${m.error_code ? m.error_code + ': ' : ''}${m.error ?? m.outcome}`
         )}
-      </Bubble>
+      </Message>
     </div>
   )
 }

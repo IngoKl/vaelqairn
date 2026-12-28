@@ -53,10 +53,10 @@ export function ProjectLayout() {
   // A failed background refetch (e.g. the server restarting while runs are polled) keeps the loaded project.
   if (!project) return <MissingItem what="Project" error={error} backTo="/" backLabel="All Projects" />
   return (
-    <ProjectCtx.Provider value={project}>
+    <ProjectCtx value={project}>
       {/* Keyed by project: switching projects starts every page (selection, report options) fresh. */}
       <Outlet key={project.id} />
-    </ProjectCtx.Provider>
+    </ProjectCtx>
   )
 }
 

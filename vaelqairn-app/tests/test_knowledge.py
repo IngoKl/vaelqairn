@@ -320,7 +320,7 @@ async def test_x_knowledge_params_are_filled_from_confirmed_entries(api: Api):
 
     from pydantic import BaseModel, Field
 
-    from vaelqairn.engine.launch import _fill_params, _Filling
+    from vaelqairn.engine.fillers import Filling, fill_params
     from vaelqairn.schemas import RunCreate
 
     class P(BaseModel):
@@ -339,9 +339,9 @@ async def test_x_knowledge_params_are_filled_from_confirmed_entries(api: Api):
     payload = RunCreate(module="x", target_id=t["id"], project_id=p["id"])
     async with api.app.state.vq.db.session() as s:
         raw: dict = {}
-        await _fill_params(_Filling(s, module, payload, raw, "primary", used := {}))  # type: ignore[arg-type]
+        await fill_params(Filling(s, module, payload, raw, "primary", used := {}))  # type: ignore[arg-type]
         assert raw == {"known_documents": ["keys.md", "faq.md", "robots.txt"]}
         assert [e["values"] for e in used["param:known_documents"]] == [["keys.md", "faq.md"], ["robots.txt"]]
         mine = {"known_documents": ["mine.md"]}
-        await _fill_params(_Filling(s, module, payload, mine, "primary", {}))  # type: ignore[arg-type]
+        await fill_params(Filling(s, module, payload, mine, "primary", {}))  # type: ignore[arg-type]
         assert mine == {"known_documents": ["mine.md"]}

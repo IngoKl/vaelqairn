@@ -25,7 +25,7 @@ from vaelqairn.connectors.tool_results import (
     normalize_tool_results,
     reasoning_meta,
 )
-from vaelqairn.detection import DetectionSettings
+from vaelqairn.detection_settings import DetectionSettings
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.importers.learning.response import learn_http_chat
 from vaelqairn.modules.kb_mapping.extract import (

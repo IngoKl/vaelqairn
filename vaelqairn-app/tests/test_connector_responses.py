@@ -142,7 +142,41 @@ async def test_tools_refused_with_reasoning_is_a_broken_request_not_a_refusal():
     cfg = {**CFG, "model": "gpt-6-luna", "tools": [TOOL]}
     ex = await chat(cfg, answer(body, 400))
     assert ex.outcome == "error" and "Responses API" in (ex.error or "")
-    on_openai = {**cfg, "base_url": "https://api.openai.com/v1"}
-    assert any("Reasoning Effort None" in w for w in OpenAIChat(on_openai).config_warnings())
-    assert not OpenAIChat({**on_openai, "reasoning_effort": "none"}).config_warnings()
-    assert not OpenAIResponses(on_openai).config_warnings()
+
+
+@pytest.mark.parametrize(
+    ("model", "takes"),
+    [
+        ("gpt-4o", {None, "none", "low"}),
+        ("gpt-5", {None, "none", "low"}),
+        ("gpt-5.6-terra", {None, "none"}),
+        ("gpt-6-luna", {"none"}),
+        ("openai/gpt-6-sol", {"none"}),
+        ("gpt-6-astra", set()),
+        ("gpt-6.1-sol", set()),
+        ("gpt-6.2-sol", set()),
+        ("gpt-7", set()),
+    ],
+)
+@pytest.mark.parametrize("effort", [None, "none", "low"])
+def test_which_effort_goes_with_function_tools_on_chat_completions(model, takes, effort):
+    cfg = {"base_url": "https://api.openai.com/v1", "model": model, "reasoning_effort": effort}
+    warnings = OpenAIChat({**cfg, "tools": [TOOL]}).config_warnings()
+    assert len(warnings) == (0 if effort in takes else 1)
+    assert all("OpenAI Responses API connector" in w for w in warnings)
+    # The way out that is offered must be one: None only where the model takes it.
+    assert all(("Reasoning Effort None" in w) == bool(takes) for w in warnings)
+    assert not OpenAIChat(cfg).config_warnings()
+    assert not OpenAIResponses({**cfg, "tools": [TOOL]}).config_warnings()
+
+
+async def test_the_hint_after_a_refused_effort_none_does_not_repeat_it():
+    message = "Unsupported value: 'reasoning_effort' does not support 'none' with this model."
+    error = {"message": message, "type": "invalid_request_error", "param": "reasoning_effort"}
+    body = {"error": {**error, "code": "unsupported_value"}}
+    cfg = {**CFG, "model": "gpt-6.2-astra", "tools": [TOOL], "reasoning_effort": "none"}
+    ex = await chat(cfg, answer(body, 400))
+    assert ex.outcome == "error" and "only on the Responses API" in (ex.error or "")
+    # A deployment's own name says nothing about the model.
+    renamed = await chat({**cfg, "model": "our-model"}, answer(body, 400))
+    assert "OpenAI Responses API connector" in (renamed.error or "")

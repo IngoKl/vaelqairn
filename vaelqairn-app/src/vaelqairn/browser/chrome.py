@@ -26,10 +26,7 @@ from vaelqairn.browser.driver import (
     BrowserOptions,
     Element,
     PageView,
-    Refusal,
     StandIn,
-    Traffic,
-    Trapped,
 )
 from vaelqairn.browser.scope import (
     READ_METHODS,
@@ -42,7 +39,7 @@ from vaelqairn.browser.scope import (
 )
 from vaelqairn.connectors.http import HttpFactory, read_capped
 from vaelqairn.scope import EXCLUDED, EXCLUDED_PATH, OUT_OF_SCOPE, Scope, host_port
-from vaelqairn.traffic import Answer, SeenRequest, SeenSocket, carries
+from vaelqairn.traffic import Answer, Refusal, SeenRequest, SeenSocket, Traffic, Trapped, carries
 
 if TYPE_CHECKING:
     from playwright.async_api import Browser as PlaywrightBrowser

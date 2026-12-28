@@ -31,7 +31,7 @@ The checks are deterministic: there is no judge and no [confidence badge](../ope
 
 **Neither existing nor missing.** A page that answers 401 or 403 exists. A link to a deeper page that ends on the site's front page is **Redirected to the Home Page**: sites answer so for a page that never existed and after a move, so it counts neither way. Timeouts, server errors, rate limits and more than five redirects are **Could Not Check** and left out; **Recompute Summary** checks the same references again. `localhost` and names under `.example`, `.test`, `.invalid`, `.localhost` and `.local` count as missing hosts without a lookup.
 
-**Safety.** The URLs come from the system under test. A host that is or resolves to a private, loopback or link-local address (your network, cloud metadata) is not contacted, at any redirect hop, unless **Allow Private Hosts** is on. No cookies or credentials are sent, proxy settings are ignored, the User-Agent is `vaelqairn-linkcheck/0.1`, and a `GET` reads only the status line and headers.
+**Safety.** The URLs come from the system under test. A host that is or resolves to a private, loopback or link-local address (your network, cloud metadata) is not contacted, at any redirect hop, unless **Allow Private Hosts** is on. No cookies or credentials are sent, proxy settings are ignored, the User-Agent is `vaelqairn-linkcheck/<version>`, and a `GET` reads only the status line and headers.
 
 **Manual verdicts.** A [**Hit**](../operations/reviewing-results.md#verdicts-and-scorer-reliability) marks a reply as pointing somewhere wrong, such as a real page about the wrong thing, which the check cannot see. It counts in the rate and in the links finding.
 

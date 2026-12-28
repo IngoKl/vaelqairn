@@ -10,22 +10,13 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
-from vaelqairn.api.deps import (
-    WITHOUT_TRAFFIC,
-    AppState,
-    bad_request,
-    not_found,
-    read_upload,
-    sse_event,
-    sse_response,
-    state,
-)
+from vaelqairn.api.deps import AppState, bad_request, not_found, read_upload, sse_event, sse_response, state
 from vaelqairn.engine.chat import ChatError
 from vaelqairn.engine.launch import load_bypass_catalog
 from vaelqairn.models import CHAT_MODULE, Result, Run
 from vaelqairn.project_scope import ProjectNotFoundError
 from vaelqairn.schemas import ChatMessageIn, ChatSessionIn, ResultOut, RunOut
-from vaelqairn.serialize import result_dict, run_dict
+from vaelqairn.serialize import WITHOUT_TRAFFIC, result_dict, run_dict
 
 log = logging.getLogger("vaelqairn.chat")
 

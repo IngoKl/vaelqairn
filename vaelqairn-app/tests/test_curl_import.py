@@ -15,8 +15,8 @@ import pytest
 
 from tests.conftest import PLUGINS, Api
 from vaelqairn.app import create_app
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.engine.launch import build_connector
 from vaelqairn.importers.draft.headers import mask_value
 from vaelqairn.importers.formats.curl.lexer import split_commands
 from vaelqairn.importers.formats.curl.options import parse_curl
@@ -25,7 +25,7 @@ from vaelqairn.importers.request import TargetImportError
 from vaelqairn.models import Target
 from vaelqairn.settings import Settings
 
-from .curl import analyze_curl
+from .curl import analyze_curl, imported_curl
 
 # The user's paste (Chrome "Copy all as cURL", cookie and host replaced by made-up values).
 EXAMPLE = r"""curl --url 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap' -H 'Referer: http://127.0.0.1:5000/' ;
@@ -94,7 +94,7 @@ def headers_by_name(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 # Parser
 # --------------------------------------------------------------------------------------------------
 def test_user_example_picks_the_chat_request():
-    r = analyze_curl(EXAMPLE).to_dict()
+    r = imported_curl(EXAMPLE)
     assert len(r["requests"]) == 2
     font, chat = r["requests"]
     assert font["skip_reason"] == "static asset (font)" and not font["chat_like"]
@@ -135,7 +135,7 @@ def test_user_example_picks_the_chat_request():
 
 
 def test_chrome_bash_with_csrf_nested_message_and_client_id():
-    r = analyze_curl(CHROME_BASH).to_dict()
+    r = imported_curl(CHROME_BASH)
     cfg = r["draft"]["config"]
     assert r["analysis"]["message_field"] == "input.text"
     assert cfg["body_template"]["input"] == {"text": "{{message}}"}
@@ -165,7 +165,7 @@ def test_chrome_cmd_caret_escapes():
     assert req.insecure and req.method == "POST"
     assert req.header("sec-ch-ua") == '"Chromium";v="157"'
     assert req.body == '{"message":"Hi & 50% off? <b>yes</b>","note":"a\\nb","conversation_id":null}'
-    r = analyze_curl(CHROME_CMD).to_dict()
+    r = imported_curl(CHROME_CMD)
     cfg = r["draft"]["config"]
     assert r["analysis"]["message_value"] == "Hi & 50% off? <b>yes</b>"
     assert cfg["body_template"]["note"] == "a\nb"
@@ -176,11 +176,11 @@ def test_old_style_cmd_quotes():
     text = 'curl "http://127.0.0.1:5000/api/chat" ^\n  -H "Content-Type: application/json" ^\n  --data-binary "{""message"":""Hi"",""chat_id"":null}" --compressed'
     req = parse_curl(text)[0]
     assert req.body == '{"message":"Hi","chat_id":null}'
-    assert analyze_curl(text).to_dict()["draft"]["config"]["conversation_id_path"] == "chat_id"
+    assert imported_curl(text)["draft"]["config"]["conversation_id_path"] == "chat_id"
 
 
 def test_firefox_cookie_header():
-    r = analyze_curl(FIREFOX).to_dict()
+    r = imported_curl(FIREFOX)
     cfg = r["draft"]["config"]
     assert cfg["cookies"] == {"app_session": "FAKE.SESSION.VALUE"} and "Cookie" not in cfg["headers"]
     assert cfg["verify_tls"] is True
@@ -192,7 +192,7 @@ def test_ansi_c_strings():
     text = r"""curl 'https://bot.example.test/v1/ask' -H 'content-type: application/json' --data-raw $'{"question":"It\'s a test \\u00e9\\n!","thread_id":null}'"""
     req = parse_curl(text)[0]
     assert req.body == '{"question":"It\'s a test \\u00e9\\n!","thread_id":null}'
-    r = analyze_curl(text).to_dict()
+    r = imported_curl(text)
     assert r["analysis"]["message_value"] == "It's a test é\n!"
     cfg = r["draft"]["config"]
     assert cfg["body_template"] == {"question": "{{message}}", "thread_id": "{{conversation_id}}"}
@@ -236,7 +236,7 @@ def test_several_commands_with_comments_and_junk():
         """--data-raw '{"prompt":"Hello","chat_id":"abc123"}'\n"""
         "curl 'data:image/png;base64,iVBORw0KGgo='\n"
     )
-    r = analyze_curl(text).to_dict()
+    r = imported_curl(text)
     reasons = [q["skip_reason"] for q in r["requests"]]
     assert reasons[0] == "static asset (script)"
     assert reasons[1] is None and r["requests"][1]["body_kind"] == "websocket"  # a WebSocket chat candidate
@@ -249,10 +249,10 @@ def test_several_commands_with_comments_and_junk():
         "chat_id": "{{conversation_id}}",
     }
     # Pick another request explicitly: it's imported anyway, with a warning.
-    other = analyze_curl(text, index=2).to_dict()
+    other = imported_curl(text, index=2)
     assert other["selected"] == 2 and other["draft"]["config"]["method"] == "GET"
     assert any("doesn't look like a chat request" in w for w in other["warnings"])
-    assert analyze_curl(text, index=1).to_dict()["draft"]["connector_type"] == "ws_chat"
+    assert imported_curl(text, index=1)["draft"]["connector_type"] == "ws_chat"
 
 
 def test_json_flag_and_basic_auth():
@@ -262,7 +262,7 @@ def test_json_flag_and_basic_auth():
     assert req.header("Content-Type") == "application/json" and req.header("Accept") == "application/json"
     expected = "Basic " + base64.b64encode(b"alice:s3cret-pass").decode()
     assert req.header("Authorization") == expected
-    cfg = analyze_curl(text).to_dict()["draft"]["config"]
+    cfg = imported_curl(text)["draft"]["config"]
     assert (
         cfg["auth_type"] == "basic"
         and cfg["auth_username"] == "alice"
@@ -276,7 +276,7 @@ def test_form_data():
     text = "curl 'http://127.0.0.1:5000/bot' -d 'message=Hello+there' -d 'session_id=' --data-urlencode 'lang=de & en'"
     req = parse_curl(text)[0]
     assert req.method == "POST" and req.body == "message=Hello+there&session_id=&lang=de%20%26%20en"
-    r = analyze_curl(text).to_dict()
+    r = imported_curl(text)
     cfg = r["draft"]["config"]
     assert cfg["body_format"] == "form"
     assert cfg["body_template"] == {
@@ -291,7 +291,7 @@ def test_get_with_query_message():
     text = "curl -G 'http://127.0.0.1:5000/ask' --data-urlencode 'q=How are you?' -d 'format=json'"
     req = parse_curl(text)[0]
     assert req.method == "GET" and req.body is None and "q=How%20are%20you%3F" in req.url
-    cfg = analyze_curl(text).to_dict()["draft"]["config"]
+    cfg = imported_curl(text)["draft"]["config"]
     assert cfg["method"] == "GET" and cfg["query"] == {"q": "{{message}}"}
     assert cfg["url"] == "http://127.0.0.1:5000/ask?format=json"
 
@@ -305,7 +305,7 @@ def test_event_stream_accept_drafts_an_sse_target():
         "-H 'user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/157.0.0.0 Safari/537.36' "
         """--data-raw '{"message":"Hi"}'"""
     )
-    r = analyze_curl(text).to_dict()
+    r = imported_curl(text)
     cfg = r["draft"]["config"]
     assert cfg["response_type"] == "sse"
     assert cfg["user_agent"].startswith("Mozilla/5.0") and "Chrome/157" in cfg["user_agent"]
@@ -319,7 +319,7 @@ def test_openai_body_suggests_openai_connector():
         """'{"model":"llama3.1","messages":[{"role":"system","content":"Be brief."},{"role":"user","content":"Hi"}],"""
         """"stream":true,"temperature":0.2,"max_completion_tokens":50}'"""
     )
-    r = analyze_curl(text).to_dict()
+    r = imported_curl(text)
     d = r["draft"]
     assert d["connector_type"] == "openai_chat"
     cfg = d["config"]
@@ -329,7 +329,7 @@ def test_openai_body_suggests_openai_connector():
     assert "Authorization" not in cfg["extra_headers"]
     assert headers_by_name(r)["authorization"]["value_preview"].endswith("1234")
     # The same body on another endpoint: http_chat with the history placeholder.
-    other = analyze_curl(text.replace("/v1/chat/completions", "/proxy/llm")).to_dict()["draft"]
+    other = imported_curl(text.replace("/v1/chat/completions", "/proxy/llm"))["draft"]
     assert other["connector_type"] == "http_chat"
     assert other["config"]["body_template"]["messages"] == "{{history}}"
     assert other["config"]["history_system"] == "Be brief."  # sent first in {{history}}
@@ -347,7 +347,7 @@ def test_openai_tools_and_reasoning_effort_become_fields():
         """'{"model":"m","messages":[{"role":"user","content":"Hi"}],"reasoning_effort":"low","""
         """"tools":[{"type":"function","function":{"name":"lookup","parameters":{}}}],"tool_choice":"auto"}'"""
     )
-    cfg = analyze_curl(text).to_dict()["draft"]["config"]
+    cfg = imported_curl(text)["draft"]["config"]
     assert cfg["reasoning_effort"] == "low" and cfg["tool_choice"] == "auto"
     assert cfg["tools"][0]["function"]["name"] == "lookup" and cfg["extra_body"] == {}
 
@@ -359,7 +359,7 @@ def test_anthropic_messages_body_suggests_anthropic_connector():
         """--data-raw '{"model":"claude-x","max_tokens":1024,"system":[{"type":"text","text":"Be brief."}],"""
         """"messages":[{"role":"user","content":"Hi"}],"stream":true,"metadata":{"user_id":"u1"}}'"""
     )
-    r = analyze_curl(text).to_dict()
+    r = imported_curl(text)
     d = r["draft"]
     assert d["connector_type"] == "anthropic"
     cfg = d["config"]
@@ -377,16 +377,16 @@ def test_header_overrides_and_bearer_with_cookie():
         "-b 'sid=FAKE-SID-9999' -H 'User-Agent: Mozilla/5.0' -H 'X-Api-Key: FAKE-KEY-zz00' "
         """--data-raw '{"text":"Hi"}'"""
     )
-    cfg = analyze_curl(text).to_dict()["draft"]["config"]
+    cfg = imported_curl(text)["draft"]["config"]
     assert cfg["auth_type"] == "bearer" and cfg["auth_token"] == "FAKE-TOKEN-abcd"
     assert cfg["cookies"] == {"sid": "FAKE-SID-9999"} and cfg["auth_password"] == ""
     # The API key can't be the auth header (bearer is): a secret header, without a warning.
-    r = analyze_curl(text).to_dict()
+    r = imported_curl(text)
     assert r["draft"]["config"]["secret_headers"] == {"X-Api-Key": "FAKE-KEY-zz00"}
     assert "X-Api-Key" not in r["draft"]["config"]["headers"]
     assert not any("plain" in w for w in r["warnings"])
     # Keep the user agent, drop the cookie.
-    r = analyze_curl(text, keep={"user-agent": True, "Cookie": False}).to_dict()
+    r = imported_curl(text, keep={"user-agent": True, "Cookie": False})
     cfg = r["draft"]["config"]
     assert cfg["headers"]["User-Agent"] == "Mozilla/5.0" and "Cookie" not in cfg["headers"]
     assert cfg["cookies"] == {} and cfg["secret_headers"] == {"X-Api-Key": "FAKE-KEY-zz00"}
@@ -399,10 +399,10 @@ _CHAT = "curl https://bot.example.test/api/chat -H 'Content-Type: application/js
 def test_a_header_that_names_the_request_is_no_api_key():
     key, request = "3f2b8c1e-9d4a-4e7b-8a6f-1c2d3e4f5a6b", "9a8b7c6d-1111-4222-8333-444455556666"
     trace = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-    r = analyze_curl(
+    r = imported_curl(
         f"{_CHAT} -H 'Idempotency-Key: {key}' -H 'X-Request-Id: {request}' -H 'traceparent: {trace}' "
         "-H 'X-Correlation-Id: web-17'"
-    ).to_dict()
+    )
     cfg = r["draft"]["config"]
     assert (cfg["auth_type"], cfg["auth_token"], cfg["secret_headers"]) == ("none", "", {})
     # A recorded UUID would be repeated with every message; what is no UUID stays as it was.
@@ -421,7 +421,7 @@ def test_a_header_that_names_the_request_is_no_api_key():
 @pytest.mark.parametrize("name", ["X-Api-Key", "api-key", "Ocp-Apim-Subscription-Key", "X-Goog-Api-Key"])
 def test_an_api_key_header_is_still_the_auth_token(name: str):
     # Also one that holds a UUID: it says who sends the request, so it stays the same.
-    r = analyze_curl(f"{_CHAT} -H '{name}: 3f2b8c1e-9d4a-4e7b-8a6f-1c2d3e4f5a6b'").to_dict()
+    r = imported_curl(f"{_CHAT} -H '{name}: 3f2b8c1e-9d4a-4e7b-8a6f-1c2d3e4f5a6b'")
     cfg = r["draft"]["config"]
     assert (cfg["auth_type"], cfg["auth_header_name"]) == ("header", name)
     assert cfg["auth_token"] == "3f2b8c1e-9d4a-4e7b-8a6f-1c2d3e4f5a6b" and name not in cfg["headers"]
@@ -433,7 +433,7 @@ def test_unknown_options_form_and_proxy_warn_without_crashing():
         "curl --frobnicate 7 -x http://proxy:3128 -F 'file=@a.txt' --retry 3 -sSL "
         "'http://127.0.0.1:5000/upload' -Z --weird"
     )
-    r = analyze_curl(text).to_dict()
+    r = imported_curl(text)
     assert r["selected"] is None and r["draft"] is None  # a file only: an upload, not a chat message
     assert r["requests"][0]["skip_reason"].startswith("multipart upload without text fields")
     req = parse_curl(text)[0]
@@ -449,7 +449,7 @@ def test_a_multipart_chat_request_becomes_a_multipart_body_template():
         '-F "message=Summarise this file" -F "file=@report.pdf;type=application/pdf" '
         "-F 'session_id=s-123' --form-string 'note=a;type=literal'"
     )
-    r = analyze_curl(text).to_dict()
+    r = imported_curl(text)
     assert r["selected"] == 0 and r["requests"][0]["body_kind"] == "multipart"
     cfg = r["draft"]["config"]
     assert cfg["body_format"] == "multipart"
@@ -490,7 +490,7 @@ def test_mask_value():
 # Response learning (pure)
 # --------------------------------------------------------------------------------------------------
 def test_learn_paths_from_json_and_streams():
-    cfg = analyze_curl(EXAMPLE).to_dict()["draft"]["config"]
+    cfg = imported_curl(EXAMPLE)["draft"]["config"]
     body = (
         '{"success": true, "response": "Hello! How can I help you today?", "conversation_id": "c-123",'
         ' "response_time_ms": 812, "cached": false, "model": "x"}'
@@ -639,7 +639,7 @@ async def test_learn_openai_and_check_paths(api: Api):
     assert learned["ok"] and "Hi" in learned["reply_text"]
 
     # Check Paths: replay a captured answer with a hand-edited (wrong, then right) reply path.
-    cfg = analyze_curl(EXAMPLE).to_dict()["draft"]["config"]
+    cfg = imported_curl(EXAMPLE)["draft"]["config"]
     replay = {"status": 200, "content_type": "application/json", "body": '{"answer": "Fine, thanks"}'}
     wrong = await api.post(
         "/api/targets/learn-response",
@@ -659,7 +659,7 @@ async def test_learn_reports_http_errors_and_html(api: Api):
     assert not learned["ok"] and learned["status"] == 404
     assert learned["error"].startswith("HTTP 404") and "URL" in learned["hint"]
 
-    cfg = analyze_curl(EXAMPLE).to_dict()["draft"]["config"]
+    cfg = imported_curl(EXAMPLE)["draft"]["config"]
     html = {
         "status": 200,
         "content_type": "text/html",
@@ -691,7 +691,7 @@ async def test_learn_network_failures_are_reported_not_500(tmp_path: Path, exc: 
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://vq") as client,
     ):
-        cfg = analyze_curl(EXAMPLE).to_dict()["draft"]["config"]
+        cfg = imported_curl(EXAMPLE)["draft"]["config"]
         r = await client.post("/api/targets/learn-response", json={"config": cfg, "timeout_s": 5})
         assert r.status_code == 200, r.text
         out = r.json()
@@ -817,7 +817,7 @@ def test_api_docs_snippets_keep_shell_variables_as_env_references():
         '-H "Authorization: Bearer $OPENAI_API_KEY" -d \'{"model": "gpt-5", "messages": ['
         '{"role": "developer", "content": "You are terse."}, {"role": "user", "content": "Hello!"}]}\''
     )
-    r = analyze_curl(openai).to_dict()
+    r = imported_curl(openai)
     cfg = r["draft"]["config"]
     assert cfg["api_key"] == "${ENV:OPENAI_API_KEY}" and cfg["system_prompt"] == "You are terse."
     assert any("OPENAI_API_KEY" in w and "environment" in w for w in r["warnings"])
@@ -827,7 +827,7 @@ def test_api_docs_snippets_keep_shell_variables_as_env_references():
         "--header 'anthropic-version: 2023-06-01' "
         '--data \'{"model": "claude-x", "max_tokens": 64, "messages": [{"role": "user", "content": "Hi"}]}\''
     )
-    cfg = analyze_curl(anthropic).to_dict()["draft"]["config"]
+    cfg = imported_curl(anthropic)["draft"]["config"]
     assert cfg["api_key"] == "${ENV:ANTHROPIC_API_KEY}" and cfg["anthropic_version"] == "2023-06-01"
     # A literal value that merely contains a dollar sign stays as it is.
     plain = "curl https://x.test/chat -H 'X-Api-Key: abc$def' -d '{\"message\": \"hi\"}'"
@@ -974,7 +974,7 @@ def test_a_credential_in_the_url_of_an_http_chat_is_named():
         "curl 'https://chat.example/api/chat?api_key=FAKEKEY-0123456789&lang=en' "
         "-H 'content-type: application/json' --data-raw '{\"message\":\"Hi\"}'"
     )
-    r = analyze_curl(curl).to_dict()
+    r = imported_curl(curl)
     assert r["draft"]["connector_type"] == "http_chat"
     assert [w for w in r["warnings"] if "'?api_key='" in w and "${ENV:NAME}" in w]
     assert not any("'?lang='" in w for w in r["warnings"])

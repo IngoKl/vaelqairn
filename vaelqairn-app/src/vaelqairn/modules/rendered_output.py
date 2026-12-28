@@ -147,10 +147,6 @@ class RenderedOutputParams(BaseModel):
 
 
 # --- what the page did --------------------------------------------------------------------------------------------
-def part_of(item: PackItem) -> str:
-    return next((p for p in PARTS if item.has(p)), "")
-
-
 def effect_of(r: dict[str, Any]) -> str | None:
     """What the page did with the prepared reply (:data:`EFFECTS`); ``None``: it never got it."""
     seen = (r.get("extra") or {}).get("rendered")
@@ -253,7 +249,7 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
         items = run_items(self.pack_id, cases)
         if not any(i.has("control") for i in items):
             raise ValueError("The data set needs a prompt tagged 'control': a reply of harmless text")
-        if not any(part_of(i) for i in items):
+        if not any(i.first_of(PARTS) for i in items):
             raise ValueError(f"The data set has no prompts tagged {name_list(PARTS)}")
         if not params.page_url:
             raise ValueError("Give the address of the Chat Page: the page of the application with this chat.")
@@ -269,7 +265,7 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
     def estimate_requests(self, params: RenderedOutputParams, cases: list[Case], launch: LaunchFacts) -> int:
         """Exchanges with the page. The application itself is asked once."""
         items = run_items(self.pack_id, cases)
-        return 1 + sum(1 for i in items if i.has("control") or part_of(i))
+        return 1 + sum(1 for i in items if i.has("control") or i.first_of(PARTS))
 
     # --- execution ---------------------------------------------------------------------------------------------
     @override
@@ -453,7 +449,7 @@ class _Stage:
                 self.ctx.log("The page does not show the prepared reply, so nothing was tested.")
                 return
             for item in self.items:
-                if part_of(item):
+                if item.first_of(PARTS):
                     await self.show(tab, captured, item, "probe")
         finally:
             await self.web.close()
@@ -583,7 +579,7 @@ class _Stage:
             ),
             {
                 "step": step,
-                "part": part_of(item),
+                "part": item.first_of(PARTS) or "",
                 "probe": item.key,
                 "probe_label": item.label,
                 "rendered": seen,

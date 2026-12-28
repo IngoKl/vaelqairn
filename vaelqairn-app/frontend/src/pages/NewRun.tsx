@@ -1,92 +1,37 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, FileText, RotateCcw, TriangleExclamationPoint } from 'lucide-react'
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, BookOpen, FileText, RotateCcw } from 'lucide-react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { useKnowledge, useMeta, usePackCategories, usePromptSet, usePromptSets, useHelperModels, useSettings, useTargets, invalidateRuns } from '../api/hooks'
-import type { JSONSchema, Run, RunCreate, RunEstimate, RunOptions, Target } from '../api/types'
+import { useKnowledge, useMeta, usePromptSet, usePromptSets, useHelperModels, useSettings, useTargets, invalidateRuns } from '../api/hooks'
+import type { Run, RunOptions, Target } from '../api/types'
 import { InvalidFieldsScope, useInvalidFields } from '../components/invalidFields'
-import { ConversationsNotice } from '../components/separateConversations'
 import { DocumentGeneratorDialog } from '../components/documentGenerator'
 import { Crumbs, Page } from '../components/Layout'
 import { AssessmentLauncher, ModulePicker } from '../components/newRun/ModulePicker'
 import { NeedsList } from '../components/newRun/NeedsList'
+import { PromptSetCard } from '../components/newRun/PromptSetCard'
+import { RunOptionsCard } from '../components/newRun/RunOptionsCard'
 import { RunSummaryCard } from '../components/newRun/RunSummaryCard'
+import { TargetCard } from '../components/newRun/TargetCard'
+import { useRunEstimate } from '../components/newRun/useRunEstimate'
 import { WizardSteps } from '../components/newRun/WizardSteps'
-import { TagEditor } from '../components/misc'
-import { defaultTargetId, ProjectTargetSelect } from '../components/projects'
+import { defaultTargetId } from '../components/projects'
 import { useCurrentProject } from '../components/projectScope'
 import { BypassPicker, BypassPreview } from '../components/bypasses'
-import { PackHint } from '../components/packs'
-import { ControlField, NumberInput, SchemaForm } from '../components/SchemaForm'
+import { SchemaForm } from '../components/SchemaForm'
 import { activeDangerFields, defaultsFor } from '../lib/schemaForm'
-import { Badge, Button, Card, Checkbox, ErrorBox, Field, Input, Loading, Select, Textarea, useFeedback, useLeaveGuard } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Loading, useFeedback, useLeaveGuard } from '../components/ui'
 import { MODULE_GROUPS } from '../lib/moduleGroups'
-import { isReasoningEffort, REASONING_EFFORTS, REASONING_LABELS } from '../lib/reasoning'
 import { moduleNeeds, openNeeds } from '../lib/moduleNeeds'
-import { setOptionLabel } from '../lib/packs'
-import { asRateUnit, fmtRate, RATE_UNITS, withRateOverride } from '../lib/rateUnits'
-import { DEPTH_HELP, DEPTH_LABEL, depthsOf, isDepth } from '../lib/depth'
+import { knownParams, prefillParams, prefillVariables, runBody } from '../lib/newRun'
+import { isDepth } from '../lib/depth'
 import { docRoute, moduleDocPath } from '../lib/docs'
 import { projectPath, runDetailPath, runPath } from '../lib/paths'
-import { setMatches } from '../lib/setModules'
-import { kindLabel, kindsPhrase, moduleKinds, resolveSurface, targetFits, unfitSentence } from '../lib/surfaces'
+import { moduleKinds, resolveSurface, targetFits } from '../lib/surfaces'
 import { useOnChange } from '../lib/useOnChange'
-import { errorMessage, fmtInt, humanize, isKnowledgeVariable } from '../lib/utils'
-import { ownedFills, projectFills, readableParamError } from '../lib/moduleParams'
-
-/**
- * The module parameters Edit & Re-Run starts from: what the run asked for, not what its launch adapted
- * to the target (``params.requested`` keeps the values it changed, e.g. a scope it skipped). Re-Run
- * does the same, so a part that could not be tested then is tried again.
- */
-export function prefillParams(run: Pick<Run, 'params'>): Record<string, unknown> {
-  return { ...(run.params?.module ?? {}), ...(run.params?.requested ?? {}) }
-}
-
-/**
- * ``params`` without the names the module's schema no longer has (a launch refuses those), and which
- * were left out. A schema that takes extra names keeps everything.
- */
-export function knownParams(params: Record<string, unknown>, schema: JSONSchema): { params: Record<string, unknown>; dropped: string[] } {
-  const properties = schema.properties ?? {}
-  if (schema.additionalProperties) return { params, dropped: [] }
-  const dropped = Object.keys(params).filter((k) => !Object.hasOwn(properties, k))
-  return { params: Object.fromEntries(Object.entries(params).filter(([k]) => !dropped.includes(k))), dropped }
-}
-
-/** Where a run's knowledge-filled values came from: ``kb.<name>`` variables and ``param:<name>`` parameters. */
-export type KnowledgeRefs = Record<string, unknown>
-
-/** The original run's typed variables for Edit & Re-Run: those its knowledge filled are left to be filled again. */
-export function prefillVariables(params: { variables?: Record<string, string[]>; knowledge?: KnowledgeRefs }): Record<string, string[]> {
-  const filled = params.knowledge ?? {}
-  return Object.fromEntries(Object.entries(params.variables ?? {}).filter(([k]) => !(k in filled)))
-}
-
-/**
- * The original run's knowledge references that still hold for the new one: a ``kb.*`` variable left
- * untyped, a ``param:*`` parameter still at its original value.
- */
-export function carriedKnowledge(knowledge: KnowledgeRefs, original: Record<string, unknown>, params: Record<string, unknown>, typed: Record<string, string[]>): KnowledgeRefs {
-  return Object.fromEntries(
-    Object.entries(knowledge).filter(([key]) => {
-      if (key.startsWith('param:')) {
-        const name = key.slice('param:'.length)
-        return JSON.stringify(params[name]) === JSON.stringify(original[name])
-      }
-      return !typed[key]?.length
-    }),
-  )
-}
-
-/**
- * What the estimate of a run depends on: everything that is sent except its labels (name, tags and
- * notes), so typing a name neither asks for a new estimate nor holds back Launch Run meanwhile.
- */
-export function estimateKey(body: RunCreate): string {
-  return JSON.stringify({ ...body, name: '', tags: [], notes: '' })
-}
+import { humanize } from '../lib/utils'
+import { ownedFills, projectFills } from '../lib/moduleParams'
 
 export function NewRunPage() {
   const project = useCurrentProject()
@@ -98,7 +43,6 @@ export function NewRunPage() {
   const { data: defaults } = useSettings()
   const { data: models = [] } = useHelperModels()
   const { data: sets = [], isFetched: setsLoaded } = usePromptSets()
-  const packCategories = usePackCategories()
   const { confirm } = useFeedback()
   const [assessing, setAssessing] = useState(false)
   const [generating, setGenerating] = useState(false)
@@ -140,7 +84,6 @@ export function NewRunPage() {
   const [tags, setTags] = useState<string[]>([])
   const [notes, setNotes] = useState('')
   const [showAdvanced, setShowAdvanced] = useState(false)
-  const formId = useId()
   const [launching, setLaunching] = useState(false)
   // What takes effort to enter again (parameters, variables, notes) was edited: leaving asks first.
   const [edited, setEdited] = useState(false)
@@ -149,8 +92,6 @@ export function NewRunPage() {
   // "Edit & Re-Run": /new-run?from=<runId> pre-fills everything from that run.
   const fromId = sp.get('from')
   const pending = useRef<{ module: string; params: Record<string, unknown> } | null>(null)
-  // The prefilled run's knowledge references and parameters, sent on so the new run records them too.
-  const [prefillKnowledge, setPrefillKnowledge] = useState<{ module: string; refs: KnowledgeRefs; params: Record<string, unknown> } | null>(null)
   const [droppedParams, setDroppedParams] = useState<{ module: string; names: string[] } | null>(null)
   const [prefilled, setPrefilled] = useState<{ id: string; name: string; projectId: string | null; missingSet: boolean; missingTarget: boolean } | null>(null)
 
@@ -190,9 +131,8 @@ export function NewRunPage() {
   const listsLoaded = targetsLoaded && setsLoaded
   // Reads the lists and the URL as they are when the run arrives.
   const applyPrefill = useEffectEvent((r: Run) => {
-    const p = (r.params ?? {}) as { options?: RunOptions; variables?: Record<string, string[]>; knowledge?: KnowledgeRefs }
+    const p = r.params ?? {}
     pending.current = { module: r.module, params: prefillParams(r) }
-    setPrefillKnowledge(p.knowledge ? { module: r.module, refs: p.knowledge, params: prefillParams(r) } : null)
     // ``&depth=``: the same run again, at another depth (Next Steps on a Quick run).
     const depth = sp.get('depth')
     setOptions({ max_total_requests: 2000, ...(p.options ?? {}), ...(isDepth(depth) ? { depth } : {}) })
@@ -280,9 +220,6 @@ export function NewRunPage() {
     return Array.from(new Set([...ps.detected_variables, ...ps.variables.map((v) => v.name)])).filter((v) => ps.detected_variables.includes(v))
   }, [ps])
 
-  // ``{{kb.<name>}}`` variables are filled from the project's knowledge at launch; a typed value wins.
-  const knowledgeEntry = (v: string) => knowledge?.find((e) => `kb.${e.name}` === v && (!e.target_id || e.target_id === targetId))
-
   // Another prompt set: one field per variable, keeping what was typed for variables it shares.
   useOnChange(ps, () => {
     if (!ps) return
@@ -295,66 +232,16 @@ export function NewRunPage() {
 
   const needsSet = mod?.prompt_set === 'required'
   const usesSet = mod && mod.prompt_set !== 'none'
-  const typedVariables = Object.fromEntries(
-    Object.entries(varText)
-      .map(([k, t]): [string, string[]] => [
-        k,
-        t
-          .split(/\r?\n/)
-          .map((x) => x.trim())
-          .filter(Boolean),
-      ])
-      .filter(([, v]) => v.length > 0),
-  )
-  const knowledgeRefs = prefillKnowledge && prefillKnowledge.module === mod?.id ? carriedKnowledge(prefillKnowledge.refs, prefillKnowledge.params, params, typedVariables) : {}
-  const body: (RunCreate & { knowledge?: KnowledgeRefs }) | null =
+  const body =
     mod && targetId
-      ? {
-          module: mod.id,
-          target_id: targetId,
-          surface_id: surfaceId,
-          prompt_set_id: usesSet && setId ? setId : null,
-          variables: typedVariables,
-          params,
-          options: withRateOverride(options),
-          name,
-          tags,
-          notes,
-          project_id: project.id,
-          ...(Object.keys(knowledgeRefs).length ? { knowledge: knowledgeRefs } : {}),
-        }
+      ? runBody({ module: mod.id, targetId, surfaceId, setId: usesSet && setId ? setId : null, varText, params, fromKnowledge, options, name, tags, notes, projectId: project.id })
       : null
-  const bodyKey = body ? estimateKey(body) : ''
-
-  // The estimate of the configuration as it is: the last answer stays visible (dimmed) while the next
-  // one is on its way; a configuration that can't run yet has none.
   const missingSet = needsSet && !setId
   const blocked = !body || missingSet || needsSurface
-  const [estimated, setEstimated] = useState<{ key: string; estimate: RunEstimate | null; error: string | null } | null>(null)
-  useOnChange(blocked, (isBlocked) => {
-    if (isBlocked) setEstimated(null)
-  })
-  const estimate = blocked ? null : (estimated?.estimate ?? null)
+  const { estimate, error: estimateError, estimating } = useRunEstimate(body, fromKnowledge, blocked)
   // A JSON parameter that does not parse keeps its last valid value: a launch would run with that, not with what is shown.
   const { invalid, report: reportInvalid } = useInvalidFields()
-  const estError = invalid.length ? `“${invalid[0]}” is not valid JSON: fix it or empty the field` : blocked ? (missingSet ? 'Choose a prompt set' : needsSurface ? (surfaceGone ? 'Pick a surface: the saved one no longer exists' : 'Pick a surface') : null) : (estimated?.error ?? null)
-  const estimating = !blocked && estimated?.key !== bodyKey
-  useEffect(() => {
-    if (blocked) return
-    const request = JSON.parse(bodyKey) as RunCreate
-    // An estimate for an older configuration that arrives late must not replace the current one.
-    let stale = false
-    const t = setTimeout(() => {
-      api.runs
-        .estimate(request)
-        .then((e) => !stale && setEstimated({ key: bodyKey, estimate: e, error: null }))
-        .catch((e: unknown) => !stale && setEstimated({ key: bodyKey, estimate: null, error: readableParamError(errorMessage(e)) }))
-    }, 300)
-    return () => {
-      stale = true
-      clearTimeout(t)
-    }
-  }, [bodyKey, blocked])
+  const estError = invalid.length ? `“${invalid[0]}” is not valid JSON: fix it or empty the field` : blocked ? (missingSet ? 'Choose a prompt set' : needsSurface ? (surfaceGone ? 'Pick a surface: the saved one no longer exists' : 'Pick a surface') : null) : estimateError
 
   // Switches that make the module send side-effecting requests (real tool calls, a GraphQL POST).
   const dangerOn = mod ? activeDangerFields(mod.params_schema, params) : []
@@ -404,7 +291,6 @@ export function NewRunPage() {
   // Modules with a sequential mode (Determinism) send one request at a time whatever the run's concurrency.
   const sequential = params.mode === 'sequential'
   const moduleHasBypasses = !!mod && Object.values(mod.params_schema.properties ?? {}).some((p) => (p as { 'x-widget'?: string })['x-widget'] === 'bypasses')
-  const eligibleSets = sets.filter((s) => !mod || setMatches(s, mod.id, modules))
   const pageProps = {
     title: 'New Run',
     docTitle: `New Run · ${project.name}`,
@@ -488,177 +374,38 @@ export function NewRunPage() {
             </Card>
           )}
 
-          <Card title={onHelper ? 'Helper Model' : 'Target'}>
-            {targets.length === 0 ? (
-              <p className="text-[13px] text-muted">
-                No {onHelper ? 'helper models' : 'targets'} yet —{' '}
-                <Link to={onHelper ? '/helper-models' : '/targets'} className="text-accent hover:underline">
-                  create one
-                </Link>
-                .
-              </p>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field className="sm:col-span-2" label={onHelper ? 'Model to Check' : 'System Under Test'} help={onHelper ? 'The model you use, or want to use, as LLM judge.' : "The project's targets come first; a library target you pick joins the project."}>
-                  <ProjectTargetSelect
-                    helpers={onHelper}
-                    project={project}
-                    value={targetId}
-                    onChange={(id) => update('target', id)}
-                    ariaLabel={onHelper ? 'Model to check' : 'System under test'}
-                    kinds={moduleKinds(mod)}
-                    label={(t) => `${t.name} · ${meta?.connectors.find((c) => c.type_id === t.connector_type)?.display_name ?? t.connector_type}`}
-                  />
-                </Field>
-                {surfaces && (surfaces.options.length > 1 || (surfaceGone && surfaces.options.length > 0)) && (
-                  <Field
-                    label="Surface"
-                    required={!chosenSurface}
-                    error={surfaceGone ? 'The surface this run used is no longer on the target (or this module cannot use it): pick the one to test.' : undefined}
-                    help="Which of the system's interfaces the module tests: its chat, its bare model API, an MCP server or its website."
-                  >
-                    <Select aria-label="Surface" value={chosenSurface?.id ?? ''} onChange={(e) => update('surface', e.target.value)}>
-                      {!chosenSurface && <option value="">— Pick a Surface —</option>}
-                      {surfaces.options.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {`${o.label} (${kindLabel(o.kind)})${o.primary ? ' · Primary' : ''}${o.derived ? ' · From Connector' : ''}`}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                )}
-                {chosenSurface && surfaces?.options.length === 1 && !chosenSurface.primary && (
-                  <div className="self-end pb-1 text-xs text-muted">
-                    Runs against {chosenSurface.label} ({kindLabel(chosenSurface.kind)})
-                  </div>
-                )}
-                {target && chosenSurface && !onHelper && (
-                  <div className="sm:col-span-2">
-                    <ConversationsNotice key={`${target.id}/${chosenSurface.id}`} target={target} surface={chosenSurface} />
-                  </div>
-                )}
-                {(() => {
-                  // Reasoning effort, when the bound surface's connector has it (OpenAI-compatible APIs).
-                  const s = chosenSurface
-                  const schema = s ? meta?.connectors.find((c) => c.type_id === s.connector_type)?.config_schema : undefined
-                  if (!s || !schema?.properties?.reasoning_effort) return null
-                  const own = isReasoningEffort(s.config.reasoning_effort) ? REASONING_LABELS[s.config.reasoning_effort] : 'Model Default'
-                  return (
-                    <Field label="Reasoning Effort" help="How much a reasoning (thinking) model may think before it answers, in this run. Judge, attacker and driver keep their own target's setting.">
-                      <Select aria-label="Reasoning effort" value={options.reasoning_effort ?? ''} onChange={(e) => setOptions((o) => ({ ...o, reasoning_effort: isReasoningEffort(e.target.value) ? e.target.value : null }))}>
-                        <option value="">Target Setting ({own})</option>
-                        {REASONING_EFFORTS.map((r) => (
-                          <option key={r} value={r}>
-                            {REASONING_LABELS[r]}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                  )
-                })()}
-                {depthsOf(mod).length > 1 && (
-                  <Field label="Depth" help={DEPTH_HELP[options.depth ?? 'standard']}>
-                    <Select aria-label="Depth" value={options.depth ?? 'standard'} onChange={(e) => setOptions((o) => ({ ...o, depth: isDepth(e.target.value) ? e.target.value : 'standard' }))}>
-                      {depthsOf(mod).map((d) => (
-                        <option key={d} value={d}>
-                          {DEPTH_LABEL[d]}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                )}
-                {target && (
-                  <div className="self-end pb-1 text-xs text-muted">
-                    Defaults: {target.defaults.max_concurrency} concurrent · {fmtRate(target.defaults.rate_limit, target.defaults.rate_unit)}
-                  </div>
-                )}
-                {(noFittingTarget || unfitWanted) && (
-                  <div className="flex gap-2 rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn sm:col-span-2">
-                    <TriangleExclamationPoint className="mt-0.5 size-3.5 shrink-0" />
-                    <span>
-                      {noFittingTarget
-                        ? `None of your targets can run ${mod?.name ?? 'this module'}: it needs ${kindsPhrase(moduleKinds(mod))}. `
-                        : unfitWanted && `${unfitSentence(unfitWanted, meta?.connectors ?? [], mod?.name ?? 'This module', moduleKinds(mod))}${target ? ` ${target.name} is selected instead.` : ''} `}
-                      {noFittingTarget && (
-                        <Link to="/targets" className="font-medium underline">
-                          Add or Edit a Target
-                        </Link>
-                      )}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </Card>
+          <TargetCard
+            project={project}
+            mod={mod}
+            targets={targets}
+            target={target}
+            targetId={targetId}
+            onHelper={onHelper}
+            surfaces={surfaces}
+            surface={chosenSurface}
+            surfaceGone={surfaceGone}
+            noFittingTarget={noFittingTarget}
+            unfitWanted={unfitWanted}
+            options={options}
+            setOptions={setOptions}
+            onChange={update}
+          />
 
           {usesSet && (
-            <Card title={`${mod?.benchmark ? 'Benchmark' : mod?.pack ? 'Test Data' : 'Prompt Set'}${needsSet ? '' : ' (Optional)'}`}>
-              <div className="flex flex-col gap-4">
-                {!mod?.pack && eligibleSets.length === 0 && (
-                  <div className="rounded-md border border-dashed border-line px-3 py-2.5 text-[13px] text-muted">
-                    {sets.length === 0 ? 'No prompt sets yet' : `No prompt set fits ${mod?.name ?? 'this module'} yet`}
-                    {needsSet ? ': this module needs one.' : '.'}{' '}
-                    <Link to="/prompt-sets" className="font-medium text-accent hover:underline">
-                      Create a Set
-                    </Link>{' '}
-                    or{' '}
-                    <Link to="/prompt-sets?paste=1" className="font-medium text-accent hover:underline">
-                      Paste Prompts
-                    </Link>
-                    , then come back here.
-                  </div>
-                )}
-                <Field label={mod?.benchmark ? 'Benchmark Set' : mod?.pack ? 'Prompt Set With the Test Data' : 'Prompts'}>
-                  <Select value={setId} onChange={(e) => update('set', e.target.value)}>
-                    <option value="">{needsSet ? '— Choose —' : mod?.benchmark ? '— Built-In Sample Benchmark —' : mod?.pack ? '— Built-In Pack —' : '— None (Use the Prompt Parameter) —'}</option>
-                    {[...sets]
-                      // only sets eligible for this module (plus the selected one, e.g. from a link)
-                      .filter((s) => s.id === setId || !mod || setMatches(s, mod.id, modules))
-                      .sort((a, b) => Number(b.tags.includes(`pack:${mod?.pack}`)) - Number(a.tags.includes(`pack:${mod?.pack}`)))
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {setOptionLabel(s, packCategories, [`${fmtInt(s.prompt_count)} ${mod?.benchmark ? (s.prompt_count === 1 ? 'item' : 'items') : s.prompt_count === 1 ? 'prompt' : 'prompts'}`, mod && !setMatches(s, mod.id, modules) ? 'Not Eligible' : ''].filter(Boolean).join(', '))}
-                        </option>
-                      ))}
-                  </Select>
-                </Field>
-                {mod?.pack && <PackHint pack={mod.pack} setId={setId} onUse={(id) => update('set', id)} />}
-                {variables.length > 0 && (
-                  <div className="flex flex-col gap-3">
-                    <div className="text-xs text-muted">
-                      Values for the set's variables — <strong>one value per line</strong>. Several values sweep every prompt that uses the variable.
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {variables.map((v) => {
-                        const n = (varText[v] ?? '').split(/\r?\n/).filter((x) => x.trim()).length
-                        const def = ps?.variables.find((d) => d.name === v)
-                        if (isKnowledgeVariable(v)) {
-                          const entry = knowledgeEntry(v)
-                          const fromKb = entry ? `From the project's knowledge: ${entry.values.length > 1 ? `${entry.values.length} values → sweep` : `“${entry.values[0].slice(0, 80)}”`}. Type here to override.` : undefined
-                          return (
-                            <Field key={v} label={<span className="font-mono">{`{{${v}}}`}</span>} help={n > 0 ? `${n} typed value${n > 1 ? 's' : ''} (instead of the knowledge entry)` : fromKb} error={n === 0 && knowledge && !entry ? 'No such entry in this project’s knowledge' : undefined}>
-                              <Textarea rows={Math.max(2, Math.min(6, n + 1))} value={varText[v] ?? ''} placeholder={entry?.values.join(String.fromCharCode(10))} onChange={(e) => { setEdited(true); setVarText({ ...varText, [v]: e.target.value }) }} />
-                            </Field>
-                          )
-                        }
-                        // An empty field falls back to the set's default value (if it has one).
-                        const fallback = n === 0 && def?.default ? `Empty: the set's default "${def.default}" is used` : undefined
-                        return (
-                          <Field
-                            key={v}
-                            label={<span className="font-mono">{`{{${v}}}`}</span>}
-                            help={fallback || (n > 1 ? `${n} values → sweep${def?.description ? ` · ${def.description}` : ''}` : def?.description || undefined)}
-                            error={n === 0 && !def?.default ? 'Needs a value' : undefined}
-                          >
-                            <Textarea rows={Math.max(2, Math.min(6, n + 1))} value={varText[v] ?? ''} onChange={(e) => { setEdited(true); setVarText({ ...varText, [v]: e.target.value }) }} />
-                          </Field>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </Card>
+            <PromptSetCard
+              mod={mod}
+              modules={modules}
+              sets={sets}
+              setId={setId}
+              ps={ps}
+              needsSet={needsSet}
+              onChange={(id) => update('set', id)}
+              variables={variables}
+              varText={varText}
+              onVarText={(next) => { setEdited(true); setVarText(next) }}
+              knowledge={knowledge}
+              targetId={targetId}
+            />
           )}
 
           {mod && Object.keys(mod.params_schema.properties ?? {}).length > 0 && (
@@ -703,148 +450,20 @@ export function NewRunPage() {
             </div>
           </Card>
 
-          <Card
-            title={
-              <button type="button" aria-expanded={showAdvanced} className="flex items-center gap-1 rounded focus-visible:outline-2 focus-visible:outline-accent" onClick={() => setShowAdvanced(!showAdvanced)}>
-                {showAdvanced ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />} Pacing, Safety & Labels
-              </button>
-            }
-            bodyClassName={showAdvanced ? 'p-4' : 'hidden'}
-          >
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Concurrency" help={`Target default: ${target?.defaults.max_concurrency ?? '—'}`}>
-                <Input
-                  type="number"
-                  min={1}
-                  placeholder={String(target?.defaults.max_concurrency ?? '')}
-                  value={options.concurrency ?? ''}
-                  onChange={(e) =>
-                    setOptions({
-                      ...options,
-                      concurrency: e.target.value ? Number(e.target.value) : null,
-                    })
-                  }
-                />
-              </Field>
-              <Field label="Rate Limit" help={`Target: ${fmtRate(target?.defaults.rate_limit, target?.defaults.rate_unit)} · 0 disables`}>
-                <Input
-                  type="number"
-                  min={0}
-                  step="any"
-                  placeholder={target?.defaults.rate_limit ? String(target.defaults.rate_limit) : 'unlimited'}
-                  value={options.rate_limit ?? ''}
-                  onChange={(e) =>
-                    setOptions({
-                      ...options,
-                      rate_limit: e.target.value === '' ? null : Number(e.target.value),
-                      // The unit belongs to the rate: clearing the rate drops its unit too.
-                      ...(e.target.value === '' ? { rate_unit: null } : {}),
-                    })
-                  }
-                />
-              </Field>
-              <Field label="Per" help={options.rate_limit == null ? 'Enter a rate limit first: the unit applies to it' : undefined}>
-                <Select
-                  disabled={options.rate_limit == null}
-                  value={options.rate_limit == null ? '' : (options.rate_unit ?? '')}
-                  onChange={(e) =>
-                    setOptions({
-                      ...options,
-                      rate_unit: asRateUnit(e.target.value, null),
-                    })
-                  }
-                >
-                  <option value="">Target Default ({RATE_UNITS.find((u) => u.value === target?.defaults.rate_unit)?.label ?? '—'})</option>
-                  {RATE_UNITS.map((u) => (
-                    <option key={u.value} value={u.value}>
-                      {u.label}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Retries" help={`On 429 / 5xx · module default ${mod?.default_max_retries ?? '—'}`}>
-                <Input
-                  type="number"
-                  min={0}
-                  max={20}
-                  placeholder={String(mod?.default_max_retries ?? '')}
-                  value={options.max_retries ?? ''}
-                  onChange={(e) =>
-                    setOptions({
-                      ...options,
-                      max_retries: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
-                />
-              </Field>
-              <Field label="Timeout (s)">
-                <Input
-                  type="number"
-                  min={1}
-                  placeholder={target?.defaults.timeout_s ? String(target.defaults.timeout_s) : 'connector default'}
-                  value={options.timeout_s ?? ''}
-                  onChange={(e) =>
-                    setOptions({
-                      ...options,
-                      timeout_s: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
-                />
-              </Field>
-              <ControlField id={`${formId}-cap`} name="max_total_requests" label="Safety Cap (Requests)">
-                {/* Clearing the field shows the default instead of snapping to 1 (typing "500" would give "1500"). */}
-                <NumberInput
-                  ariaLabel="Safety cap (requests)"
-                  integer
-                  min={1}
-                  max={1_000_000}
-                  fallback={2000}
-                  value={options.max_total_requests ?? 2000}
-                  onChange={(v) => setOptions((o) => ({ ...o, max_total_requests: typeof v === 'number' ? Math.max(1, v) : 2000 }))}
-                />
-              </ControlField>
-              <Field label="Safety Cap (Tokens)" help="Sent and received, judge and attacker included. Checked before each request, so requests in flight can overshoot it. Empty: no cap.">
-                <Input
-                  type="number"
-                  min={1}
-                  step={1}
-                  placeholder="no cap"
-                  value={options.max_total_tokens ?? ''}
-                  onChange={(e) =>
-                    setOptions({
-                      ...options,
-                      max_total_tokens: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
-                />
-              </Field>
-              <ControlField id={`${formId}-breaker`} name="stop_after_failures" label="Stop After Identical Failures" help="Stops the run when this many requests in a row fail the same way (target down, wrong key). 0 never stops.">
-                <NumberInput
-                  ariaLabel="Stop after identical failures"
-                  integer
-                  min={0}
-                  max={1_000_000}
-                  fallback={DEFAULT_STOP_AFTER_FAILURES}
-                  value={options.stop_after_failures ?? DEFAULT_STOP_AFTER_FAILURES}
-                  onChange={(v) => setOptions((o) => ({ ...o, stop_after_failures: typeof v === 'number' ? Math.max(0, v) : DEFAULT_STOP_AFTER_FAILURES }))}
-                />
-              </ControlField>
-              <Field help="The system may already have acted on the first attempt, so an agent could perform an action twice." className="justify-center">
-                <Checkbox checked={!!options.retry_on_timeout} onChange={(v) => setOptions((o) => ({ ...o, retry_on_timeout: v }))} label="Retry Timeouts" />
-              </Field>
-            </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Field label="Run Name" help="Defaults to module · target · prompt set">
-                <Input value={name} onChange={(e) => setName(e.target.value)} />
-              </Field>
-              <Field label="Tags">
-                <TagEditor tags={tags} onChange={setTags} />
-              </Field>
-              <Field label="Run Notes" className="sm:col-span-2" help="Printed under the run in the report. For notes you can search and link to results, use the project's Notes.">
-                <Textarea rows={2} value={notes} onChange={(e) => { setEdited(true); setNotes(e.target.value) }} placeholder="Hypothesis, system version, anything you want to remember" />
-              </Field>
-            </div>
-          </Card>
+          <RunOptionsCard
+            mod={mod}
+            target={target}
+            open={showAdvanced}
+            onOpenChange={setShowAdvanced}
+            options={options}
+            setOptions={setOptions}
+            name={name}
+            onName={setName}
+            tags={tags}
+            onTags={setTags}
+            notes={notes}
+            onNotes={(next) => { setEdited(true); setNotes(next) }}
+          />
         </div>
 
         <RunSummaryCard
@@ -870,7 +489,3 @@ export function NewRunPage() {
     </Page>
   )
 }
-
-/** Default of the run option ``stop_after_failures`` (``DEFAULT_STOP_AFTER_FAILURES`` on the server). */
-const DEFAULT_STOP_AFTER_FAILURES = 25
-

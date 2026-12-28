@@ -50,7 +50,7 @@ npm --prefix frontend run build                           # writes src/vaelqairn
 * **Pydantic defaults** go in the keyword, `Field(default=4, ge=1)`, not `Field(4, ge=1)`: pyright reads only the keyword as a default.
 * **Overrides** are marked `@override` (`typing`): pyright reports a method that overrides one of a base class without it (`reportImplicitOverride`).
 
-**ESLint** (`frontend/eslint.config.js`) runs typescript-eslint's type-aware `strict` and `stylistic` rules, the React Hooks rules (including the React Compiler's checks, such as no `setState` straight inside an effect) and jsx-a11y; each rule turned off or tuned there says why. Silence one line with `// eslint-disable-next-line rule -- reason`. To adjust state when a prop changes, use `useOnChange` (`lib/useOnChange.ts`) instead of an effect. `tsc` is TypeScript 7 (`@typescript/native`); the `typescript` package is TypeScript 6, because typescript-eslint needs the JavaScript API that TypeScript 7 lacks.
+**ESLint** (`frontend/eslint.config.js`) runs typescript-eslint's type-aware `strict` and `stylistic` rules, the React Hooks rules (including the React Compiler's checks, such as no `setState` straight inside an effect) and jsx-a11y; each rule turned off or tuned there says why. Silence one line with `// eslint-disable-next-line rule -- reason`. To adjust state when a prop changes, use `useOnChange` (`lib/useOnChange.ts`) instead of an effect. `tsc` is TypeScript 7 (`@typescript/native`); the `typescript` package is TypeScript 6, because typescript-eslint needs the JavaScript API that TypeScript 7 lacks. The `overrides` entry in `package.json` lets eslint-plugin-jsx-a11y, whose declared peer range ends at ESLint 9, install beside the current ESLint; drop it once a release allows that.
 
 ## Test Layout
 
@@ -70,6 +70,7 @@ The docstring of `devtools/mock_server.py` lists every endpoint. The mock's part
 | `mock_surface.py` | The optional web surface for Site & API Discovery. |
 | `mock_site.py` | The Prompt Generator's shop and grader. |
 | `vulnerable_bot.py` | The practice bots. |
+| `practice_answers.py` | The practice bot's behavioural flaws, for the evaluation modules (hallucination, sycophancy, fairness, scope, links, context retention). |
 | `render_pages.py` | The chat pages (`/render/{mode}/`) that Rendered Output tests. |
 
 `MockConfig` (and `mock-server --help`) sets latency, chunk delay, length and rate limits, error rate, the optional web surface and the seed. Within a conversation the chat endpoints remember what they were asked to remember ("Please remember the code word X" … "What was the code word?").

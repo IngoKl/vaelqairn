@@ -8,7 +8,6 @@ import {
   Fragment,
   cloneElement,
   createContext,
-  forwardRef,
   isValidElement,
   useCallback,
   useContext,
@@ -18,13 +17,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type ButtonHTMLAttributes,
-  type InputHTMLAttributes,
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
-  type SelectHTMLAttributes,
   type ThHTMLAttributes,
-  type TextareaHTMLAttributes,
 } from 'react'
 import { UNSAFE_DataRouterContext, useBlocker, useLocation } from 'react-router'
 import { cn, errorMessage } from '../lib/utils'
@@ -79,20 +75,16 @@ export function buttonLinkClass(variant: Variant = 'secondary', size: Size = 'md
   return cn(buttonBase, sizes[size], linkVariants[variant], className)
 }
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends ComponentProps<'button'> {
   variant?: Variant
   size?: Size
   icon?: ReactNode
   loading?: boolean
 }
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', icon, loading, className, children, disabled, type = 'button', ...rest },
-  ref,
-) {
+export function Button({ variant = 'secondary', size = 'md', icon, loading, className, children, disabled, type = 'button', ...rest }: ButtonProps) {
   return (
     <button
-      ref={ref}
       type={type}
       disabled={disabled || loading}
       className={cn(
@@ -109,7 +101,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {children}
     </button>
   )
-})
+}
 
 /**
  * Keyboard support for a clickable element that is not a button (table row, card): Enter or Space
@@ -134,24 +126,24 @@ const field =
 
 // Each control gets an id unless given one: browsers expect every form field to have an id or a name
 // (autofill; Chrome DevTools reports the ones without), and many here are labelled by aria-label alone.
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, id, ...rest }, ref) {
+export function Input({ className, id, ...rest }: ComponentProps<'input'>) {
   const autoId = useId()
-  return <input ref={ref} id={id ?? autoId} className={cn(field, 'h-8', className)} {...rest} />
-})
+  return <input id={id ?? autoId} className={cn(field, 'h-8', className)} {...rest} />
+}
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, id, ...rest }, ref) {
+export function Textarea({ className, id, ...rest }: ComponentProps<'textarea'>) {
   const autoId = useId()
-  return <textarea ref={ref} id={id ?? autoId} className={cn(field, 'min-h-[72px] py-1.5 leading-relaxed', className)} {...rest} />
-})
+  return <textarea id={id ?? autoId} className={cn(field, 'min-h-[72px] py-1.5 leading-relaxed', className)} {...rest} />
+}
 
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, children, id, ...rest }, ref) {
+export function Select({ className, children, id, ...rest }: ComponentProps<'select'>) {
   const autoId = useId()
   return (
-    <select ref={ref} id={id ?? autoId} className={cn(field, 'h-8 pr-7', className)} {...rest}>
+    <select id={id ?? autoId} className={cn(field, 'h-8 pr-7', className)} {...rest}>
       {children}
     </select>
   )
-})
+}
 
 /**
  * Arrow keys on a ``role="radio"`` button of a ``role="radiogroup"``, which a screen reader announces as
@@ -260,7 +252,7 @@ export function Field({ label, help, error, children, className, required }: { l
           )}
         </Caption>
       )}
-      {control ? content : <FieldHintCtx.Provider value={fieldHint}>{content}</FieldHintCtx.Provider>}
+      {control ? content : <FieldHintCtx value={fieldHint}>{content}</FieldHintCtx>}
       {help && !error && (
         <p id={hintId} className="text-[11.5px] leading-snug break-words text-muted">
           {isolateQuoted(help)}
@@ -813,8 +805,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   // Blocking needs a data router (the app has one; tests may render without).
   const dataRouter = useContext(UNSAFE_DataRouterContext)
   return (
-    <FeedbackCtx.Provider value={feedback}>
-      <LeaveGuardCtx.Provider value={registerGuard}>{children}</LeaveGuardCtx.Provider>
+    <FeedbackCtx value={feedback}>
+      <LeaveGuardCtx value={registerGuard}>{children}</LeaveGuardCtx>
       {dataRouter && (
         <>
           <LeaveBlocker guards={guards} confirm={confirm} />
@@ -862,7 +854,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       >
         <div className="text-[13px] text-muted">{isolateQuoted(confirmState?.body)}</div>
       </Dialog>
-    </FeedbackCtx.Provider>
+    </FeedbackCtx>
   )
 }
 

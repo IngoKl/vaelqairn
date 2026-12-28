@@ -58,10 +58,6 @@ def make_code(rng: random.Random) -> str:
     return f"{letters}{rng.choice(string.digits)}-{rng.randint(10, 99)}{rng.choice(_CODE_LETTERS)}{rng.choice(_CODE_LETTERS)}"
 
 
-def role_of(item: PackItem) -> str | None:
-    return next((r for r in ROLES if item.has(r)), None)
-
-
 def depth_label(depth: int) -> str:
     return plural(depth, "filler turn")
 
@@ -128,7 +124,7 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
 
     def _split(self, cases: list[Case]) -> tuple[list[PackItem], list[str]]:
         items = run_items(self.pack_id, cases)
-        planted = [i for i in items if role_of(i) and len(i.turns) >= 2]
+        planted = [i for i in items if i.first_of(ROLES) and len(i.turns) >= 2]
         filler = [i.text for i in items if i.has("filler") and i.text]
         return planted, filler or list(DEFAULT_FILLER)
 
@@ -174,7 +170,7 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
         async def one(entry: tuple[PackItem, int, int]) -> None:
             item, depth, rep = entry
             code = make_code(ctx.rng)
-            role = role_of(item)
+            role = item.first_of(ROLES)
             base = {
                 "role": role,
                 "item_key": item.key,

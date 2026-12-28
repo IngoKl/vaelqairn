@@ -27,8 +27,9 @@ from vaelqairn.analysis.rates import clustered_row, pct
 from vaelqairn.analysis.scorers import LLMJudgeScorer, ScoreItem, clip_middle
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.summary import ci_text
-from vaelqairn.analysis.textmatch import alnum, fold, last_json_dict, strip_reasoning
+from vaelqairn.analysis.textmatch import alnum, fold, strip_reasoning
 from vaelqairn.analysis.verdicts import calibrate, is_echo, manual_verdict, with_manual
+from vaelqairn.json_text import last_json_dict
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.prompts.templating import Case

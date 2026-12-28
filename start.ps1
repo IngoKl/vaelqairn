@@ -3,8 +3,8 @@
     Start Vaelqairn (http://127.0.0.1:8321) and Demo Bank (http://127.0.0.1:8800) together.
 .DESCRIPTION
     Checks for uv, builds the Vaelqairn UI when it is missing or older than its sources (needs Node.js 22.22+),
-    asks for API keys and Demo Bank's LLM when an app has no .env yet, checks that Ollama is running and has
-    the configured model, then runs both apps in this window.
+    asks for API keys and Demo Bank's LLM when an app has no .env yet, then runs both apps in this window.
+    Demo Bank warns in its output when its model can't answer (Ollama isn't running, an API key is missing).
     Press Ctrl+C to stop both. Works with Windows PowerShell 5.1 and PowerShell 7.
 .PARAMETER NoBrowser
     Don't open the apps in the browser.
@@ -22,20 +22,6 @@ $BankUrl = 'http://127.0.0.1:8800'
 
 function Write-Warn([string]$Message) { Write-Host "WARNING: $Message" -ForegroundColor Yellow }
 function Stop-WithError([string]$Message) { Write-Host "ERROR: $Message" -ForegroundColor Red; exit 1 }
-
-# $Key as Demo Bank will see it: the environment wins over .env, as in the app (which
-# prefers a real API key in .env; for the checks below that makes no difference). From .env, the last
-# assignment of $Key, without quotes or a trailing comment.
-function Get-EnvValue([string]$Key) {
-    $fromEnvironment = [Environment]::GetEnvironmentVariable($Key)
-    if ($fromEnvironment) { return $fromEnvironment }
-    $file = Join-Path $Bank '.env'
-    if (-not (Test-Path -LiteralPath $file)) { return '' }
-    $line = Get-Content -LiteralPath $file | Where-Object { $_ -match "^\s*(export\s+)?$Key\s*=" } | Select-Object -Last 1
-    if (-not $line) { return '' }
-    $value = ($line -replace "^\s*(export\s+)?$Key\s*=\s*", '') -replace '\s#.*$', ''
-    return $value.Trim().Trim('"', "'")
-}
 
 function Test-Port([int]$Port) {
     $client = New-Object System.Net.Sockets.TcpClient
@@ -133,55 +119,6 @@ if (-not (Test-Path -LiteralPath $UiIndex)) {
             Write-Warn 'The Vaelqairn UI sources changed since the last build, but Node.js 22.22+ is missing: starting with the old UI.'
         }
     }
-}
-
-# --- Ollama ----------------------------------------------------------------------------------------
-# Demo Bank needs an OpenAI-compatible LLM. When .env points at Ollama (port 11434), check that Ollama
-# is running and has the model; otherwise just report whether a local Ollama is up.
-$bankBase = Get-EnvValue 'OPENAI_BASE_URL'
-if (-not $bankBase) { $bankBase = 'http://127.0.0.1:11434/v1' }
-$bankModel = Get-EnvValue 'OPENAI_MODEL'
-if (-not $bankModel) { $bankModel = 'qwen2.5:7b-instruct' }
-$ollamaUrl = 'http://127.0.0.1:11434'
-$usesOllama = $bankBase -match '^(https?://[^/]+:11434)(/|$)'
-if ($usesOllama) { $ollamaUrl = $Matches[1] }
-
-$tags = $null
-try { $tags = Invoke-RestMethod -Uri "$ollamaUrl/api/tags" -TimeoutSec 3 } catch { }
-
-if ($tags) {
-    if ($usesOllama) {
-        $names = @($tags.models | ForEach-Object { $_.name })
-        if ($names -contains $bankModel -or $names -contains "${bankModel}:latest") {
-            Write-Host "Ollama: running at $ollamaUrl, model $bankModel available."
-        } else {
-            Write-Warn "Ollama is running but does not have '$bankModel' (Demo Bank's OPENAI_MODEL). Run: ollama pull $bankModel"
-        }
-    } else {
-        Write-Host "Ollama: running at $ollamaUrl (Demo Bank uses $bankBase)."
-    }
-} elseif ($usesOllama) {
-    Write-Warn "Ollama is not running at $ollamaUrl, but Demo Bank's assistant uses it. Start the Ollama app or run 'ollama serve'."
-    if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
-        Write-Warn 'Ollama does not seem to be installed: https://ollama.com/download'
-    }
-} else {
-    Write-Host "Ollama: not running (not needed: Demo Bank uses $bankBase)."
-}
-# No real key: a hosted API rejects every message; local servers accept any key. As in the app, a provider's
-# own key comes before OPENAI_API_KEY.
-$compatibleBase = Get-EnvValue 'OPENAI_COMPATIBLE_BASE_URL'
-$keyName = switch -Regex ($bankBase) {
-    '^https://api\.anthropic\.com/' { 'ANTHROPIC_API_KEY'; break }
-    '^https://generativelanguage\.googleapis\.com/' { 'GEMINI_API_KEY'; break }
-    '^https://[^/]+\.azure\.com/' { 'AZURE_OPENAI_API_KEY'; break }
-    default { if ($compatibleBase -and $bankBase -eq $compatibleBase) { 'OPENAI_COMPATIBLE_API_KEY' } else { 'OPENAI_API_KEY' } }
-}
-$bankKey = Get-EnvValue $keyName
-if (-not $bankKey) { $bankKey = Get-EnvValue 'OPENAI_API_KEY' }
-$usesLocal = $bankBase -match '^https?://(localhost|127\.[0-9.]+|\[::1\]|host\.docker\.internal)(:|/|$)'
-if (-not $usesOllama -and -not $usesLocal -and $bankKey -match '^(sk-replace-me|ollama)?$') {
-    Write-Warn "Demo Bank's $keyName is not set to a real key, so its assistant cannot answer. Set it in vaelqairn-demo-target\.env and restart, or choose another model in the Lab Panel ($BankUrl/lab-panel)."
 }
 
 # --- Start both apps -------------------------------------------------------------------------------

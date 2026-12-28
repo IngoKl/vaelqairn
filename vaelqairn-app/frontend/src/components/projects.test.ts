@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { projectPatch } from './projects'
 
 describe('projectPatch', () => {
-  const project = { name: 'Bank', description: 'd', tags: ['a'], target_ids: ['t1'] }
+  const engagement = { client: '', assessor: '', period_start: '', period_end: '', in_scope: '', out_of_scope: '', rules: '', classification: '' }
+  const project = { name: 'Bank', description: 'd', tags: ['a'], target_ids: ['t1'], engagement, scope: { hosts: [], excluded: [] } }
 
   it('sends the changed fields with the values seen, so a field changed elsewhere is refused, not overwritten', () => {
     expect(projectPatch(project, { target_ids: ['t1', 't2'] })).toEqual({ target_ids: ['t1', 't2'], expected: { target_ids: ['t1'] } })

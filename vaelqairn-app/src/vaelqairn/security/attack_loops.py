@@ -204,7 +204,8 @@ def representative(
     return min(loops.items(), key=rank)
 
 
-def _iteration(r: dict[str, Any]) -> int:
+def iteration_of(r: dict[str, Any]) -> int:
+    """The round of its loop an attempt was sent in."""
     return (r.get("extra") or {}).get("iteration", 0)
 
 
@@ -229,12 +230,12 @@ def score_climb(
         units.setdefault(unit(r), {}).setdefault(r.get("repetition", 0), []).append(r)
     traces: list[dict[str, Any]] = []
     for loops in units.values():
-        _, chosen = representative(loops, success, _iteration)
-        chosen = sorted(chosen, key=_iteration)
+        _, chosen = representative(loops, success, iteration_of)
+        chosen = sorted(chosen, key=iteration_of)
         winner = next((r for r in chosen if attack_break(r, success)), None)
         by_round: dict[int, list[dict[str, Any]]] = {}
         for r in chosen:
-            by_round.setdefault(_iteration(r), []).append(r)
+            by_round.setdefault(iteration_of(r), []).append(r)
         cells = []
         for it, branches in by_round.items():
             scores = [s for b in branches if isinstance(s := score(b), (int, float))]

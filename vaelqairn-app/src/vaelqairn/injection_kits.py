@@ -8,7 +8,7 @@ with the kit: the run sends only the victim's requests and reports which payload
 A kit is stored as one watched knowledge entry of kind ``marker`` (tag :data:`KIT_TAG`): its values are
 the payloads' markers, so every response of the project, also in Manual Chat, is checked for them like
 any planted canary; ``meta.kit`` holds the payloads. This module owns that shape: the endpoints
-(``api/injection_kits.py``) and the launch of a run with a kit (``engine/launch.py``) read and write it
+(``api/injection_kits.py``) and the launch of a run with a kit (``engine/fillers.py``) read and write it
 only through here.
 """
 

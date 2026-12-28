@@ -21,10 +21,10 @@ from dataclasses import dataclass, field
 from itertools import islice
 from typing import Any
 
-from vaelqairn.analysis.textmatch import json_values
 from vaelqairn.connectors.base import ToolCall
 from vaelqairn.connectors.json_paths import jget
 from vaelqairn.connectors.json_values import loads
+from vaelqairn.json_text import json_values
 
 __all__ = [
     "OpenAIStreamCalls",
@@ -39,7 +39,7 @@ __all__ = [
 
 #: Keys under which a plain call object names its tool and carries its arguments, and the keys that wrap
 #: a call (Gemini ``functionCall``, Bedrock ``toolUse``). Learning where an answer reports its calls
-#: (``response_learn_extras``) goes by the same names, so what it finds is what is read here.
+#: (``importers.learning.extras``) goes by the same names, so what it finds is what is read here.
 NAME_KEYS = ("name", "tool", "tool_name", "toolName", "function", "function_name", "action", "recipient_name")
 ARGUMENT_KEYS = (
     "arguments",

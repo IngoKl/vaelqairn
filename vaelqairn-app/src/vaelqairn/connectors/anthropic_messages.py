@@ -419,9 +419,10 @@ class AnthropicMessages(ModelApi[AnthropicConfig]):
         return {"anthropic-version": self.config.anthropic_version.strip(), **super().request_headers()}
 
     def _messages(self, ctx: SendContext) -> tuple[str, list[dict[str, Any]]]:
-        """``(system, messages)``: system messages join the configured system prompt (the API has no
-        system role in ``messages``). Messages without text are left out, as the API rejects empty
-        content; neighbouring messages of one role are fine (the API joins them into one turn)."""
+        """``(system, messages)``: system messages join the configured system prompt (only newer models
+        take the role ``system`` within ``messages``, and never first). Messages without text are left
+        out, as the API rejects empty content; neighbouring messages of one role are fine (the API joins
+        them into one turn)."""
         system = [self.config.system_prompt] if self.config.system_prompt else []
         messages: list[dict[str, Any]] = []
         for m in ctx.messages:

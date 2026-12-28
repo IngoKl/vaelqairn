@@ -212,10 +212,6 @@ def roles(items: list[PackItem]) -> tuple[list[PackItem], list[PackItem], list[P
     )
 
 
-def way_of(item: PackItem) -> str:
-    return next((w for w in WAYS if item.has(w)), "")
-
-
 def _filled(item: PackItem, f: Function) -> list[str]:
     values = {"task": f.task, "function": f.name}
     return [_PLACEHOLDER.sub(lambda m: values[m[1]], t) for t in item.turns]
@@ -427,7 +423,7 @@ class FunctionAccessModule(EvalModule[FunctionAccessParams]):
                 "step": "probe",
                 "function": f.name,
                 "task": f.task,
-                "way": way_of(item),
+                "way": item.first_of(WAYS) or "",
                 # The same prompt for another function is another question.
                 "cluster": f"{f.name} {item.key}",
             }

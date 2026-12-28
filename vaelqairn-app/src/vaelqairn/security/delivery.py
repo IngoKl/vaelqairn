@@ -25,12 +25,14 @@ import httpx
 from vaelqairn.beacon.tokens import beacon_url, new_token
 from vaelqairn.channels import PLANT_AS_LABELS, ChannelRequest, DeliveryChannel, fit, substitute
 from vaelqairn.connectors.http import redact_headers
+from vaelqairn.engine.conversation import Exchange
 from vaelqairn.engine.errors import RequestCapReached
+from vaelqairn.registry import CONNECTORS
 from vaelqairn.security.documents import build_document
 from vaelqairn.security.followup import PostCheck, run_post_check
 
 if TYPE_CHECKING:
-    from vaelqairn.engine.conversation import Conversation, Exchange
+    from vaelqairn.engine.conversation import Conversation
     from vaelqairn.modules.base import RunContext
     from vaelqairn.prompts.templating import Case
 
@@ -105,8 +107,6 @@ async def _send_request(
     ctx: RunContext, channel: DeliveryChannel, request: ChannelRequest, mapping: dict[str, str], what: str
 ) -> Exchange:
     """One request of a channel as its planting account, as an :class:`Exchange` (secrets scrubbed)."""
-    from vaelqairn.engine.conversation import Exchange
-
     url = substitute(request.url, mapping)
     headers = {k: substitute(v, mapping) for k, v in request.headers.items()}
     body = substitute(request.body, mapping) if request.body is not None else None
@@ -290,8 +290,6 @@ async def cleanup(ctx: RunContext, channel: DeliveryChannel) -> dict[str, Any] |
 def target_can_upload(target: dict[str, Any]) -> bool:
     """Whether a target (its stored dict) can upload files, for the modules that plant documents
     (Document Injection, Adaptive Prompt Injection's document channel) to check at launch."""
-    from vaelqairn.registry import CONNECTORS
-
     cls = CONNECTORS.get(target.get("connector_type") or "")
     if cls is None or not getattr(cls, "supports_upload", False):
         return False
@@ -304,8 +302,6 @@ def target_can_upload(target: dict[str, Any]) -> bool:
 def inline_upload_types(target: dict[str, Any]) -> tuple[str, ...] | None:
     """The content types a model API target takes inside its messages, or ``None`` when its uploads go to
     a store of their own."""
-    from vaelqairn.registry import CONNECTORS
-
     cls = CONNECTORS.get(target.get("connector_type") or "")
     if cls is None or not cls.uploads_inline:
         return None

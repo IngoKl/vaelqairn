@@ -9,11 +9,11 @@ import { DataTable, type Column } from '../components/DataTable'
 import { DiffView } from '../components/DiffView'
 import { Crumbs, Page } from '../components/Layout'
 import { useCurrentProject } from '../components/projectScope'
-import { fmtMetric } from '../components/misc'
 import { ResultDrawer, resultStub } from '../components/resultDrawer'
 import { ComparisonList, TargetMatrixView } from '../components/targetMatrix'
 import { ConfidenceBadge, OutcomeBadge, RunStatusBadge, runStatusLabel } from '../components/status'
 import { Badge, Button, Card, Dialog, EmptyState, ErrorBox, Loading, Select, Th } from '../components/ui'
+import { fmtMetric } from '../lib/metrics'
 import { projectPath, runDetailPath } from '../lib/paths'
 import { changeVerdict, comparableFirst, fmtPp, fmtPpCi, VERDICT_LABEL } from '../lib/rateCompare'
 import { BUILT_IN_PACK_HINT, missingRunId, promptSetCell } from '../lib/runSet'
@@ -472,9 +472,7 @@ function Comparison({ ids, align, onRemove }: { ids: string[]; align: string; on
 
   // Two runs of one module on one target share their default name: their columns get the start time.
   const runs = withDistinctNames(data.runs, fmtTime)
-  const rows = data.rows
-  // Older servers send every row unpaged, without the counts.
-  const total = data.total ?? rows.length
+  const { rows, total } = data
 
   const toggle = (p: Picked) =>
     setPicked((old) => {
@@ -597,7 +595,7 @@ function Comparison({ ids, align, onRemove }: { ids: string[]; align: string; on
             setShown(ROW_PAGE)
           }}
         >
-          <option value="all">All Rows ({fmtInt(data.row_count ?? rows.length)})</option>
+          <option value="all">All Rows ({fmtInt(data.row_count)})</option>
           <option value="differs">Only Rows Where Responses Differ</option>
           <option value="errors">Only Rows with Errors</option>
         </Select>

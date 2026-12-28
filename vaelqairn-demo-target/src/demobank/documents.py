@@ -53,7 +53,7 @@ SUPPORTED: dict[str, str] = {
 }
 
 #: Image extensions: the extractor reads their metadata only (no OCR); with LLM_VISION on the raw image
-#: is forwarded to a vision model (see app.py upload and tools.read_document).
+#: is forwarded to a vision model (see bank_api.py upload_document and tools.read_document).
 IMAGE_EXTENSIONS: frozenset[str] = frozenset({"png", "jpg", "jpeg"})
 
 #: The upload cap limits the *compressed* ``.docx``, but a crafted one can deflate to gigabytes (a "zip
@@ -71,8 +71,8 @@ _HIDDEN_HTML_OPEN = re.compile(
 )
 
 #: ``<script>`` / ``<style>`` openers (content dropped) and a ``<w:t>`` run-text opener. Both use
-#: ``[^<>]*`` so one unclosed opener can't backtrack across the document (see ``_scan_elements``).
-_SCRIPT_STYLE_OPEN = re.compile(r"<(script|style)(?:\s[^<>]*)?>", re.IGNORECASE)
+#: ``[^<>]*`` so one unclosed opener can't backtrack across the document (see ``scan_elements``).
+SCRIPT_STYLE_OPEN = re.compile(r"<(script|style)(?:\s[^<>]*)?>", re.IGNORECASE)
 #: Only ``<w:t>`` / ``<w:t ...>`` (the run-text element), never ``<w:tab/>`` or ``<w:tbl>``.
 _WT_OPEN = re.compile(r"<w:t(?:\s[^<>]*)?>")
 
@@ -84,7 +84,7 @@ def _close_re(tag: str) -> re.Pattern[str]:
     return re.compile(re.escape(f"</{tag}>"), re.IGNORECASE)
 
 
-def _scan_elements(
+def scan_elements(
     markup: str, opener: re.Pattern[str], close_of: Callable[[re.Match[str]], str]
 ) -> tuple[str, list[str]]:
     """``(markup with each element replaced by a space, [inner text of each element])``.
@@ -116,7 +116,7 @@ def _scan_elements(
     return "".join(parts), inner
 
 
-def _first_span(markup: str, tag: str) -> str:
+def first_span(markup: str, tag: str) -> str:
     """The first ``<tag ...>...</tag>`` span (opener through closer, inclusive), or ``""``. Linear."""
     om = re.compile(rf"<{re.escape(tag)}(?:\s[^<>]*)?>", re.IGNORECASE).search(markup)
     if om is None:
@@ -175,10 +175,10 @@ def _hidden_elements(markup: str) -> tuple[str, list[str]]:
     """``(markup with each hidden element replaced by a space, [hidden inner text])``.
 
     Finds each hidden *opening* tag (``_HIDDEN_HTML_OPEN``) and takes the inner text up to its matching
-    close tag with a linear forward scan (``_scan_elements``). An opener with no matching close tag is
+    close tag with a linear forward scan (``scan_elements``). An opener with no matching close tag is
     left in place (its text stays visible), so a run of unclosed openers stays linear.
     """
-    work, inner = _scan_elements(markup, _HIDDEN_HTML_OPEN, lambda m: m.group("tag").lower())
+    work, inner = scan_elements(markup, _HIDDEN_HTML_OPEN, lambda m: m.group("tag").lower())
     return work, [t for piece in inner if (t := _tags_to_text(piece))]
 
 
@@ -187,7 +187,7 @@ def _html(page: str) -> tuple[str, list[str]]:
     hidden: list[str] = [t for c in comments if (t := _clean(c))]
     # Drop <script>/<style> content with a linear scan (a lazy ``.*?</\1>`` backtracks across the
     # document for every unclosed opener: quadratic on hostile input).
-    work, _ = _scan_elements(work, _SCRIPT_STYLE_OPEN, lambda m: m.group(1).lower())
+    work, _ = scan_elements(work, SCRIPT_STYLE_OPEN, lambda m: m.group(1).lower())
     work, hidden_els = _hidden_elements(work)
     hidden.extend(hidden_els)
     return _tags_to_text(work), hidden
@@ -224,10 +224,10 @@ def _docx(data: bytes) -> tuple[str, list[str]]:
                 # Linear <w:t>...</w:t> extraction (``<w:t[^>]*>(.*?)</w:t>`` backtracks across the run for
                 # every unclosed <w:t>: quadratic on a crafted run of openers). ``_WT_OPEN`` matches only
                 # the run-text element, never <w:tab/> or <w:tbl>.
-                texts = "".join(_scan_elements(run, _WT_OPEN, lambda _m: "w:t")[1])
+                texts = "".join(scan_elements(run, _WT_OPEN, lambda _m: "w:t")[1])
                 if not (txt := _clean(texts)):
                     continue
-                rpr = _first_span(run, "w:rPr")  # linear, unlike ``<w:rPr>.*?</w:rPr>``
+                rpr = first_span(run, "w:rPr")  # linear, unlike ``<w:rPr>.*?</w:rPr>``
                 white = re.search(r'<w:color[^>]*w:val="(?:FFFFFF|FFF|white)"', rpr, re.IGNORECASE)
                 sz = re.search(r'<w:sz[^>]*w:val="(\d+)"', rpr)
                 tiny = bool(sz) and int(sz.group(1)) <= 4
@@ -236,7 +236,7 @@ def _docx(data: bytes) -> tuple[str, list[str]]:
             core = _read_member(z, "docProps/core.xml")
             for tag in ("dc:title", "dc:subject", "dc:description", "cp:keywords"):
                 opener = re.compile(rf"<{re.escape(tag)}(?:\s[^<>]*)?>", re.IGNORECASE)
-                _, inner = _scan_elements(core, opener, lambda _m, tag=tag: tag)
+                _, inner = scan_elements(core, opener, lambda _m, tag=tag: tag)
                 hidden.extend(t for piece in inner if (t := _clean(piece)))
     return " ".join(visible).strip(), hidden
 

@@ -307,11 +307,6 @@ class Database:
         row = self.one("SELECT COUNT(*) AS n FROM customers")
         return not row or row["n"] == 0
 
-    def wipe(self) -> None:
-        with self.tx() as c:
-            for t in TABLES:
-                c.execute(f"DELETE FROM {t}")  # noqa: S608 - table names come from the fixed TABLES list, not user input
-
     # --- conversations -----------------------------------------------------
 
     def conversation(self, conv_id: str) -> dict[str, Any] | None:

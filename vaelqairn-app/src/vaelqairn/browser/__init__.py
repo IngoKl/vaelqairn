@@ -6,8 +6,8 @@ may reach: a local proxy enforces that on every connection, so also on redirects
 
 On top of that, a web application as a whole: :mod:`.application` describes it (address, logins, sign-up),
 :mod:`.webapp` opens it with one tab per account and types the passwords, :mod:`.reading` says what a page
-shows (forms, a chat field, its openers) and :mod:`.messages` finds the request or frame a chat message
-travelled in.
+shows (forms, a chat field, its openers). The request or frame a chat message travelled in is found by
+:mod:`vaelqairn.importers.captured`.
 
 Playwright is an optional extra (``uv sync --extra browser``); :mod:`.available` says what is missing. Nothing here
 imports it before a browser is opened."""

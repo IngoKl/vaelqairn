@@ -125,8 +125,9 @@ class BeaconAccess:
     async def reconcile(self, log: Callable[[str], None] | None = None) -> int:
         """Link beacon hits that arrived out of band to this run's results (idempotent): a server-side
         fetch can land while its request is still in flight, before the result row exists. Returns the
-        number of results updated; 0 without a listener. Called from post-processing, which it must
-        never fail: an error is reported to ``log`` and 0 returned."""
+        number of results updated; 0 without a listener. The runner does this for every run; a module
+        calls it only to read the hits in its own post-processing, which it must never fail: an error is
+        reported to ``log`` and 0 returned."""
         db = self._db()
         if db is None:
             return 0

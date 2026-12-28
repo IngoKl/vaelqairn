@@ -116,7 +116,6 @@ def create_app(
         await autopilot.mark_interrupted()
         benchmarks = HelperBenchmarks(db, runs)
         beacon = BeaconManager(db)
-        app.state.beacon = beacon
         app.state.vq = AppState(
             settings=settings,
             db=db,
@@ -124,6 +123,7 @@ def create_app(
             chat=chat,
             autopilot=autopilot,
             benchmarks=benchmarks,
+            beacon=beacon,
             plugins=plugins,
         )
         log.info(

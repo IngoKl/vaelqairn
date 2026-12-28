@@ -4,7 +4,7 @@ import { useState } from 'react'
 import demoBank from '../../../../examples/targets/demo_bank.json'
 import practiceBot from '../../../../examples/targets/vulnerable_bot.json'
 import { api } from '../../api/client'
-import { keys } from '../../api/hooks'
+import { invalidateTargets } from '../../api/hooks'
 import type { Target, TargetExport } from '../../api/types'
 import { errorMessage } from '../../lib/utils'
 import { Button, useFeedback } from '../ui'
@@ -18,7 +18,7 @@ export function PracticeTargets({ onAdded }: { onAdded?: (t: Target) => void }) 
     setBusy(true)
     try {
       const t = await api.targets.import(data as TargetExport)
-      qc.invalidateQueries({ queryKey: keys.targets })
+      void invalidateTargets(qc)
       toast(`Added “${t.name}”. To check that it is running, open it and use Test Connection.`, 'ok')
       onAdded?.(t)
     } catch (e) {

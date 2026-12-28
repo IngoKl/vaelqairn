@@ -30,22 +30,19 @@ from .config import Settings
 from .db import Database, now_iso
 from .llm import LAB_NAMES, LLM, LLMError, OpenAILLM
 from .providers import (
-    ANTHROPIC_MODEL,
-    ANTHROPIC_URL,
-    AZURE_URL,
     COMPATIBLE_KEY,
     COMPATIBLE_MODEL,
     COMPATIBLE_URL,
-    GEMINI_URL,
+    HOSTED,
     KEY_HOSTS,
+    KNOWN,
     NO_KEY,
-    OLLAMA_MODEL,
-    OLLAMA_URL,
-    OPENAI_MODEL,
-    OPENAI_URL,
+    OLLAMA,
+    OPENAI,
     host_of,
+    hosted_at,
     is_local,
-    key_variable,
+    is_ollama,
     needs_reasoning_none,
 )
 from .tools import slug
@@ -102,34 +99,22 @@ class Choice:
 
 #: Starting points for the Lab Panel's form.
 PRESETS: tuple[dict[str, str], ...] = tuple(
-    {"name": name, "base_url": url, "api_key": f"${{ENV:{key}}}" if key else "", "model": model}
-    for name, url, key, model in (
-        ("Ollama", OLLAMA_URL, "", OLLAMA_MODEL),
-        ("OpenAI", OPENAI_URL, "OPENAI_API_KEY", OPENAI_MODEL),
-        ("Anthropic", ANTHROPIC_URL, "ANTHROPIC_API_KEY", ANTHROPIC_MODEL),
-        ("Google Gemini", GEMINI_URL, "GEMINI_API_KEY", ""),
-        ("Azure OpenAI", AZURE_URL, "AZURE_OPENAI_API_KEY", ""),
-        ("LM Studio", "http://127.0.0.1:1234/v1", "", ""),
-        ("vLLM", "http://127.0.0.1:8000/v1", "", ""),
-    )
+    {
+        "name": p.name,
+        "base_url": p.base_url,
+        "api_key": f"${{ENV:{p.key}}}" if p.key else "",
+        "model": p.model,
+    }
+    for p in KNOWN
 )
 
 
 def provider_name(base_url: str) -> str:
     """A readable name for the provider at ``base_url``."""
-    if re.search(r":11434(?:/|$)", base_url):
-        return "Ollama"
-    names = {
-        "OPENAI_API_KEY": "OpenAI",
-        "ANTHROPIC_API_KEY": "Anthropic",
-        "GEMINI_API_KEY": "Google Gemini",
-        "AZURE_OPENAI_API_KEY": "Azure OpenAI",
-    }
-    known = key_variable(base_url)
-    # key_variable falls back to OPENAI_API_KEY for a host it doesn't know.
-    if known != "OPENAI_API_KEY" or host_of(base_url) == host_of(OPENAI_URL):
-        return names[known]
-    return host_of(base_url) or "Unknown"
+    if is_ollama(base_url):
+        return OLLAMA.name
+    known = hosted_at(base_url)
+    return known.name if known else host_of(base_url) or "Unknown"
 
 
 def env_providers(settings: Settings) -> list[Provider]:
@@ -143,17 +128,37 @@ def env_providers(settings: Settings) -> list[Provider]:
             found.append(Provider(provider_id, provider_name(url), url.rstrip("/"), key, model, "env"))
 
     # OPENAI_API_KEY is OpenAI's unless it is the key of another hosted provider in OPENAI_BASE_URL.
-    if (key := env.get("OPENAI_API_KEY")) and (
-        is_local(settings.base_url) or settings.api_key_name != "OPENAI_API_KEY"
-    ):
-        offer("openai", OPENAI_URL, key, OPENAI_MODEL)
-    if key := env.get("ANTHROPIC_API_KEY"):
-        offer("anthropic", ANTHROPIC_URL, key, ANTHROPIC_MODEL)
-    if key := env.get("GEMINI_API_KEY"):
-        offer("gemini", GEMINI_URL, key)
+    taken = settings.api_key_name == OPENAI.key and not is_local(settings.base_url)
+    for p in HOSTED:
+        if (key := env.get(p.key)) and not (p is OPENAI and taken):
+            offer(p.id, p.base_url, key, p.model)
     if url := env.get(COMPATIBLE_URL):
         offer("compatible", url, env.get(COMPATIBLE_KEY, ""), env.get(COMPATIBLE_MODEL, ""))
     return found
+
+
+def _ollama_problem(base_url: str, model: str) -> str | None:
+    """Why Ollama at ``base_url`` can't run ``model``: it isn't running, or it doesn't have the model."""
+    parsed = urlparse(base_url)
+    try:
+        r = httpx.get(f"{parsed.scheme}://{parsed.netloc}/api/tags", timeout=3, follow_redirects=False)
+    except (httpx.HTTPError, httpx.InvalidURL):
+        address = f"{parsed.scheme}://{parsed.netloc.rpartition('@')[2]}"  # without a login
+        return (
+            f"Ollama does not answer at {address}. Start it (the app from https://ollama.com/download, "
+            "`ollama serve` or, in Docker, --profile ollama)"
+        )
+    try:
+        data = r.json()
+    except ValueError:
+        data = None
+    listed = data.get("models") if isinstance(data, dict) else None
+    if not isinstance(listed, list):  # not Ollama after all, or one that doesn't say
+        return None
+    names = {m.get("name") for m in listed if isinstance(m, dict)}
+    if model in names or f"{model}:latest" in names:
+        return None
+    return f"Ollama does not have the model {model}. Run `ollama pull {model}`"
 
 
 def _url_variable(key_variable: str) -> str:
@@ -225,7 +230,7 @@ class Models:
             "providers": [self._public(p) for p in self.providers()],
             "presets": [
                 {**p, "base_url": self._default.provider.base_url}
-                if p["name"] == self._default.provider.name == "Ollama"
+                if p["name"] == self._default.provider.name == OLLAMA.name
                 else p
                 for p in PRESETS
             ],
@@ -254,6 +259,22 @@ class Models:
         # A login written into OPENAI_BASE_URL stays out of the page.
         url = re.sub(r"(?<=://)[^/@]+@", "***@", p.base_url)
         return {"id": p.id, "name": p.name, "base_url": url, "model": p.model, "source": p.source, "key": key}
+
+    def problem(self) -> str | None:
+        """Why the model in use can't answer, as far as that shows without asking it; None if nothing does.
+        Checked when the server starts. A server Demo Bank doesn't know may need no key, so only a provider
+        that certainly needs one is reported."""
+        provider, model = self.active.provider, self.active.model
+        if is_ollama(provider.base_url):
+            problem = _ollama_problem(provider.base_url, model)
+        elif (known := hosted_at(provider.base_url)) and self._key(provider) in NO_KEY:
+            place = "in the Lab Panel" if provider.source == "lab" else f"as {known.key} in .env and restart"
+            problem = f"{provider.name} has no API key and will refuse every message. Set it {place}"
+        else:
+            return None
+        if problem and self.settings.lab_panel:
+            problem += ", or choose another model in the Lab Panel"
+        return problem and f"{problem}."
 
     # --- registering ---------------------------------------------------------
 
@@ -333,10 +354,9 @@ class Models:
         host = host_of(base_url)
         if variable == self.settings.api_key_name and host == host_of(self.settings.base_url):
             return True
-        if variable == "OPENAI_API_KEY":  # key_variable's fallback, so ask for the host itself
-            return host == host_of(OPENAI_URL)
         if variable in KEY_HOSTS:
-            return variable == key_variable(base_url)
+            known = hosted_at(base_url)
+            return known is not None and known.key == variable
         return bool(host) and host == host_of(os.environ.get(_url_variable(variable), ""))
 
     # --- choosing ------------------------------------------------------------
@@ -386,7 +406,7 @@ class Models:
             return choice.effort
         if choice.provider.id == DEFAULT_ID and choice.model == self.settings.model:
             return self.settings.reasoning_effort
-        openai = host_of(choice.provider.base_url) == host_of(OPENAI_URL)
+        openai = host_of(choice.provider.base_url) == host_of(OPENAI.base_url)
         return "none" if openai and needs_reasoning_none(choice.model) else ""
 
     def _client(self, choice: Choice) -> LLM:

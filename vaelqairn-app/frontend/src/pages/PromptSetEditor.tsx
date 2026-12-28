@@ -31,7 +31,7 @@ function toDraft(ps: PromptSet): Draft {
     tags: ps.tags,
     variables: ps.variables,
     prompts: (ps.prompts ?? []).map((p) => ({ id: p.id, turns: p.turns.length ? p.turns : [''], label: p.label, tags: p.tags, meta: p.meta })),
-    modules: ps.modules ?? null,
+    modules: ps.modules,
   }
 }
 

@@ -22,7 +22,7 @@ from vaelqairn.importers.learning.response import stream_reply as read_stream
 from vaelqairn.importers.request import ImportRequest, import_request
 from vaelqairn.traffic import Answer, carries
 
-#: A field scores this much when its name or its role says that it is a reply (``response_learn``).
+#: A field scores this much when its name or its role says that it is a reply (``learning.response``).
 _SURE = 50
 #: How much more a later answer must look like a reply than the answer to the message, which may only confirm it
 #: ("message": "Received"). Less than that could be a list of suggested questions after the real reply.

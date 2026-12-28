@@ -9,7 +9,6 @@ const connectors = [
   { type_id: 'mock', kind: 'chat' },
   { type_id: 'mcp_server', kind: 'mcp' },
   { type_id: 'website', kind: 'website' },
-  { type_id: 'old_plugin' }, // a connector without a kind is a chat connector
 ]
 const CONV = ['chat', 'model_api']
 
@@ -26,7 +25,6 @@ describe('targets without a surfaces list (partial target objects)', () => {
   it('read the primary kind from the connector, defaulting to chat', () => {
     expect(targetKind({ connector_type: 'mcp_server' }, connectors)).toBe('mcp')
     expect(targetKind({ connector_type: 'openai_chat' }, connectors)).toBe('model_api')
-    expect(targetKind({ connector_type: 'old_plugin' }, connectors)).toBe('chat')
     expect(surfacesOf({ connector_type: 'gone' }, connectors)[0].kind).toBe('chat')
   })
 

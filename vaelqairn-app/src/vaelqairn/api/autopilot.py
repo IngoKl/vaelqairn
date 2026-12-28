@@ -24,7 +24,7 @@ from vaelqairn.api.deps import (
     sse_response,
     state,
 )
-from vaelqairn.autopilot.journal import account_dict, markdown_export, session_dict, step_dict
+from vaelqairn.autopilot.journal import account_dict, session_dict, step_dict
 from vaelqairn.autopilot.manager import AutopilotError
 from vaelqairn.autopilot.schemas import (
     ApplicationIn,
@@ -37,6 +37,7 @@ from vaelqairn.autopilot.schemas import (
     SessionOut,
     StepDetailOut,
 )
+from vaelqairn.autopilot.session_log import markdown_export
 from vaelqairn.browser.available import availability
 from vaelqairn.models import (
     AUTOPILOT_ACTIVE,

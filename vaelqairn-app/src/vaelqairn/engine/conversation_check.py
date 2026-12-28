@@ -11,8 +11,9 @@ from typing import Any
 import httpx
 
 from vaelqairn.conversations import ONE_BY_ONE, SEPARATE, handling_of, probe
+from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession, Conversation, Exchange
-from vaelqairn.engine.launch import LaunchError, build_connector
+from vaelqairn.engine.errors import LaunchError
 from vaelqairn.engine.limiter import PacingPool, RateUnit
 from vaelqairn.schemas import ConversationCheckOut
 from vaelqairn.scope import Scope

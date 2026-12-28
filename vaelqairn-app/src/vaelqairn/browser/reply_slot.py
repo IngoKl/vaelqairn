@@ -1,7 +1,7 @@
 """Put another reply into a captured answer of a chat API, and keep everything around it.
 
 Rendered Output shows an application's own page a reply that the model never gave: the page must get an answer of
-exactly the shape it knows. Where the reply is, :mod:`.response_learn` finds. No I/O."""
+exactly the shape it knows. Where the reply is, :mod:`vaelqairn.importers.learning.response` finds. No I/O."""
 
 from __future__ import annotations
 

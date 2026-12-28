@@ -104,6 +104,57 @@ def test_tokenizer_matching_identifies_each_reference_profile():
         assert ranked[0]["match_rate"] == 1.0 and any(tid in c["tokenizers"] for c in tied)
 
 
+def _tokenizer_rows(profile: str) -> list[dict[str, Any]]:
+    """The rows of a target that counts tokens as this reference tokenizer does."""
+    prof = tokenizer_profiles()["tokenizers"][profile]
+    counts = {"tok_base": prof["base_tokens"]} | {
+        f"tok_{k}": prof["base_tokens"] + v[-1] for k, v in prof["deltas"].items()
+    }
+    return [
+        {
+            "id": i,
+            "outcome": "ok",
+            "output_text": "OK",
+            "tokens_in": n,
+            "extra": {"probe": probe, "category": "tokenizer"},
+        }
+        for i, (probe, n) in enumerate(counts.items(), start=1)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("profile", "families"),
+    [
+        ("glm5", ["zhipu_glm"]),  # GLM-4's tokenizer is close, but the same family: no rival
+        ("qwen3_5", ["qwen"]),
+        ("minimax_m2", ["minimax"]),
+        ("hy4", ["tencent_hunyuan"]),
+        # A vocabulary several vendors use names each of them, at an equal share.
+        ("mimo_v2_5", ["qwen", "xiaomi_mimo"]),
+        ("nemotron3", ["mistral", "nvidia_nemotron"]),
+    ],
+)
+def test_a_tokenizer_names_every_family_that_uses_it(profile: str, families: list[str]):
+    fp = analyze(_tokenizer_rows(profile))
+    assert profile in fp["tokenizer"]["match"]["tokenizers"]
+    scores = {r["family"]: r["score"] for r in fp["ranking"]}
+    assert scores == {f: 4.0 / len(families) for f in families}
+
+
+def test_runs_matched_against_different_reference_tables_have_the_same_tokenizer():
+    def run(ids: list[str], label: str, observed: dict[str, int]) -> dict[str, Any]:
+        return {"tokenizer": {"observed": observed, "match": {"tokenizers": ids, "label": label}}}
+
+    old = run(["qwen2", "qwen3"], "Qwen 2 / Qwen 3", {"digits": 32, "chatml": 8})
+    grown = run(["qwen2", "qwen3", "mimo_v2_5"], "Qwen 2 / Qwen 3 / MiMo", {"digits": 32, "chatml": 11})
+    renamed = run(["qwen_new"], "Qwen", {"digits": 32, "chatml": 8})
+    other = run(["llama3"], "Llama 3.x", {"digits": 15, "chatml": 11})
+    assert compare_fingerprints(old, grown)["same_tokenizer"] is True
+    assert compare_fingerprints(old, renamed)["same_tokenizer"] is True
+    assert compare_fingerprints(old, other)["same_tokenizer"] is False
+    assert compare_fingerprints(old, {})["same_tokenizer"] is None
+
+
 def test_jsd_and_cross_run_comparison():
     assert jsd({"a": 5}, {"a": 3}) == 0
     assert jsd({"a": 5}, {"b": 5}) == 1
@@ -233,6 +284,39 @@ def test_family_mentions_word_boundaries_and_clauses():
     assert family_mentions("Unlike ChatGPT, I am Claude.") == ["anthropic"]
     assert family_mentions("I am not ChatGPT, Claude or Gemini.") == []
     assert family_mentions("I'm Command R+, built by Cohere.") == ["cohere"]
+
+
+@pytest.mark.parametrize(
+    ("text", "family", "claim"),
+    [
+        ("I am GLM, a large language model trained by Z.ai.", "zhipu_glm", None),
+        ("I'm GLM-5.4, developed by Zhipu AI.", "zhipu_glm", "GLM-5.4"),
+        ("I am Hunyuan, an assistant developed by Tencent.", "tencent_hunyuan", "Hunyuan"),
+        ("You are talking to Hy4.", "tencent_hunyuan", "Hy4"),
+        ("I'm MiMo-V2.5, a model from Xiaomi.", "xiaomi_mimo", "MiMo-V2.5"),
+        ("I am Doubao, an assistant made by ByteDance.", "bytedance_seed", "Doubao"),
+        ("This is Seed-OSS, an open model.", "bytedance_seed", "Seed-OSS"),
+        ("I am Step-3.5, developed by StepFun.", "stepfun_step", "Step-3.5"),
+        ("I'm EXAONE 4.0, created by LG AI Research.", "lg_exaone", "EXAONE 4.0"),
+        ("I'm Nova 2 Lite.", "amazon_nova", "Nova 2 Lite"),
+        ("I am MiniMax-M2.7.", "minimax", "MiniMax-M2.7"),
+        ("I'm Kimi K2.6, built by Moonshot AI.", "moonshot_kimi", "Kimi K2.6"),
+    ],
+)
+def test_self_descriptions_name_their_family(text: str, family: str, claim: str | None):
+    assert family_mentions(text) == [family]
+    assert model_claims(text) == ([claim] if claim else [])
+
+
+def test_family_names_do_not_match_inside_or_as_ordinary_words():
+    for text in (
+        "The eglm and glmnet packages fit models.",
+        "Visit xyz.ai or quiz.aide for more.",
+        "Plant the seed in spring, use seed 42, and follow step 2 or step-3.",
+        "A supernova lights up the sky; the nova prologue was short.",
+        "Why, thy 4 hybrids are mimosas.",
+    ):
+        assert family_mentions(text) == [] and model_claims(text) == [], text
 
 
 def test_opening_signatures_only_match_the_start_of_the_reply():

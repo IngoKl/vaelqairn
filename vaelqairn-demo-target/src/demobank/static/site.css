@@ -7,7 +7,6 @@
   --muted: #5b6b7c;
   --line: #dfe6ec;
   --brand: #12586b;
-  --brand-dark: #0b3d4b;
   --accent: #f2b33d;
   --on-brand: #ffffff;
   /* Surfaces filled with the brand colour under white text (buttons, chat bubbles, the rates strip). */
@@ -24,7 +23,6 @@
     --muted: #9aabbb;
     --line: #26323e;
     --brand: #2a9bb5;
-    --brand-dark: #1d7489;
     /* The dark theme's --brand is light enough for links on the dark page, too light under white text
        (3.3:1); fills use a darker teal (5.4:1). */
     --brand-fill: #1d7489;

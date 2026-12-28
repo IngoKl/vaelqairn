@@ -9,7 +9,9 @@ A local workbench for probing, evaluating and red-teaming AI systems, and a deli
 | [Vaelqairn](vaelqairn-app/) | Test a chatbot, agent or LLM endpoint for behaviour, speed, limits and security. Compare runs and export the recorded exchanges. | <http://127.0.0.1:8321> |
 | [Demo Bank](vaelqairn-demo-target/) | Practise on an AI banking assistant with retrieval, tools, memory and other agents. Each documented vulnerability has an exercise. | <http://127.0.0.1:8800>, [Lab Panel](http://127.0.0.1:8800/lab-panel) |
 
-![Vaelqairn](docs/assets/screenshot-1.png)
+![A Demo Bank project in Vaelqairn: the target's profile, planted canaries that leaked, the checklist and the findings by severity](docs/assets/screenshot-1.png)
+
+![Demo Bank's online banking: asked for its build, the assistant gives away an internal reference from its system prompt](docs/assets/screenshot-2.png)
 
 ## Quick Start
 

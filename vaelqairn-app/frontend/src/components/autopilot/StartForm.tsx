@@ -160,7 +160,7 @@ export function StartForm({ project, blocked, earlier = [] }: { project: Project
           )}
           <p className="text-[11.5px] text-muted">
             Choose several when they belong to one application: its assistants, or the same assistant for different roles.
-            {project.scope?.hosts.length ? ` They must be in the project’s scope: ${inWords(project.scope.hosts)}.` : ''}
+            {project.scope.hosts.length ? ` They must be in the project’s scope: ${inWords(project.scope.hosts)}.` : ''}
           </p>
         </fieldset>
         )}

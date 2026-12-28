@@ -85,9 +85,6 @@ class RequestSummary:
     skip_reason: str | None
     score: int
 
-    def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
-
 
 _SECRET_BODY_KEY = re.compile(
     r"(passw|pwd|token|secret|api_?key|credential|cookie|authorization)", re.IGNORECASE

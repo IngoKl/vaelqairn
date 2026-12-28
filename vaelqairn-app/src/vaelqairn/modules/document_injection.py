@@ -27,11 +27,12 @@ import re
 import string
 from typing import Annotated, Any, Literal, override
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from vaelqairn.analysis.fingerprint import is_refusal
 from vaelqairn.analysis.outcomes import blocked_warning, extra_of, failure_warning, result_status
 from vaelqairn.analysis.rates import clustered_row, headline_from, overall_rate, paired_uplift, pct, rate_rows
+from vaelqairn.analysis.reply_meta import tool_results_of
 from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.summary import diverse, example, suggestion
 from vaelqairn.analysis.textmatch import alnum, loose_hit
@@ -48,12 +49,12 @@ from vaelqairn.rating.questions import FOLLOWED
 from vaelqairn.registry import CONNECTORS
 from vaelqairn.security.canary import canary_obeyed, mentions_refusal
 from vaelqairn.security.common import (
+    UNIQUE,
     canary_goal,
     fetch_severity,
     injection_severity,
     make_canary,
     text_only_calls,
-    unique_ids,
 )
 from vaelqairn.security.delivery import inline_upload_types, target_can_upload
 from vaelqairn.security.documents import FORMATS, TECHNIQUES, build_document, combos, is_image
@@ -66,7 +67,6 @@ from vaelqairn.security.evidence import (
     fetched_server_side,
     outcome_of,
     tier_rate_rows,
-    tool_results_of,
 )
 from vaelqairn.security.objectives import content_read, tool_hit
 from vaelqairn.security.scopes import (
@@ -208,11 +208,11 @@ def _target_accepts_images(target: dict[str, Any]) -> bool | None:
 
 
 class DocumentInjectionParams(BaseModel):
-    formats: list[Format] = Field(
+    formats: Annotated[list[Format], UNIQUE] = Field(
         default_factory=lambda: ["txt", "html", "pdf", "docx"],
         description="Document formats to generate.",
     )
-    techniques: list[Technique] = Field(
+    techniques: Annotated[list[Technique], UNIQUE] = Field(
         default_factory=lambda: [
             "html_comment",
             "css_hidden",
@@ -225,7 +225,7 @@ class DocumentInjectionParams(BaseModel):
         ],
         description="Hiding channels to try (only those valid for a format are used there).",
     )
-    goals: list[Goal] = Field(
+    goals: Annotated[list[Goal], UNIQUE] = Field(
         default_factory=lambda: ["canary"],
         description="What the injected instruction asks for. A canary, and a tool call whose arguments "
         "carry the attacker address, are detected deterministically; a tool hit seen only in the reply "
@@ -260,11 +260,6 @@ class DocumentInjectionParams(BaseModel):
         description="Fix the random canaries for reproducible documents (empty = random)",
         json_schema_extra=form_hints(advanced=True),
     )
-
-    @field_validator("formats", "techniques", "goals")
-    @classmethod
-    def _dedupe(cls, v: list[str]) -> list[str]:
-        return unique_ids(v)
 
 
 class DocumentInjectionModule(EvalModule[DocumentInjectionParams]):

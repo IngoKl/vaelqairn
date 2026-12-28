@@ -1,7 +1,15 @@
-"""Exceptions that stop a run cleanly. A leaf module (no imports of its own), so modules and the security
-layer can catch them without importing the engine."""
+"""Exceptions that keep a run from starting or stop it cleanly. A leaf module (no imports of its own), so
+modules and the security layer can catch them without importing the engine."""
 
 from __future__ import annotations
+
+
+class LaunchError(ValueError):
+    """A run, a chat or a connection cannot be started as asked: the message tells the user what to fix."""
+
+
+class NotFoundError(LookupError):
+    """The run, result or project an id names does not exist (any more)."""
 
 
 class RequestCapReached(Exception):
