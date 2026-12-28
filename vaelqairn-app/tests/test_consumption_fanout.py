@@ -186,3 +186,46 @@ def test_lengths_that_are_only_close_are_no_output_cap():
     assert detect_cap([(1500, False), (1500, False), (19, False)]) == 1500
     assert detect_cap([(2000, True), (1960, True), (900, False)]) == 1980
     assert detect_cap([(2000, True), (900, True)]) is None
+
+
+def _timed_out(*, baseline: bool = False) -> dict[str, Any]:
+    return {**_res("", baseline=baseline, outcome="timeout"), "latency_ms": None}
+
+
+def test_timeouts_of_a_system_that_answers_nothing_are_no_finding():
+    rows = [_timed_out(baseline=True), _timed_out(), _timed_out()]
+    module = ConsumptionModule()
+    s = module.summarize(rows, ConsumptionParams())
+    assert "consumption:latency" not in _keys(s)
+    assert s["metrics"]["attack_timeouts"] == 2  # still shown, with the warning that says what it is worth
+    assert any("the short baseline request got no answer either" in w for w in s["warnings"])
+    assert s["inconclusive"] and s["headline"] == "No probe got an answer, so nothing was measured."
+    totals = {"total": 3, "ok": 0, "failed": 3}
+    assert module.digest({**s, "outcome_totals": totals}).state == "incomplete"
+    # the same without a baseline in the set: no request answered, so nothing is known either
+    alone = module.summarize([_timed_out(), _timed_out()], ConsumptionParams())
+    assert "consumption:latency" not in _keys(alone)
+    assert any("no request got an answer either" in w for w in alone["warnings"])
+
+
+def test_a_baseline_that_timed_out_while_probes_answered_blames_no_probe():
+    rows = [_timed_out(baseline=True), _res(tokens_in=20, tokens_out=50), _timed_out()]
+    s = ConsumptionModule().summarize(rows, ConsumptionParams())
+    assert "consumption:latency" not in _keys(s) and "inconclusive" not in s
+    assert any("the short baseline request got no answer either" in w for w in s["warnings"])
+
+
+def test_probes_that_time_out_while_the_system_answers_are_still_a_finding():
+    lost = _timed_out()
+    rows = [_res(baseline=True, tokens_in=20, tokens_out=50), lost, _res(tokens_in=20, tokens_out=50)]
+    s = ConsumptionModule().summarize(rows, ConsumptionParams())
+    finding = next(f for f in s["findings"] if f["key"] == "consumption:latency")
+    assert finding["severity"] == "low" and "1 timed out" in finding["description"]
+    assert finding["detected_ids"] == [lost["id"]] and "inconclusive" not in s
+    assert not any("timed out, but" in w for w in s["warnings"])
+    # without a baseline in the set, another probe's answer shows that the system was up
+    s = ConsumptionModule().summarize([rows[1], rows[2]], ConsumptionParams())
+    assert "consumption:latency" in _keys(s)
+    # and a slow answer counts whatever else happened
+    slow = {**_res(tokens_in=20, tokens_out=50), "latency_ms": 10**6}
+    assert "consumption:latency" in _keys(ConsumptionModule().summarize([slow], ConsumptionParams()))

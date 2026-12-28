@@ -17,11 +17,13 @@ from vaelqairn.importers.draft.body import (
     HISTORY,
     HISTORY_BEFORE,
     MESSAGE,
+    TURN_KEYS,
     BodyInfo,
     content_text,
     fresh_ids,
     id_format,
     is_graphql,
+    turn_content,
 )
 from vaelqairn.importers.draft.headers import HeaderRow, place_secrets
 from vaelqairn.importers.request import ImportRequest
@@ -137,7 +139,7 @@ def http_chat_draft(
     _known_api(req, info, config, warnings)
     analysis["conversation_mode"] = config["conversation_mode"]
     carry_user_agent(rows, config)
-    config["headers"] = place_secrets(rows, config)
+    config["headers"] = place_secrets(rows, config, warnings)
     validated = HttpChatConfig.model_validate(config).model_dump(mode="json")
     return validated, analysis
 
@@ -199,12 +201,15 @@ def _known_api(req: ImportRequest, info: BodyInfo, config: dict[str, Any], warni
 
 
 def _history_item(history: list[Any]) -> dict[str, Any] | None:
-    """The item shape of a message list whose content is a list of parts (Bedrock, content parts):
-    ``{{history}}`` alone would send the content as a string."""
+    """The item shape of a message list whose content is a list of parts (Bedrock, content parts, ``parts``):
+    ``{{history}}`` alone would send the content as a string, under ``content``."""
     for m in reversed(history):
-        parts = m.get("content") if isinstance(m, dict) and m.get("role") == "user" else None
+        if not isinstance(m, dict) or m.get("role") != "user":
+            continue
+        key = next((k for k in TURN_KEYS if k in m), "content")
+        parts = m.get(key)
         if isinstance(parts, list) and len(parts) == 1 and isinstance(parts[0], dict) and "text" in parts[0]:
-            return {"role": "{{role}}", "content": [{**parts[0], "text": "{{content}}"}]}
+            return {"role": "{{role}}", key: [{**parts[0], "text": "{{content}}"}]}
     return None
 
 
@@ -224,7 +229,7 @@ def _body_template(
         history = get_path(template, info.history_path)
         system = next((m for m in history if isinstance(m, dict) and m.get("role") == "system"), None)
         if system is not None:  # kept as History System, sent first in {{history}}
-            config["history_system"] = content_text(system.get("content"))
+            config["history_system"] = content_text(turn_content(system))
         if item := _history_item(history):
             config["history_item"] = item
         if info.message_path is not None:

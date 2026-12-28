@@ -96,6 +96,8 @@ export function ImportWizard({ layout, breadcrumb, onClose, onCreated, onSurface
   const [checking, setChecking] = useState(false)
   const [learnError, setLearnError] = useState<unknown>(null)
   const abortRef = useRef<AbortController | null>(null)
+  // Counts the path checks, so that only the latest one's answer is shown.
+  const checkRef = useRef(0)
 
   useEffect(() => {
     if (!learning) return
@@ -164,43 +166,50 @@ export function ImportWizard({ layout, breadcrumb, onClose, onCreated, onSurface
     setChecked(null)
     try {
       const r = await targetImportApi.learn({ connector_type: connectorType, config, message, timeout_s: timeoutS, detect: !(fromRecording && learned?.ok) }, ctrl.signal)
+      // Only the test that is still wanted: one that was given up (Back, another test) must not write its
+      // configuration over what was changed since.
+      if (abortRef.current !== ctrl || ctrl.signal.aborted) return
       setLearned(r)
       setFromRecording(false)
       if (r.config) setConfig(r.config)
       if (r.suggested_defaults) setDefaults((d) => ({ ...d, ...r.suggested_defaults }))
     } catch (e) {
-      setLearnError(isAbortError(e) ? 'Cancelled. The server may still finish the request in the background.' : e)
+      if (abortRef.current === ctrl) setLearnError(isAbortError(e) ? 'Cancelled. The server may still finish the request in the background.' : e)
     } finally {
-      setLearning(false)
+      if (abortRef.current === ctrl) setLearning(false)
     }
   }
 
   const checkPaths = async (cfg: Record<string, unknown>) => {
     // A truncated capture cannot be replayed: a check would report correct paths as wrong.
     if (learned?.status == null || learned.body_truncated) return
+    const mine = ++checkRef.current
     setChecking(true)
     setLearnError(null)
     try {
-      setChecked(
-        await targetImportApi.learn({
-          connector_type: connectorType,
-          config: cfg,
-          message,
-          timeout_s: timeoutS,
-          detect: false,
-          replay: { status: learned.status, content_type: learned.content_type, body: learned.body, headers: learned.headers },
-        }),
-      )
+      const r = await targetImportApi.learn({
+        connector_type: connectorType,
+        config: cfg,
+        message,
+        timeout_s: timeoutS,
+        detect: false,
+        replay: { status: learned.status, content_type: learned.content_type, body: learned.body, headers: learned.headers },
+      })
+      // The answer to the latest check only: an earlier one is about paths that were changed since.
+      if (mine === checkRef.current) setChecked(r)
     } catch (e) {
-      setLearnError(e)
+      if (mine === checkRef.current) setLearnError(e)
     } finally {
-      setChecking(false)
+      if (mine === checkRef.current) setChecking(false)
     }
   }
 
   const setField = (key: string, value: unknown) => {
     setConfig((c) => ({ ...c, [key]: value }))
     setChecked(null)
+    // A check on its way is about the paths as they were.
+    checkRef.current++
+    setChecking(false)
   }
 
   const create = async () => {
@@ -262,7 +271,18 @@ export function ImportWizard({ layout, breadcrumb, onClose, onCreated, onSurface
       case 'learn':
         return (
           <>
-            <Button icon={<ArrowLeft className="size-3.5" />} onClick={() => setStep('review')}>
+            <Button
+              icon={<ArrowLeft className="size-3.5" />}
+              onClick={() => {
+                // A test still on its way is given up: its answer belongs to the request as it was.
+                if (learning) {
+                  abortRef.current?.abort()
+                  abortRef.current = null
+                  setLearning(false)
+                }
+                setStep('review')
+              }}
+            >
               Back
             </Button>
             <Button variant={learned?.ok ? 'primary' : 'secondary'} disabled={learning} icon={<ArrowRight className="size-3.5" />} onClick={() => setStep('create')}>

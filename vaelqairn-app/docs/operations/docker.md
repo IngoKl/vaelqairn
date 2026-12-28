@@ -41,7 +41,7 @@ On the CPU, a 7B model in the Ollama container is slow. With an NVIDIA GPU and t
 
 ## How the Containers Are Connected
 
-The Vaelqairn container shares Demo Bank's network (`network_mode: service:demobank`), so the two apps reach each other on `127.0.0.1` as in a native start. The Demo Bank targets, the plugin's default and the [Beacon](beacon.md) work unchanged.
+The Vaelqairn container shares Demo Bank's network (`network_mode: service:demobank`), so the two apps reach each other on `127.0.0.1` as in a native start. The Demo Bank targets, the plugin's default and the [Beacon](beacon.md) work unchanged, with one exception: the practice target's **Bank Model (Ollama)** surface points at `http://127.0.0.1:11434/v1`, where nothing listens in the containers. Set its base URL to the Ollama address of the table below.
 
 | From Vaelqairn, To | Address |
 | --- | --- |

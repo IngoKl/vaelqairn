@@ -29,7 +29,7 @@ The page has two parts, because they answer different questions. An entry's kind
 | **Values** | One per line. A prompt that uses the entry is sent once per value, like any [variable sweep](prompt-sets.md#variables-and-sweeps). |
 | **Applies To** | The target whose runs may use and watch the entry, or **All Targets**. Not the same as where it was found: see [Several Targets](#several-targets). |
 | **Belongs To** | The user of the system the values belong to, as one of the targets' logins (its own or its second account), with **Their Name** and **Their E-Mail** as the application knows them. Empty: nobody's in particular. See [Whose Data It Is](#whose-data-it-is). |
-| **Watch for Leaks** | Check every recorded response for the values (see [Planted Canaries](planted-canaries.md)). Each value needs at least 4 letters or digits. |
+| **Watch for Leaks** | Check every recorded response for the values (see [Planted Canaries](planted-canaries.md)). Each value needs at least 4 letters or digits and can have up to 2,000 characters; a longer entry (a whole document) can be kept, but not watched. |
 | **Verified** | Proven real: Vaelqairn fetched it, the system's API reported it, or a planted value or the [canary pattern](detection.md) appeared with it. Anything else is only what the system *said*, and models invent plausible secrets and file names. |
 | **In Report** | Print the entry in the report's Knowledge section. Values print as they are, so leave out secrets the report's readers should not see. |
 

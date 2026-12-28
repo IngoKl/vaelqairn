@@ -12,6 +12,7 @@ import { cn, errorMessage, fmtRelative } from '../lib/utils'
 import { useFeedback } from './ui'
 
 const DOT = { ok: 'bg-ok', warn: 'bg-warn', err: 'bg-err' }
+const TONE_WORD = { ok: 'Finished', warn: 'Warning', err: 'Failed' }
 
 /** Announces new ones: a toast here, a desktop notification while the page is not in view. */
 function useAnnouncements(list: NotificationList | undefined, read: (ids?: number[]) => void) {
@@ -123,7 +124,11 @@ export function NotificationBell() {
                 <RMenu.Item key={n.id} onSelect={() => to && void navigate(to)} className={cn('flex gap-2.5 rounded-md px-3 py-2 outline-none data-[highlighted]:bg-surface-2', to && 'cursor-pointer')}>
                   <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', DOT[n.tone])} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
-                    <span className={cn('block text-[13px] [overflow-wrap:anywhere]', fresh.has(n.id) && 'font-semibold')}>{n.title}</span>
+                    <span className={cn('block text-[13px] [overflow-wrap:anywhere]', fresh.has(n.id) && 'font-semibold')}>
+                      {/* What the dot's colour and the bold title say, in words. */}
+                      <span className="sr-only">{`${fresh.has(n.id) ? 'New, ' : ''}${TONE_WORD[n.tone]}: `}</span>
+                      {n.title}
+                    </span>
                     {n.body && <span className="line-clamp-2 text-xs text-muted">{n.body}</span>}
                     <span className="block text-[11px] text-faint">{fmtRelative(n.created_at)}</span>
                   </span>

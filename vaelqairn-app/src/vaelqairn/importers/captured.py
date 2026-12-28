@@ -12,8 +12,10 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from vaelqairn.browser.driver import Traffic
+from vaelqairn.connectors.declarative.socketio import SIO_CONNECT, decode_sio
 from vaelqairn.importers.draft.build import analyze_requests
 from vaelqairn.importers.draft.headers import header_rows, parse_cookie_header
+from vaelqairn.importers.draft.websocket import sio_login
 from vaelqairn.importers.ids import ids_in
 from vaelqairn.importers.request import ImportRequest, import_request
 from vaelqairn.traffic import Answer, SeenRequest, SeenSocket, carries
@@ -87,9 +89,14 @@ def drafts_of(captured: Captured, message: str) -> list[Draft]:
             return []
         first = Draft(plain["connector_type"], plain["config"], plain["defaults"])
         opening = opening_frames(sock, captured.frame)
+        login = sio_connect(sock, captured.frame, str(first.config.get("sio_namespace") or "/"))
+        logged_in = copy.deepcopy(first.config)
+        if login is not None:
+            sio_login(login, logged_in, [])
         return [
             first,
             *([replace(first, config={**first.config, "init_frames": opening})] if opening else []),
+            *([replace(first, config=logged_in)] if login is not None else []),
         ]
     if captured.request is None:
         return []
@@ -127,6 +134,20 @@ def opening_frames(sock: SeenSocket, frame: str) -> list[Any]:
             except ValueError:
                 out.append(text)
     return out[:10]
+
+
+def sio_connect(sock: SeenSocket, frame: str, namespace: str) -> Any:
+    """What the page sent with the packet that connected it to a Socket.IO namespace, before the message
+    (``40{"token": …}``): Socket.IO's own way to say who it is. ``None`` when it sent nothing with it."""
+    found: Any = None
+    for way, text in sock.frames:
+        if (way, text) == ("sent", frame):
+            break
+        if way == "sent" and text[:2] == f"4{SIO_CONNECT}":
+            packet = decode_sio(text[1:])
+            if packet is not None and packet["namespace"] == namespace:
+                found = packet["data"]
+    return found
 
 
 def _in_path(captured: Captured) -> bool:

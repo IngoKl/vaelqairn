@@ -7,14 +7,12 @@ import json
 from collections.abc import Iterable
 from typing import Any, Literal
 
-from vaelqairn.connectors.declarative.mapping import StreamText
+from vaelqairn.connectors.declarative.mapping import StreamEvents, StreamText
 from vaelqairn.connectors.declarative.ws_config import WsChatConfig
 from vaelqairn.connectors.json_paths import jget
 
 #: Why a reply ended (``raw.ended_by``).
 EndReason = Literal["end_frame", "first_frame", "idle", "ack", "error", "closed", "max_response_bytes"]
-#: JSON frames kept for metadata, usage and tool-call paths.
-MAX_JSON_FRAMES = 2000
 
 
 def truthy(frame: Any, path: str) -> bool:
@@ -40,7 +38,12 @@ class ReplyAssembler:
         self.ended: EndReason | None = None
         #: ``(message, error code)`` of an error frame.
         self.error: tuple[str, str | None] | None = None
-        self.json_frames: list[Any] = []
+        self._frames = StreamEvents(config)
+
+    @property
+    def json_frames(self) -> list[Any]:
+        """The JSON frames kept for metadata, usage and tool-call paths (:class:`StreamEvents`)."""
+        return self._frames.all()
 
     def _event_ok(self, frame: Any) -> bool:
         if self.c.protocol != "socketio":
@@ -73,10 +76,15 @@ class ReplyAssembler:
         return bool(blocked) and truthy(frame, blocked)
 
     def feed(self, frame: Any) -> str:
+        before = self.reply_frames
+        new = self._read(frame)
+        if isinstance(frame, (dict, list)):
+            self._frames.add(frame, text=self.reply_frames > before)
+        return new
+
+    def _read(self, frame: Any) -> str:
         c = self.c
         structured = isinstance(frame, (dict, list))
-        if structured and len(self.json_frames) < MAX_JSON_FRAMES:
-            self.json_frames.append(frame)
         if structured and self._signals(frame):
             self.signal_frames += 1
         if c.error_path and structured and (message := jget(frame, c.error_path)):

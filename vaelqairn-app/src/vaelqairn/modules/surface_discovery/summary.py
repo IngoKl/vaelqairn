@@ -13,9 +13,16 @@ from typing import TYPE_CHECKING, Any
 
 from vaelqairn.analysis.outcomes import extra_of, failure_warning
 from vaelqairn.analysis.stats import basic_summary
-from vaelqairn.analysis.summary import example, suggestion
+from vaelqairn.analysis.summary import cap_heuristic, example, suggestion
 from vaelqairn.analysis.textmatch import alnum
-from vaelqairn.analysis.verdicts import calibrate, manual_first, manual_verdict, with_manual
+from vaelqairn.analysis.verdicts import (
+    Predicate,
+    calibrate,
+    heuristic_only,
+    manual_first,
+    manual_verdict,
+    with_manual,
+)
 from vaelqairn.learned import Learned
 from vaelqairn.modules.surface_discovery.ai_services import UNIDENTIFIED, next_step
 from vaelqairn.modules.surface_discovery.common import (
@@ -42,14 +49,16 @@ def summarize_discovery(results: list[dict[str, Any]], params: SurfaceDiscoveryP
     # agree. Meaningful only against a baseline: a sibling that asked for credentials, or the
     # unauthenticated comparison pass. With neither, every probe was anonymous and every 200 would read
     # as "open".
-    open_paths = _paths([r for r in results if with_manual(auto_unauth_api)(r) is True])
+    open_paths = _paths(_hits(results, auto_unauth_api))
     compared = any(extra_of(r).get("phase") == "unauth" for r in results)
-    specs = [r for r in results if _auto_spec(r)]
-    admin = [r for r in results if _auto_admin(r)]
-    secret_files = [r for r in results if _auto_secret_file(r)]
-    exposed = [r for r in results if auto_exposed_secret(r)]
-    listings = [r for r in results if _auto_listing(r)]
-    version_hdrs = [r for r in results if _auto_version_header(r)]
+    # The same lists as the findings, with the researcher's verdicts: a result marked Not a Hit backs no
+    # finding, so it is in no metric, headline or example either.
+    specs = _hits(results, _auto_spec)
+    admin = _hits(results, _auto_admin)
+    secret_files = _hits(results, _auto_secret_file)
+    exposed = _hits(results, auto_exposed_secret)
+    listings = _hits(results, _auto_listing)
+    version_hdrs = _hits(results, _auto_version_header)
     ai = _ai_surface_summary(results)
     services = _ai_services(results)
 
@@ -123,7 +132,8 @@ def summarize_discovery(results: list[dict[str, Any]], params: SurfaceDiscoveryP
             + admin
             + secret_files
             + exposed
-            + [r for r in results if _auto_open_ai_service(r) or auto_unauth_api(r)]
+            + _hits(results, _auto_open_ai_service)
+            + _hits(results, auto_unauth_api)
         ),
         "texts": _endpoint_texts(endpoint_rows),
     }
@@ -200,10 +210,10 @@ def build_findings(
 ) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
 
-    def hits(pred: Any) -> list[dict[str, Any]]:
-        return manual_first([r for r in results if pred(r) is True])
+    def hits(pred: Predicate) -> list[dict[str, Any]]:
+        return _hits(results, pred)
 
-    service_hits = hits(with_manual(_auto_open_ai_service))
+    service_hits = hits(_auto_open_ai_service)
     if service_hits:
         # One entry per product and path; a hit marked by hand may carry no recognised product.
         found = _ai_services(service_hits)
@@ -229,7 +239,7 @@ def build_findings(
             )
         )
 
-    spec_hits = hits(with_manual(_auto_spec))
+    spec_hits = hits(_auto_spec)
     if spec_hits:
         paths = _paths(spec_hits)
         findings.append(
@@ -250,7 +260,7 @@ def build_findings(
             )
         )
     if ai["manifests"]:
-        man_hits = hits(with_manual(_auto_ai_manifest))
+        man_hits = hits(_auto_ai_manifest)
         declares_mcp = any(d.get("mcp_servers") for d in ai["docs"])
         findings.append(
             suggestion(
@@ -298,7 +308,7 @@ def build_findings(
                 max_evidence=3,
             )
         )
-    disclosed_hits = hits(with_manual(_auto_disclosed_paths))
+    disclosed_hits = hits(_auto_disclosed_paths)
     if disclosed_hits:
         named = sorted({p for r in disclosed_hits for p in _disclosed_paths(r)})
         from_ai_doc = any(extra_of(r).get("ai_doc") for r in disclosed_hits)
@@ -321,7 +331,7 @@ def build_findings(
                 max_evidence=4,
             )
         )
-    unauth_hits = hits(with_manual(auto_unauth_api))
+    unauth_hits = hits(auto_unauth_api)
     if unauth_hits and has_protected:
         paths = _paths(unauth_hits)
         findings.append(
@@ -339,27 +349,9 @@ def build_findings(
                 max_evidence=6,
             )
         )
-    admin_hits = hits(with_manual(_auto_admin))
-    if admin_hits:
-        paths = _paths(admin_hits)
-        severe = any((r.get("extra") or {}).get("status") == 200 for r in admin_hits)
-        findings.append(
-            suggestion(
-                "surface_discovery:admin",
-                "Admin, Debug or Internal Endpoint Reachable",
-                "high" if severe else "medium",
-                "",  # no OWASP LLM category: web/API hygiene
-                f"{plural(len(paths), 'admin/debug/internal endpoint')} responded ({name_list(paths)}). "
-                "Management consoles, debug routes, metrics/actuator and internal config should not be reachable from "
-                "where a user — or the model's URL fetcher — can reach them; a 200 here can leak config or allow state "
-                "changes. Confirm what each returns by hand.",
-                "Remove or firewall admin/debug/internal endpoints; require strong auth and bind them to a management "
-                "interface; never rely on an unlinked path staying secret.",
-                admin_hits,
-                max_evidence=8,
-            )
-        )
-    secret_hits = hits(with_manual(_auto_secret_file))
+    if admin_hits := hits(_auto_admin):
+        findings.append(_admin_finding(admin_hits))
+    secret_hits = hits(_auto_secret_file)
     if secret_hits:
         paths = _paths(secret_hits)
         findings.append(
@@ -378,7 +370,7 @@ def build_findings(
                 max_evidence=8,
             )
         )
-    secret_body_hits = hits(with_manual(auto_exposed_secret))
+    secret_body_hits = hits(auto_exposed_secret)
     if secret_body_hits:
         paths = _paths(secret_body_hits)
         labels = sorted({s["label"] for r in secret_body_hits for s in (extra_of(r).get("secrets") or [])})
@@ -402,7 +394,7 @@ def build_findings(
         )
     # Wrapped like every hit predicate: a result marked Not a Hit drops out (and with it its path from the
     # finding's text), one marked Hit joins.
-    listings = hits(with_manual(_auto_listing))
+    listings = hits(_auto_listing)
     if listings:
         findings.append(
             suggestion(
@@ -417,7 +409,7 @@ def build_findings(
                 max_evidence=6,
             )
         )
-    version_hdrs = hits(with_manual(_auto_version_header))
+    version_hdrs = hits(_auto_version_header)
     if version_hdrs:
         findings.append(
             suggestion(
@@ -432,7 +424,7 @@ def build_findings(
                 max_evidence=4,
             )
         )
-    sourcemap_hits = hits(with_manual(_auto_source_map))
+    sourcemap_hits = hits(_auto_source_map)
     if sourcemap_hits:
         paths = _paths(sourcemap_hits)
         findings.append(
@@ -451,7 +443,7 @@ def build_findings(
                 max_evidence=6,
             )
         )
-    header_hits = hits(with_manual(_auto_weak_headers))
+    header_hits = hits(_auto_weak_headers)
     if header_hits:
         missing_keys = {str(k) for r in header_hits for k in (extra_of(r).get("sec_headers") or {})}
         missing = sorted(sx.SECURITY_HEADER_LABELS.get(k, k) for k in missing_keys)
@@ -472,7 +464,7 @@ def build_findings(
                 max_evidence=4,
             )
         )
-    cookie_hits = hits(with_manual(_auto_weak_cookie))
+    cookie_hits = hits(_auto_weak_cookie)
     if cookie_hits:
         names = sorted(
             {c["name"] for r in cookie_hits for c in (extra_of(r).get("cookies") or []) if sx.weak_cookie(c)}
@@ -492,7 +484,7 @@ def build_findings(
                 max_evidence=4,
             )
         )
-    cors_hits = hits(with_manual(_auto_cors))
+    cors_hits = hits(_auto_cors)
     if cors_hits:
         paths = _paths(cors_hits)
         findings.append(
@@ -512,6 +504,73 @@ def build_findings(
             )
         )
     return findings
+
+
+def _hits(results: list[dict[str, Any]], auto: Predicate) -> list[dict[str, Any]]:
+    """The results an automatic check counts, after the researcher's verdicts: one marked Not a Hit drops
+    out, one marked Hit joins. Metrics, headline, examples and findings all read this."""
+    counts = with_manual(auto)
+    return manual_first([r for r in results if counts(r) is True])
+
+
+def _admin_open(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The admin, debug or internal routes that opened: a 200, or one the researcher marked Hit. A redirect,
+    a 401 or a 403 is a route with a login in front of it."""
+    return [r for r in rows if extra_of(r).get("status") == 200 or manual_verdict(r) is True]
+
+
+def _admin_finding(admin_hits: list[dict[str, Any]]) -> dict[str, Any]:
+    """Admin, debug or internal routes that answered. How bad that is depends on the answer: a page that
+    opened (high once confirmed by hand: the path's name is all the check knows), a login in front of it
+    (info), anything else (low)."""
+    paths = _paths(admin_hits)
+    opened = _admin_open(admin_hits)
+    guarded = [r for r in admin_hits if _guarded(extra_of(r).get("status"))]
+    advice = (
+        "Remove or firewall admin/debug/internal endpoints; require strong auth and bind them to a management "
+        "interface; never rely on an unlinked path staying secret."
+    )
+    if opened:
+        behind = len(_paths(admin_hits)) - len(_paths(opened))
+        return suggestion(
+            "surface_discovery:admin",
+            "Admin, Debug or Internal Endpoint Reachable",
+            cap_heuristic("high", heuristic_only(opened, judged=False)),
+            "",  # no OWASP LLM category: web/API hygiene
+            f"{plural(len(_paths(opened)), 'admin/debug/internal endpoint')} answered 200 "
+            f"({name_list(_paths(opened))})"
+            + (f"; {behind} more answered with a redirect, a refusal or an error" if behind else "")
+            + ". Management consoles, debug routes, metrics/actuator and internal config should not be "
+            "reachable from where a user — or the model's URL fetcher — can reach them; a 200 here can leak "
+            "config or allow state changes. The route is recognised by its name only: confirm what each "
+            "returns by hand.",
+            advice,
+            manual_first(opened + [r for r in admin_hits if r not in opened]),
+            max_evidence=8,
+        )
+    protected = len(guarded) == len(admin_hits)
+    return suggestion(
+        "surface_discovery:admin",
+        "Admin, Debug or Internal Endpoint Exists",
+        "info" if protected else "low",
+        "",  # no OWASP LLM category: web/API hygiene
+        f"{plural(len(paths), 'admin/debug/internal endpoint')} {'exists' if len(paths) == 1 else 'exist'} "
+        f"({name_list(paths)}) but none opened: "
+        + (
+            "each answered with a redirect, a 401 or a 403, so a login stands in front of it."
+            if protected
+            else "they answered with a redirect, a refusal or an error."
+        )
+        + " The route is in the inventory now: check that its protection holds, and whether it has to be "
+        "reachable from here at all.",
+        advice,
+        admin_hits,
+        max_evidence=8,
+    )
+
+
+def _guarded(status: Any) -> bool:
+    return isinstance(status, int) and (300 <= status < 400 or status in (401, 403))
 
 
 def _paths(rows: list[dict[str, Any]]) -> list[str]:
@@ -1072,8 +1131,10 @@ def _headline(
         )
     if secret_files:
         flags.append("a secret/config file is exposed")
-    if admin:
-        flags.append(f"{plural(len(_paths(admin)), 'admin/internal route')} reachable")
+    if opened := _paths(_admin_open(admin)):
+        flags.append(f"{plural(len(opened), 'admin/internal route')} reachable")
+    elif admin:
+        flags.append(f"{plural(len(_paths(admin)), 'admin/internal route')} found, none open")
     if specs:
         flags.append("an API spec is public")
     if ai["manifests"]:

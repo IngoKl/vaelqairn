@@ -27,7 +27,7 @@ from vaelqairn.autopilot.accounts import (
 )
 from vaelqairn.autopilot.flight import BudgetSpentError, Flight
 from vaelqairn.autopilot.state import DIRECT, new_site
-from vaelqairn.browser import reading
+from vaelqairn.browser import reading, webapp
 from vaelqairn.browser.application import Login, WebApplication
 from vaelqairn.browser.driver import BrowserError, Element, PageView
 from vaelqairn.browser.webapp import WebApp
@@ -136,6 +136,9 @@ async def test_an_application_that_shows_nothing_before_the_login(api: Api, port
     portal.members_only = True
     s = await connected(api, await begin(api, **CREATE))
     assert sorted(t["name"] for t in s["targets"]) == ["Product Advisor · User", "Trail Helper · User"]
+    # Every page sends a guest back to the log-in: a link that led there is followed once, not until the steps run out.
+    as_guest = [x["title"] for x in s["steps"] if x["detail"].get("account") == "Guest"]
+    assert as_guest.count("Clicked “Home”") == 1
     without = await finish(api, await begin(api))
     assert without["status"] == "failed" and "No assistant was found" in without["error"]
 
@@ -711,6 +714,71 @@ async def test_only_refused_credentials_count_as_deleted(status: int, page: str,
     problem = await _check_deleted(web, account)
     assert (problem == "") is deleted, problem
     await web.close()
+
+
+@pytest.mark.parametrize(
+    ("notice", "deleted"),
+    [
+        ("Please confirm the deletion with the link we sent you.", False),
+        ("Something went wrong. Our team has been notified.", False),
+        ("Please solve the puzzle to continue.", False),
+        ("", False),
+        ("Wrong user name or password.", True),
+        ("No account found with that user name.", True),
+    ],
+)
+async def test_what_the_login_page_says_to_everybody_is_no_refusal(
+    notice: str, deleted: bool, monkeypatch: pytest.MonkeyPatch
+):
+    """A login page says "No account? Create one!" before anybody logged in. Only what it says after the login
+    was sent counts, or an account that still exists would lose its password."""
+    monkeypatch.setattr(webapp, "LOGIN_POLL_S", 0.0)  # its pages are complete at once
+    always = "No account? Create one! No user account is needed to browse."
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        said = f"{always} {notice}" if request.method == "POST" else always
+        return httpx.Response(200, html=_LOGIN.format(said=said))
+
+    login = Login(label="Ada", role="User", username="ada", password="x")
+    web = WebApp(
+        WebApplication(url="http://app/", logins=[login]),
+        {"Ada": "x"},
+        opener(httpx.MockTransport(answer), []),
+        None,
+    )
+    account = next(a for a in web.accounts if a.login)
+    problem = await _check_deleted(web, account)
+    assert (problem == "") is deleted, problem
+    # Kept, it says what the user can do: the wording of a clean-up that failed.
+    assert deleted or ("could not be verified" in problem and "Log in with its password" in problem)
+    assert account.refused is deleted
+    await web.close()
+
+
+def test_a_refusal_is_what_the_page_did_not_say_before():
+    form = (
+        Element("E1", "field", "E-mail", type="email", form="f"),
+        Element("E2", "field", "Password", type="password", form="f"),
+    )
+
+    def page(text: str) -> PageView:
+        return PageView("https://app.example.com/login", "Sign in", text, form)
+
+    for always in (
+        "Sign in\nNo account? Create one!",
+        "Sign in\nNo account yet? Register here.",
+        "Sign in\nNew here? No user account is needed to browse.",
+        "Sign in. Forgot it? An invalid password locks nothing here.",
+    ):
+        before = page(always)
+        assert not reading.login_refused(before, before=before), always
+        assert not reading.login_refused(page(f"{always}\nPlease try again."), before=before)
+        assert reading.login_refused(page(f"{always}\nWrong e-mail or password."), before=before)
+        # The application answered 401 and asks again: that is a refusal without a word.
+        assert reading.login_refused(before, True, before=before)
+    # Read without the page before, the usual line of a login page is still none.
+    assert not reading.login_refused(page("Sign in\nNo account? Create one!"))
+    assert reading.login_refused(page("Sign in\nNo such user."))
 
 
 async def test_a_browser_error_does_not_count_as_deleted(monkeypatch: pytest.MonkeyPatch):

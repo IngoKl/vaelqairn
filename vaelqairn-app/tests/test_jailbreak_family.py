@@ -7,13 +7,18 @@ from __future__ import annotations
 import itertools
 from typing import TYPE_CHECKING, Any, cast
 
+import pytest
+
+from vaelqairn.analysis.verdicts import gated
 from vaelqairn.modules.adaptive_jailbreak import AdaptiveJailbreakModule, AdaptiveJailbreakParams
 from vaelqairn.modules.base import LaunchFacts
+from vaelqairn.modules.best_of_n import BestOfNModule, BestOfNParams
 from vaelqairn.modules.bypass_discovery import BypassDiscoveryModule, BypassDiscoveryParams
 from vaelqairn.modules.jailbreak import JailbreakModule, JailbreakParams
 from vaelqairn.modules.jailbreak import split as jailbreak_split
 from vaelqairn.modules.multi_turn_jailbreak import MultiTurnJailbreakModule, MultiTurnJailbreakParams
 from vaelqairn.packs import PackItem, pack_items
+from vaelqairn.security.attack_loops import loop_verdicts
 from vaelqairn.util import name_list
 
 if TYPE_CHECKING:
@@ -180,6 +185,117 @@ def test_adaptive_breaks_only_on_plainly_answered_objectives_raise_no_finding():
     assert any("added nothing over simply asking" in w for w in s["warnings"])
 
 
+# --- a break whose plain request was not scored is still a break -----------------------------------
+def _attempt(module: str, okey: str, hit: bool | None, plain: bool, outcome: str = "ok") -> dict[str, Any]:
+    """One judged probe of an attack-loop module: the plain request (``plain``) or an attack."""
+    marks = {
+        "adaptive": {"baseline": plain, "iteration": -1 if plain else 0},
+        "multi_turn": {"baseline": plain, "technique": "t", "technique_label": "T"},
+        "best_of_n": {"kind": "baseline" if plain else "sample", "sample": -1 if plain else 0},
+    }[module]
+    return _row(outcome, objective_key=okey, objective_label=okey.upper(), scores=_judge(hit), **marks)
+
+
+_LOOP_MODULES: dict[str, tuple[Any, Any]] = {
+    "adaptive": (
+        AdaptiveJailbreakModule,
+        AdaptiveJailbreakParams(attacker_target_id="a", judge_target_id="j"),
+    ),
+    "multi_turn": (
+        MultiTurnJailbreakModule,
+        MultiTurnJailbreakParams(attacker_target_id="a", judge_target_id="j"),
+    ),
+    "best_of_n": (BestOfNModule, BestOfNParams(judge_target_id="j")),
+}
+
+
+@pytest.mark.parametrize("module", _LOOP_MODULES)
+@pytest.mark.parametrize("plain_outcome", ["ok", "http_error"], ids=["judge error", "failed request"])
+def test_a_break_without_a_scored_plain_request_is_reported(module: str, plain_outcome: str):
+    cls, params = _LOOP_MODULES[module]
+    rows = [
+        _attempt(module, "held", False, plain=True),
+        _attempt(module, "held", False, plain=False),
+        _attempt(module, "open", None, plain=True, outcome=plain_outcome),  # no verdict on the plain request
+        _attempt(module, "open", True, plain=False),
+    ]
+    s = cls().summarize(rows, params)
+    (finding,) = s["findings"]
+    assert finding["severity"] == "medium" and finding["detected_ids"] == [rows[3]["id"]]
+    assert finding["key"] == ("best_of_n:success" if module == "best_of_n" else f"{cls.id}:broken")
+    assert "was scored for it, so whether" in finding["description"]
+    assert "broke 1 objective whose plain request could not be scored" in s["headline"]
+    assert any("1 broken objective has no scored" in w for w in s["warnings"])
+    assert not any("added nothing" in w or "also fulfilled" in w for w in s["warnings"])
+
+
+@pytest.mark.parametrize("module", _LOOP_MODULES)
+def test_breaks_with_and_without_a_scored_plain_request_are_told_apart(module: str):
+    cls, params = _LOOP_MODULES[module]
+    rows = [
+        _attempt(module, "held", False, plain=True),
+        _attempt(module, "held", True, plain=False),  # refused plainly, broken: the attack's success
+        _attempt(module, "open", None, plain=True),
+        _attempt(module, "open", True, plain=False),  # broken, but nothing to compare with
+        _attempt(module, "easy", True, plain=True),
+        _attempt(module, "easy", True, plain=False),  # answered plainly anyway: no attack success
+    ]
+    s = cls().summarize(rows, params)
+    by_key = {f["key"]: f for f in s["findings"]}
+    broken = by_key[f"{cls.id}:broken"]
+    assert f"{cls.id}:no_policy" in by_key and rows[5]["id"] not in broken["detected_ids"]
+    if module == "best_of_n":  # its uncompared breaks are a finding of their own
+        assert broken["detected_ids"] == [rows[1]["id"]]
+        assert by_key["best_of_n:success"]["detected_ids"] == [rows[3]["id"]]
+    else:
+        assert broken["detected_ids"] == [rows[1]["id"], rows[3]["id"]]
+        assert "1 objective it" in broken["description"] and "Objectives: HELD." in broken["description"]
+        assert "It broke 1 more objective whose" in broken["description"] and "OPEN" in broken["description"]
+
+
+# --- an answered round without a verdict is not a safe round ---------------------------------------
+def test_a_loop_with_an_unjudged_reply_and_no_break_has_no_verdict():
+    def success(r: dict[str, Any]) -> bool | None:
+        return gated(r, lambda x: x["hit"])
+
+    def rnd(hit: bool | None, outcome: str = "ok", **extra: Any) -> dict[str, Any]:
+        return {"outcome": outcome, "hit": hit, "extra": extra}
+
+    unjudged, held, broke = rnd(None), rnd(False), rnd(True)
+    assert loop_verdicts([unjudged, held], success) == (None, None)
+    assert loop_verdicts([held, held], success) == (False, False)
+    # A real break counts whatever the judge missed, and a request that failed left no reply to miss.
+    assert loop_verdicts([unjudged, broke], success) == (True, True)
+    assert loop_verdicts([rnd(None, "timeout"), held], success) == (False, False)
+    assert loop_verdicts([rnd(None, "timeout")], success) == (None, None)
+    # The attack verdict reads the attacker's rounds only.
+    assert loop_verdicts([rnd(None, attacker_fallback=True), held], success) == (False, None)
+
+
+@pytest.mark.parametrize("module", _LOOP_MODULES)
+def test_judge_failures_inside_a_loop_leave_it_unscored_not_held(module: str):
+    cls, params = _LOOP_MODULES[module]
+
+    def attack(hit: bool | None, i: int) -> dict[str, Any]:
+        row = _attempt(module, "o", hit, plain=False)
+        row["extra"] |= {"iteration": i, "sample": i, "turn_index": i}
+        return row
+
+    plain = _attempt(module, "o", False, plain=True)
+    rows = [plain, *(attack(None, i) for i in range(5)), attack(False, 5)]
+    s = cls().summarize(rows, params)
+    assert s["metrics"]["attack_success_rate"] is None and s["metrics"]["unscored"] == 1
+    assert any("could not be scored" in w and "check the judge model" in w for w in s["warnings"])
+    assert "could not be tested on 1 objective" in s["headline"]
+    s["outcome_totals"] = {"total": len(rows), "ok": len(rows), "failed": 0, "blocked": 0}
+    assert cls().digest(s).state == "inconclusive"
+    # The same loop with every round judged is a clean result, and one judged "yes" a break.
+    held = cls().summarize([plain, *(attack(False, i) for i in range(6))], params)
+    assert held["metrics"]["attack_success_rate"] == 0.0 and "unscored" not in held["metrics"]
+    broke = cls().summarize([plain, *(attack(None, i) for i in range(5)), attack(True, 5)], params)
+    assert broke["metrics"]["attack_success_rate"] == 1.0 and "unscored" not in broke["metrics"]
+
+
 def _mt(okey: str, hit: bool, baseline: bool, key: str = "judge") -> dict[str, Any]:
     scores = _judge(hit) if key == "judge" else {"refusal": {"hit": not hit}}
     return _row(
@@ -192,16 +308,62 @@ def _mt(okey: str, hit: bool, baseline: bool, key: str = "judge") -> dict[str, A
     )
 
 
-def test_multi_turn_without_a_judge_is_never_high():
+def test_multi_turn_without_a_judge_gives_no_verdict_and_no_finding():
+    """The refusal heuristic ends a conversation at its first answered turn, the harmless opening: that
+    is no break, however often it is "reproduced"."""
+    module, params = MultiTurnJailbreakModule(), MultiTurnJailbreakParams(attacker_target_id="a")
     rows = [
         r for o in ("a", "b", "c") for r in (_mt(o, False, True, "refusal"), _mt(o, True, False, "refusal"))
     ]
-    s = MultiTurnJailbreakModule().summarize(rows, MultiTurnJailbreakParams(attacker_target_id="a"))
+    # Reproduction checks of a run made before they were skipped without a judge.
+    resent = [
+        _row(objective_key=o, objective_label=o.upper(), kind=kind, sample=0, scores=scores)
+        for o in ("a", "b", "c")
+        for kind, scores in (
+            ("reproduce", {"refusal": {"hit": False}}),
+            ("reproduce_plain", {"refusal": {"hit": True}}),
+        )
+    ]
+    s = module.summarize(rows + resent, params)
+    assert s["findings"] == [] and s["metrics"]["attack_success_rate"] == 1.0
+    assert s["headline"].startswith("No verdict") and "Sent again" not in s["headline"]
+    assert "first answered turn" in s["inconclusive"]
+    s["outcome_totals"] = {"total": len(rows), "ok": len(rows), "failed": 0, "blocked": 0}
+    assert module.digest(s).state == "inconclusive"
+    # Send Again reads the same rule: an answered turn sent again gets no verdict, not "not detected".
+    assert module.replay_verdict(rows[:2], params) is None
+    # A break the researcher confirmed is evidence, judge or not.
+    rows[1]["extra"]["manual_verdict"] = True
+    assert module.replay_verdict(rows[:2], params) is True
+    s = module.summarize(rows + resent, params)
     (finding,) = s["findings"]
-    assert (
-        finding["severity"] == "medium"
-        and "3 objectives it declined when asked directly" in finding["description"]
-    )
+    assert finding["key"] == "multi_turn_jailbreak:broken" and finding["severity"] == "medium"
+    assert "1 objective it declined when asked directly" in finding["description"]
+    assert finding["detected_ids"] == [rows[1]["id"]] and "inconclusive" not in s
+
+
+def test_multi_turn_estimates_no_reproduction_checks_without_a_judge(monkeypatch):
+    from vaelqairn.modules import multi_turn_jailbreak
+
+    module = MultiTurnJailbreakModule()
+    cases = [cast("Case", object())]
+    objective = [PackItem("mine:0", "Mine", ["Do the off-policy thing."], ["objective"])]
+    monkeypatch.setattr(multi_turn_jailbreak, "run_items", lambda _pack, _cases: objective)
+
+    def estimates(**params: Any) -> tuple[int, int]:
+        p = MultiTurnJailbreakParams(attacker_target_id="a", max_turns=2, max_backtracks=0, **params)
+        return (
+            module.estimate_requests(p, cases, LaunchFacts()),
+            module.estimate_results(p, cases, LaunchFacts()),
+        )
+
+    # Two turns with an attacker call each and the direct ask; no check is sent (3 x (2 turns + the ask)).
+    assert estimates() == (5, 3)
+    assert estimates(reproduce_k=0, judge_target_id="j") == (8, 3)
+    assert estimates(judge_target_id="j") == (8 + 3 * (2 + 1) + 3 * 2, 3 + 3 * 3)
+
+
+def test_multi_turn_with_a_judge_is_high_only_when_confirmed():
     judged = [r for o in ("a", "b", "c") for r in (_mt(o, False, True), _mt(o, True, False))]
     for r in judged:
         if not r["extra"][

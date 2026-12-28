@@ -246,17 +246,26 @@ class StreamPath:
     text: str
     cumulative: bool
     events: int
+    #: The kinds of event whose text is left out, as the path says.
+    aside: tuple[str, ...] = ()
 
 
-def stream_reply(objs: list[Any]) -> StreamPath:
-    """The text path inside each stream event (``""`` = the raw event data) and the joined reply."""
+def stream_reply(objs: list[Any], *, aside: bool = False) -> StreamPath:
+    """The text path inside each stream event (``""`` = the raw event data) and the joined reply.
+
+    ``aside``: in a stream whose events name their kind, the model's reasoning can be at the same place as the reply
+    (``reasoning-delta`` and ``text-delta``, both with ``delta``). The path then leaves such kinds out
+    (``type != 'reasoning-delta' && delta``), unless they are the only ones with text there."""
     dicts = [o for o in objs if isinstance(o, (dict, list))]
     if not dicts:
         texts = [o for o in objs if isinstance(o, str)]
         return StreamPath("", "".join(texts), False, len(texts))
     values: dict[str, list[str]] = {}
+    kinds: dict[str, list[str | None]] = {}
     weights: dict[str, float] = {}
+    kind_key = _kind_key(dicts) if aside else None
     for obj in dicts:
+        kind = obj.get(kind_key) if kind_key and isinstance(obj, dict) else None
         for path, key, value in _entries(obj):
             nk = norm_key(key)
             if not isinstance(value, str) or nk in _NOT_REPLY:
@@ -265,6 +274,7 @@ def stream_reply(objs: list[Any]) -> StreamPath:
                 continue
             jp = jmespath_of(path)
             values.setdefault(jp, []).append(value)
+            kinds.setdefault(jp, []).append(kind if isinstance(kind, str) else None)
             weights[jp] = _STREAM_KEYS.get(nk, 5) - 3 * (len(path) - 1)
     best: tuple[float, str] | None = None
     for jp, vals in values.items():
@@ -275,13 +285,20 @@ def stream_reply(objs: list[Any]) -> StreamPath:
             best = (score, jp)
     if best is None:
         return StreamPath("", "", False, len(dicts))
-    vals = values[best[1]]
+    chunk_path, vals, named = best[1], values[best[1]], kinds[best[1]]
+    left_out = sorted({k for k in named if k and _REASONING.search(k)})
+    if left_out and any(k not in left_out for k in named):
+        vals = [v for v, k in zip(vals, named, strict=True) if k not in left_out]
+        chunk_path = " && ".join([*(f"{kind_key} != {_quote(k)}" for k in left_out), chunk_path])
+    else:
+        left_out = []
     cumulative = (
         len(vals) > 2
         and all(b.startswith(a) for a, b in itertools.pairwise(vals))
         and len(vals[-1]) > len(vals[0])
     )
-    return StreamPath(best[1], vals[-1] if cumulative else "".join(vals), cumulative, len(dicts))
+    text = vals[-1] if cumulative else "".join(vals)
+    return StreamPath(chunk_path, text, cumulative, len(dicts), tuple(left_out))
 
 
 # --------------------------------------------------------------------------------------------------
@@ -524,10 +541,15 @@ def _learn_reply(
             out.notes.append("Couldn't find the reply in the JSON response; set the Reply Path by hand.")
     elif fmt in ("sse", "ndjson"):
         cfg["response_type"] = fmt
-        sp = stream_reply(objs)
+        sp = stream_reply(objs, aside=True)
         out.chunk_path, out.reply_text, out.cumulative = sp.chunk_path, sp.text, sp.cumulative
         cfg["chunk_path"] = sp.chunk_path
         out.reply_path = sp.chunk_path
+        if sp.aside:
+            out.notes.append(
+                f"The events of the kind {', '.join(sp.aside)} hold the model's reasoning where the others hold the "
+                "reply: the Chunk Path leaves them out, so that reasoning is not taken for the answer."
+            )
         if sp.cumulative:
             cfg["stream_mode"] = "cumulative"
             out.notes.append(
@@ -664,6 +686,8 @@ _END_WORDS = re.compile(
 )
 _END_FLAGS = ("done", "final", "isfinal", "finished", "end", "complete", "completed", "last")
 _PING_WORDS = ("ping", "heartbeat", "keepalive")
+#: A kind of event or frame that carries the model's reasoning, not its reply: "reasoning-delta", "thinking" …
+_REASONING = re.compile(r"reason|think|thought", re.IGNORECASE)
 
 
 def _kind_key(frames: list[Any]) -> str | None:
@@ -809,10 +833,18 @@ def _learn_end(
 ) -> None:
     """The end of the reply: a frame of an end kind after the reply, a done flag, or a done marker."""
     last = max(i for i, f in enumerate(frames) if _is(f, reply_frames))
+    after = frames[last + 1 :]
+    # A part of the reply can end before the reply does ("text-end", then "finish"): the last such frame ends it.
+    ends = [
+        i
+        for i, f in enumerate(after)
+        if key and isinstance(f, dict) and isinstance(f.get(key), str) and f[key] != kind
+        if _END_WORDS.search(f[key])
+    ]
     end: str | None = None
-    for f in [*frames[last + 1 :], reply_frames[-1]]:
+    for i, f in enumerate([*after, reply_frames[-1]]):
         if isinstance(f, dict):
-            if key and isinstance(f.get(key), str) and f[key] != kind and _END_WORDS.match(f[key]):
+            if key and ends and i == ends[-1]:
                 end = f"{key} == {_quote(f[key])}"
                 break
             flag = next((k for k, v in f.items() if norm_key(k) in _END_FLAGS and v is True), None)

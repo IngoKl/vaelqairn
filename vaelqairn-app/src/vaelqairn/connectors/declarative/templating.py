@@ -154,6 +154,14 @@ def render_headers(value: Any, values: Mapping[str, Any]) -> dict[str, str]:
     return {str(k): stringify(v) for k, v in rendered.items()} if isinstance(rendered, dict) else {}
 
 
+def wire_headers(headers: Mapping[str, str]) -> httpx.Headers:
+    """Headers as they go out. httpx encodes a header given as text as ASCII and fails on any other
+    character (a name such as ``Jürgen``, a message with an umlaut put into a header) with a
+    ``UnicodeEncodeError``; here such a value is sent as UTF-8, as curl does and as httpx itself does for
+    a header set on a request. The record keeps the text."""
+    return httpx.Headers(headers, encoding="utf-8")
+
+
 #: How a value is escaped inside each kind of JMESPath literal: a raw string (``'…'``), a quoted
 #: identifier (``"…"``, JSON string rules) or a JSON literal (between backticks).
 _PATH_ESCAPES: Final[dict[str, Callable[[str], str]]] = {

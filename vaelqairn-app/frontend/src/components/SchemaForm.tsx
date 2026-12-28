@@ -14,6 +14,7 @@ import { helperOptions } from '../lib/surfaces'
 import { useRowKeys } from '../lib/rowKeys'
 import { useOnChange } from '../lib/useOnChange'
 import { cn, errorMessage, humanize } from '../lib/utils'
+import { useReportInvalid } from './invalidFields'
 import { Button, Checkbox, Field, focusRing, Input, Select, Textarea, useFieldHint } from './ui'
 
 /**
@@ -662,6 +663,8 @@ function JsonInput({ value, onChange, rows = 6, ariaLabel }: { value: unknown; o
   const [err, setErr] = useState<string | null>(null)
   const { describedBy } = useFieldHint()
   const ctl = useContext(ControlCtx)
+  // Text that does not parse leaves the last valid value in place: the form must not save or launch with it.
+  useReportInvalid(err ? ariaLabel || 'A JSON field' : null)
   useOnChange(JSON.stringify(value), () => {
     try {
       if (JSON.stringify(JSON.parse(text || 'null')) === JSON.stringify(value ?? null)) return

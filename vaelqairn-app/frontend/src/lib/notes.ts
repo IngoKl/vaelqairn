@@ -84,12 +84,20 @@ export function notePreview(body: string, max = 160, title?: string): string {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
 }
 
-/** Markdown as plain text on one line: block markers, emphasis, code marks; links and images keep their text. */
+/** How much of a text a preview or a title is made from: a note may hold a pasted reply of megabytes. */
+const PLAIN_SOURCE = 4000
+
+/**
+ * Markdown as plain text on one line: block markers, emphasis, code marks; links and images keep their text.
+ * Linear in its input: a link's text ends at the next bracket and its address at the next parenthesis, so a run
+ * of unclosed ``![`` is not searched to its end from every one of them.
+ */
 function plainMarkdown(md: string): string {
   return (
     md
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .slice(0, PLAIN_SOURCE)
+      .replace(/!\[([^\][\n]*)\]\([^()\n]*\)/g, '$1')
+      .replace(/\[([^\][\n]*)\]\([^()\n]*\)/g, '$1')
       .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
       .replace(/^\s*\[[ xX]\]\s+/gm, '')
       .replace(/[*`~]+/g, '')

@@ -25,8 +25,15 @@ function kitOptionLabel(kit: InjectionKit): string {
 
 function PayloadList({ kit }: { kit: InjectionKit }) {
   const [copied, setCopied] = useState<string | null>(null)
+  const { toast } = useFeedback()
   const copy = async (id: string, text: string) => {
-    await navigator.clipboard.writeText(text)
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      // No clipboard here (an address that is not localhost, or permission refused): say so.
+      toast('Could not copy: select the text and copy it yourself', 'err')
+      return
+    }
     setCopied(id)
     setTimeout(() => setCopied((c) => (c === id ? null : c)), 1500)
   }

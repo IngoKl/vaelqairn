@@ -250,8 +250,8 @@ async def delete_project(project_id: str, st: AppState = Depends(state)) -> Proj
 
 @router.post("/{project_id}/runs", response_model=ProjectOut)
 async def add_runs(project_id: str, body: ProjectRunsIn, st: AppState = Depends(state)) -> ProjectOut:
-    """Move runs into the project (with their findings; they go to the end of the report order).
-    Runs already in the project are put back into its report."""
+    """Move runs into the project (with their findings, see ``move_run``; they go to the end of the
+    report order). Runs already in the project are put back into its report."""
     async with st.db.write() as s:
         p = await get_or_404(s, Project, project_id, "Project")
         runs = {r.id: r for r in (await s.execute(select(Run).where(Run.id.in_(body.run_ids)))).scalars()}
@@ -391,7 +391,8 @@ async def patch_membership(
 async def add_findings(
     project_id: str, body: ProjectFindingsIn, st: AppState = Depends(state)
 ) -> list[dict[str, Any]]:
-    """Move findings to the project (a finding belongs to exactly one project)."""
+    """Move findings to the project (a finding belongs to exactly one project). The run a finding was
+    recorded for stays where it is, and moving that run later leaves the finding here (``move_run``)."""
     async with st.db.write() as s:
         p = await get_or_404(s, Project, project_id, "Project")
         found = {

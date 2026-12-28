@@ -8,7 +8,7 @@ import type { AppModel, AutopilotSession, AutopilotSessionDetail } from '../../a
 import { sessionActive, withResponse } from '../../lib/autopilot'
 import { autopilotPath } from '../../lib/paths'
 import { errorMessage, fmtDate, isolate } from '../../lib/utils'
-import { Button, Card, Checkbox, Dialog, Field, Input, LoadError, Textarea, useFeedback } from '../ui'
+import { Button, Card, Checkbox, Dialog, Field, Input, LoadError, Textarea, useFeedback, useGuardedClose } from '../ui'
 import { SiteInfo } from './BrowserPanel'
 
 const FACTS = [
@@ -128,6 +128,7 @@ function EditApplication({ session, model, onClose }: { session: AutopilotSessio
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
+  const requestClose = useGuardedClose((open) => !open && onClose(), dirty)
   const save = async () => {
     setBusy(true)
     setProblem('')
@@ -149,7 +150,7 @@ function EditApplication({ session, model, onClose }: { session: AutopilotSessio
       dirty={dirty}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={() => void requestClose(false)}>Cancel</Button>
           <Button type="submit" form="edit-application" variant="primary" loading={busy}>
             Save
           </Button>

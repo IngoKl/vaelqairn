@@ -10,7 +10,7 @@ Like the rest of the app, the panel has no login: whoever reaches the port contr
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -126,7 +126,12 @@ def _add_filter_routes(router: APIRouter, db: Database, settings: Settings) -> N
 
 
 def create_router(
-    db: Database, settings: Settings, models: Models, sessions: Sessions, activity: Activity
+    db: Database,
+    settings: Settings,
+    models: Models,
+    sessions: Sessions,
+    activity: Activity,
+    on_progress_reset: Callable[[], None] | None = None,
 ) -> APIRouter:
     def require_lab() -> None:
         if not settings.lab_panel:
@@ -383,6 +388,8 @@ def create_router(
     def lab_reset_progress() -> dict[str, Any]:
         """Open every vulnerability again. Reset Data keeps the progress, as the exercises reset often."""
         progress.unmark(db)
+        if on_progress_reset is not None:
+            on_progress_reset()  # clear process-wide recon state (the vuln-18 map_read flag)
         return {"progress": progress.state(db)}
 
     @router.get("/api/lab/progress/{vulnerability}")

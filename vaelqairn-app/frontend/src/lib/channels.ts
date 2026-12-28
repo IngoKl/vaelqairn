@@ -106,6 +106,10 @@ export function channelsFor(channels: DeliveryChannel[], use: ChannelUse): Deliv
   return content.some((c) => c.kind === 'page' || c.id === BEACON_PAGE.id) ? content : [...content, BEACON_PAGE]
 }
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
 /** Why a channel can't be saved yet (empty when it can). ``others``: the ids of the other stored channels. */
 export function channelProblem(c: DeliveryChannel, others: string[], hasSecondAccount: boolean): string {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(c.id)) return 'Its id takes lowercase letters, digits, "-" and "_"'
@@ -115,7 +119,9 @@ export function channelProblem(c: DeliveryChannel, others: string[], hasSecondAc
     if (!c.request?.url.trim()) return 'Enter the URL of the planting request'
     if (!mentions(c.request, '{payload}')) return 'Put {payload} in the URL, a header or the body, where the content goes'
   }
-  if (c.cleanup && !c.cleanup.url.trim()) return 'The clean-up request needs a URL'
+  // Both come from JSON fields, which take any JSON: a number, a list or an object without a URL is no request.
+  if (c.verify != null && !isRecord(c.verify)) return 'The verification is a JSON object: {"url": …, "match": …}'
+  if (c.cleanup != null && !(isRecord(c.cleanup) && typeof c.cleanup.url === 'string' && c.cleanup.url.trim())) return 'The clean-up request needs a URL: {"method": "DELETE", "url": …}'
   return ''
 }
 

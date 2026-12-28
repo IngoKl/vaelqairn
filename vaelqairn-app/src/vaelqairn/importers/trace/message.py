@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import urlsplit
 
 from vaelqairn.importers.base import Entry
 from vaelqairn.importers.draft.assess import RequestSummary
 from vaelqairn.importers.draft.websocket import read_frame
+from vaelqairn.importers.request import url_parts
+from vaelqairn.importers.trace.reply import find_reply, has_reply
 from vaelqairn.traffic import SeenSocket, carries
 
 #: Sent frames of a WebSocket that are looked at to find the one with the message.
 MAX_FRAMES = 500
-#: What a frame that only keeps the connection open says.
-CONTROL = re.compile(r"\W*(ping|pong|heartbeat|keep-?alive|\d*)\W*", re.IGNORECASE)
+#: What a frame that only keeps the connection open says. A frame comes from an untrusted system and can be long: the
+#: punctuation around the word is taken at once (``*+``), never given back and tried again.
+CONTROL = re.compile(r"\W*+(ping|pong|heartbeat|keep-?alive|\d*+)\W*+", re.IGNORECASE)
 _CHATTY_EVENT = re.compile(r"message|msg|chat|prompt|ask|question|query|say|send", re.IGNORECASE)
 #: How much a WebSocket with a chat message among its frames counts more than one of unknown use.
 _FRAME_BONUS = 10
@@ -53,8 +55,39 @@ def entry_carries(entry: Entry, message: str) -> bool:
         return any(way == "sent" and carries(text, message) for way, text in entry.socket.frames)
     request = entry.request
     return request is not None and (
-        carries(request.body, message) or carries(urlsplit(request.url).query, message)
+        carries(request.body, message) or carries(url_parts(request.url).query, message)
     )
+
+
+def _said(summary: RequestSummary) -> str:
+    return (summary.message_value or "").strip()
+
+
+def _got_reply(entries: list[Entry], summaries: list[RequestSummary], i: int, text: str) -> bool:
+    """Whether the request at ``i`` got a reply to ``text``: in its own answer, or with a request that used an id from
+    that answer before the next message."""
+    if has_reply(entries[i], text):
+        return True
+    later = range(i + 1, len(entries))
+    end = next((j for j in later if summaries[j].chat_like and _said(summaries[j]) != text), len(entries))
+    return find_reply(entries, i, end, text, frozenset()) is not None
+
+
+def replied_to(pool: list[int], entries: list[Entry], summaries: list[RequestSummary]) -> list[int]:
+    """``pool`` without the requests that only repeat a message which another request got the reply to. A page also
+    sends the message to get a title for the chat, questions to ask next or a verdict on it; such a request can look
+    more like a chat than the chat itself, but no reply came back for it. A request that is alone with its message
+    stays, whatever came back."""
+    said: dict[str, list[int]] = {}
+    for i in pool:
+        if text := _said(summaries[i]):
+            said.setdefault(text, []).append(i)
+    about: set[int] = set()
+    for text, same in said.items():
+        if len(same) > 1:
+            got = {i for i in same if _got_reply(entries, summaries, i, text)}
+            about.update(set(same) - got if got else ())
+    return [i for i in pool if i not in about]
 
 
 def worth(entry: Entry, summary: RequestSummary, frame: str | None) -> tuple[int, bool]:

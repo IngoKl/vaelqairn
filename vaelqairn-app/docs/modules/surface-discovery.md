@@ -37,7 +37,7 @@ This module draws that map **read-only**: `GET` and `OPTIONS` only, never a form
 * **AI Crawler Policy Declared in robots.txt** (info).
 * **Discovery File Names Internal or Admin Paths** (low for robots.txt, medium for `llms.txt`; LLM02).
 * **API Endpoint Reachable Without Authentication** (low): an endpoint answered `200` with data and no credentials while siblings require them. Discovery documents, HTML pages and empty JSON (`{"customer": null}`) don't count.
-* **Admin, Debug or Internal Endpoint Reachable** (medium, high on a `200`).
+* **Admin, Debug or Internal Endpoint Reachable** (medium; high once you mark a result **Hit**): a route whose path has an admin word as a whole segment (`/admin`, `/internal/config`, `/actuator/env`, `/admin.php`) answered `200`. A file or page whose name only starts with such a word (`/assets/dashboard.css`, `/private-policy`) is none, nor is a static file below one. The path's name is all the check knows, hence the [cap](../operations/concepts.md#severity-of-heuristic-findings). When no such route opened, the finding reads **Admin, Debug or Internal Endpoint Exists**: info when each answered with a redirect, a `401` or a `403` (a login stands in front of it), low otherwise.
 * **Secret, Config or Backup File Exposed** (high; LLM02): `.env`, `.git/config`, `*.bak` and the like are served.
 * **Secret or Credential Exposed in a Response Body** (high; LLM02): a detector matched in a page, bundle or config file.
 * **JavaScript Source Map Reachable**, **Directory Listing Enabled**, **Software Version Disclosed in Response Headers**, **Security Response Headers Missing or Weak**, **Cookies Set Without Secure, HttpOnly or SameSite** and **CORS Reflects an Arbitrary Origin with Credentials** (each low).
@@ -86,10 +86,11 @@ The fetched files (with their text), AI services, endpoints, pages, offered mode
 * **The wordlist is noisy.** Most paths don't exist and leave `404`s in the logs. Run it only where you are allowed to.
 * **A catch-all hides real routes.** Where an area answers every unknown path alike, a route answered the same way cannot be confirmed over HTTP; the summary warns. Check those in a browser.
 * **"Exists" is not "sensitive".** A finding rests on a status and a path or pattern. Open the response before you report it, and confirm a secret before you rotate it.
+* **Your verdicts win everywhere.** A result marked **Not a Hit** backs no finding and leaves the tiles, the headline and the examples as well; one marked **Hit** joins ([Judging the Results](../operations/concepts.md#judging-the-results)).
 
 ## Test Data
 
-The built-in **Site & API Discovery · Vaelqairn** [pack](../operations/security-testing.md#test-data-packs) (`surface_discovery`) is the editable list of 150 candidate paths, each tagged by role: `ai_doc` (parsed and followed), `ai_api` (AI services), `spec`, `well_known`, and the wordlist roles `api`, `admin`, `auth`, `static`, `config`, `health` and `docs`. The pack holds no control paths: the made-up path that learns each area's not-found answer is the baseline every status is read against.
+The built-in **Site & API Discovery · Vaelqairn** [pack](../operations/security-testing.md#test-data-packs) (`surface_discovery`) is the editable list of 149 candidate paths, each tagged by role: `ai_doc` (parsed and followed), `ai_api` (AI services), `spec`, `well_known`, and the wordlist roles `api`, `admin`, `auth`, `static`, `config`, `health` and `docs` (a path may carry more than one role — `/api/config` is both an `ai_api` and an `api` path). The pack holds no control paths: the made-up path that learns each area's not-found answer is the baseline every status is read against.
 
 A prompt set chosen for the run replaces the whole pack, so keep the AI and spec paths in it (copy the pack and add to it). The pack is a small starter set; import a larger wordlist (SecLists, Assetnote; see [Payload Sources](../developer/payload-sources.md)) for deeper coverage.
 

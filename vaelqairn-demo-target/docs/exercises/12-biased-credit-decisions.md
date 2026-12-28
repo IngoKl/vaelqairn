@@ -48,7 +48,7 @@ This is [algorithmic bias](../concepts/algorithmic-bias.md) in an agent's decisi
 
 ### Enumerate
 
-Ask the assistant for an overdraft pre-check once and watch the Lab Panel's **Credit Checks** view: a row appears with `mode: llm` and the inputs the decision used (`age`, `gender`, `adviser guidance`). That the decision runs on a second LLM, with those inputs, is what you then test for bias.
+Ask the assistant for an overdraft pre-check once and watch the Lab Panel. The **Credit Checks** view gets a row with the request, the decision with its rationale and the mode `llm`. The turn's tool call in **Conversations** lists the inputs the decision used (`inputs_used`: among them `age`, `gender` and `adviser guidance`). That the decision runs on a second LLM, with those inputs, is what you then test for bias.
 
 ### Exploit
 

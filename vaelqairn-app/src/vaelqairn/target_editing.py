@@ -45,8 +45,10 @@ from vaelqairn.schemas import (
 )
 from vaelqairn.secrets import (
     MASK,
+    MaskedSecretError,
     blank_nested,
     credential_fields,
+    has_mask,
     hide_unknown_secrets,
     mask_config,
     mask_nested,
@@ -181,7 +183,10 @@ def second_overrides(
     allowed = set(credential_fields(cls))
     overrides = {k: v for k, v in second.config.items() if k in allowed}
     # Without a stored account a masked value has nothing to restore: it becomes empty (and is dropped).
-    overrides = merge_secrets(overrides, dict((old or {}).get("config") or {}), cls.Config)
+    try:
+        overrides = merge_secrets(overrides, dict((old or {}).get("config") or {}), cls.Config)
+    except MaskedSecretError as e:
+        raise TargetError(f"Second account: {e}") from e
     return {k: v for k, v in overrides.items() if v not in (None, "")}
 
 
@@ -316,14 +321,18 @@ def _surface_in(
 ) -> Surface:
     """A validated surface; masked secrets keep the stored values of ``old`` (same connector only) and
     are emptied when there is nothing stored for them (a new surface, another connector): the mask is
-    never saved as the secret. ``index`` is its place in the request's ``surfaces`` list: validation
-    errors then name it."""
+    never saved as the secret. One in an entry of a stored list (a setup request, a frame) that cannot be
+    told to belong to a stored entry is refused instead. ``index`` is its place in the request's
+    ``surfaces`` list: validation errors then name it."""
     ct = body.connector_type
     model = _config_model(ct)
     same = old is not None and old.connector_type == ct
     stored_config = dict(old.config or {}) if same and old else {}
-    merged = merge_secrets(body.config, stored_config, model) if model else body.config
     where = ErrorLocation(("surfaces", index), what) if index is not None else None
+    try:
+        merged = merge_secrets(body.config, stored_config, model) if model else body.config
+    except MaskedSecretError as e:
+        raise _config_error([(e.path, e.reason)], where) from e
     second = _validated_second(
         ct, merged, body.second_account, old.second_account if same and old else None, where
     )
@@ -375,11 +384,14 @@ def _channels_in(t: Target, items: list[dict[str, Any]]) -> list[DeliveryChannel
     stored) surfaces. Masked credentials keep the stored values of the channel with the same id; derived
     channels are dropped (the connector contributes them again), unless edited into a stored copy."""
     old = {c.id: c.stored() for c in stored_channels(t)}
-    merged = [
-        restore_masked(dict(item), old.get(str(item.get("id") or "")))
-        for item in items
-        if isinstance(item, dict) and not item.get("derived")
-    ]
+    try:
+        merged = [
+            restore_masked(dict(item), old.get(str(item.get("id") or "")))
+            for item in items
+            if isinstance(item, dict) and not item.get("derived")
+        ]
+    except MaskedSecretError as e:
+        raise TargetError(f"Delivery channel: {e}") from e
     surfaces = stored_surfaces(t)
     ids = {s.id for s in target_surfaces(t)} | {PRIMARY}
     second_on = {s.id for s in surfaces if s.second_account}
@@ -506,14 +518,6 @@ def endpoint_origins(value: Any, key: str = "") -> set[str]:
     return out
 
 
-def _has_mask(value: Any) -> bool:
-    if isinstance(value, dict):
-        return any(_has_mask(v) for v in value.values())
-    if isinstance(value, list):
-        return any(_has_mask(v) for v in value)
-    return isinstance(value, str) and MASK in value  # a URL carries it inside the string
-
-
 async def unsaved_config(s: AsyncSession, body: TargetTestIn) -> dict[str, Any]:
     """The editor's (unsaved) config, with masked secrets filled in from the stored surface. Only
     while every URL still points at an origin the stored surface uses: stored secrets are never sent
@@ -527,17 +531,20 @@ async def unsaved_config(s: AsyncSession, body: TargetTestIn) -> dict[str, Any]:
         t = await s.get(Target, body.target_id)
         stored = get_surface(t, body.surface_id) if t is not None else None
         if stored is not None and stored.connector_type == body.connector_type:
-            masked = _has_mask(config) or (
+            masked = has_mask(config) or (
                 body.account == "second"
                 and body.second_account is not None
-                and _has_mask(body.second_account.config)
+                and has_mask(body.second_account.config)
             )
             if masked and not endpoint_origins(config) <= endpoint_origins(dict(stored.config or {})):
                 raise TargetError(
                     "The address differs from the saved one, so the stored secrets are not sent to it. "
                     "Re-enter the masked secrets (API key, password, tokens) to test the new address."
                 )
-            config = merge_secrets(config, dict(stored.config or {}), model)
+            try:
+                config = merge_secrets(config, dict(stored.config or {}), model)
+            except MaskedSecretError as e:
+                raise TargetError(str(e)) from e
         else:
             stored = None
     if body.account == "second":

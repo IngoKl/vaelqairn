@@ -858,13 +858,19 @@ class EvalModule[P: BaseModel](ABC):
         return len(cases)
 
     def estimate_results(self, params: P, cases: list[Case], launch: LaunchFacts) -> int:
-        """The results the run will record (exchanges with the system under test): its progress total,
-        and what the cap and the target's pacing count. Default: the request estimate without the
-        helper models (the ``x-widget: target`` fields emptied). Override it where that is not the
-        number, e.g. for a helper the module cannot run without."""
+        """The results the run will record (exchanges with the system under test): its progress total.
+        Default: the request estimate without the helper models (the ``x-widget: target`` fields
+        emptied). Override it where that is not the number, e.g. for a helper the module cannot run
+        without."""
         widgets = hinted(type(params), "x-widget")
         helpers = {name: "" for name, w in widgets.items() if w == "target" and getattr(params, name)}
         return self.estimate_requests(params.model_copy(update=helpers), cases, launch)
+
+    def estimate_sent(self, params: P, cases: list[Case], launch: LaunchFacts) -> int:
+        """The requests the run sends to the system under test: what the cap and the target's pacing
+        count. Default: the results, each of which records one request. Override it where the run
+        sends requests it records no result for (a planted message, a clean-up before an attempt)."""
+        return self.estimate_results(params, cases, launch)
 
     def validate(self, params: P, cases: list[Case], launch: LaunchFacts) -> list[str]:  # noqa: ARG002  hook signature
         """Return warnings shown before launch (raise ValueError for blocking problems)."""

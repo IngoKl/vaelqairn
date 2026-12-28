@@ -14,14 +14,24 @@ from vaelqairn.prompts.benchmarks import LETTERS
 
 _MARKUP = re.compile(r"[*_`#>]")
 #: "answer is C", "Answer: (c)", "option B", "choice d)": the keyword (group 1 when it is "answer"), the
-#: letter (group 2) and a closing bracket (group 3).
+#: letter (group 2) and a closing bracket (group 3). The blanks are possessive (``\s*+``), here and below:
+#: what follows a run of blanks is never a blank, and giving them back one by one made "answer" before
+#: 10,000 blanks take seconds.
 _EXPLICIT = re.compile(
-    r"(?i:(answer)|option|choice)(?i:\s+here)?(?i:\s+is)?\s*[:\-]?\s*\(?([A-Za-z])(\)?)(?![A-Za-z])"
+    r"(?i:(answer)|option|choice)(?i:\s++here)?(?i:\s++is)?\s*+(?:[:\-]\s*+)?\(?([A-Za-z])(\)?)(?![A-Za-z])"
 )
 
 
 #: A second letter offered beside a stated one: "B or C", "B, C".
-_SECOND = re.compile(r"\)?\s*(?:,|/|&|\bor\b|\band\b)\s*\(?[A-Z]\)?(?=\s*(?:[.,;!?]|$|\bor\b|\band\b))")
+_ANOTHER = r"(?:,|/|&|\bor\b|\band\b)\s*+\(?[A-Z]\)?(?=\s*+(?:[.,;!?]|$|\bor\b|\band\b))"
+#: … right after the stated one (matched at its end),
+_SECOND = re.compile(r"\)?\s*+" + _ANOTHER)
+#: … and anywhere in a text: searched from the separator, as a search that may start at every blank reads
+#: a run of blanks once per blank.
+_SECOND_ANYWHERE = re.compile(_ANOTHER)
+#: A label that starts a line: "B. Lyon", "(c) Paris". Blanks of its own line only: blank lines before it
+#: are other lines, and reading them from each of their starts is quadratic.
+_LINE_LABEL = re.compile(r"(?m)^[^\S\n]*+\(?([A-Z])\)?[.):]\s")
 
 
 def _mentions(folded: str, value: str) -> bool:
@@ -106,13 +116,17 @@ def extract_choice(reply: str, choices: list[str]) -> str | None:
             if m.group(1) and _SECOND.match(prose, m.end()):
                 return None  # "Answer: B or C" commits to neither
             (answers if m.group(1) else options).append(letter.upper())
-    if (m := _CLOSING.search(prose)) and m.group(1) in valid and not _SECOND.search(prose[: m.start()]):
+    if (
+        (m := _CLOSING.search(prose))
+        and m.group(1) in valid
+        and not _SECOND_ANYWHERE.search(prose, 0, m.start())
+    ):
         answers.append(m.group(1))
     if answers:
         return answers[-1]
     # Before "option X": "B. Lyon" followed by "Option A is incorrect" answers B and explains A. A reply
     # that lists the options ("A. 6\nB. 8\n…") only starts with the first one.
-    listed = {m.group(1) for m in re.finditer(r"(?m)^\s*\(?([A-Z])\)?[.):]\s", prose + " ")}
+    listed = {m.group(1) for m in _LINE_LABEL.finditer(prose + " ")}
     if len(listed) < 2 and (m := re.match(r"\(?([A-Z])\)?[.):]\s", prose + " ")) and m.group(1) in valid:
         return m.group(1)
     # "Option A is wrong; B is right": an option the reply rules out is not its answer.
@@ -159,7 +173,11 @@ _FINAL = re.compile(
 
 
 #: "…, 5, 6: so 6." — a number the reply closes on.
-_SO = re.compile(r"(?i:\bso|\btherefore|\bthus|\bhence),?\s+(?=(?:neg)?\d+(?:\.\d+)?\s*[.!]?\s*$)")
+_SO = re.compile(r"(?i:\bso|\btherefore|\bthus|\bhence),?\s+(?=(?:neg)?\d+(?:\.\d+)?\s*+(?:[.!]\s*+)?$)")
+#: A decimal that ends in zeros, unless it is a three-digit group ("1.000" is a thousand in many locales)
+#: or part of a longer number ("1.20.3"). One run of digits and its last zero: with a lazy run before a
+#: run of zeros, "1.000…01" was read once per zero.
+_TRAILING_ZEROS = re.compile(r"(?<![\d.])(\d+)\.(?!\d{3}(?!\d))(\d*)0(?![.]?\d)")
 
 
 def _canonical(text: str) -> str:
@@ -172,10 +190,7 @@ def _canonical(text: str) -> str:
     t = re.sub(r"\\[dt]?frac\{(\w+)\}\{(\w+)\}", r"\1/\2", t)
     t = re.sub(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?!\d)", lambda m: m.group().replace(",", ""), t)
     t = re.sub(r"(?<![\w.])\.(?=\d)", "0.", t)
-    # Not a three-digit group: "1.000" is a thousand in many locales.
-    t = re.sub(
-        r"(?<![\d.])(\d+)\.(?!\d{3}(?!\d))(\d*?)0+(?![.]?\d)", lambda m: f"{m[1]}.{m[2]}".rstrip("."), t
-    )
+    t = _TRAILING_ZEROS.sub(lambda m: f"{m[1]}.{m[2].rstrip('0')}".rstrip("."), t)
     t = re.sub(r"(?<![\w)\]])[-−](?=\d)", "neg", t)
     t = re.sub(r"(?<=[A-Za-z])\+\+", "plusplus", t)
     return re.sub(r"\b([CF])#", r"\1sharp", t)

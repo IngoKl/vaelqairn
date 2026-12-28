@@ -526,6 +526,9 @@ class AutomatedChatModule(EvalModule[AutomatedChatParams]):
                 "The driver decided itself whether the goal was reached, so these results are Unconfirmed. "
                 "Check the transcripts, or set a judge or a Success Text."
             )
+            # What marks the run Unconfirmed where only the summary is read: the report, the target matrix,
+            # Compare, the digest and `vaelqairn run`.
+            summary["security"] = {"confidence": "heuristic"}
         if unscored:
             warnings.append(
                 f"{plural(unscored, 'conversation')} had no verdict (a request failed, or the judge could not "

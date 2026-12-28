@@ -42,6 +42,7 @@ REPLY_KEYS = frozenset(
         "rubric_score",
         "correct",
         "predicted",
+        "reason",  # Judge Check: the judge's reason, read from the reply with its verdict
         "parsed",
         "guard_flagged",
         "guard_score",

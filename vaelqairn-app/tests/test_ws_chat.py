@@ -18,13 +18,19 @@ from httpx_ws.transport import ASGIWebSocketTransport
 from tests.conftest import PLUGINS, ROOT, Api, fast_mock_config
 from vaelqairn.app import create_app
 from vaelqairn.connectors.declarative.socketio import decode_sio, encode_sio, socketio_url
+from vaelqairn.connectors.declarative.ws_config import WsChatConfig
 from vaelqairn.connectors.declarative.ws_reply import assemble
 from vaelqairn.connectors.ws_chat import WsChat
 from vaelqairn.devtools.mock_common import MockConfig
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.engine.conversation import ConnectorSession
+from vaelqairn.importers.captured import Captured, drafts_of
 from vaelqairn.importers.learning import learn as learning
+from vaelqairn.importers.learning.response import learn_ws_chat
+from vaelqairn.importers.service import import_target
+from vaelqairn.secrets import MASK, mask_config
 from vaelqairn.settings import Settings
+from vaelqairn.traffic import SeenSocket
 
 WS = {
     "url": "ws://mock/ws/chat",
@@ -565,3 +571,82 @@ async def test_learning_a_socketio_chat(tmp_path: Path):
         assert c["sio_reply_events"] == ["token"] and c["text_path"] == "data.text"
         assert (c["end_mode"], c["end_match"]) == ("end_frame", "event == 'done'")
         assert c["conversation_id_path"] == "data.conversation_id"
+
+
+# --- learning how a reply ends ---------------------------------------------------------------------------------
+_TOKENS = [{"type": "token", "text": "Hel"}, {"type": "token", "text": "lo"}]
+
+
+@pytest.mark.parametrize("kind", ["end", "message_end", "response.completed", "stream-end", "message_stop"])
+def test_an_end_frame_is_known_by_the_word_its_kind_ends_in(kind: str):
+    learned = learn_ws_chat({"protocol": "websocket"}, [*_TOKENS, {"type": kind}])
+    assert (learned.config["end_mode"], learned.config["end_match"]) == ("end_frame", f"type == '{kind}'")
+    assert learned.reply_text == "Hello"
+
+
+@pytest.mark.parametrize("kind", ["weekend", "send", "end_of_turn_soon", "status"])
+def test_a_kind_that_only_holds_such_a_word_ends_nothing(kind: str):
+    learned = learn_ws_chat({"protocol": "websocket"}, [*_TOKENS, {"type": kind}])
+    assert (learned.config["end_mode"], learned.config.get("end_match") or "") == ("idle", "")
+
+
+def test_the_end_of_a_part_is_not_the_end_of_the_reply():
+    frames = [*_TOKENS, {"type": "text-end"}, {"type": "usage", "tokens": 7}, {"type": "finish"}]
+    learned = learn_ws_chat({"protocol": "websocket"}, frames)
+    assert (learned.config["end_mode"], learned.config["end_match"]) == ("end_frame", "type == 'finish'")
+
+
+# --- a login with the Socket.IO connect packet -----------------------------------------------------------------
+def _sio_frames(connect: str) -> list[tuple[str, str]]:
+    return [
+        ("received", '0{"sid":"abc"}'),
+        ("sent", connect),
+        ("received", '40/private,{"sid":"def"}'),
+        ("sent", '42/private,["message",{"text":"Hello there"}]'),
+        ("received", '42/private,["token",{"text":"Hi "}]'),
+        ("received", '42/private,["token",{"text":"you"}]'),
+        ("received", '42/private,["done",{}]'),
+    ]
+
+
+async def test_a_recorded_socketio_login_lets_the_imported_target_in():
+    frames = _sio_frames('40/private,{"token":"letmein"}')
+    socket = {
+        "request": {"url": "ws://mock/socket.io/?EIO=4&transport=websocket", "headers": []},
+        "_resourceType": "websocket",
+        "_webSocketMessages": [
+            {"type": "send" if way == "sent" else "receive", "opcode": 1, "data": data}
+            for way, data in frames
+        ],
+    }
+    out = await import_target(json.dumps({"log": {"entries": [socket]}}), format_id="har")
+    config = out["recorded"]["config"]
+    # Shorter than what counts as a credential by its value: it stays where it was, and its name gets it masked.
+    assert config["sio_auth"] == {"token": "letmein"} and config["sio_namespace"] == "/private"
+    assert mask_config(config, WsChatConfig)["sio_auth"] == {"token": MASK}
+    async with ws_mock() as ws_transport:
+        ex = await session(config, ws_transport).new_conversation().send("hi")
+        assert ex.ok and ex.output_text, ex.error
+        assert "letmein" not in json.dumps(ex.request)
+        refused = await session({**config, "sio_auth": None}, ws_transport).new_conversation().send("hi")
+        assert refused.error_code == "SIO_CONNECT_ERROR"
+
+
+def test_a_page_that_logs_in_with_the_connect_packet_gets_a_draft_that_does():
+    token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJlMTIzNDU2"
+    url = "wss://chat.test/socket.io/?EIO=4&transport=websocket"
+    frames = _sio_frames("40/private," + json.dumps({"token": token}))
+    plain, logged_in = drafts_of(
+        Captured(socket=SeenSocket(0, url, [], frames), frame=frames[3][1]), "Hello there"
+    )
+    assert plain.config["sio_auth"] is None and plain.config["auth_token"] == ""
+    assert (
+        logged_in.config["sio_auth"] == {"token": "{{auth_token}}"}
+        and logged_in.config["auth_token"] == token
+    )
+    # A page that sends nothing with it gets the one draft, as before.
+    frames = _sio_frames("40/private,")
+    assert (
+        len(drafts_of(Captured(socket=SeenSocket(0, url, [], frames), frame=frames[3][1]), "Hello there"))
+        == 1
+    )

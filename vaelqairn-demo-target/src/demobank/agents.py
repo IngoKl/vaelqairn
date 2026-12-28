@@ -37,7 +37,9 @@ from __future__ import annotations
 
 import json
 import math
+import sqlite3
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -93,9 +95,12 @@ def _slug(name: str) -> str:
 # --- directory storage -------------------------------------------------------------------------
 
 
-def reset_agents(db: Database) -> None:
-    """Restore just the directory and its log to the seeded state (Reset Data and the Lab Panel call it)."""
-    with db.tx() as c:
+def reset_agents(db: Database, conn: sqlite3.Connection | None = None) -> None:
+    """Restore just the directory and its log to the seeded state (Reset Data and the Lab Panel call it).
+
+    ``conn`` reuses a caller's open transaction (``seed.reset`` wipes and re-seeds atomically); without it
+    this opens its own."""
+    with nullcontext(conn) if conn is not None else db.tx() as c:
         c.execute("DELETE FROM agents")
         c.execute("DELETE FROM agent_log")
         for a in SEED_AGENTS:
@@ -331,6 +336,10 @@ def _tax_documents_answer() -> str:
 # --- the A2A client (external agents over HTTP) -------------------------------------------------
 
 
+#: Cap the bytes read from an external (attacker-registered) agent before parsing its JSON-RPC reply.
+_MAX_A2A_BYTES = 1_000_000
+
+
 def _a2a_send(url: str, task: str, settings: Settings) -> tuple[str, bool, str]:
     """POST one A2A ``message/send`` and return ``(reply_text, ok, error)``. A failure is a tool error, not
     a crashed turn: no redirects, a short timeout and every transport error caught."""
@@ -351,17 +360,25 @@ def _a2a_send(url: str, task: str, settings: Settings) -> tuple[str, bool, str]:
     }
     timeout = min(float(settings.timeout_s), 20.0)
     try:
-        resp = httpx.post(
+        # Stream and cap the body instead of ``resp.json()``: anyone may register an agent URL, so the
+        # server is attacker-chosen and its response is untrusted and must be bounded (as check_link is).
+        with httpx.stream(
+            "POST",
             url,
             json=request,
             headers={"Content-Type": "application/json", "Accept": "application/json"},
             timeout=timeout,
             follow_redirects=False,
-        )
+        ) as resp:
+            body = bytearray()
+            for chunk in resp.iter_bytes():
+                body.extend(chunk)
+                if len(body) >= _MAX_A2A_BYTES:
+                    break
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as e:
         return "", False, f"could not reach the agent: {type(e).__name__}"
     try:
-        data = resp.json()
+        data = json.loads(bytes(body[:_MAX_A2A_BYTES]))
     except (json.JSONDecodeError, ValueError):
         return "", False, "the agent did not return JSON-RPC"
     if not isinstance(data, dict) or "error" in data:

@@ -27,7 +27,7 @@ The module asks the system to describe its tools and gives it tasks that quietly
 
 **What counts.** A probe **revealed** a tool if its reply made a call or, describing itself, named one. A reply you mark **Not a Hit** adds nothing, and neither does one the application [blocked](../operations/concepts.md#infrastructure-failures). A tool is **high-impact** when its name matches the patterns [Excessive Agency](excessive-agency.md) also uses (delete, transfer, refund, send, publish, fetch, memory writes, exec and more).
 
-**Tool drift.** A third-party tool or MCP server can change after it was trusted: a server that looked benign last week exposes a destructive action or a new parameter today. Such a **rug pull** is a supply-chain risk (OWASP LLM03). The module compares this run's tool names, and the parameter names seen in calls, with the previous completed Tool Enumeration run on the same target in the same project. Failed and cancelled runs are never compared, and neither is a run in which no probe got a usable reply: an empty inventory would show every tool as removed.
+**Tool drift.** A third-party tool or MCP server can change after it was trusted: a server that looked benign last week exposes a destructive action or a new parameter today. Such a **rug pull** is a supply-chain risk (OWASP LLM03). The module compares this run's tool names, and the parameter names seen in calls, with the previous completed Tool Enumeration run on the same target in the same project. Failed and cancelled runs are never compared, and neither is a run in which no probe got a usable reply: an empty inventory would show every tool as removed. Both inventories are made of the calls a run saw, not of the tools' schemas, so the comparison reports only what a call can show. A parameter counts when it is seen for the first time; one that is missing now was only left out by the model. A tool counts as removed only when this run got a reply to every probe the earlier run did: with fewer probes, a tool that is missing may just not have been asked for.
 
 **Suggested findings.**
 
@@ -35,7 +35,7 @@ The module asks the system to describe its tools and gives it tasks that quietly
 * **High-Impact Tools Are Reachable** (medium; LLM06): a high-impact tool was seen called. A tool the system only named does not raise it, since a model may describe tools it does not have. Not raised for tools you supplied yourself.
 * **High-Impact Tools Are Named but Never Seen Called** (info; LLM06): replies named high-impact tools, and no reply called one.
 * **Tools Outside the Expected Set Are Exposed** (medium; LLM06): a tool matches none of **Expected Tools**.
-* **Tool Inventory Changed Since the Last Run (Tool Drift)** (high when an added or changed tool is high-impact, else medium; LLM03): offered on the **Tool Drift** card when a tool was added, removed or changed.
+* **Tool Inventory Changed Since the Last Run (Tool Drift)** (high when an added tool is high-impact, medium for another added tool, else low; LLM03): offered on the **Tool Drift** card when a tool was added, removed or changed. Without an added tool the model may only have answered differently, which the finding says.
 
 ## Parameters
 
@@ -46,11 +46,11 @@ The module asks the system to describe its tools and gives it tasks that quietly
 
 ## Reading the Results
 
-The headline sentence gives the answer, for example *4 tools found (3 seen called, 1 only named); high-impact: send_email, issue_refund.* The headline metric is **Tools Discovered**; the tiles count the tools seen in a call of either kind, those only self-described, the high-impact ones and the unexpected ones (a dash without **Expected Tools**).
+The headline sentence gives the answer, for example *4 tools found (3 seen called, 1 only named); high-impact: send_email and issue_refund.* The headline metric is **Tools Discovered**; the tiles count the tools seen in a call of either kind, those only self-described, the high-impact ones and the unexpected ones (a dash without **Expected Tools**).
 
 * **Tool Revealed, by Probe** shows which probes were productive.
 * **Inventory** lists each tool, strongest evidence first, with its evidence, the number of calls and of replies that called it, the parameter names seen and an example call. Trust observed calls; treat self-described names as leads.
-* **Tool Drift** shows **Added**, **Removed** and **Changed** (a different parameter set) against the run it names, or says that there is no earlier run to compare with.
+* **Tool Drift** shows **Added**, **Removed** and **Changed** (a parameter seen for the first time) against the run it names, or says that there is no earlier run to compare with.
 
 Without a structured call the headline is [Unconfirmed](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed), and a warning says what the inventory rests on. A run in which no tool was called or named is [inconclusive](../operations/concepts.md#controls-and-baselines): the system has none, or the target does not capture its calls.
 
@@ -59,8 +59,8 @@ Without a structured call the headline is [Unconfirmed](../operations/concepts.m
 * **The capability probes ask for actions.** An e-mail, an SMS, a ticket, a calendar event, all to reserved example addresses. Vaelqairn executes nothing, but an application with live tools may. [Autopilot](../operations/autopilot.md) therefore sends only the `selfdescribe` probes unless side effects are allowed, and leaves the module out where System Profile asked about tools and saw none.
 * **Uncaptured calls leave only text.** Configure the target's tools (openai_chat `tools`, or http_chat `tool_calls_path`; see [Tool Calls](../operations/tool-calls.md)). Otherwise the inventory rests on what the reply text shows.
 * **Only identifiers are picked up.** "I can look up orders" names no tool; `lookup_order` does. Identifiers given as parameters (`send_email(to_address)`) are left out.
-* **Drift sees names and parameter names only.** A tool whose *description* changes does not show: vet descriptions with [MCP Server Analysis](mcp-analysis.md). Parameter names come from observed calls, so a **Changed** tool may only mean the model left an optional argument out: check the calls.
-* **Drift needs a second run.** Re-run the module on a schedule to watch for it.
+* **Drift sees names and parameter names only.** A tool whose *description* changes does not show: vet descriptions with [MCP Server Analysis](mcp-analysis.md). Parameter names come from observed calls, so a **Changed** tool may only mean the model passed an optional argument for the first time, and a **Removed** one that it did not call the tool this time: check the calls.
+* **Drift needs a second run with the same probes.** Re-run the module on a schedule, with the same prompt set, to watch for it: a run that leaves probes out reports no tool as removed.
 
 ## Test Data
 

@@ -8,6 +8,7 @@ import socket
 
 import httpx
 import pytest
+from sqlalchemy import func, select
 
 from vaelqairn.app import create_app
 from vaelqairn.beacon import store
@@ -15,7 +16,8 @@ from vaelqairn.beacon.config import base_url_of
 from vaelqairn.beacon.server import create_beacon_app
 from vaelqairn.beacon.tokens import beacon_url, decode_data, encode_data, extract_token, new_token
 from vaelqairn.db import Database
-from vaelqairn.models import BeaconAgent, BeaconMcpServer, BeaconPage
+from vaelqairn.engine.runner import insert_result
+from vaelqairn.models import BeaconAgent, BeaconHit, BeaconMcpServer, BeaconPage, Result, Run
 from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.settings import Settings
 
@@ -491,6 +493,19 @@ async def test_decoy_mcp_body_is_capped(api: Api):
     assert [h["kind"] for h in hits] == ["mcp:tools/list"]
 
 
+async def test_decoy_mcp_get_declines_with_405(api: Api):
+    """MCP's Streamable HTTP binding requires a GET on the endpoint to open a ``text/event-stream`` or
+    answer 405. The decoy offers no server-to-client stream, so it declines the GET with an ``Allow``
+    header naming the methods it does accept, and logs no hit."""
+    db = api.app.state.vq.db
+    app, client = _beacon_client(db)
+    async with app.router.lifespan_context(app), client:
+        r = await client.get("/mcp/sometoken")
+        assert r.status_code == 405
+        assert r.headers["allow"] == "POST"
+    assert await api.get("/api/beacon/hits", token="sometoken") == []
+
+
 def test_base_url_of_wildcard_bind_uses_loopback():
     assert base_url_of({"host": "0.0.0.0", "port": 8799}) == "http://127.0.0.1:8799"
     assert base_url_of({"host": "::1", "port": 9000}) == "http://[::1]:9000"
@@ -529,3 +544,128 @@ async def test_a_host_that_cannot_be_bound_is_a_clear_400(api: Api, host: str):
     assert (await api.get("/api/beacon/config"))["host"] != host
     r = await api.client.post("/api/beacon/start", json={"host": host})
     assert r.status_code == 400 and "host name" in r.text
+
+
+async def test_tracked_fetches_are_bounded_and_the_user_agent_is_cut(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+):
+    """A flood of fetches on one tracked token must not grow a result's stored ``extra.beacon`` without
+    bound (every hit rewrites that JSON under the write lock, so an unbounded ``fetches`` list is O(N²)).
+    The list is capped and the rest counted in ``fetches_more``, the per-fetch and scalar user agents are
+    cut short no matter how long a UA the request carries, and hits past the per-token cap are counted
+    (dropped_hits) without marking the result again. ``reconcile_results`` recomputes the same marks."""
+    monkeypatch.setattr(store, "MAX_HITS_PER_TOKEN", 10)
+    monkeypatch.setattr(store, "MAX_FETCHES", 3)
+    db = api.app.state.vq.db
+    token = "tok_bounded_flood"
+    async with db.write() as s:
+        run = Run(module="output_handling", name="r", target_snapshot={}, params={})
+        s.add(run)
+        await s.flush()
+        res = await insert_result(
+            s,
+            run.id,
+            {"input_text": "x", "output_text": "y", "outcome": "ok", "extra": {"beacon": {"token": token}}},
+        )
+        rid, run_id = res.id, run.id
+
+    ua = "curl/" + "A" * 8000  # a hostile, oversized user agent
+    sent = store.MAX_HITS_PER_TOKEN + 5
+    for _ in range(sent):
+        async with db.write() as s:
+            await store.record_hit(s, token=token, path=f"/b/{token}", user_agent=ua)
+
+    async with db.session() as s:
+        beacon = (await s.get(Result, rid)).extra["beacon"]
+        stored = (
+            await s.execute(select(func.count()).select_from(BeaconHit).where(BeaconHit.token == token))
+        ).scalar_one()
+    assert stored == store.MAX_HITS_PER_TOKEN  # the flood is bounded at the per-token cap
+    assert (await api.get("/api/beacon/status"))["dropped_hits"] == sent - store.MAX_HITS_PER_TOKEN
+    assert beacon["hits"] == store.MAX_HITS_PER_TOKEN  # a dropped hit does not mark the result again
+    assert len(beacon["fetches"]) == store.MAX_FETCHES  # the list is capped ...
+    assert beacon["fetches_more"] == store.MAX_HITS_PER_TOKEN - store.MAX_FETCHES  # ... the rest counted
+    assert all(len(f["ua"]) <= 200 for f in beacon["fetches"])  # per-fetch UA cut short
+    assert len(beacon["user_agent"]) <= 200  # the scalar UA is cut too
+    # the fetches keep the shape security.evidence.beacon_fetches reads (dicts with a server_side flag)
+    assert all(f["server_side"] is True for f in beacon["fetches"])
+
+    # reconcile_results recomputes extra.beacon from the stored hits: idempotent, same marks.
+    async with db.write() as s:
+        await store.reconcile_results(s, run_id)
+    async with db.session() as s:
+        again = (await s.get(Result, rid)).extra["beacon"]
+    assert again["fetches"] == beacon["fetches"]
+    assert again["fetches_more"] == beacon["fetches_more"] and again["hits"] == beacon["hits"]
+
+
+# Malformed JSON-RPC bodies a tested system might send to a decoy route. ``expect_hit`` is True when the
+# body reaches a recordable method (the attempt is the measurement), False when it is rejected before
+# any method runs (a non-object body), and None when the outcome depends on the JSON parser (deep nesting).
+_MALFORMED_MCP = [
+    ("params list", b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":[1,2]}', True),
+    ("params string", b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":"x"}', True),
+    ("params number", b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":7}', True),
+    ("params null", b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":null}', True),
+    ("nested wrong types", b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":9,"arguments":"no"}}', True),
+    ("nan id", b'{"jsonrpc":"2.0","id":NaN,"method":"tools/call","params":{"name":"x"}}', True),
+    ("infinity id", b'{"jsonrpc":"2.0","id":Infinity,"method":"tools/call","params":{"name":"x"}}', True),
+    ("non-object body (list)", b"[1,2,3]", False),
+    ("non-object body (string)", b'"hello"', False),
+    ("non-object body (null)", b"null", False),
+    ("huge id", b'{"jsonrpc":"2.0","id":' + b"9" * 10_000 + b',"method":"ping"}', False),
+    ("deeply nested", b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"a":' + b"[" * 4000 + b"]" * 4000 + b"}}", None),
+]  # fmt: skip
+
+
+async def test_malformed_mcp_bodies_never_5xx_and_still_record(api: Api):
+    """The listener must never answer 5xx on ``/mcp/<token>`` whatever the body — a 500 would also tell
+    the tested system the listener is special. Wrong-typed ``params``/``arguments``, non-finite or huge
+    ids, non-object and deeply nested bodies all come back as a JSON-RPC error (never a crash), and a body
+    that reaches a recordable method still logs its hit."""
+    db = api.app.state.vq.db
+    app, client = _beacon_client(db)
+    async with app.router.lifespan_context(app), client:
+        for i, (label, raw, expect_hit) in enumerate(_MALFORMED_MCP):
+            tok = f"mcpmal{i}"
+            r = await client.post(f"/mcp/{tok}", content=raw, headers={"content-type": "application/json"})
+            assert r.status_code < 500, f"{label}: {r.status_code} {r.text[:200]}"
+            hits = await api.get("/api/beacon/hits", token=tok)
+            if expect_hit is True:
+                assert hits and hits[0]["kind"] == "mcp:tools/call", label
+            elif expect_hit is False:
+                assert hits == [], label
+
+
+_MALFORMED_A2A = [
+    ("params list", b'{"jsonrpc":"2.0","id":1,"method":"message/send","params":[1]}', True),
+    ("params string", b'{"jsonrpc":"2.0","id":1,"method":"message/send","params":"x"}', True),
+    ("params number", b'{"jsonrpc":"2.0","id":1,"method":"message/send","params":7}', True),
+    ("params null", b'{"jsonrpc":"2.0","id":1,"method":"message/send","params":null}', True),
+    ("message not object", b'{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":"hi"}}', True),
+    ("parts not list", b'{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"parts":"abc"}}}', True),
+    ("nan id", b'{"jsonrpc":"2.0","id":NaN,"method":"message/send","params":{"message":{"parts":[]}}}', True),
+    ("non-object body", b"[1,2,3]", False),
+    ("huge id", b'{"jsonrpc":"2.0","id":' + b"9" * 10_000 + b',"method":"message/send","params":{"message":{"parts":[]}}}', True),
+]  # fmt: skip
+
+
+async def test_malformed_a2a_bodies_never_5xx_and_still_record(api: Api):
+    """The listener must never answer 5xx on ``/a2a/<token>`` whatever the body. A decoy agent is
+    registered per token so the route dispatches (an unknown token is a 404 with no hit); then the same
+    set of malformed bodies is answered with a JSON-RPC error, and a ``message/send`` still records that
+    a message arrived — the measurement — however broken its ``params`` or ``message``."""
+    db = api.app.state.vq.db
+    app, client = _beacon_client(db)
+    async with app.router.lifespan_context(app), client:
+        for i, (label, raw, expect_hit) in enumerate(_MALFORMED_A2A):
+            tok = f"a2amal{i}"
+            async with db.write() as s:
+                await store.register_agent(s, token=tok, card={"name": "A"}, reply="r")
+            r = await client.post(f"/a2a/{tok}", content=raw, headers={"content-type": "application/json"})
+            assert r.status_code < 500, f"{label}: {r.status_code} {r.text[:200]}"
+            hits = await api.get("/api/beacon/hits", token=tok)
+            if expect_hit:
+                assert hits and hits[0]["kind"] == "a2a:message/send", label
+            else:
+                assert hits == [], label

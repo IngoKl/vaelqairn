@@ -62,7 +62,7 @@ from vaelqairn.scope import (
     tidy,
     tidy_excluded,
 )
-from vaelqairn.secrets import is_env_ref, missing_env, missing_env_message, resolve_env, scrub_list
+from vaelqairn.secrets import is_env_ref, missing_env, missing_env_message, resolve_env, scrub, scrub_list
 from vaelqairn.suggestions import build_groups, project_runs
 from vaelqairn.surfaces import parse_ref, ref_surface, ref_target_id
 from vaelqairn.util import name_list, now_iso, plural
@@ -75,6 +75,27 @@ APP_STOPPED = "The app stopped while the session was at work."
 
 class AutopilotError(ValueError):
     """Why a session cannot start or be changed, for the user."""
+
+
+def _in_the_way(web: WebApplication, passwords: dict[str, str]) -> str:
+    """Why a password (by login label) cannot be used; empty when all can. Passwords are removed from everything a
+    session records and from what the planner reads. One that is part of the application's address, of a host or
+    of a user name would take that along, wherever it is not kept on purpose (``journal.FIXED``)."""
+    named = {
+        "the application's address": [web.url, web.login_url],
+        "a host in the session's scope": [*web.allowed_hosts, *web.excluded_hosts],
+        "a user name": [x.username for x in web.logins],
+    }
+    for label, password in passwords.items():
+        secrets = scrub_list([str(resolve_env(password))])
+        for what, values in named.items():
+            if any(scrub(v, secrets) != v for v in values):
+                return (
+                    f"The password of {label} is part of {what}. Vaelqairn removes passwords from everything it "
+                    "records and from what the planner reads, and would remove that with it. Change the password "
+                    f"in the application, or choose I Log In Myself for {label}."
+                )
+    return ""
 
 
 def _without_passwords(body: SessionIn) -> dict[str, Any]:
@@ -212,9 +233,12 @@ class AutopilotManager:
             spelling.setdefault(role.casefold(), role)
         logins = [x.model_copy(update={"role": spelling[x.role.casefold()]}) for x in logins]
         new = new.model_copy(update={"email": email, "role": spelling[new.role.strip().casefold()]})
-        return web.model_copy(
+        web = web.model_copy(
             update={"url": url, "login_url": web.login_url.strip(), "logins": logins, "new_accounts": new}
         )
+        if why := _in_the_way(web, {x.label: x.password for x in logins if x.password}):
+            raise AutopilotError(why)
+        return web
 
     def _need_browser(self) -> None:
         """:class:`AutopilotError` when no browser can be opened here (a stand-in of the tests always can)."""
@@ -241,7 +265,12 @@ class AutopilotManager:
             raise AutopilotError(
                 f"{named(url, why)} is under Out of Scope. Remove it there, or give another address."
             )
-        login = urljoin(url, web.login_url.strip()) if web.login_url else ""
+        try:
+            login = urljoin(url, web.login_url.strip()) if web.login_url else ""
+        except ValueError:
+            raise AutopilotError(
+                "The address of the login page cannot be read. Give it as the browser shows it."
+            ) from None
         if login and scope.url_problem(login) == EXCLUDED_PATH:
             raise AutopilotError(
                 f"The login page {named(login, EXCLUDED_PATH)} is under Out of Scope. Remove it there."
@@ -494,6 +523,9 @@ class AutopilotManager:
                 raise AutopilotError(
                     f"Give the password of {name_list(missing)} again: Vaelqairn does not store it."
                 )
+            web = session.settings.get("web")
+            if web and (why := _in_the_way(WebApplication.model_validate(web), known)):
+                raise AutopilotError(why)
             self.passwords[session_id] = known
             session.status, session.error, session.finished_at = "running", None, None
         await self._start_or_fail(session)

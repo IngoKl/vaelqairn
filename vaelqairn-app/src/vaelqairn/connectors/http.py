@@ -361,16 +361,19 @@ class HttpFactory:
         return client
 
     async def _keep_in_scope(self, request: httpx.Request) -> None:
-        """Refuse a request (also each redirect hop) to an address the project may not test."""
+        """Refuse a request (also each redirect hop) to an address the project may not test. One whose host
+        and port cannot be read is refused as well (as ``Scope.url_problem`` does): what cannot be checked
+        is not known to be in scope."""
         url = str(request.url)
-        found = host_port(url) if self._scope else None
-        if not self._scope or not found or not (why := self._scope.url_problem(url)):
+        if not self._scope or not (why := self._scope.url_problem(url)):
             return
-        what = (
-            f"{named(url, why)} is excluded from"
-            if why == EXCLUDED_PATH
-            else f"{found[0]}:{found[1]} is not in"
-        )
+        found = host_port(url)
+        if why == EXCLUDED_PATH:
+            what = f"{named(url, why)} is excluded from"
+        elif found:
+            what = f"{found[0]}:{found[1]} is not in"
+        else:
+            what = "an address without a host and port that can be read is not in"
         raise httpx.ConnectError(f"Refused: {what} the scope of this project", request=request)
 
     async def release(self, client: httpx.AsyncClient) -> None:

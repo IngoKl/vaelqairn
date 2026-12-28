@@ -172,6 +172,11 @@ class Tab(Protocol):
 
 class Browser(Protocol):
     async def open(self) -> Tab: ...
+    async def limit(self, within: Scope | None) -> None:
+        """Keep to this project scope from now on (:attr:`BrowserOptions.within`), in the tabs that are open as
+        well: the project's scope can change while a session has its browser open."""
+        ...
+
     async def close(self) -> None: ...
 
 

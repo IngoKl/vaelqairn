@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { useKnowledge, useMeta, usePackCategories, usePromptSet, usePromptSets, useHelperModels, useSettings, useTargets, invalidateRuns } from '../api/hooks'
 import type { JSONSchema, Run, RunCreate, RunEstimate, RunOptions, Target } from '../api/types'
+import { InvalidFieldsScope, useInvalidFields } from '../components/invalidFields'
 import { ConversationsNotice } from '../components/separateConversations'
 import { DocumentGeneratorDialog } from '../components/documentGenerator'
 import { Crumbs, Page } from '../components/Layout'
@@ -334,7 +335,9 @@ export function NewRunPage() {
     if (isBlocked) setEstimated(null)
   })
   const estimate = blocked ? null : (estimated?.estimate ?? null)
-  const estError = blocked ? (missingSet ? 'Choose a prompt set' : needsSurface ? (surfaceGone ? 'Pick a surface: the saved one no longer exists' : 'Pick a surface') : null) : (estimated?.error ?? null)
+  // A JSON parameter that does not parse keeps its last valid value: a launch would run with that, not with what is shown.
+  const { invalid, report: reportInvalid } = useInvalidFields()
+  const estError = invalid.length ? `“${invalid[0]}” is not valid JSON: fix it or empty the field` : blocked ? (missingSet ? 'Choose a prompt set' : needsSurface ? (surfaceGone ? 'Pick a surface: the saved one no longer exists' : 'Pick a surface') : null) : (estimated?.error ?? null)
   const estimating = !blocked && estimated?.key !== bodyKey
   useEffect(() => {
     if (blocked) return
@@ -680,7 +683,9 @@ export function NewRunPage() {
                   <DocumentGeneratorDialog open={generating} onOpenChange={setGenerating} attachNote="Download the file and upload it yourself; the module's runs upload their own documents." />
                 </div>
               )}
-              <SchemaForm schema={mod.params_schema} value={params} onChange={(v) => { setEdited(true); setParams(v) }} flagMissing channelOptions={{ channels: target?.channels, hasSecondAccount: !!target?.second_account, projectId: project.id, targetId: targetId || undefined }} />
+              <InvalidFieldsScope value={reportInvalid}>
+                <SchemaForm schema={mod.params_schema} value={params} onChange={(v) => { setEdited(true); setParams(v) }} flagMissing channelOptions={{ channels: target?.channels, hasSecondAccount: !!target?.second_account, projectId: project.id, targetId: targetId || undefined }} />
+              </InvalidFieldsScope>
             </Card>
           )}
 

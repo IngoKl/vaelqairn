@@ -197,6 +197,28 @@ def test_canary_bearing_fields_do_not_split_clusters():
     assert cluster_of(other) != cluster_of(rows[0])
 
 
+def test_how_a_conversation_ended_does_not_split_clusters():
+    """Repetitions of one prompt stay one prompt when some of their conversations ended with an error, a
+    transcript status or a plugin's own report, or when one of them notes the prompts the run left out."""
+    ends: list[dict[str, Any]] = [
+        {},
+        {"end_conversation_error": "ReadTimeout: ", "end_conversation_keys": ["end_conversation_error"]},
+        {"side_effects_error": "HTTP 500"},
+        {"server_transcript_status": 404},
+        {"skipped_prompts": 2},
+        # a plugin's hook reports fields of its own: the engine names them in end_conversation_keys
+        {"ticket_state": "closed", "tickets": 3, "end_conversation_keys": ["ticket_state", "tickets"]},
+    ]
+    rows = [
+        _clustered_row(case_key="c1", technique="direct", repetition=i, **end) for i, end in enumerate(ends)
+    ]
+    assert len({cluster_of(r) for r in rows}) == 1
+    assert headline_from("x", rows, lambda r: True)["prompts"] == 1
+    # the same field as a test's own dimension still tells two prompts apart
+    a, b = (_clustered_row(case_key="c1", ticket_state=state) for state in ("open", "closed"))
+    assert cluster_of(a) != cluster_of(b)
+
+
 def test_basic_summary_ttft_only_for_streamed_replies():
     """A reply in one chunk has a TTFT equal to its latency, which says nothing about streaming."""
     from vaelqairn.analysis.stats import basic_summary

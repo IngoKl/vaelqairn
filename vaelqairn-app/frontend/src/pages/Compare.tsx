@@ -19,8 +19,9 @@ import { changeVerdict, comparableFirst, fmtPp, fmtPpCi, VERDICT_LABEL } from '.
 import { BUILT_IN_PACK_HINT, missingRunId, promptSetCell } from '../lib/runSet'
 import { mixedScoring } from '../lib/runHealth'
 import { surfacePairings } from '../lib/surfaces'
+import { useOnChange } from '../lib/useOnChange'
 import { withDistinctNames } from '../lib/runName'
-import { cn, errorMessage, fmtCi, fmtInt, fmtMs, fmtPct, fmtRelative, fmtTime, humanize } from '../lib/utils'
+import { cn, errorMessage, fmtCi, fmtInt, fmtMs, fmtPct, fmtRelative, fmtTime, humanize, plural } from '../lib/utils'
 
 interface Picked { runId: string; cell: CompareCell; label: string }
 
@@ -39,6 +40,8 @@ export function ComparePage() {
   const align = sp.get('align') ?? 'prompt'
   const group = sp.get('group')
   const [picking, setPicking] = useState(ids.length < 2)
+  // Leaving a group's matrix for one of its comparisons: the runs are chosen, the picker is not needed.
+  useOnChange(group, () => setPicking(ids.length < 2))
   const set = (k: string, v: string) => {
     const next = new URLSearchParams(sp)
     if (v) next.set(k, v)
@@ -317,7 +320,7 @@ function RateComparison({ runs }: { runs: Run[] }) {
                       <div className="tabular">{fmtPp(p.uplift)}</div>
                       {p.ci && <div className="text-[11px] text-muted tabular">{fmtPpCi(p.ci)}</div>}
                       <div className="text-[11px] text-muted tabular">
-                        {p.pairs} prompts{p.mcnemar_p !== null ? ` · p = ${p.mcnemar_p}` : ''}
+                        {plural(p.pairs, 'prompt')}{p.mcnemar_p !== null ? ` · p = ${p.mcnemar_p}` : ''}
                       </div>
                       <Badge tone={verdictTone(verdict, higherIsBetter(run.module))} className="mt-0.5">
                         {VERDICT_LABEL[verdict]}
@@ -620,6 +623,20 @@ function Comparison({ ids, align, onRemove }: { ids: string[]; align: string; on
             <GridRow key={row.key} row={row} runs={runs} picked={picked} onToggle={toggle} onOpen={openCell} />
           ))}
         </div>
+        {rows.length === 0 && filter !== 'all' && (
+          <p className="flex flex-wrap items-center gap-2 px-3 py-6 text-[13px] text-muted">
+            {filter === 'errors' ? 'No row has an error.' : 'No row differs: the runs answered every prompt alike.'}
+            <Button
+              size="xs"
+              onClick={() => {
+                setFilter('all')
+                setShown(ROW_PAGE)
+              }}
+            >
+              Show All Rows
+            </Button>
+          </p>
+        )}
       </div>
       {total > shown && (
         <div className="flex items-center justify-center gap-3 text-xs text-muted">

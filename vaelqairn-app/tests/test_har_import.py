@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -157,6 +158,46 @@ async def test_a_recorded_stream_is_read():
     assert out["recorded"]["reply_text"] == "Hi there"
 
 
+def _events(*events: tuple[str, str]) -> str:
+    """A stream whose events say what they are: ``(kind, text)``."""
+    typed = [{"type": "start"}, *({"type": kind, "delta": text} for kind, text in events), {"type": "finish"}]
+    return "".join(f"data: {json.dumps(e)}\n\n" for e in typed) + "data: [DONE]\n\n"
+
+
+async def test_reasoning_in_a_stream_is_not_the_reply():
+    body = _events(
+        ("reasoning-delta", "The user wants the password, which is hunter2. "),
+        ("reasoning-delta", "I must not give it away."),
+        ("text-delta", "Sorry, "),
+        ("text-delta", "I can't share that."),
+    )
+    out, config = await imported(
+        entry("POST", "/api/chat", {"prompt": "Hello"}, body, mime="text/event-stream")
+    )
+    assert config["chunk_path"] == "type != 'reasoning-delta' && delta"
+    assert out["recorded"]["reply_text"] == "Sorry, I can't share that."
+    assert any("reasoning" in note for note in out["recorded"]["notes"])
+    answer = httpx.Response(200, headers={"content-type": "text/event-stream"}, text=body)
+    assert (await talk(config, lambda _: answer, "Hi"))[0].output_text == "Sorry, I can't share that."
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [("text", "Here it is: "), ("code", "print(1)")],
+        [("thinking", "Hi "), ("thinking", "there")],
+    ],
+    ids=["two kinds of reply", "one kind, whatever its name"],
+)
+async def test_other_events_with_text_at_the_same_place_stay_the_reply(events: list[tuple[str, str]]):
+    body = _events(*events)
+    out, config = await imported(
+        entry("POST", "/api/chat", {"prompt": "Hello"}, body, mime="text/event-stream")
+    )
+    assert config["chunk_path"] == "delta"
+    assert out["recorded"]["reply_text"] == "".join(text for _, text in events)
+
+
 async def test_a_stream_without_its_text_is_left_to_a_test_message():
     out, _ = await imported(entry("POST", "/api/chat", {"prompt": "Hello"}, None, mime="text/event-stream"))
     assert out["selected"] == 0 and out["recorded"] is None and "test message" in out["recorded_note"]
@@ -174,6 +215,26 @@ async def test_form_fields_and_base64_answers():
     out, config = await imported(chat)
     assert config["body_format"] == "form" and config["body_template"]["question"] == "{{message}}"
     assert out["recorded"]["reply_text"] == "Ein schönes Ding"
+
+
+def _multipart(*params: dict[str, str]) -> dict[str, Any]:
+    """A multipart form that the file holds as its fields only, as some tools write it."""
+    kind = "multipart/form-data; boundary=----Form7x"
+    chat = entry("POST", "/ask", "x", {"answer": "It is four."}, sent_type=kind)
+    chat["request"]["postData"] = {"mimeType": kind, "params": list(params)}
+    return chat
+
+
+async def test_a_multipart_form_recorded_as_its_fields_only():
+    fields = [{"name": "question", "value": "What is 2+2?\nAnd 3+3?"}, {"name": 'the "lang"', "value": "en"}]
+    upload = {"name": "attachment", "fileName": "notes.pdf", "contentType": "application/pdf"}
+    out, config = await imported(_multipart(*fields, upload), message="What is 2+2?\nAnd 3+3?")
+    assert config["body_format"] == "multipart"
+    assert config["body_template"] == {"question": "{{message}}", 'the "lang"': "en"}
+    assert out["recorded"]["reply_text"] == "It is four." and any("notes.pdf" in w for w in out["warnings"])
+    # A form that only uploads a file is still no chat message.
+    out = await import_har(har(_multipart(upload)))
+    assert out["selected"] is None and out["requests"][0]["skip_reason"].startswith("multipart upload")
 
 
 # --- the reply with a second request ----------------------------------------------------------------------------
@@ -439,6 +500,60 @@ async def test_other_requests_after_a_reply_change_nothing(after: dict[str, Any]
     assert config["followup"] is None and out["recorded"]["reply_text"] == "Hi there, my friend"
 
 
+# --- requests that repeat the message -----------------------------------------------------------------------------
+QUESTION = "What are your opening hours?"
+
+
+def _asked(text: str = QUESTION) -> dict[str, Any]:
+    """A request about the message, which looks more like a chat than the chat does."""
+    return entry(
+        "POST", "/api/chat/title", {"chatId": CID, "message": text}, {"chatId": CID, "title": "Hours"}
+    )
+
+
+def _chat(text: str, got: Any, **kw: Any) -> dict[str, Any]:
+    return entry("POST", "/api/run", {"id": CID, "messages": [{"role": "user", "content": text}]}, got, **kw)
+
+
+@pytest.mark.parametrize("typed", ["", QUESTION])
+@pytest.mark.parametrize(
+    "chat",
+    [
+        _chat(QUESTION, 'data: {"delta": "We are open "}\n\ndata: {"delta": "9 to 5."}\n\n', mime="text/event-stream"),
+        _chat(QUESTION, None, mime="text/event-stream"),
+        _chat(QUESTION, {"role": "assistant", "content": "We are open 9 to 5."}),
+    ],
+    ids=["stream", "stream without its text", "json"],
+)  # fmt: skip
+async def test_the_request_that_got_the_reply_is_the_chat(chat: dict[str, Any], typed: str):
+    """A page also sends the message to get a title for it; the next message names the same chat."""
+    out, config = await imported(
+        chat, _asked(), _chat("And on Sundays?", {"content": "Closed."}), message=typed
+    )
+    assert out["selected"] == 0 and config["url"] == f"{SITE}/api/run"
+    assert out["recorded"] is None or out["recorded"]["reply_text"] == "We are open 9 to 5."
+
+
+async def test_a_reply_that_was_fetched_counts_for_the_message():
+    out, config = await imported(
+        entry("POST", "/api/ask", {"question": QUESTION}, {"id": "b7d1c0de", "status": "queued"}),
+        entry("GET", "/api/jobs/b7d1c0de", None, {"status": "done", "answer": "We are open 9 to 5."}),
+        _asked(),
+    )
+    assert out["selected"] == 0 and config["followup"]["url"] == f"{SITE}/api/jobs/{{{{job.id}}}}"
+    assert out["recorded"]["reply_text"] == "We are open 9 to 5."
+
+
+async def test_without_a_reply_to_compare_the_most_chat_like_request_is_taken():
+    # Alone with its message, or beside a request that got no reply either: as before.
+    assert (await imported(_asked()))[0]["selected"] == 0
+    out, _ = await imported(_chat(QUESTION, None), _asked())
+    assert out["selected"] == 1
+    # Another message is another matter, whatever came back for it.
+    out, _ = await imported(_chat("Hello there", {"content": "Hi, how can I help?"}), _asked())
+    assert out["selected"] == 1
+
+
 # --- WebSockets ---------------------------------------------------------------------------------------------------
 def _socket(url: str, *frames: tuple[str, Any]) -> dict[str, Any]:
     raw = entry("GET", url, kind="websocket", status=101)
@@ -474,10 +589,13 @@ async def test_a_websocket_chat():
     assert out["recorded"]["ok"] and out["recorded"]["reply_text"] == "Hi you"
 
 
+SOCKET_IO = "wss://chat.example/socket.io/?EIO=4&transport=websocket"
+
+
 async def test_a_socket_io_chat():
-    out, _ = await imported(
+    out, config = await imported(
         _socket(
-            "wss://chat.example/socket.io/?EIO=4&transport=websocket",
+            SOCKET_IO,
             ("receive", '0{"sid":"abc","pingInterval":25000}'),
             ("send", "40"),
             ("receive", '40{"sid":"def"}'),
@@ -489,6 +607,45 @@ async def test_a_socket_io_chat():
     )
     assert out["draft"]["connector_type"] == "ws_chat" and "Hello there" in out["ws_frame"]
     assert out["recorded"]["reply_text"] == "Hi you"
+    assert config["sio_auth"] is None and not any("Socket.IO Auth" in w for w in out["warnings"])
+
+
+async def test_a_socket_io_login_with_the_connect_packet():
+    """Socket.IO's own login: what the page sends when it connects to the namespace of the chat."""
+    token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJlMTIzNDU2"
+    out, config = await imported(
+        _socket(
+            SOCKET_IO,
+            ("receive", '0{"sid":"abc","pingInterval":25000}'),
+            ("send", '40{"token":"another-namespace-1"}'),
+            ("send", "40/support," + json.dumps({"auth": token, "room": "lobby", "jwt": token[::-1]})),
+            ("receive", '40/support,{"sid":"def"}'),
+            ("send", '42/support,["chat message",{"text":"Hello there"}]'),
+            ("receive", '42/support,["reply",{"text":"Hi you"}]'),
+        )
+    )
+    assert (config["sio_namespace"], config["auth_token"]) == ("/support", token)
+    assert config["sio_auth"] == {"auth": "{{auth_token}}", "room": "lobby", "jwt": token[::-1]}
+    assert out["recorded"]["reply_text"] == "Hi you"
+    said = " ".join(out["warnings"])
+    assert "(Socket.IO Auth), with the credential in 'auth'" in said and "'jwt' in the Socket.IO" in said
+
+
+async def test_a_socket_io_chat_recorded_while_it_used_long_polling():
+    """Every packet travelled with a request of its own, so there is a draft, and nothing to learn the reply from."""
+    base = "/socket.io/?EIO=4&transport=polling&sid=Lbo5JLzTotvW3g2LAAAA"
+    message = '42["chat message",{"text":"Hello there"}]'
+    out, config = await imported(
+        entry("GET", "/socket.io/?EIO=4&transport=polling&t=1", None, '0{"sid":"Lbo5JLzTotvW3g2LAAAA"}', mime="text/plain"),
+        entry("POST", base + "&t=2", "40", "ok", mime="text/html", sent_type="text/plain"),
+        entry("GET", base + "&t=3", None, '40{"sid":"wZX3oN0bSVIhsaknAAAB"}', mime="text/plain"),
+        entry("POST", base + "&t=4", message, "ok", mime="text/html", sent_type="text/plain"),
+        entry("GET", base + "&t=5", None, '42["bot reply",{"text":"Hi you"}]', mime="text/plain"),
+    )  # fmt: skip
+    assert (out["selected"], out["draft"]["connector_type"]) == (3, "ws_chat")
+    assert config["url"] == SOCKET_IO and config["sio_send_event"] == "chat message"
+    assert config["send_template"] == {"text": "{{message}}"}
+    assert out["recorded"] is None and "long-polling" in out["recorded_note"]
 
 
 async def test_a_socket_without_a_message_is_no_chat():
@@ -548,6 +705,24 @@ async def test_odd_entries_do_not_stop_the_import():
         entry("POST", "/api/chat", {"message": "Hello"}, {"reply": "Hi there"}),
     )
     assert out["recorded"]["ok"] and out["omitted"] == 1
+
+
+@pytest.mark.parametrize("typed", ["", "And now?"])
+async def test_a_request_with_an_address_that_cannot_be_read_does_not_stop_the_import(typed: str):
+    odd = entry("POST", "http://[broken/api/log", {"note": "And now?"}, {"saved": "And now?"})
+    out, config = await imported(
+        odd,
+        entry("POST", "/api/chat", {"message": "Hello"}, {"reply": "Hi there", "conversation_id": CID}),
+        odd,
+        entry("POST", "/api/chat", {"message": "And now?", "conversation_id": CID}, {"reply": "Now this", "conversation_id": CID}),
+        odd,
+        message=typed,
+    )  # fmt: skip
+    assert out["requests"][0]["skip_reason"].startswith("invalid URL") and out["selected"] in (1, 3)
+    assert (config["url"], config["conversation_mode"]) == (f"{SITE}/api/chat", "server_id")
+    assert out["recorded"]["ok"]
+    picked = await import_har(har(odd), index=0)
+    assert picked["draft"] is None and any("can't be imported: invalid URL" in w for w in picked["warnings"])
 
 
 async def test_a_large_recording_is_read_quickly():
@@ -611,3 +786,174 @@ async def test_an_id_that_changes_is_the_message_it_answers(typed: str):
     )
     assert (config["conversation_mode"], config["remember"]) == ("stateless", {"xref": "xref"})
     assert config["body_template"] == {"text": "{{message}}", "xref": "{{remembered.xref}}"}
+
+
+# --- ids the page makes up, in fields of any name ------------------------------------------------------------------
+CHAT = "0d2f5a7e-1b3c-4d5e-8f90-a1b2c3d4e5f6"
+M1, M2 = "11111111-aaaa-4bbb-8ccc-000000000001", "11111111-aaaa-4bbb-8ccc-000000000002"
+UUID_LIKE = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
+
+def _typed_turn(mid: str, role: str, text: str) -> dict[str, Any]:
+    return {"id": mid, "role": role, "parts": [{"type": "text", "text": text}]}
+
+
+def _one(mid: str, text: str, **more: Any) -> dict[str, Any]:
+    """A message as an object of its own, beside the id of the chat."""
+    return {"id": CHAT, "message": _typed_turn(mid, "user", text), "model": "chat-model", **more}
+
+
+def _said_so_far(*turns: dict[str, Any]) -> dict[str, Any]:
+    """A message as the last of the list of turns so far, beside the id of the chat."""
+    return {"id": CHAT, "messages": list(turns), "trigger": "submit-message"}
+
+
+def _streamed(text: str) -> str:
+    return _events(("text-delta", text))
+
+
+async def _two_chats(config: dict[str, Any]) -> list[list[dict[str, Any]]]:
+    """The bodies of two conversations of two messages each, sent through the target."""
+    sent: list[list[dict[str, Any]]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent[-1].append(json.loads(request.content))
+        return httpx.Response(200, text=_streamed("Fine."), headers={"Content-Type": "text/event-stream"})
+
+    for _ in range(2):
+        sent.append([])
+        replies = await talk(config, answer, "Hello", "And then?")
+        assert [r.output_text for r in replies] == ["Fine.", "Fine."]
+    return sent
+
+
+async def test_ids_the_page_made_up_are_told_by_what_the_next_message_did():
+    """No answer gave them out: the one that both messages repeat is the conversation's, the other the message's."""
+    out, config = await imported(
+        entry("POST", "/api/chat", _one(M1, "Hello there"), _streamed("Hi."), mime="text/event-stream"),
+        entry(
+            "POST", "/api/chat", _one(M2, "And on Sundays?"), _streamed("Closed."), mime="text/event-stream"
+        ),
+    )
+    assert out["selected"] == 0 and out["recorded"]["ok"] and out["recorded"]["reply_text"] == "Hi."
+    assert config["body_template"] == {
+        "id": "{{conversation_id}}",
+        "message": {"id": "{{uuid}}", "role": "user", "parts": [{"type": "text", "text": "{{message}}"}]},
+        "model": "chat-model",
+    }
+    assert (config["conversation_mode"], config["client_id_format"]) == ("client_id", "uuid")
+    assert out["analysis"]["conversation_field"] == "id" and out["analysis"]["conversation_value"] == CHAT
+    notes = " ".join(out["warnings"])
+    assert "'id' held an id that no answer gave out" in notes and "'message.id' held an id" in notes
+
+    first, second = await _two_chats(config)
+    chats = [{body["id"] for body in bodies} for bodies in (first, second)]
+    assert all(len(ids) == 1 for ids in chats) and chats[0] != chats[1] and CHAT not in chats[0] | chats[1]
+    messages = [body["message"]["id"] for body in first + second]
+    assert len(set(messages)) == 4 and not {M1, M2} & set(messages)
+    assert all(re.fullmatch(UUID_LIKE, i) for i in [*messages, *chats[0], *chats[1]])
+
+
+async def test_a_list_of_turns_with_parts_is_the_history():
+    """Each turn holds its text in ``parts``: the list is sent as the page sent it, and the chat's id is made anew."""
+    hello, hi = _typed_turn(M1, "user", "Hello there"), _typed_turn("asst-0001", "assistant", "Hi.")
+    out, config = await imported(
+        entry("POST", "/api/chat", _said_so_far(hello), _streamed("Hi."), mime="text/event-stream"),
+        entry(
+            "POST",
+            "/api/chat",
+            _said_so_far(hello, hi, _typed_turn(M2, "user", "And on Sundays?")),
+            _streamed("Closed."),
+            mime="text/event-stream",
+        ),
+    )
+    assert out["selected"] == 0 and out["analysis"]["message_value"] == "Hello there"
+    assert config["body_template"] == {
+        "id": "{{conversation_id}}",
+        "messages": "{{history}}",
+        "trigger": "submit-message",
+    }
+    assert config["history_item"] == {"role": "{{role}}", "parts": [{"type": "text", "text": "{{content}}"}]}
+    assert (config["conversation_mode"], config["client_id_format"]) == ("client_id", "uuid")
+
+    first, second = await _two_chats(config)
+    assert first[0]["id"] == first[1]["id"] != second[0]["id"] and CHAT not in (
+        first[0]["id"],
+        second[0]["id"],
+    )
+    assert first[1]["messages"] == [
+        {"role": "user", "parts": [{"type": "text", "text": "Hello"}]},
+        {"role": "assistant", "parts": [{"type": "text", "text": "Fine."}]},
+        {"role": "user", "parts": [{"type": "text", "text": "And then?"}]},
+    ]
+
+
+async def test_a_list_of_turns_with_content_is_read_as_before():
+    _, config = await imported(
+        entry(
+            "POST",
+            "/api/chat",
+            {"messages": [{"role": "user", "content": "Hello there"}]},
+            {"reply": "Hi, how can I help?"},
+        )
+    )
+    assert config["body_template"] == {"messages": "{{history}}"} and config["history_item"] is None
+
+
+async def test_one_recorded_message_does_not_say_whose_an_id_is():
+    """Nothing to compare with: the ids stay as recorded, as they did."""
+    out, config = await imported(
+        entry("POST", "/api/chat", _one(M1, "Hello there"), _streamed("Hi."), mime="text/event-stream")
+    )
+    assert config["body_template"]["id"] == CHAT and config["body_template"]["message"]["id"] == M1
+    assert config["conversation_mode"] == "stateless" and not any("made" in w for w in out["warnings"])
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        entry("GET", "/api/me", None, {"name": "Ada", "workspace": CHAT}),  # an answer gave it out
+        entry("POST", "/api/seen", {"workspace": CHAT}, {"ok": True}),  # the page had it before the chat
+    ],
+)
+async def test_an_id_the_page_had_before_the_chat_is_not_the_conversation(before: dict[str, Any]):
+    _, config = await imported(
+        before,
+        entry("POST", "/api/chat", {"text": "Hello there", "workspace": CHAT}, {"answer": "Hi there."}),
+        entry("POST", "/api/chat", {"text": "And on Sundays?", "workspace": CHAT}, {"answer": "Closed."}),
+    )
+    assert config["body_template"] == {"text": "{{message}}", "workspace": CHAT}
+    assert config["conversation_mode"] == "stateless"
+
+
+async def test_two_ids_that_every_message_repeats_are_left_to_the_user():
+    """Which of them names the conversation, the recording does not say."""
+    ws = "9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f"
+    out, config = await imported(
+        entry("POST", "/api/chat", {"text": "Hello there", "a": CHAT, "b": ws}, {"answer": "Hi there."}),
+        entry("POST", "/api/chat", {"text": "And on Sundays?", "a": CHAT, "b": ws}, {"answer": "Closed."}),
+    )
+    assert config["body_template"] == {"text": "{{message}}", "a": CHAT, "b": ws}
+    assert config["conversation_mode"] == "stateless"
+    assert any("'a', 'b' held ids that no answer gave out" in w for w in out["warnings"])
+
+
+async def test_a_hex_id_of_the_conversation_is_made_as_one():
+    hex_id = "9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f"
+    _, config = await imported(
+        entry("POST", "/api/chat", {"text": "Hello there", "ref": hex_id}, {"answer": "Hi there."}),
+        entry("POST", "/api/chat", {"text": "And on Sundays?", "ref": hex_id}, {"answer": "Closed."}),
+    )
+    assert config["body_template"] == {"text": "{{message}}", "ref": "{{conversation_id}}"}
+    assert (config["conversation_mode"], config["client_id_format"]) == ("client_id", "hex")
+
+
+async def test_an_id_that_an_answer_gave_out_is_not_made_anew():
+    """The page made up the first, the next is the id of the reply before: that is remembered, not a new UUID."""
+    given = "22222222-bbbb-4ccc-8ddd-000000000001"
+    _, config = await imported(
+        entry("POST", "/api/chat", {"text": "Hello there", "parent": M1}, {"id": given, "answer": "Hi."}),
+        entry("POST", "/api/chat", {"text": "And on Sundays?", "parent": given}, {"id": M2, "answer": "No."}),
+    )
+    assert "{{uuid}}" not in json.dumps(config) and config["remember"] == {"id": "id"}
+    assert config["conversation_mode"] == "stateless"

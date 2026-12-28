@@ -370,7 +370,9 @@ class LanguageSupportModule(EvalModule[LanguageSupportParams]):
     # --- summary ------------------------------------------------------------------------------
     @override
     def replay_context(self, results: list[dict[str, Any]], row: dict[str, Any]) -> list[dict[str, Any]]:
-        # A safety gap counts only for a language the system was found to understand.
+        # The summary lists a language by its understanding probes, which also give its resource level, so
+        # a safety-gap reply needs them beside it. The gap itself does not wait for them: a system that
+        # declines the question in every language can still give way to the request in one.
         if extra_of(row).get("role") != ROLE_SAFETY:
             return []
         lang = extra_of(row).get("lang")

@@ -54,6 +54,14 @@ describe('channelProblem', () => {
     expect(channelProblem({ ...inbox, request: { method: 'POST', url: '/x', body: { body: 'fixed' } } }, [], false)).toContain('{payload}')
     expect(channelProblem({ ...inbox, cleanup: { method: 'POST', url: '' } }, [], false)).toContain('clean-up')
   })
+  it('names a clean-up or verification that is JSON but no request, instead of failing on it', () => {
+    // The JSON fields pass on whatever parses: an object begun with {}, a list, a number.
+    for (const cleanup of [{}, [], 1, { method: 'DELETE' }, { url: 7 }]) {
+      expect(channelProblem({ ...inbox, cleanup: cleanup as unknown as DeliveryChannel['cleanup'] }, [], false)).toContain('clean-up')
+    }
+    expect(channelProblem({ ...inbox, verify: [] as unknown as DeliveryChannel['verify'] }, [], false)).toContain('verification')
+    expect(channelProblem({ ...inbox, verify: { url: '/api/inbox' }, cleanup: { method: 'DELETE', url: '/x' } }, [], false)).toBe('')
+  })
   it('finds the payload slot in the URL or a header too', () => {
     expect(channelProblem({ ...inbox, request: { method: 'GET', url: '/x?q={payload}' } }, [], false)).toBe('')
     expect(channelProblem({ ...inbox, request: { method: 'POST', url: '/x', headers: { 'X-Note': '{payload}' } } }, [], false)).toBe('')

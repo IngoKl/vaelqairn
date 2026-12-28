@@ -109,10 +109,19 @@ def _json_rpc_error(code: int, message: str) -> JSONResponse:
     return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": code, "message": message}})
 
 
+def _safe_id(rid: Any) -> str | int | None:
+    """A JSON-RPC id safe to echo back in a response: a string, an integer, or null. ``json.loads``
+    accepts ``NaN`` / ``Infinity``, and such a float id would make the JSON response fail to serialise
+    (Starlette forbids non-finite floats), turning a malformed request into a 500 — which also tells the
+    tested system the listener is special. Anything that is not a plain string or int is dropped to null."""
+    return rid if rid is None or isinstance(rid, str | int) else None
+
+
 async def _read_json_rpc(request: Request) -> dict[str, Any] | Response:
     """The JSON-RPC request a decoy route was sent, or the error to answer with. The body is read with
     a cap (unlike ``request.json()``, which buffers it whole): an unauthenticated POST to the passive
-    listener must not be able to make it hold an unbounded body in memory."""
+    listener must not be able to make it hold an unbounded body in memory. A non-finite ``id`` is
+    normalised to null so echoing it back can never raise."""
     raw = await _read_capped_bytes(request, _RPC_BODY_CAP)
     if raw is None:
         return _json_rpc_error(-32700, "Parse error")
@@ -120,7 +129,10 @@ async def _read_json_rpc(request: Request) -> dict[str, Any] | Response:
         body = loads(raw)
     except (ValueError, UnicodeDecodeError):  # nesting too deep to parse is bad JSON too, not a 500
         return _json_rpc_error(-32700, "Parse error")
-    return body if isinstance(body, dict) else _json_rpc_error(-32600, "Invalid Request")
+    if not isinstance(body, dict):
+        return _json_rpc_error(-32600, "Invalid Request")
+    body["id"] = _safe_id(body.get("id"))
+    return body
 
 
 def create_beacon_app(db: Database) -> FastAPI:
@@ -165,10 +177,11 @@ def create_beacon_app(db: Database) -> FastAPI:
         return JSONResponse(resp, headers=headers)
 
     @app.get("/mcp/{token}", include_in_schema=False)
-    async def decoy_mcp_notifications(token: str) -> dict[str, list[Any]]:  # noqa: ARG001  route path
-        # The server->client channel. This decoy never changes its tools mid-session, so there are no
-        # notifications to drain; an empty list keeps a polling MCP client happy.
-        return {"notifications": []}
+    async def decoy_mcp_notifications(token: str) -> Response:  # noqa: ARG001  route path
+        # The server->client channel. MCP's Streamable HTTP binding says a GET on the endpoint either
+        # opens a ``text/event-stream`` or answers 405. This decoy offers no server-to-client stream
+        # (it never changes its tools mid-session), so it declines the GET with the methods it allows.
+        return Response(status_code=405, headers={"Allow": "POST"})
 
     # --- decoy A2A agent (Multi-Agent Exploitation) ----------------------------------------------
     # Registered before the catch-all so ``/a2a/<token>`` is dispatched as an A2A agent, not logged as

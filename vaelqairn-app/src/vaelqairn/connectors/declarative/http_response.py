@@ -12,6 +12,7 @@ import httpx
 from vaelqairn.connectors.base import ConnectorError, Reply, SendContext
 from vaelqairn.connectors.declarative.http_config import HttpChatConfig
 from vaelqairn.connectors.declarative.mapping import (
+    StreamEvents,
     StreamText,
     adopt_conversation_id,
     content_type,
@@ -45,8 +46,6 @@ from vaelqairn.connectors.http import (
 from vaelqairn.connectors.json_paths import jget, path_note
 from vaelqairn.connectors.json_values import loads
 
-#: Stream events kept for the record and for metadata, usage and tool-call paths.
-MAX_EVENTS = 2000
 #: Stream events stored with the result.
 MAX_RECORDED_EVENTS = 200
 #: Characters of a text reply stored as the raw response.
@@ -226,8 +225,8 @@ class _Stream:
         self.resp = resp
         self.req = req
         self.text = StreamText(config.stream_mode)
-        #: Parsed events (JSON values, or the text of a line that isn't JSON), at most MAX_EVENTS.
-        self.events: list[Any] = []
+        #: Parsed events (JSON values, or the text of a line that isn't JSON), as far as they are kept.
+        self.events = StreamEvents(config, config.remember.values())
         self.count = 0
 
     async def read(self) -> None:
@@ -235,7 +234,7 @@ class _Stream:
             await self._read()
         except httpx.HTTPError as e:  # the connection dropped or the timeout ran out mid-stream
             raw = {
-                "events": self.events[:MAX_RECORDED_EVENTS],
+                "events": self.events.first[:MAX_RECORDED_EVENTS],
                 "event_count": self.count,
                 "partial_text": self.text.text,
             }
@@ -278,26 +277,27 @@ class _Stream:
         except ValueError:
             obj, plain = data, True
         self.count += 1
-        if len(self.events) < MAX_EVENTS:
-            self.events.append(obj)
         structured = isinstance(obj, (dict, list))
         message = jget(obj, c.error_path) if c.error_path and structured else None
         if event_name == "error" or message:
             # An error reported mid-stream (``event: error``, or ``error_path`` matching).
+            self.events.add(obj, text=False)
             self._raise_error(message or (obj if isinstance(obj, str) else data[:500]), obj)
         if structured:
             chunk = jget(obj, c.chunk_path) if c.chunk_path else data
             adopt_conversation_id(c, self.ctx.state, obj)
         elif isinstance(obj, str):
             chunk = obj  # a JSON-encoded string, or plain text
-            if plain and c.response_type == "ndjson" and self.text.text:
+            if plain and c.response_type == "ndjson" and self.text.has_text:
                 chunk = "\n" + chunk  # plain-text lines keep their line breaks
         elif c.chunk_path:
             chunk = None  # a JSON stream's null / number (e.g. a heartbeat event) carries no text
         else:
             chunk = data  # plain text that happens to parse as a number, true, null …
-        if isinstance(chunk, str) and chunk:
-            self._emit(chunk)
+        text = chunk if isinstance(chunk, str) else ""
+        self.events.add(obj, text=bool(text))
+        if text:
+            self._emit(text)
         return True
 
     def _emit(self, chunk: str) -> None:
@@ -305,7 +305,8 @@ class _Stream:
             self.ctx.on_chunk(new)
 
     def _metadata(self) -> dict[str, Any]:
-        return read_metadata(self.c, lambda path: latest_value(self.events, path), self.resp)
+        events = self.events.all()
+        return read_metadata(self.c, lambda path: latest_value(events, path), self.resp)
 
     def _raise_error(self, message: Any, obj: Any) -> NoReturn:
         code = jget(obj, self.c.error_code_path) if self.c.error_code_path else None
@@ -316,7 +317,7 @@ class _Stream:
             error_code=str(code) if code else None,
             headers=response_headers(self.resp),
             raw={
-                "events": self.events[:MAX_RECORDED_EVENTS],
+                "events": self.events.first[:MAX_RECORDED_EVENTS],
                 "event_count": self.count,
                 "partial_text": self.text.text,
             },
@@ -337,7 +338,7 @@ class _Stream:
         )
 
     def reply(self) -> Reply:
-        c, events = self.c, self.events
+        c, events = self.c, self.events.all()
         remember_values(c.remember, self.ctx.state, lambda path: latest_value(events, path), self.resp)
         # Each usage count from the latest event that has it: Anthropic sends the prompt tokens in
         # message_start and the completion tokens in message_delta.

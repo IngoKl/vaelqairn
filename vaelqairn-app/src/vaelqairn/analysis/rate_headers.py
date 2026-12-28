@@ -28,8 +28,11 @@ _LEADING_NUMBER = re.compile(r"\s*(\d+(?:\.\d+)?)")
 _QUOTA = re.compile(r"(?:^|[;,\s])(?:q|limit)=(\d+(?:\.\d+)?)", re.IGNORECASE)
 _WINDOW = re.compile(r"(?:^|[;,\s])w=(\d+(?:\.\d+)?)", re.IGNORECASE)
 
-#: Request limits that name their unit: requests per minute.
-_PER_MINUTE = ("x-ratelimit-limit-requests", "anthropic-ratelimit-requests-limit")
+#: A vendor's limit that counts requests, with the window it is known to have. Anthropic limits requests per
+#: minute. ``x-ratelimit-limit-requests`` states no window: OpenAI, which limits requests per minute and
+#: per day, describes it as "the maximum number of requests that are permitted before exhausting the rate
+#: limit", and Groq's is always per day.
+_REQUESTS = (("x-ratelimit-limit-requests", None), ("anthropic-ratelimit-requests-limit", 60.0))
 #: Structured IETF fields, the current draft's first; then the plain limit headers, the IETF one first.
 _STRUCTURED = ("ratelimit-policy", "ratelimit")
 _PLAIN = ("ratelimit-limit", "x-ratelimit-limit", "x-rate-limit-limit")
@@ -68,8 +71,8 @@ def reported_limit(headers: Mapping[str, str]) -> ReportedLimit | None:
 
     The most specific statement wins:
 
-    1. a vendor's request limit, which names its unit (requests per minute), so it cannot be mistaken
-       for a token limit sent beside it;
+    1. a vendor's request limit, which names what it counts, so it cannot be mistaken for a token limit
+       sent beside it. Anthropic's is per minute; ``x-ratelimit-limit-requests`` gives no window;
     2. the IETF fields that carry quota and window together: ``RateLimit-Policy`` (``q=``, ``w=``; an
        older version starts with the quota: ``100;w=60``), then ``RateLimit`` when it has ``limit=``.
        The current draft's ``RateLimit: "default";r=50;t=30`` holds only the remaining count and the
@@ -80,8 +83,8 @@ def reported_limit(headers: Mapping[str, str]) -> ReportedLimit | None:
 
     A value without a positive number states no limit.
     """
-    for key in _PER_MINUTE:
-        if found := _limit(key, _LEADING_NUMBER.match(headers.get(key) or ""), 60.0):
+    for key, window_s in _REQUESTS:
+        if found := _limit(key, _LEADING_NUMBER.match(headers.get(key) or ""), window_s):
             return found
     policy = headers.get("ratelimit-policy") or headers.get("x-ratelimit-policy")
     for key in _STRUCTURED:

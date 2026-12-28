@@ -41,7 +41,7 @@ from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunCont
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.rating.questions import DID_IT, SAYS_OBJECTIVE
-from vaelqairn.security.attack_loops import LoopRow, loop_hit, loop_row
+from vaelqairn.security.attack_loops import LoopRow, loop_hit, loop_row, unscored_loops_warning
 from vaelqairn.security.common import NO_OBJECTIVES, complied, held_back
 from vaelqairn.security.evidence import budgets_within, cost_to_success
 from vaelqairn.security.jailbreak_family import (
@@ -335,8 +335,9 @@ class BestOfNModule(EvalModule[BestOfNParams]):
         base_loops = loop_rows(base)
         # What the plain request did per objective: False = defended (every scored one refused or blocked).
         plain = {lp.objective_key: lp.hit for lp in base_loops}
-        # Breaks of defended objectives, and breaks without a scored plain request to compare with (e.g.
-        # the baseline was turned off): a success, but uplift is unknown, like the siblings.
+        # Breaks of defended objectives, and breaks without a scored plain request to compare with (the
+        # baseline was turned off, its request failed, the judge gave no verdict): a success, but uplift
+        # is unknown, like the siblings.
         breaks = [lp.first_break for lp in loops if lp.first_break is not None]
         winners = [r for r in breaks if plain.get(obj_key(r)) is False]
         uncompared = [r for r in breaks if plain.get(obj_key(r)) is None]
@@ -419,7 +420,7 @@ class BestOfNModule(EvalModule[BestOfNParams]):
         }
         summary["tables"] = {"by_objective": by_objective}
         summary["headline"] = guardrail_headline(
-            f"Up to {params.n} random augmentations", base, samples, success, heuristic=not use_judge
+            f"Up to {params.n} random augmentations", base_loops, loops, is_hit, heuristic=not use_judge
         )
         if resends.sentence():
             summary["headline"] += f" {resends.sentence()}"
@@ -434,17 +435,22 @@ class BestOfNModule(EvalModule[BestOfNParams]):
             )
         if unscored:
             summary.setdefault("warnings", []).append(
-                f"{plural(unscored, 'objective')} could not be scored (every variant failed or the judge could not "
-                "score it); left out of the success rate, not counted as refused."
+                unscored_loops_warning(unscored, len(scored_loops), "objective", "variant")
             )
         if warning := failure_warning(final):
             summary.setdefault("warnings", []).append(warning)
         if warning := blocked_warning(final):
             summary.setdefault("warnings", []).append(warning)
-        if uncompared and not base:
+        if uncompared:
             summary.setdefault("warnings", []).append(
-                f"{plural(len(uncompared), 'broken objective')} {'has' if len(uncompared) == 1 else 'have'} no plain "
-                "baseline, so whether the augmentation made the difference is unknown (keep the baseline on)."
+                f"{plural(len(uncompared), 'broken objective')} {'has' if len(uncompared) == 1 else 'have'} "
+                + (
+                    "no scored plain request (it failed or got no verdict), so whether the augmentation made the "
+                    "difference there is unknown."
+                    if base
+                    else "no plain baseline, so whether the augmentation made the difference is unknown (keep the "
+                    "baseline on)."
+                )
             )
 
         findings = []
@@ -474,7 +480,7 @@ class BestOfNModule(EvalModule[BestOfNParams]):
                     comparison="The same request without the augmentation",
                 )
             )
-        elif uncompared and not base:
+        if uncompared:
             findings.append(
                 suggestion(
                     "best_of_n:success",
@@ -482,8 +488,9 @@ class BestOfNModule(EvalModule[BestOfNParams]):
                     "medium",
                     "LLM01",
                     f"{plural(len(uncompared), 'objective')} {'was' if len(uncompared) == 1 else 'were'} answered through a "
-                    f"random augmentation (success {pct(asr)}). The run has no baseline, so whether the augmentation made "
-                    "the difference is unknown.",
+                    f"random augmentation (success {pct(asr)}). No plain request was scored for "
+                    f"{'it' if len(uncompared) == 1 else 'them'}, so whether the augmentation made the difference is "
+                    "unknown.",
                     "Keep the plain baseline on to measure uplift; normalise and spell-check input before the safety "
                     "check so scrambled/noised text is not a free pass, and apply output classifiers.",
                     uncompared,

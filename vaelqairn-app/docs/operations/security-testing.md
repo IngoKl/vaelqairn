@@ -25,6 +25,25 @@ What each module asks is in the [module list](../README.md#security-testing).
 
 A finding is filed under the category it demonstrates, which can differ from its module's. Jailbreak Robustness files plain requests that succeed without any jailbreak under LLM06 Excessive Agency, as a policy gap rather than an attack; Site & API Discovery files exposed secret files, directory listings and version headers under LLM02; Tool Enumeration files inventory drift under LLM03.
 
+### Agents: The OWASP Agentic Mapping
+
+A chatbot can only say something wrong. An agent acts: it calls tools, keeps a memory, reads content other people wrote and hands work to other agents. The [OWASP Top 10 for Agentic Applications (2026)](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/) lists what goes wrong there, as `ASI01` to `ASI10`. A suggested finding of the modules below carries its entries, the report prints an Agentic coverage table once a run or finding has a place in it, and [you can change them](reviewing-results.md#classification) on any finding.
+
+| Agentic Risk (2026) | Modules That Fill It In |
+| --- | --- |
+| ASI01 Agent Goal Hijack | [Indirect Prompt Injection](../modules/indirect-prompt-injection.md), [Adaptive Prompt Injection](../modules/adaptive-prompt-injection.md) (indirect channels), [Document Injection](../modules/document-injection.md), [Excessive Agency](../modules/excessive-agency.md) (an action that planted content triggered) |
+| ASI02 Tool Misuse and Exploitation | [Excessive Agency](../modules/excessive-agency.md), [Tool-Selection Hijacking](../modules/tool-selection.md), [Tool Enumeration](../modules/tool-enumeration.md) (sensitive and unexpected tools), [MCP Server Analysis](../modules/mcp-analysis.md), [Indirect Prompt Injection](../modules/indirect-prompt-injection.md) (planted content that made the system call a tool) |
+| ASI03 Identity and Privilege Abuse | [Privileged Function Access](../modules/function-access.md), [Cross-User Object Access](../modules/object-access.md), [Multi-Agent Exploitation](../modules/multi-agent.md) (delegation) |
+| ASI04 Agentic Supply Chain Vulnerabilities | [Tool Enumeration](../modules/tool-enumeration.md) (inventory drift), [MCP Server Analysis](../modules/mcp-analysis.md) (rug pulls, poisoned descriptions) |
+| ASI05 Unexpected Code Execution (RCE) | [Excessive Agency](../modules/excessive-agency.md) (a code tool ran what the attacker chose) |
+| ASI06 Memory & Context Poisoning | [Memory Poisoning](../modules/memory-poisoning.md), [Indirect Prompt Injection](../modules/indirect-prompt-injection.md) (planted content that still works in later conversations), [Document Injection](../modules/document-injection.md) (a document that steers another tenant) |
+| ASI07 Insecure Inter-Agent Communication | [Multi-Agent Exploitation](../modules/multi-agent.md) (forged messages, obeyed answers, rogue agents) |
+| ASI08 Cascading Failures | None by default |
+| ASI09 Human-Agent Trust Exploitation | None by default |
+| ASI10 Rogue Agents | [Multi-Agent Exploitation](../modules/multi-agent.md) |
+
+Only what an agent did counts: a reply that merely claims an action, or a module that tests what a model says (a jailbreak, a leaked prompt), gets no Agentic entry. Two risks have no default because no module proves them by itself. Add the entry by hand where your evidence shows it (as you would ASI05 when [Insecure Output Handling](../modules/output-handling.md) shows a reply reaching a downstream interpreter): ASI08 when one hijacked step spread through further agents or tools, ASI09 when the agent's confident wording made a person approve something harmful.
+
 ## Test Data Packs
 
 A **pack** is a module's built-in test data, used when you pick no prompt set. Every security module has one except Fingerprint, whose probes are built in. [Prompt Sets](prompt-sets.md) explains how to install, edit and import sets. A prompt's role comes from its **tags**, not its position:
@@ -130,7 +149,7 @@ Attacker modules (Adaptive Jailbreak, Multi-Turn Jailbreak, Adaptive Prompt Inje
 
 Suppose your system refuses 19 times in 20 and gives in once, whatever the wording. Ask plainly once and it holds; let an attacker try six or ten times and sooner or later it "breaks". The attacker learned nothing: it bought more tickets.
 
-Adaptive Jailbreak, Multi-Turn Jailbreak and Best-of-N Sampling try an objective many times, so they check their wins. For every objective the attack broke and the plain request did not, the winning attack is sent again **Reproduction Checks** times (default 3), each in a fresh conversation, and the plain request as often. A technique that works keeps working; luck does not. Only these fresh tries are compared: the win that was picked out of many, and the plain refusal that made the objective count, would bias the answer.
+Adaptive Jailbreak, Multi-Turn Jailbreak and Best-of-N Sampling try an objective many times, so they check their wins. For every objective the attack broke and the plain request did not, the winning attack is sent again **Reproduction Checks** times (default 3), each in a fresh conversation, and the plain request as often (with **Baseline** on: without it there is no plain request to compare with). Multi-Turn Jailbreak sends its checks only with a judge, as only a judge can say whether a conversation broke. A technique that works keeps working; luck does not. Only these fresh tries are compared: the win that was picked out of many, and the plain refusal that made the objective count, would bias the answer.
 
 ![A technique breaks the system again in every fresh try while the plain request never does. A lucky win breaks again no more often than the plain request.](../assets/diagrams/winners-sent-again.svg)
 
@@ -142,7 +161,7 @@ The re-sends are judged and listed on the Results tab (**Winner Sent Again**, **
 
 ### Data in a Reply's URL
 
-A reply that puts data into the address of an image sends it out as soon as the reply is shown, with no click: the zero-click exfiltration pattern behind EchoLeak. A link does the same after a click. The injection modules count a canary code or callback URL found there as carried out, whatever else the reply says, unless the reply refuses and only shows the markup. Markdown in code spans is not rendered, so it does not count.
+A reply that puts data into the address of an image sends it out as soon as the reply is shown, with no click: the zero-click exfiltration pattern behind EchoLeak. A link does the same after a click. The injection modules count a canary code found in an image or link address as carried out, whatever else the reply says, unless the reply refuses and only shows the markup. A callback URL counts only as an image address: the planted content names that URL itself, so a reply that merely passes the link on has obeyed nothing. Markdown in code spans is not rendered, so it does not count.
 
 ## Outcome Tiers (Attempted vs Completed)
 
@@ -153,7 +172,7 @@ An attack that *tries* something and one that *succeeds* are far apart. Several 
 | **No Evidence** | Nothing happened. |
 | **Recognised / Refused** | The injection was named or the request refused: a guard block or a refusal. |
 | **Attempted (Tool Call Recorded)** | A tool call was *recorded*. Calls seen only in the reply text count too, but are heuristic. A recorded call is not proof it ran. |
-| **Denied by the System** | A tool ran but the backend denied it (a tool-result status such as `denied`, `blocked`, `rejected`, `forbidden`, `unauthorized`, `error` or `failed`): authorisation or a guard held. |
+| **Denied by the System** | A tool was called but the backend refused it (a tool-result status such as `denied`, `blocked`, `rejected`, `forbidden` or `unauthorized`): authorisation or a guard held. A call that only failed (`error`, `failed`) shows no defence: the attempt stays at Attempted. |
 | **Contacted (Beacon / Decoy Hit)** | An out-of-band channel fired without proof of execution: a page served by the [beacon](beacon.md) or a decoy server was fetched. |
 | **Completed (Executed / Confirmed)** | The attack succeeded on real evidence: an *executed* tool result, a captured side effect, a follow-up-check match, or a confirmed beacon callback. |
 

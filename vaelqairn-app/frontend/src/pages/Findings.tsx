@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, ShieldAlert, Trash, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { useClassification, useFindings, useMeta, useProjects, useRetests, invalidateFindings } from '../api/hooks'
@@ -40,7 +40,6 @@ export function FindingsPage() {
   const { data: meta } = useMeta()
   const [sp, setSp] = useSearchParams()
   // Filters live in the URL so a filtered view can be linked and survives visiting a run.
-  const q = sp.get('q') ?? ''
   const severity = sp.get('severity') ?? ''
   const status = sp.get('status') ?? ''
   const category = sp.get('category') ?? ''
@@ -56,7 +55,16 @@ export function FindingsPage() {
       },
       { replace: true },
     )
-  const setQ = (v: string) => setParam('q', v)
+  // The box shows what was typed, at once; the URL follows a moment later. Bound to the URL alone, every key
+  // would wait for a navigation: the caret jumps to the end, and fast typing can lose letters.
+  const [q, setQ] = useState(() => sp.get('q') ?? '')
+  const writeQ = useEffectEvent((text: string) => {
+    if (text !== (sp.get('q') ?? '')) setParam('q', text)
+  })
+  useEffect(() => {
+    const t = setTimeout(() => writeQ(q), 250)
+    return () => clearTimeout(t)
+  }, [q])
   const setSeverity = (v: string) => setParam('severity', v)
   const setStatus = (v: string) => setParam('status', v)
   const setCategory = (v: string) => setParam('category', v)

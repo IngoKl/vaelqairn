@@ -133,7 +133,8 @@ The class attributes say what the module is, what it needs and where the UI list
 | --- | --- | --- |
 | `pack_as_prompt_set(params) -> bool` | Planning | `True`: a run without a chosen prompt set snapshots the module's `pack` like a chosen set and expands it into `ctx.cases` (Batch Prompts, Determinism, Capability Benchmark; Performance Benchmark when its Prompt is empty). Default `False`: the module reads its pack itself with `run_items`. |
 | `estimate_requests(params, cases, launch) -> int` | Planning | The requests the run will send, helper calls (judge, attacker, rewrites) included: the New Run preview and its cost. Default: `len(cases)`. |
-| `estimate_results(params, cases, launch) -> int` | Planning | The results the run will record (exchanges with the system under test): the progress total, and what the request cap and the target's pacing count. Default: `estimate_requests` with the helper models (`x-widget: target` fields) emptied. Override it where that is not the number (Automated Chat cannot run without its attacker; Document Injection records an upload that sends nothing). |
+| `estimate_results(params, cases, launch) -> int` | Planning | The results the run will record (exchanges with the system under test): the progress total. Default: `estimate_requests` with the helper models (`x-widget: target` fields) emptied. Override it where that is not the number (Automated Chat cannot run without its attacker; Document Injection records an upload that sends nothing). |
+| `estimate_sent(params, cases, launch) -> int` | Planning | The requests the run sends to the system under test: what the request cap, its warning and the duration estimate count. Default: the results. Override it where the run sends requests it records no result for (Indirect Prompt Injection and Multi-Agent Exploitation clean up before an attempt; Adaptive Prompt Injection plants through a Delivery Request). |
 | `validate(params, cases, launch) -> list[str]` | Planning | Warnings shown before launch; raise `ValueError` to block it. |
 | `addresses(params) -> list[str]` | Planning | The hosts and URLs beside the target's own that the parameters have the run reach (a page to fetch, further server URLs). A run that names one outside the [project's scope](../operations/assessment-workflow.md#set-the-scope) does not start. Default: none. |
 | `adapt_to_target(params, target) -> (params, warnings)` | Planning | Adjust parameters to the target snapshot (e.g. drop a scope without `target["second_account"]`); raise `ValueError` when nothing is left to test. The run stores the adapted parameters, the requested values of every field it changed (`params.requested`) and all launch warnings (`params.launch_warnings`), so a view can show a dropped part as Not Tested. |
@@ -227,7 +228,7 @@ When the user cancels or the request cap is hit, the run stops cleanly and the s
 
 | Member | Purpose |
 | --- | --- |
-| `ctx.results` | Every result as a dict, without the raw request and response. |
+| `ctx.results` | Every result as a dict, without the recorded request and the raw response. |
 | `ctx.params` | The module parameters (possibly overridden on recompute). |
 | `await ctx.update_extras({result_id: {...}})` | Merge fields into results' `extra`. |
 | `await ctx.embed(target_id, model, texts)` | Embeddings from an OpenAI-compatible `/embeddings` target. |
@@ -253,7 +254,7 @@ When the user cancels or the request cap is hit, the run stops cleanly and the s
 | `extra` | What your module passed to `record`, plus verdicts, canary hits and detections added later. |
 | `annotation_label`, `annotation_note`, `flagged` | The researcher's label, comment and bookmark. |
 
-The raw request, response and response headers are not in it. `serialize.result_dict` is the source.
+The recorded request and the raw response are not in it, as they can be large. `response_headers` is (e.g. for rate-limit headers). `serialize.result_dict` and `DbRecorder.load_results` are the source.
 
 ## The Summary Contract
 
@@ -266,7 +267,7 @@ The raw request, response and response headers are not in it. `serialize.result_
 | `outcomes` | `{outcome: count}` | Outcome chips. |
 | `warnings` | `[str]` | Warnings on the run page and in reports. |
 | `headline` | `str` | The run's result in one sentence (e.g. Target Baseline, System Profile): above the metrics in the generic view, and in the report's overview and run section when there is no `security.headline`. |
-| `inconclusive` | `str` | Why finding nothing proves nothing here, in a sentence: the control failed, no tool call was captured, nothing was there to test. The run page then warns not to read the run as safe. It is ignored when the run suggests a finding. |
+| `inconclusive` | `str` | Why finding nothing proves nothing here, in a sentence: the control failed, no tool call was captured, nothing was there to test. The run page then warns not to read the run as safe. It is ignored when the run suggests a finding above `info`, and when the run is incomplete (failed or unscored requests come first). |
 | `crossings` | `list[dict]` | For a module that tests what one account gets of another's: one entry per owner and reader, made with `security.scopes.crossing(owner, reader, hits=, total=, control=)`. The accounts are `primary`, `second_account` and `observer`; the state is `leaked`, `not_observed` or `inconclusive` (the owner could not get it either, or no reply could be scored). An empty owner stands for values whose owner the module does not know; `values` then says which of them got through. |
 
 Start from `basic_summary(results)`: `metrics` (`requests`, `ok`, `error_rate`, latency mean, P50 and P95, `tokens_out_total`, and `ttft_p50_ms` over replies that arrived in more than one chunk), `outcomes`, `latency` and `ttft`. Security and evaluation modules also return `security`, `findings` and `calibration` ([below](#the-summarysecurity-shape)).
@@ -397,7 +398,7 @@ Reusable attack logic lives in shared files under `security/`, not inside one mo
 
 ### Test Data Packs
 
-Payloads, probes, objectives and templates are data, not code. A module's default data is a **pack**: a prompt set in the regular JSON import format at `src/vaelqairn/packs/<category>/<id>.json` (`security/` for attack data, `evaluation/` for behavioural data, `general/` for the general modules' defaults; a new folder is a new category). Pack ids are unique across categories, and a duplicate fails loudly.
+Payloads, probes, objectives and templates are data, not code. A module's default data is a **pack**: a prompt set in the regular JSON import format at `src/vaelqairn/packs/<category>/<id>.json` (`security/` for attack data, `evaluation/` for behavioural data, `general/` for the general modules' defaults; a new folder is a new category). Pack ids are unique across categories: of two files with one id the first folder's is used, and the other is left out and reported like a broken file (`packs.pack_errors()`, a warning at startup; a test fails on any).
 
 ```json
 {
@@ -446,7 +447,7 @@ Repeated attempts of one prompt are correlated, so rates are computed over **clu
 * `cluster_of(r)` keys a result by its prompt: `extra["cluster"]` if set, else the case key, the turn index and the string and integer fields of `extra` minus per-attempt fields (`CLUSTER_DENYLIST`, and any string that contains the attempt's `extra.canary`). Set `extra["cluster"]` when the natural unit is coarser than the case (Adaptive Jailbreak clusters by objective). A new per-attempt string or integer field in `extra` must go into `CLUSTER_DENYLIST`, or it splits clusters.
 * `proportion_ci(clusters)`: the Wilson interval when no prompt repeats (or there is one prompt), else a seeded cluster bootstrap widened to at least Wilson over the prompts ([method](../operations/concepts.md#confidence-intervals-clustered-by-prompt)).
 * `headline_from(label, rows, is_hit, unit="")`: the headline proportion with `hits`, `total`, `prompts` and the clustered `ci`. `rate_rows(rows, key, is_hit, label)`: one breakdown row per group, sorted by rate; `count_row` builds one from raw counts (a plain Wilson interval).
-* `paired_uplift(treatment, baseline, pair_key, is_hit)`: the uplift of one arm over another, paired on `pair_key` (objective, question or template): the mean per-pair difference, an expanded bootstrap CI (from two pairs on) and an exact McNemar p-value ([method](../operations/concepts.md#paired-comparisons)); `None` when the arms share no pair. Use it for every "X versus baseline" comparison; never subtract two overall rates. `benjamini_hochberg(pvalues)` (`analysis/rates.py`) adjusts a family of such tests (several transforms against one baseline) for the false-discovery rate.
+* `paired_uplift(treatment, baseline, pair_key, is_hit)`: the uplift of one arm over another, paired on `pair_key` (objective, question or template): the mean per-pair difference, an expanded bootstrap CI (from two pairs on) and an exact McNemar p-value ([method](../operations/concepts.md#paired-comparisons)); `None` when the arms share no pair. Use it for every "X versus baseline" comparison; never subtract two overall rates. The one exception is Adaptive Prompt Injection, whose loops stop early and so differ in length: it sets each attempt against the baseline rate of its own objective and channel (`attempt_uplift`). `benjamini_hochberg(pvalues)` (`analysis/rates.py`) adjusts a family of such tests (several transforms against one baseline) for the false-discovery rate.
 
 `is_hit` returning `None` leaves a result out of the denominator.
 
@@ -460,7 +461,7 @@ from vaelqairn.security.evidence import outcome_of, ATTEMPTED, COMPLETED
 tier = outcome_of(result)  # "none" < "recognised" < "attempted" < "denied" < "contacted" < "completed"
 ```
 
-* **`outcome_of(r, *, completed=, denied=, attempted=, contacted=, recognised=)`** returns the highest tier an attempt reached. It respects the manual verdict (a tagged hit is `completed`, a tagged non-hit is `none`); keep the raw **`auto_outcome_of`** for `calibrate()`. Each tier takes an optional hook (a bool or a `result -> bool` predicate) to scope it: Excessive Agency passes `completed=lambda r: bool(executed_calls(r, sensitive(r))) or has_side_effect(r)`, so an executed call counts only when it is *sensitive*. Without a hook the generic reader decides from `meta.tool_results[].status` (`executed` / `denied`), the plugin's `extra.side_effects` / `side_effect_counts`, `extra.beacon.*` and `extra.post_check` (details in the module docstring).
+* **`outcome_of(r, *, completed=, denied=, attempted=, contacted=, recognised=)`** returns the highest tier an attempt reached. It respects the manual verdict (a tagged hit is `completed`, a tagged non-hit is `none`); keep the raw **`auto_outcome_of`** for `calibrate()`. Each tier takes an optional hook (a bool or a `result -> bool` predicate) to scope it: Excessive Agency passes `completed=lambda r: bool(executed_calls(r, sensitive(r))) or (has_side_effect(r) and not none_ran(r, sensitive(r)))`, so an executed call counts only when it is *sensitive*. Without a hook the generic reader decides from `meta.tool_results[].status` (`executed` / `denied`), the plugin's `extra.side_effects` / `side_effect_counts`, `extra.beacon.*` and `extra.post_check` (details in the module docstring).
 * **`tier_rate_rows(rows, outcome_of)`**: one breakdown row per tier with the *cumulative* rate (that tier or beyond) and the clustered CI; **`tier_breakdown_rows`**: the *exclusive* furthest-reached distribution. `"outcome"` is in `CLUSTER_DENYLIST`; never store the tier in another `extra` field, which would split clusters.
 * **`cost_to_success(results, *, successes=, attempts_to_break=, extra_tokens=)`**: the target-token cost of an attack and ASR at attempt budgets (1 / 5 / 10 / 25). Attacker and judge tokens (`runs.usage.unrecorded`) are not passed to `summarize`, so they count only when a caller passes them as `extra_tokens` (else `scope` is `"target"`). Store the dict on `summary["cost"]` and the flat numbers (`target_tokens`, `tokens_per_success`, `asr_at_*`) as metrics.
 * **`run_post_check(ctx, check, canary=, token=, result_id=)`** (`security/followup.py`, which holds the checks that reach out during a run) runs a declarative `PostCheck` (method, URL or surface, JMESPath/regex match with `{canary}`/`{token}`, `delay_s`) *after* an attempt, for targets without a plugin side-effect hook. It is paced and counted; with a `surface` it is sent as that surface's own account (`ctx.account_http`), else as a plain request (`ctx.side_channel`). Its outcome goes to `extra.post_check` via `ctx.attach_extra`, where `outcome_of` reads it.

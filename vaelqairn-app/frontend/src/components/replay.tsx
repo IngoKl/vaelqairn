@@ -10,7 +10,7 @@ import { runDetailPath } from '../lib/paths'
 import { DEFAULT_TIMES, MAX_TIMES, originalText, parseTimes, replayBlock, requestsText, sentAgainText, verdictText } from '../lib/replay'
 import { errorMessage, fmtDate, fmtInt } from '../lib/utils'
 import { TextBlock } from './JsonViewer'
-import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, Loading, Textarea, useFeedback } from './ui'
+import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, Loading, Textarea, useFeedback, useGuardedClose } from './ui'
 
 function ReplayLink({ replay }: { replay: ReplayRecord }) {
   return (
@@ -75,6 +75,7 @@ function SendAgainDialog({ runId, resultId, onClose }: { runId: string; resultId
   const texts = edited ?? turns
   const count = parseTimes(times)
   const changed = !!edited && edited.some((t, i) => t !== turns[i])
+  const requestClose = useGuardedClose((v) => !v && onClose(), changed)
   const empty = texts.some((t) => !t.trim())
   const ready = !!plan && !plan.refusal && count !== null && !empty && !busy
 
@@ -103,7 +104,7 @@ function SendAgainDialog({ runId, resultId, onClose }: { runId: string; resultId
       dirty={changed}
       footer={
         <>
-          <Button onClick={onClose}>{plan?.refusal ? 'Close' : 'Cancel'}</Button>
+          <Button onClick={() => void requestClose(false)}>{plan?.refusal ? 'Close' : 'Cancel'}</Button>
           {!plan?.refusal && (
             <Button variant="primary" icon={<Repeat2 className="size-3.5" />} disabled={!ready} loading={busy} onClick={() => void start()}>
               Start Replay

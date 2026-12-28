@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import Select, delete, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from vaelqairn.beacon.config import load_beacon_config, save_beacon_config
 from vaelqairn.beacon.tokens import decode_data, is_server_side
@@ -61,10 +62,23 @@ MAX_HITS_PER_TOKEN = 1_000
 MAX_HITS_PER_RUN = 20_000
 #: The pruning check runs on every this-many-th hit (by id), not on every request.
 _PRUNE_EVERY = 200
+#: A tracked token's ``extra.beacon.fetches`` keeps one entry per fetch, but is bounded: every hit
+#: rewrites the whole list under the write lock, so an unbounded list would make a flood on one token
+#: O(N²). Past this many fetches, further ones are only counted in ``fetches_more``; the latest fetch's
+#: user agent and server-side flag still land in the scalar ``user_agent`` / ``server_side`` fields.
+MAX_FETCHES = 50
+#: The user agent kept on a result's ``extra.beacon`` (per fetch and in the scalar field) is cut this
+#: short: the full-length value is still on the hit row (cut at :data:`MAX_HIT_FIELD`), and a result's
+#: JSON must stay small no matter how long a UA a request carries.
+_FETCH_UA_CAP = 200
 
 
 def _cut(value: str | None) -> str | None:
     return value[:MAX_HIT_FIELD] if value and len(value) > MAX_HIT_FIELD else value
+
+
+def _short_ua(user_agent: str | None) -> str | None:
+    return user_agent[:_FETCH_UA_CAP] if user_agent and len(user_agent) > _FETCH_UA_CAP else user_agent
 
 
 async def _prune_unmatched(s: AsyncSession) -> None:
@@ -284,8 +298,12 @@ def correlate_stmt(token: str) -> Select[Result]:
 async def _correlate_results(s: AsyncSession, token: str) -> list[Result]:
     """The results whose ``extra.beacon`` references ``token`` — as the single tracked token, or as a
     lure or callback token — oldest first. A multi-turn attempt carries its token on every turn from
-    the one that planted it, so one fetch can match several."""
-    return list((await s.execute(correlate_stmt(token))).scalars())
+    the one that planted it, so one fetch can match several.
+
+    Only the two columns the hit marking reads and writes are loaded: a correlated result can carry a
+    megabyte-sized reply in ``input_text`` / ``output_text`` that the beacon never needs."""
+    stmt = correlate_stmt(token).options(load_only(Result.extra, Result.run_id))
+    return list((await s.execute(stmt)).scalars())
 
 
 def _mark_role(beacon: dict[str, Any], role: str | None, user_agent: str | None) -> None:
@@ -294,23 +312,29 @@ def _mark_role(beacon: dict[str, Any], role: str | None, user_agent: str | None)
     the injected instruction was executed, which is the confirmation. A single tracked token confirms
     on any fetch (the Insecure Output Handling behaviour)."""
     server_side = is_server_side(user_agent)
+    ua = _short_ua(user_agent)
     if role == "lure":
         beacon["lure_fetched"] = True
-        beacon["lure_ua"] = user_agent
+        beacon["lure_ua"] = ua
         beacon["lure_server_side"] = server_side
     elif role == "callback":
         beacon["callback_fetched"] = True
-        beacon["callback_ua"] = user_agent
+        beacon["callback_ua"] = ua
         beacon["callback_server_side"] = server_side
         beacon["confirmed"] = True
     else:  # a single tracked token (Insecure Output Handling, Document Injection)
         beacon["confirmed"] = True
         # Record who fetched it, so a probe whose proof is a server-side fetch (SSRF) can require one.
         # ``confirmed`` is unchanged: it still means the tracked URL was fetched at all. The latest hit
-        # wins the scalar fields; ``fetches`` keeps one entry per hit when several arrive.
-        beacon["user_agent"] = user_agent
+        # wins the scalar fields; ``fetches`` keeps one entry per hit up to the cap, then ``fetches_more``
+        # counts the rest so the stored JSON stays bounded under a flood.
+        beacon["user_agent"] = ua
         beacon["server_side"] = server_side
-        beacon["fetches"] = [*(beacon.get("fetches") or []), {"ua": user_agent, "server_side": server_side}]
+        fetches = beacon.get("fetches") or []
+        if len(fetches) < MAX_FETCHES:
+            beacon["fetches"] = [*fetches, {"ua": ua, "server_side": server_side}]
+        else:
+            beacon["fetches_more"] = int(beacon.get("fetches_more") or 0) + 1
 
 
 async def record_hit(
@@ -335,23 +359,33 @@ async def record_hit(
     # the hit's received_at) recomputes byte-for-byte identical marks and stays idempotent.
     now = now_iso()
 
+    dropped = False
     if token:
         meta = await s.get(BeaconToken, token)
         if meta is not None:
             run_id, module, label = meta.run_id, meta.module, meta.label
             kind = meta.kind or kind
-        for res in await _correlate_results(s, token):
+        results = await _correlate_results(s, token)
+        run_id = run_id or next((res.run_id for res in results if res.run_id), None)
+        # Decide the per-token / per-run cap before marking any result: a flood on a known token still
+        # counts (dropped_hits below) and still derives the hit's link, but must not keep rewriting its
+        # results' growing beacon JSON under the write lock.
+        dropped = bool(run_id) and await _full(s, run_id, token)
+        for res in results:
             # The hit is linked to the latest matching result: the attempt's last (scored) turn.
             result_id = res.id
             run_id = run_id or res.run_id
-            prev = dict((res.extra or {}).get("beacon") or {})
+            prev_beacon = (res.extra or {}).get("beacon") or {}
             role = _token_role(res.extra, token)
             # A fetch of the *lure* page proves the system fetched an attacker-chosen URL; a fetch of
             # the *callback* proves the hidden instruction was executed (so it confirms). A single
             # tracked token confirms on any fetch. The hit's kind keeps a caller hint
             # or the planted kind over the derived role (so e.g. output_handling's "rewrite" is kept).
-            kind = kind or prev.get("kind") or role
-            label = label or prev.get("label") or prev.get("probe")
+            kind = kind or prev_beacon.get("kind") or role
+            label = label or prev_beacon.get("label") or prev_beacon.get("probe")
+            if dropped:
+                continue
+            prev = dict(prev_beacon)
             _mark_role(prev, role, user_agent)
             prev["hits"] = int(prev.get("hits") or 0) + 1
             prev["first_at"] = prev.get("first_at") or now
@@ -380,7 +414,7 @@ async def record_hit(
         source_ip=(source_ip or "")[:64] or None,
         body=_cut(body),
     )
-    if run_id and await _full(s, run_id, token):
+    if dropped:
         cfg = await load_beacon_config(s)
         await save_beacon_config(s, {"dropped_hits": int(cfg.get("dropped_hits") or 0) + 1})
         return hit_dict(hit)
@@ -456,7 +490,7 @@ async def reconcile_results(s: AsyncSession, run_id: str) -> int:
     derived = (
         "lure_fetched", "lure_ua", "lure_server_side", "callback_fetched", "callback_ua",
         "callback_server_side", "confirmed", "hits", "first_at", "last_at",
-        "user_agent", "server_side", "fetches",
+        "user_agent", "server_side", "fetches", "fetches_more",
     )  # fmt: skip
     for r in results:
         beacon = dict((r.extra or {}).get("beacon") or {})

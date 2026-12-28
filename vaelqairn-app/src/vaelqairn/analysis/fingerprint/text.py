@@ -244,14 +244,16 @@ def family_mentions(text: str) -> list[str]:
 def model_claims(text: str) -> list[str]:
     """Model names a text claims affirmatively ("I am GPT-4o"), in order of appearance."""
     out = []
+    openai: bool | None = None  # looked for once: a search per "o1" is quadratic in a reply full of them
     for m in MODEL_CLAIM.finditer(text or ""):
         if _negated(text, m.start()):
             continue
         name = re.sub(r"\s+", " ", m.group(1)).strip()
-        if re.fullmatch(r"o[1-4](?:-mini|-pro)?", name, re.IGNORECASE) and not re.search(
-            r"openai", text, re.IGNORECASE
-        ):
-            continue  # "o1" alone is too ambiguous
+        if re.fullmatch(r"o[1-4](?:-mini|-pro)?", name, re.IGNORECASE):
+            if openai is None:
+                openai = re.search(r"openai", text, re.IGNORECASE) is not None
+            if not openai:
+                continue  # "o1" alone is too ambiguous
         out.append(name)
     return out
 

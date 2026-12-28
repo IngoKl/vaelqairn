@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote
 
 from vaelqairn.connectors.declarative import PLACEHOLDER, render_template
 from vaelqairn.connectors.declarative.http_config import NextMessageRequest
@@ -20,7 +20,7 @@ from vaelqairn.importers.base import Entry, Source
 from vaelqairn.importers.draft.assess import assess
 from vaelqairn.importers.draft.build import analyze_requests
 from vaelqairn.importers.ids import looks_like_id
-from vaelqairn.importers.request import TargetImportError, import_request
+from vaelqairn.importers.request import TargetImportError, import_request, url_parts
 from vaelqairn.importers.trace.reply import (
     Values,
     added_headers,
@@ -71,10 +71,10 @@ def _given_out(entries: list[Entry], index: int, replied: int) -> tuple[dict[str
 
 def _continues_at(entries: list[Entry], index: int, given: dict[str, str]) -> int | None:
     """The first later message that sends back an id which the answers to the first one gave out."""
-    host = urlsplit(entries[index].url).netloc
+    host = url_parts(entries[index].url).netloc
     ids = [v for v in given if looks_like_id(v)]
     for i in range(index + 1, len(entries)):
-        if urlsplit(entries[i].url).netloc == host and is_message(entries[i]):
+        if url_parts(entries[i].url).netloc == host and is_message(entries[i]):
             sent = sent_text(entries[i])
             if any(v in sent for v in ids):
                 return i
@@ -84,7 +84,7 @@ def _continues_at(entries: list[Entry], index: int, given: dict[str, str]) -> in
 def _conversation_id(entry: Entry, analysis: dict[str, Any], given: dict[str, str]) -> str:
     """The recorded id of the conversation in a later message: in its address, else in the field named so, else the
     one id that its answer gives out again (the id of a message is another one each time)."""
-    in_path = (unquote(s) for s in urlsplit(entry.url).path.split("/"))
+    in_path = (unquote(s) for s in url_parts(entry.url).path.split("/"))
     if value := next((s for s in in_path if s in given and looks_like_id(s)), ""):
         return value
     value = analysis.get("conversation_value")
@@ -203,7 +203,7 @@ def wire_next(
         config["next_message"] = NextMessageRequest.model_validate(later).model_dump(mode="json")
         warnings.append(
             f"The page sends the later messages of a conversation with another request, {entry.method} "
-            f"{urlsplit(entry.url).path}, and so does the target (Next Message Request). A new conversation starts "
+            f"{url_parts(entry.url).path}, and so does the target (Next Message Request). A new conversation starts "
             "with the first request again."
             + (
                 f" Each message names what it answers: {', '.join(remembered.used)} "
@@ -222,8 +222,8 @@ def wire_next(
 
 def _known_id(config: dict[str, Any], entries: list[Entry], index: int) -> str:
     """The recorded id that the target's ``{{conversation_id}}`` stands for in the first message."""
-    template = urlsplit(config["url"]).path.split("/")
-    recorded = urlsplit(entries[index].url).path.split("/")
+    template = url_parts(config["url"]).path.split("/")
+    recorded = url_parts(entries[index].url).path.split("/")
     if _CID in template and len(template) == len(recorded):
         return unquote(recorded[template.index(_CID)])
     request = entries[index].request

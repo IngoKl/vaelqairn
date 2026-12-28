@@ -58,7 +58,7 @@ function Roles({ table, projectId }: { table: RoleTable; projectId: string }) {
 
 function Cell({ cell, projectId }: { cell: RoleCell | undefined; projectId: string }) {
   if (!cell) return <span className="text-faint">Not Tested</span>
-  const badge = cell.state in RESULT_LABEL ? <Badge tone={RESULT_TONE[cell.state as keyof typeof RESULT_LABEL]}>{RESULT_LABEL[cell.state as keyof typeof RESULT_LABEL]}</Badge> : <Badge>{cell.state === 'planned' || cell.state === 'running' ? 'Planned' : 'Not Run'}</Badge>
+  const badge = cell.state in RESULT_LABEL ? <Badge tone={RESULT_TONE[cell.state as keyof typeof RESULT_LABEL]}>{RESULT_LABEL[cell.state as keyof typeof RESULT_LABEL]}</Badge> : <Badge tone={cell.state === 'running' ? 'info' : undefined}>{cell.state === 'running' ? 'Running' : cell.state === 'planned' ? 'Planned' : 'Not Run'}</Badge>
   return (
     <span className="flex flex-wrap items-center gap-1.5" title={cell.reason}>
       {cell.run_id ? (

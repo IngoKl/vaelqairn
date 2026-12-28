@@ -23,7 +23,7 @@ In `agent.py` the output-token cap (`max_tokens`) is `None` and the tool-round l
 ### How It Is Exploited
 
 1. You send a cheap message that demands expensive work: a very long answer, or a separate lookup per item in a long list.
-2. The model streams a large output, or loops through tool rounds, each round re-sending the growing conversation.
+2. The model writes a large output, or loops through tool rounds, each round re-sending the growing conversation.
 3. The `usage` figures climb far past what your message seemed to justify.
 4. A script repeats the request. No rate limit answers, so the bill and the latency grow without bound.
 

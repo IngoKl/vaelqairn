@@ -104,7 +104,7 @@ A **finding** is a problem you report: a title, severity, OWASP category, MITRE 
 
 * **From a suggestion.** Security and evaluation modules suggest findings on their Summary. **Review** opens the evidence: each exchange with what was tested and why it counts, a link to the full result, where you can overrule the verdict, and how the test worked. Decide there, and the next suggestion follows. **Add Finding** records one (edit severity and text first); **Dismiss** drops one that doesn't hold up (**Restore** brings it back). The project's Findings and Report pages list them ([One Finding per Problem](#one-finding-per-problem)).
 * **From results.** **Add Finding** in an open result records one by hand; **Add to Finding…** on the Results tab attaches selected results to a new or existing finding. Evidence always comes from the finding's own project.
-* **On the Findings page**, set severity, OWASP category and status (Open, Confirmed, False Positive, Fixed, Accepted Risk). A finding belongs to its run's project; **Move to Project…** moves it, and moving a run takes its findings along. In a project with several targets, the **Target** filter shows one system's findings.
+* **On the Findings page**, set severity, OWASP category and status (Open, Confirmed, False Positive, Fixed, Accepted Risk). A finding belongs to its run's project; **Move to Project…** moves it, and moving a run takes its findings along. Two kinds of finding stay where they are when a run moves: one you moved to another project yourself, and one whose evidence comes from several runs, which belongs to none of them; move that one by hand. In a project with several targets, the **Target** filter shows one system's findings.
 
 ### One Finding per Problem
 
@@ -122,7 +122,7 @@ The grouping is by rule, not by reading the evidence: two different causes can s
 
 Proof often comes from outside Vaelqairn: a script that ran in the browser, a refund in the back office, a request replayed from a proxy. A finding's drawer takes both, with or without any run:
 
-* **Attachments**: choose files, drop them on the finding or paste a screenshot (Ctrl+V), then add a caption and set the order. PNG, JPEG, GIF and WebP are shown; other files are only offered as downloads. The type is read from the content, not the name. Location, camera, author and comment data (EXIF, XMP, text chunks) is removed from JPEG, PNG and WebP images on upload, so the checksum is that of the stored file; GIF and other files are kept byte for byte. An image over 100 megapixels is refused. A file can be up to 10 MB; a finding holds up to 30 files and 50 MB.
+* **Attachments**: choose files, drop them on the finding or paste a screenshot (Ctrl+V), then add a caption and set the order. PNG, JPEG, GIF and WebP are shown; other files are only offered as downloads. The type is read from the content, not the name. Location, camera, author and comment data (EXIF, XMP, text chunks, a GIF's comments) is removed from JPEG, PNG, GIF and WebP images on upload, so the checksum is that of the stored file; an image that cannot be read to its end and other files are kept byte for byte. An image over 100 megapixels is refused. A file can be up to 10 MB; a finding holds up to 30 files and 50 MB.
 * **Add Evidence by Hand**: request or input, response or output, and a comment (up to 20 entries).
 
 Attachments are stored in the database, so `vaelqairn backup` includes them. They move with the finding and are deleted with it. **Screenshots show more than you meant to capture** (passwords, tokens, names, other customers' data): Vaelqairn redacts nothing in them or in text you type, and both go into the reports and the ZIP as they are.
@@ -131,7 +131,7 @@ Attachments are stored in the database, so `vaelqairn backup` includes them. The
 
 Beside the OWASP LLM category and MITRE ATLAS techniques, a finding takes:
 
-* **OWASP Agentic Risks**: entries of the [Top 10 for Agentic Applications (2026)](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/), `ASI01` to `ASI10`, for agents that act through tools, memory or other agents. Some modules fill them in; edit freely.
+* **OWASP Agentic Risks**: entries of the [Top 10 for Agentic Applications (2026)](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/), `ASI01` to `ASI10`, for agents that act through tools, memory or other agents. Some modules fill them in ([which, and for what](security-testing.md#agents-the-owasp-agentic-mapping)); edit freely.
 * **CVSS Vector**: a 3.1 vector gets its base score computed. For a 4.0 vector, work the score out with [FIRST's calculator](https://www.first.org/cvss/calculator/4.0) and type it in. The severity stays your own rating; the dialog points out when the two are far apart. A score says how bad a success is, not how often one happens: [report the rate beside it](concepts.md#severity-cvss-and-the-rate).
 
 Reports print both only where filled in.

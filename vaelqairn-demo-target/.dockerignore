@@ -4,8 +4,10 @@
 .venv
 .pytest_cache
 .ruff_cache
-.env
+# Unlike in .gitignore, a pattern without **/ matches at the top of the build context only.
+**/.env
 data
+**/*.db*
 tests
 docs
 examples

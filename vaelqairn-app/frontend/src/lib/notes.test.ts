@@ -77,4 +77,13 @@ describe('notePreview', () => {
     // emphasis markers go, the underscores of an identifier stay
     expect(notePreview('_Check_ __extra.manual_verdict__ and `judge_target_id`')).toBe('Check extra.manual_verdict and judge_target_id')
   })
+  it('stays fast on a pasted reply made to be slow', () => {
+    // A note takes 200,000 characters; unclosed links were searched to the end from every opener.
+    for (const hostile of ['![', '[a](', '```', '_', '# ']) {
+      const started = performance.now()
+      const preview = notePreview(`Seen in run 4.\n${hostile.repeat(100_000)}`, 160, 'Seen in run 4.')
+      expect(performance.now() - started).toBeLessThan(500)
+      expect(preview.length).toBeLessThanOrEqual(160)
+    }
+  })
 })

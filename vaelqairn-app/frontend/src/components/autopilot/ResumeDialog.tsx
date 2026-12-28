@@ -1,11 +1,12 @@
 import { Play } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Dialog, Field, Input } from '../ui'
+import { Button, Dialog, Field, Input, useGuardedClose } from '../ui'
 
 /** The passwords of a session that was interrupted: Vaelqairn never stored them. */
 export function ResumeDialog({ labels, busy, onResume, onClose }: { labels: string[]; busy: boolean; onResume: (passwords: Record<string, string>) => void; onClose: () => void }) {
   const [passwords, setPasswords] = useState<Record<string, string>>({})
   const complete = labels.every((x) => passwords[x])
+  const requestClose = useGuardedClose((open) => !open && onClose(), Object.values(passwords).some(Boolean))
   return (
     <Dialog
       open
@@ -15,7 +16,7 @@ export function ResumeDialog({ labels, busy, onResume, onClose }: { labels: stri
       dirty={Object.values(passwords).some(Boolean)}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={() => void requestClose(false)}>Cancel</Button>
           <Button type="submit" form="resume-session" variant="primary" icon={<Play className="size-3.5" />} loading={busy} disabled={!complete}>
             Resume
           </Button>

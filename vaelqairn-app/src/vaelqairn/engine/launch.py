@@ -990,10 +990,11 @@ async def plan_run(
     warnings += _self_helper_warnings(module_cls, params, target)
     # The cap and the target's pacing count requests to the tested system, not judge or attacker calls.
     results = int(module.estimate_results(params, cases, launch))
+    sent = int(module.estimate_sent(params, cases, launch))
     if sends is not None:
-        requests, results, warnings = sends, sends, []
+        requests, results, sent, warnings = sends, sends, sends, []
     # Fewer requests than results: some results (an upload inside a message) send nothing.
-    tested = min(results or requests, requests)
+    tested = min(sent or requests, requests)
     interval = interval_for(options.rate_limit, options.rate_unit)
     duration = round(tested * interval, 1) if interval else None
     if tested > options.max_total_requests:

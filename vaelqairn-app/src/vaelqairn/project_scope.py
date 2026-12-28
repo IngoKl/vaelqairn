@@ -136,9 +136,14 @@ async def place_run(s: AsyncSession, run: Run, project: Project) -> None:
 
 async def move_run(s: AsyncSession, run: Run, project: Project) -> bool:
     """Move a run to another project with its report membership (placed at the end, keeping its report
-    flag), its findings and the notes about it. ``False`` when it already is there."""
+    flag), its findings and the notes about it. ``False`` when it already is there.
+
+    Its findings are those recorded for this run alone (``Finding.run_id``) that are still in the project
+    the run leaves: one that was moved to another project by hand stays where it was put, and one whose
+    evidence spans several runs (it names no run) belongs to no single run and stays as well."""
     if run.project_id == project.id:
         return False
+    left = run.project_id
     old = (await s.execute(select(ProjectRun).where(ProjectRun.run_id == run.id))).scalars().all()
     home = next((pr for pr in old if pr.project_id == run.project_id), old[0] if old else None)
     in_report = bool(home.in_report) if home is not None else in_report_default(run.module)
@@ -153,14 +158,15 @@ async def move_run(s: AsyncSession, run: Run, project: Project) -> bool:
             in_report=in_report,
         )
     )
-    await s.execute(update(Finding).where(Finding.run_id == run.id).values(project_id=project.id))
-    # Notes about the run, its results or its findings go with it.
-    run_findings = select(Finding.id).where(Finding.run_id == run.id)
+    its = (Finding.run_id == run.id) & (Finding.project_id == left)
+    # Notes about the run, its results or the findings that move go with it (before the findings do:
+    # they are told by the project they leave).
     await s.execute(
         update(Note)
-        .where((Note.run_id == run.id) | Note.finding_id.in_(run_findings))
+        .where((Note.run_id == run.id) | Note.finding_id.in_(select(Finding.id).where(its)))
         .values(project_id=project.id)
     )
+    await s.execute(update(Finding).where(its).values(project_id=project.id))
     await _join_target(s, project, run.target_id)
     project.updated_at = now_iso()
     return True

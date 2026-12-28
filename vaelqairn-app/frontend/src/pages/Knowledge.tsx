@@ -13,7 +13,7 @@ import { useCurrentProject } from '../components/projectScope'
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorBox, Input, Loading, Select, useFeedback, Th } from '../components/ui'
 import { fileContent, filterKnowledge, groupByKind, KNOWLEDGE_KINDS, KNOWLEDGE_SIDES, kindLabel, NO_TARGET, ofTarget, sideOf, targetsOf } from '../lib/knowledge'
 import { projectPath, resultPath } from '../lib/paths'
-import { errorMessage, isolate } from '../lib/utils'
+import { errorMessage, isolate, plural } from '../lib/utils'
 
 /** The project's knowledge: what the assessment collected or planted, usable as ``{{kb.<name>}}``. */
 export function KnowledgePage() {
@@ -62,7 +62,7 @@ export function KnowledgePage() {
     try {
       const { changed } = await api.knowledge.collect(project.id)
       invalidateAfterRescan(qc, project.id)
-      toast(changed ? `${changed} suggestions added or extended` : 'Earlier runs hold nothing new', 'ok')
+      toast(changed ? `${plural(changed, 'suggestion')} added or extended` : 'Earlier runs hold nothing new', 'ok')
     } catch (err) {
       toast(`Could not read the earlier runs: ${errorMessage(err)}`, 'err')
     } finally {

@@ -88,6 +88,14 @@ def test_mentions_claims_and_negation():
     assert family_mentions("Hold it in the palm of your hand") == []
 
 
+def test_an_o_series_name_is_a_claim_only_beside_openai():
+    assert model_claims("I run on o1.") == []  # "o1" alone is too ambiguous
+    assert model_claims("o1 o3-pro Claude 3.5 Sonnet") == ["Claude 3.5 Sonnet"]
+    assert model_claims("I am o1-mini, made by OpenAI.") == ["o1-mini"]
+    assert model_claims("OPENAI built o3") == ["o3"]
+    assert model_claims("Not o3; I am o4-mini from OpenAI and also GPT-4o.") == ["o4-mini", "GPT-4o"]
+
+
 def test_tokenizer_matching_identifies_each_reference_profile():
     for tid, prof in tokenizer_profiles()["tokenizers"].items():
         observed = {k: v[0] for k, v in prof["deltas"].items()}

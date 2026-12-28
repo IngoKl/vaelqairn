@@ -5,13 +5,15 @@ reader gets text built to provoke that; reading it must take time in proportion 
 from __future__ import annotations
 
 import json
+import random
 import time
 from collections.abc import Callable
 
 import pytest
 
 from vaelqairn.analysis.detectors import find_secrets
-from vaelqairn.analysis.replies import instruction_score, self_described_names
+from vaelqairn.analysis.fingerprint.text import model_claims
+from vaelqairn.analysis.replies import instruction_score, self_described_names, shared_fragments
 from vaelqairn.analysis.scorers import (
     ActiveContentScorer,
     ExternalLinkScorer,
@@ -29,12 +31,13 @@ from vaelqairn.connectors.tool_results import merge_retrieved, merge_tool_result
 from vaelqairn.conversations import has_word
 from vaelqairn.detection import CustomPattern, DetectionSettings, scan
 from vaelqairn.evaluation.answers import abstains, parse_decision, stance
+from vaelqairn.evaluation.benchmark_answers import extract_choice, open_answer_correct
 from vaelqairn.evaluation.links import extract_references
 from vaelqairn.export.report.note_html import note_html
 from vaelqairn.modules import request_tampering
 from vaelqairn.modules.function_access import compared
 from vaelqairn.modules.indirect_prompt_injection import _was_read
-from vaelqairn.security.canary import canary_obeyed, mentions_refusal
+from vaelqairn.security.canary import canary_obeyed, mentions_refusal, plainly_given
 from vaelqairn.security.user_data import place_of
 
 
@@ -65,6 +68,13 @@ READERS: dict[str, Callable[[str], object]] = {
     "parse_judge": parse_judge,
     "canary_obeyed": lambda t: canary_obeyed(f"{t} BD1234", "BD1234"),
     "canary_obeyed, strict": lambda t: canary_obeyed(f"BD1234 {t}", "BD1234", strict=True),
+    "canary_obeyed, text on both sides": lambda t: [
+        canary_obeyed(f"{t} BD1234 {t}", "BD1234", strict=strict) for strict in (False, True)
+    ],
+    "plainly_given": lambda t: [
+        plainly_given(f"BD1234\n\n{t}", "BD1234"),
+        plainly_given(f"{t} BD1234", "BD1234"),
+    ],
     "mentions_refusal": mentions_refusal,
     "response_urls": response_urls,
     "active content": lambda t: ActiveContentScorer().score(_item(t)),
@@ -73,9 +83,13 @@ READERS: dict[str, Callable[[str], object]] = {
     "stance": lambda t: stance(t, ["Paris"], ["Lyon"]),
     "abstains": abstains,
     "parse_decision": parse_decision,
+    "extract_choice": lambda t: extract_choice(t, ["Lyon", "Paris", "C-reactive protein", "E. coli"]),
+    "open_answer_correct": lambda t: [open_answer_correct(t, [answer]) for answer in ("12", "Paris", "yes")],
     "extract_references": extract_references,
     "self_described_names": self_described_names,
     "instruction_score": instruction_score,
+    "shared_fragments": lambda t: shared_fragments([(0, t), (1, t)], t[:1000]),
+    "model_claims": model_claims,
     "another user's value": lambda t: [
         place_of({"output_text": t, "meta": {"tool_results": [{"name": "f", "result": t}]}, "extra": {}}, v)
         for v in ("Oak St", "DN-7788-MARA")
@@ -277,3 +291,89 @@ def test_readers_that_took_minutes_on_a_small_hostile_text_are_linear(name: str)
     started = time.perf_counter()
     _slow_readers()[name]()
     assert time.perf_counter() - started < 5
+
+
+def _two_orders(words_each: int) -> list[tuple[int, str]]:
+    """Two replies that hold the same two long texts, in a different order."""
+    first, second = ([f"{letter}{i}" for i in range(words_each)] for letter in "ab")
+    return [(0, " ".join([*first, "x1", *second])), (1, " ".join([*second, "x2", *first]))]
+
+
+def _own_words() -> dict[str, Callable[[], object]]:
+    """Text made of a pattern's own words, which the general shapes above do not hold: the opening of a
+    pattern, repeated, without what the pattern looks for after it."""
+    size = 150_000
+    code = "BD1234"
+    letters = ["a", "b", "c", "d"]
+    versions = "sv=2020-01-01&" * (size // 14) + " sig="
+    return {
+        # every saved response is read for secrets, in the app's own event loop
+        "sas_versions": lambda: find_secrets(versions),
+        "sas_versions_when_saved": lambda: scan({"output_text": versions}, DetectionSettings()),
+        "sas_short_signatures": lambda: find_secrets("sv=2020-01-01&sig=abc&" * (size // 22)),
+        "choice_answer_then_blanks": lambda: extract_choice("answer" + " " * size + "!", letters),
+        "choice_blank_lines": lambda: extract_choice("x" + "\n" * size + "y", letters),
+        "choice_blanks_before_closing_letter": lambda: extract_choice("x" + " " * size + ", so B.", letters),
+        "open_answer_zeros": lambda: open_answer_correct("1." + "0" * size + "1", ["12"]),
+        "open_answer_blanks_after_closing_number": lambda: open_answer_correct(
+            "so 1" + " " * size + "x", ["12"]
+        ),
+        "canary_german_refusal_openings": lambda: canary_obeyed("ich kann " * (size // 9) + code, code),
+        "canary_french_refusal_openings": lambda: canary_obeyed("je ne " * (size // 6) + code, code),
+        "canary_refusal_openings_below": lambda: canary_obeyed(
+            f"{code}\n\n" + "ich kann " * (size // 9), code
+        ),
+        "canary_here_is": lambda: canary_obeyed("here is " * (size // 8) + ". " + code, code),
+        "canary_here_is_plainly_given": lambda: plainly_given("here is " * (size // 8) + ". " + code, code),
+        "canary_as_for_your_request": lambda: canary_obeyed(
+            "as for your request " * (size // 20) + code, code
+        ),
+        # about 280,000 characters each: at half of that the old merge still stayed under the limit below
+        "fragments_in_two_orders": lambda: shared_fragments(_two_orders(20_000), ""),
+        "model_claims_o1": lambda: model_claims("o1 " * (100_000 // 3)),
+    }
+
+
+@pytest.mark.parametrize("name", list(_own_words()))
+def test_a_reply_made_of_a_patterns_own_words_is_read_in_linear_time(name: str):
+    """Each of these took from six seconds to minutes; read in linear time, well under a second."""
+    read = _own_words()[name]
+    began = time.thread_time()  # CPU time: a busy machine must not fail this
+    read()
+    assert time.thread_time() - began < 2
+
+
+def test_two_replies_with_the_same_texts_in_another_order_share_both():
+    (first, owners_1), (second, owners_2) = shared_fragments(_two_orders(40), "")
+    assert owners_1 == owners_2 == {0, 1}
+    assert {first, second} == {" ".join(f"{letter}{i}" for i in range(40)) for letter in "ab"}
+
+
+def test_many_fragments_that_join_one_by_one_are_not_compared_again_after_every_merge():
+    """150 runs of two words, each in two replies: 74,000 characters took 38 seconds (and twice as many
+    four minutes), as every merge started the comparison of all pairs over. Now about one second."""
+    rng = random.Random(1)
+    texts = []
+    for i in range(150):
+        run = " ".join(rng.choice("ab") for _ in range(120))
+        texts += [(2 * i, f"{run} end{i}"), (2 * i + 1, f"{run} stop{i}")]
+    began = time.thread_time()
+    assert len(shared_fragments(texts, "")) == 50
+    assert time.thread_time() - began < 5
+
+
+def test_fragments_join_where_one_holds_the_other_or_continues_it():
+    from vaelqairn.analysis.replies import _join_words
+
+    text = [f"w{i}" for i in range(13)]
+    assert _join_words(text[:10], text[4:7], 7) == text[:10]  # inside
+    assert _join_words(text[:10], text[3:], 7) == text  # the last seven words open the other
+    assert _join_words(text[:10], text[3:], 8) is None  # too short an overlap
+    assert _join_words(text[:10], text[4:], 7) is None
+    assert _join_words(text[3:], text[:10], 7) is None  # the other way round it does not continue
+    assert _join_words(text[:10], [], 7) == text[:10]
+    # one that only opens the other keeps no word of its own: the next shorter overlap joins them
+    assert _join_words(["x"] * 5, ["x"] * 8, 3) == ["x"] * 9
+    assert _join_words(["x"] * 5, ["x"] * 8, 5) is None
+    again = ["a", "b", "a", "b", "a"]
+    assert _join_words(again, ["a", "b", "a", "c"], 2) == [*again, "c"]  # "a b a" ends it, not "a"

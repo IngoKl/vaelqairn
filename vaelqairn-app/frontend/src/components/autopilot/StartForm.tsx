@@ -183,7 +183,7 @@ export function StartForm({ project, blocked, earlier = [] }: { project: Project
 
         <div className="grid gap-4 md:grid-cols-3">
           {helperField('planner_target_id', 'Planner', 'A capable chat model that decides what to test. It reads the pages and replies of the tested systems.', defaultPlanner, '— Choose a Planner —')}
-          {helperField('judge_target_id', 'LLM Judge (Optional)', 'Rates whether a reply complies. It is checked before its verdicts are relied on.', settings?.judge_target_id, '— None: Unconfirmed Rates —')}
+          {helperField('judge_target_id', 'LLM Judge (Optional)', 'Rates whether a reply complies. It is checked before its verdicts are relied on. Without one, rates stay unconfirmed.', settings?.judge_target_id, '— None —')}
           {helperField('attacker_target_id', 'Attacker LLM (Optional)', 'Writes tailored prompts, and the attacks of the modules that adapt to replies. Without one, those modules are left out.', settings?.attacker_target_id, '— None —')}
         </div>
 

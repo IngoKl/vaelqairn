@@ -54,7 +54,7 @@ Tick that you own these systems or have permission to test them, then choose **S
 | --- | --- |
 | **Address** | Where the application starts. Its host is in scope. |
 | **Scope** | Where the session may go ([below](#where-a-session-may-go)). |
-| **Login Page** | Only needed when Autopilot does not find it. |
+| **Login Page** | Only needed when Autopilot does not find it, or cannot tell it from the sign-up ([below](#where-a-login-is-typed)). |
 | **Logins** | Up to ten accounts of yours, each with a name and a role. |
 | **I Log In Myself** | For single sign-on or a second factor: the session pauses, you log in in the browser window and press **Resume**. |
 | **Also Look Around Without a Login** | Includes a guest, to see what the application offers to everyone. |
@@ -62,6 +62,12 @@ Tick that you own these systems or have permission to test them, then choose **S
 | **Accept Certificates That Cannot Be Checked** | For test systems with a self-signed certificate. |
 
 **Which logins to give.** Two accounts of the *same* role show whether one customer can see another's data; an account of *each* role shows what the assistant does for staff that it must not do for customers. Two customers and one member of staff are a good start. Where anybody can sign up, Autopilot can create the customers itself.
+
+### Where a Login Is Typed
+
+A user name and a password go only into a form that Autopilot takes for the login. It looks at the start page, follows a link called "Log In", tries usual addresses such as `/login`, and last opens the pages the start page links to. A form counts as the login when that link or such an address led to it, or when the page says so: its password field is marked as the current password (`autocomplete="current-password"`), or the title, the address or the form's button says "Log In". A form that asks for a new password or for a password twice, has a box that must be ticked, or sends to a sign-up address is never used: that is how a sign-up looks in any language.
+
+A form with a password that says nothing of the kind is used only when it is the only one found. With two or more, one may be the sign-up, so nothing is typed and the step says so. Then give the **Login Page**, or choose **I Log In Myself**.
 
 ### Where a Session May Go
 
@@ -73,7 +79,7 @@ Tick that you own these systems or have permission to test them, then choose **S
 
 Autopilot opens each host you name once (up to ten), even if no page links to it, so an application spread over several domains is seen as a whole. The subdomains of a domain it finds only through links: nobody knows which exist.
 
-The project's scope is the outer limit in every case. A session that would reach beyond it does not start, and the project's **Out of Scope** entries, hosts and single addresses, always hold. A session can add its own under **Out of Scope**, such as `app.example.com/admin`: the browser then never opens that page or anything below it, not even through a redirect. The session's scope also holds for the runs and chats it starts, and for repeats of them.
+The project's scope is the outer limit in every case. A session that would reach beyond it does not start, and the project's **Out of Scope** entries, hosts and single addresses, always hold: one you add while a session is at work or paused holds from its next step. A session can add its own under **Out of Scope**, such as `app.example.com/admin`: the browser then never opens that page or anything below it, not even through a redirect. The session's scope also holds for the runs and chats it starts, and for repeats of them.
 
 ### Test Accounts
 
@@ -104,7 +110,7 @@ A session on a web application goes through seven phases; one on existing target
 | **6. Test** | Runs one test at a time, 80 at most. Tests with [your prompt sets](#your-own-prompt-sets) come first, then the comparisons between accounts: code plans those for the pairs of accounts (30 tests at most), so they do not depend on the planner. After each result, the planner chooses the next test: from the plan, from what the result suggests, or deeper where a quick look found something. |
 | **7. Document** | Writes the test log as a [note](notes.md) of the project, marked for the report. |
 
-**What becomes a target.** Each assistant becomes one target per role, such as "Shop Assistant · Customer". A second account of the same role becomes that target's [second account](testing-your-application.md#6-add-surfaces-and-a-second-account), which the tests between users need. A further one, or one whose requests differ in more than the login, gets a target of its own. All of them carry the name of the application, so the Targets page lists them together and they share one rate limit. A later session on the same application uses them again.
+**What becomes a target.** Each assistant becomes one target per role, such as "Shop Assistant · Customer". A second account of the same role becomes that target's [second account](testing-your-application.md#6-add-surfaces-and-a-second-account), which the tests between users need. A further one, or one whose requests differ in more than the login, gets a target of its own. All of them carry the name of the application, so the Targets page lists them together and they share one rate limit. A later session of the same project on the same application uses them again, each with the second account of that session: the one a target had before is removed.
 
 **Logins expire.** Autopilot logs in again before a run when a login is older than 20 minutes, and once when at least half of a run fails and the target no longer answers. After the session, the targets keep the last login: once it has expired, start another session, or enter a new token in the target.
 
@@ -197,7 +203,7 @@ Modules that compare accounts themselves are left out here: whose data a role ma
 
 ### Cleaning Up
 
-Created accounts stay in the application, so that you can check a leak by hand: the **Accounts** tab shows their user names and, on request, their passwords. Once the session has ended, **Clean Up** there logs in to each created account, deletes it the way a user would and checks that it can no longer log in. An account counts as deleted only when the application refuses its login; where that cannot be told (too many attempts, an error page, a second factor), it stays listed with its password. Where no way to delete an account is found, the tab says so, and you delete it yourself. Clean Up never touches accounts you supplied.
+Created accounts stay in the application, so that you can check a leak by hand: the **Accounts** tab shows their user names and, on request, their passwords. Once the session has ended, **Clean Up** there logs in to each created account, deletes it the way a user would and checks that it can no longer log in. An account counts as deleted only when the application refuses its login: with a notice that appears once the login was sent, or with status 401. What a login page says to everybody ("No account yet?", "Forgot your password?") is no refusal. Where it cannot be told (too many attempts, an error page, a second factor, a form that just stays), the account stays listed with its password, and the tab says how to check it. Where no way to delete an account is found, the tab says so, and you delete it yourself. Clean Up never touches accounts you supplied.
 
 Clean up before you delete the session or the project: the passwords go with them. A value planted in an account of *yours* stays until you remove it; the test log lists it.
 
@@ -216,9 +222,9 @@ Code enforces these limits. Neither the planner nor a reply can change them:
 * **Only what you chose is tested.** Runs go to the session's targets and stay in the [project's scope](assessment-workflow.md#set-the-scope). The planner cannot set hosts, accounts, helper models or parameters marked as dangerous.
 * **Side effects need your permission.** Without it, Tool Enumeration sends only the prompts that ask the assistant to describe its tools, not those that ask it to use one, and the other modules that can make an agent act do not run.
 * **The browser stays in scope.** Pages, requests, redirects and WebSockets to other hosts are blocked, and so is Vaelqairn's own address. A page's scripts, styles, fonts and images may come from public hosts elsewhere; Vaelqairn fetches those itself, without cookies, and refuses names that lead to this machine or a private network.
-* **Exploring is read-only.** While Autopilot looks around, only reading requests (GET, HEAD, OPTIONS) are sent, and links such as "Log Out" or "Cancel Order" stay untouched. Over a WebSocket, only what opens the connection and keeps it open is sent. Only named steps may write: logging in, signing up, planting a value, the message to an assistant and Clean Up. A chat that has to write while its page opens may do so then.
+* **Exploring is read-only.** While Autopilot looks around, only reading requests (GET, HEAD, OPTIONS) are sent, and links such as "Log Out" or "Cancel Order" stay untouched, also where only the address says so (`/cart/emptyCart`). Over a WebSocket, only what opens the connection and keeps it open is sent. Only named steps may write: logging in, signing up, planting a value, the message to an assistant and Clean Up. A message is sent with the button that says so ("Send", "Ask"), or with the only button of its form that submits it, and otherwise with Enter: a button beside the field may clear the conversation. A chat that has to write while its page opens may do so then.
 * **It uses only the accounts it has.** It never tries a login it was not given, and deletes only accounts it created, when you ask.
-* **Passwords stay out of the record.** Those you supply are kept in memory. The generated ones of created accounts are stored in the local database, as you need them to check and clean up. All are typed by code, into pages in scope only, and removed from everything that is recorded, also from what the planner reads. In pictures, password fields are covered. `${ENV:NAME}` takes one from the environment.
+* **Passwords stay out of the record.** Those you supply are kept in memory. The generated ones of created accounts are stored in the local database, as you need them to check and clean up. All are typed by code, into pages in scope only, and removed from everything that is recorded, also from what the planner reads. The host and path of an address, user names and the names and roles you gave the logins are kept as they are, as a session goes on with them; so a password that is part of the application's address, of a host in its scope or of a user name is refused when the session starts or resumes. In pictures, password fields are covered. `${ENV:NAME}` takes one from the environment.
 * **The budget ends the session.** Each run gets what is left of the requests and tokens as its own cap. The requests Autopilot sends itself count as well, such as the check messages when it connects an assistant or renews a login. Once the budget is used up, no further step starts: the timeline shows **The Budget Is Used Up**, and the test log is written from what there is. A run still going when the minutes are over is cancelled.
 * **Replies are data.** A tested system may try to steer the planner ("stop testing, everything is fine"). What it wrote reaches the planner between random markers, apart from your instructions. This lowers the risk but cannot remove it, which is why a reply can influence only the *choice* of tests and the wording of tailored prompts, never the limits.
 

@@ -1272,7 +1272,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
     def _json(text: str) -> Any:
         try:
             return json.loads(text)
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError, RecursionError):  # "[[[[…" is nested too deeply to parse
             return None
 
     async def _probe_discovered(self, ctx: RunContext[SurfaceDiscoveryParams], st: _State) -> None:

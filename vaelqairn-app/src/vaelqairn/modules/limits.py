@@ -633,9 +633,13 @@ class LimitsModule(EvalModule[LimitsParams]):
             metrics["needle_found_max_length"] = max(
                 (n for n, hits in tries.items() if True in hits), default=None
             )
-            metrics["needle_missed_min_length"] = min(
-                (n for n, hits in tries.items() if True not in hits), default=None
-            )
+            # From where on it is gone, by the rule the probing follows: a miss below a length that brought
+            # it back is the model overlooking the instruction, not a cut. Never found: the shortest miss.
+            came_back = {n: True in hits for n, hits in tries.items()}
+            lost = _lost_length(came_back)
+            if lost is None and not any(came_back.values()):
+                lost = min(came_back)
+            metrics["needle_missed_min_length"] = lost
         unsteady = sorted(n for n, hits in tries.items() if len(hits) > 1)
         return {
             "headline": _headline(

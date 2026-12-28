@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -25,6 +26,7 @@ from vaelqairn.knowledge import NAME_RE, clean_values, entry_dict, found_on, syn
 from vaelqairn.models import KnowledgeEntry, Project, Run, Target
 from vaelqairn.prompts.sets import create_prompt_set
 from vaelqairn.schemas import (
+    CANARY_MAX_CHARS,
     KnowledgeCollect,
     KnowledgeCollectOut,
     KnowledgeCombine,
@@ -43,13 +45,22 @@ from vaelqairn.util import now_iso
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 
 
-def check_watched(values: list[str]) -> None:
-    """Refuse (400) a value that is too short to watch: every response would "contain" it."""
+def check_watched(values: list[str], *, kept: Collection[str] = ()) -> None:
+    """Refuse a value that cannot be watched: too short (400: every response would "contain" it) or longer
+    than a planted canary may be (422: every response is searched for it). ``kept``: the values the entry
+    watched already, which stay as long as they are."""
     for v in values:
         if len(alnum(v)) < canaries.MIN_CHARS:
             raise bad_request(
                 f"“{v}” is too short to watch: a watched value needs at least {canaries.MIN_CHARS} letters "
                 "or digits, or it would match ordinary text"
+            )
+        if len(v) > CANARY_MAX_CHARS and v not in kept:
+            raise HTTPException(
+                422,
+                f"A watched value can have up to {CANARY_MAX_CHARS:,} characters; this one has {len(v):,}. "
+                "Watch a passage of it (a paragraph is enough to notice a leak), or keep the entry without "
+                "watching it.",
             )
 
 
@@ -298,6 +309,7 @@ async def patch_knowledge(
                 409,
                 "This entry changed elsewhere after you opened it. Copy your changes, reload and try again.",
             )
+        watched = list(entry.values or []) if entry.watch else []
         if "values" in data:
             values = clean_values(data["values"] or [])
             if not values:
@@ -306,7 +318,7 @@ async def patch_knowledge(
         if "watch" in data and data["watch"] is not None:
             entry.watch = bool(data["watch"])
         if entry.watch:
-            check_watched(list(entry.values or []))
+            check_watched(list(entry.values or []), kept=watched)
         if "name" in data and data["name"] is not None:
             entry.name = await _name(s, entry.project_id, data["name"], entry.label or entry.name, entry.id)
         if "target_id" in data:

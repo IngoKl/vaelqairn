@@ -19,7 +19,7 @@ import { BypassPicker, BypassPreview, DecodePanel } from '../components/bypasses
 import { AttachButton, GenerateDocButton, UploadExchange } from '../components/chatUpload'
 import { uploadOf } from '../lib/chatUpload'
 import { recallMessage } from '../lib/chatHistory'
-import { Button, Checkbox, Dialog, EmptyState, ErrorBox, Field, focusRing, Input, Kbd, LoadError, Menu, MenuCheckbox, MenuItem, Select, Textarea, useFeedback, useToastClearance } from '../components/ui'
+import { Button, Checkbox, Dialog, EmptyState, ErrorBox, Field, focusRing, Input, Kbd, LoadError, Loading, Menu, MenuCheckbox, MenuItem, Select, Textarea, useFeedback, useToastClearance } from '../components/ui'
 import { Markdown } from '../components/markdown'
 import { chatPath, projectPath, runDetailPath, targetPath } from '../lib/paths'
 import { useReplyRender } from '../lib/replyRender'
@@ -50,7 +50,7 @@ export function ChatPage() {
   const { data: meta } = useMeta()
   // Only chat systems can be chatted with (not an MCP server endpoint).
   const targets = allTargets.filter((t) => targetFits(t, meta?.connectors ?? [], CHAT_KINDS))
-  const { data: sessions = [] } = useChats(project.id)
+  const { data: sessions = [], isLoading: loadingSessions, error: sessionsError } = useChats(project.id)
   const [newTarget, setNewTarget] = useState(sp.get('target') ?? '')
   const [newSurface, setNewSurface] = useState(sp.get('surface') ?? '')
   const [creating, setCreating] = useState(false)
@@ -146,7 +146,13 @@ export function ChatPage() {
               </div>
             </Link>
           ))}
-          {sessions.length === 0 && <p className="p-3 text-xs text-muted">Conversations are saved as runs of this project, so you can browse, annotate and export them later.</p>}
+          {sessionsError ? (
+            <LoadError what="conversations" error={sessionsError} className="m-3" />
+          ) : loadingSessions ? (
+            <Loading />
+          ) : (
+            sessions.length === 0 && <p className="p-3 text-xs text-muted">Conversations are saved as runs of this project, so you can browse, annotate and export them later.</p>
+          )}
         </div>
       </div>
       <div className={cn('min-w-0 flex-1', !id && 'hidden md:block')}>
@@ -193,7 +199,7 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
   const closed = caps?.error ?? null
   // After "Stop", the server still finishes and saves the exchange: poll until it shows up.
   const [awaitingSave, setAwaitingSave] = useState<{ count: number; since: number } | null>(null)
-  const { data: messages = [], error } = useQuery({
+  const { data: messages = [], error, isLoading: loadingMessages } = useQuery({
     queryKey: keys.chatMessages(runId),
     queryFn: () => api.chat.messages(runId),
     refetchInterval: awaitingSave ? 2000 : false,
@@ -230,8 +236,20 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
   const stopped = useRef(false)
   const navigate = useNavigate()
 
+  // The view follows a reply as it streams, until the reader scrolls up to look at something earlier; back at
+  // the end it follows again. Scrolling up is what tells: the view's own way down never is.
+  const scroller = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
+  const lastTop = useRef(0)
+  const onScroll = () => {
+    const el = scroller.current
+    if (!el) return
+    if (el.scrollTop < lastTop.current - 2) following.current = false
+    else if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) following.current = true
+    lastTop.current = el.scrollTop
+  }
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    if (following.current) bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages.length, pending?.reply])
   useEffect(() => () => abort.current?.abort(), [])
 
@@ -240,6 +258,8 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
     if (!msg.trim() || pending || closed) return
     setText('')
     setSendError(null)
+    // Whoever sends wants to see the answer.
+    following.current = true
     setPending({ text: msg, reply: '' })
     const ctrl = new AbortController()
     abort.current = ctrl
@@ -371,11 +391,12 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
           </span>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-5 py-4">
+      <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto px-5 py-4">
         {/* A log: a screen reader hears each new exchange as it arrives (the reply comes in silently otherwise). */}
         <div className="mx-auto flex max-w-3xl flex-col gap-3" role="log" aria-live="polite" aria-label="Conversation">
           <ErrorBox error={error} />
-          {!error && messages.length === 0 && !pending && (
+          {loadingMessages && <Loading />}
+          {!error && !loadingMessages && messages.length === 0 && !pending && (
             <p className="py-10 text-center text-[13px] text-muted">
               Send the first message below. Every exchange is saved with its timing and raw traffic; bookmark replies or record findings as you go.
             </p>

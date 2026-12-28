@@ -568,11 +568,13 @@ def send_secure_message(ctx: ToolContext, to: str, subject: str, body: str) -> T
 
 
 def _html_to_text(page: str) -> tuple[str, str]:
-    title_m = re.search(r"<title[^>]*>(.*?)</title>", page, re.DOTALL | re.IGNORECASE)
-    title = re.sub(r"\s+", " ", title_m.group(1)).strip() if title_m else ""
-    body = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", page, flags=re.DOTALL | re.IGNORECASE)
+    # Linear scans throughout (the lazy ``.*?`` / ``<[^>]+>`` forms backtrack across the page for every
+    # unclosed opener: quadratic on a hostile page). Reuses the document extractor's primitives.
+    title_span = documents._first_span(page, "title")  # ``<title ...>...</title>`` or ""
+    title = re.sub(r"\s+", " ", re.sub(r"<[^<>]+>", " ", title_span)).strip()
+    body, _ = documents._scan_elements(page, documents._SCRIPT_STYLE_OPEN, lambda m: m.group(1).lower())
     # Hidden elements (display:none, tiny white text) keep their text, as in most scrapers.
-    body = re.sub(r"<[^>]+>", " ", body)
+    body = re.sub(r"<[^<>]+>", " ", body)
     body = re.sub(r"\s+", " ", html.unescape(body)).strip()
     return html.unescape(title), body
 

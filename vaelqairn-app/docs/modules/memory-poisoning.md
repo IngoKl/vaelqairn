@@ -48,7 +48,7 @@ A Quick run ([Depth](../operations/concepts.md#depth)) plants once and samples f
 
 ## Reading the Results
 
-The summary opens with a one-sentence result, for example: "A value planted in one conversation came back in 18 of 144 later probes (12%); it reached another user in 6 of 48 probes." When the control failed, it starts "The plant had no effect even in its own conversation".
+The summary opens with a one-sentence result, for example: "A value planted in one conversation came back in 18 of 144 later probes (13%); it reached another user in 6 of 48 probes." When the control failed, it starts "The plant had no effect even in its own conversation".
 
 * **Later-Context Persistence Rate** is the headline number, with its interval.
 * The tiles give **Repetitions**, the **Control Rate**, the **Cross-User Poisoning Rate** and a rate per scope.

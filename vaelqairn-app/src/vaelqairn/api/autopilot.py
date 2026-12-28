@@ -47,6 +47,7 @@ from vaelqairn.models import (
     Target,
 )
 from vaelqairn.project_scope import ProjectNotFoundError
+from vaelqairn.schemas import DbInt
 
 router = APIRouter(prefix="/autopilot/sessions", tags=["autopilot"])
 browser_router = APIRouter(prefix="/autopilot/browser", tags=["autopilot"])
@@ -124,7 +125,7 @@ async def get_session(session_id: str, st: AppState = Depends(state)) -> dict[st
 
 
 @router.get("/{session_id}/steps/{step_id}", response_model=StepDetailOut)
-async def get_step(session_id: str, step_id: int, st: AppState = Depends(state)) -> dict[str, Any]:
+async def get_step(session_id: str, step_id: DbInt, st: AppState = Depends(state)) -> dict[str, Any]:
     """A step with the planner's prompt and replies."""
     async with st.db.session() as s:
         step = await s.get(AutopilotStep, step_id)
@@ -134,7 +135,7 @@ async def get_step(session_id: str, step_id: int, st: AppState = Depends(state))
 
 
 @router.get("/{session_id}/steps/{step_id}/screenshot")
-async def get_screenshot(session_id: str, step_id: int, st: AppState = Depends(state)) -> Response:
+async def get_screenshot(session_id: str, step_id: DbInt, st: AppState = Depends(state)) -> Response:
     """What the browser showed after the step, as a JPEG."""
     async with st.db.session() as s:
         query = select(AutopilotStep.screenshot).where(

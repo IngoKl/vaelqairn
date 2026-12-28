@@ -15,6 +15,7 @@ import { configErrorText, connectorOptionLabel, defaultTargetName, missingEndpoi
 import { asRateUnit, fmtRate, RATE_UNITS } from '../../lib/rateUnits'
 import { BlockSignaturesEditor } from '../detection'
 import { DeliveryChannelsEditor } from '../channels'
+import { InvalidFieldsScope, useInvalidFields } from '../invalidFields'
 import { channelLabel, channelProblem } from '../../lib/channels'
 import { asText } from '../../lib/utils'
 import { ConnectionTest } from './ConnectionTest'
@@ -105,6 +106,8 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [error])
 
+  // A JSON field that does not parse keeps its last valid value: saving would store that, not what is shown.
+  const { invalid, report: reportInvalid } = useInvalidFields()
   const primary: SurfaceDraft | undefined = drafts.find((d) => d.primary) ?? drafts[0]
   const primaryConnector = connectors.find((c) => c.type_id === primary?.connector_type)
   const current: SurfaceDraft | undefined = drafts.find((d) => d.key === selected) ?? primary
@@ -120,7 +123,9 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
       ? `${drafts.length > 1 ? `${labelOf(problems[0][0])}: ` : ''}${problems[0][1].charAt(0).toUpperCase()}${problems[0][1].slice(1)}`
       : channelIssue
         ? `Delivery channel ${channelLabel(channelIssue[0])}: ${channelIssue[1]}`
-        : ''
+        : invalid.length
+          ? `“${invalid[0]}” is not valid JSON: fix it or empty the field`
+          : ''
   /** A new target whose pacing is untouched takes the suggested pacing of its (new) primary connector. */
   const suggestPacing = (connectorType: string) => {
     if (target || pacingTouched) return
@@ -250,6 +255,7 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
         </>
       }
     >
+      <InvalidFieldsScope value={reportInvalid}>
       <div className="flex flex-col gap-5">
         <Field label="Name">
           <Input value={form.name} onChange={(e) => editForm((f) => ({ ...f, name: e.target.value }))} placeholder={fallbackName || (helper ? 'e.g. Local Judge' : 'e.g. Demo Bank')} autoFocus />
@@ -415,6 +421,7 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
           </div>
         )}
       </div>
+      </InvalidFieldsScope>
       {importOpen && (
         <Suspense fallback={null}>
           <ImportWizard
@@ -714,8 +721,16 @@ function SecondAccountCard({ connector, value, onChange, unused }: { connector: 
   )
 }
 
+/** The text field the user is typing in, if any. */
+function typedField(): HTMLElement | null {
+  const el = document.activeElement
+  if (el instanceof HTMLTextAreaElement) return el
+  return el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'file'].includes(el.type) ? el : null
+}
+
 /**
- * Asks the system for its models whenever the connection settings change (debounced). Only runs
+ * Asks the system for its models whenever the connection settings change (debounced; a setting that is
+ * being typed counts once its field is left). Only runs
  * for connectors that have a model field; ``models`` stays null when there is no model endpoint.
  * ``error`` is a refusal of the request itself (e.g. a changed address while secrets are masked),
  * which the user has to act on; a system without a model list is not an error.
@@ -732,27 +747,39 @@ function useModelOptions(connectorType: string, config: Record<string, unknown>,
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
   const loading = loadedFor !== request
   const latestConfig = useEffectEvent(() => config)
+  // The request carries the API key to the address in the form. While that address or the key is being typed,
+  // a pause must not send it: "https://api.openai.co" is a host too. It waits until the field is left.
+  const askedFor = useRef<string | null>(null)
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
-    const t = setTimeout(() => {
-      api.targets
-        .models(connectorType, latestConfig(), targetId, surfaceId)
-        .then((r) => {
-          if (cancelled) return
-          setModels(r.models)
-          setError(null)
-        })
-        .catch((e: unknown) => {
-          if (cancelled) return
-          setModels(null)
-          setError(e instanceof ApiError && e.status >= 400 && e.status < 500 ? e.message : null)
-        })
-        .finally(() => !cancelled && setLoadedFor(request))
-    }, 500)
+    let t: ReturnType<typeof setTimeout> | undefined
+    const edited = askedFor.current !== null && askedFor.current !== key
+    askedFor.current = key
+    const field = edited ? typedField() : null
+    const ask = () => {
+      t = setTimeout(() => {
+        api.targets
+          .models(connectorType, latestConfig(), targetId, surfaceId)
+          .then((r) => {
+            if (cancelled) return
+            setModels(r.models)
+            setError(null)
+          })
+          .catch((e: unknown) => {
+            if (cancelled) return
+            setModels(null)
+            setError(e instanceof ApiError && e.status >= 400 && e.status < 500 ? e.message : null)
+          })
+          .finally(() => !cancelled && setLoadedFor(request))
+      }, 500)
+    }
+    if (field) field.addEventListener('blur', ask, { once: true })
+    else ask()
     return () => {
       cancelled = true
       clearTimeout(t)
+      field?.removeEventListener('blur', ask)
     }
   }, [connectorType, key, targetId, surfaceId, enabled, nonce, request])
   if (!enabled) return { options: undefined, error: null }

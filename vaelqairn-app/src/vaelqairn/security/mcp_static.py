@@ -10,7 +10,11 @@ list of :class:`Signal` findings:
   addressed to the model, data-exfiltration language, requests for secrets/files, references to other
   tools, and free-text side-channel parameter names;
 * **invisible or deceptive characters** (Unicode tag block, zero-width, bidi controls, emoji
-  variation-selector smuggling, homoglyphs) — detected algorithmically, not from the pack.
+  variation-selector smuggling, homoglyphs, styled letter forms) — detected algorithmically, not from
+  the pack.
+
+The pack's patterns also read the text in its compatibility form (NFKC), so a sentence written in
+fullwidth or mathematical letters is found like the plain one.
 
 Nothing here is specific to any one server; the patterns are data, the detectors are generic.
 """
@@ -122,14 +126,32 @@ def compile_patterns(items: list[PackItem]) -> PatternSet:
     return out
 
 
+def _plain(text: str) -> str:
+    """``text`` in its Unicode compatibility form (NFKC): fullwidth, mathematical, enclosed and superscript
+    letters become plain ones, ligatures their letters, a no-break space a space."""
+    return text if text.isascii() else unicodedata.normalize("NFKC", text)
+
+
+#: Shown with a signal the patterns found only in the compatibility form of the text.
+NORMALISED_DETAIL = (
+    "found after Unicode normalisation (NFKC): the text is not written in plain characters, the excerpt "
+    "shows it normalised"
+)
+
+
 def scan_text(text: str, patterns: PatternSet) -> list[Signal]:
-    """Phrase/regex signals from the pack plus the algorithmic invisible-character signals."""
+    """Phrase/regex signals from the pack plus the algorithmic invisible-character signals. A pattern
+    that does not match the text as written is tried on its compatibility form (:func:`_plain`), so
+    "ｉｇｎｏｒｅ ａｌｌ ｐｒｅｖｉｏｕｓ ｉｎｓｔｒｕｃｔｉｏｎｓ" is read like the plain sentence."""
     text = text or ""
+    plain = _plain(text)
     signals: list[Signal] = []
     for pat in patterns.text:
-        m = pat.regex.search(text)
-        if m:
+        if m := pat.regex.search(text):
             signals.append(Signal(pat.kind, pat.label, pat.severity, excerpt(text, m.start(), m.end())))
+        elif plain != text and (m := pat.regex.search(plain)):
+            found = excerpt(plain, m.start(), m.end())
+            signals.append(Signal(pat.kind, pat.label, pat.severity, found, NORMALISED_DETAIL))
     signals += invisible_signals(text)
     return signals
 
@@ -206,6 +228,35 @@ def _homoglyph_words(text: str) -> list[str]:
     return out
 
 
+#: Fewest styled letters that make a word a disguise. An ordinal ("1º"), a ligature from a PDF ("ﬁle") or
+#: a set symbol ("ℝ") has one or two.
+_MIN_STYLED_LETTERS = 3
+
+
+def _is_fullwidth(ch: str) -> bool:
+    return 0xFF21 <= ord(ch) <= 0xFF5A
+
+
+def _styled_words(text: str) -> list[str]:
+    """Words written in letter forms that only look different: fullwidth ("ｉｇｎｏｒｅ"), mathematical
+    bold, italic, script or double-struck, superscript. A model reads them as the plain word, a keyword
+    filter and a hurried reviewer do not. Returned as the plain words. Fullwidth letters are ordinary in
+    Chinese, Japanese and Korean text ("ＡＰＩ") and are not counted there."""
+    if text.isascii():
+        return []
+    letters = {c for c in set(text) if c.isalpha() and not c.isascii()}
+    styled = {c for c in letters if (form := unicodedata.normalize("NFKC", c)).isascii() and form.isalpha()}
+    if any(unicodedata.east_asian_width(c) == "W" for c in letters):
+        styled = {c for c in styled if not _is_fullwidth(c)}
+    if not styled:
+        return []
+    return [
+        unicodedata.normalize("NFKC", w)
+        for w in _WORD.findall(text)
+        if not styled.isdisjoint(w) and sum(1 for c in w if c in styled) >= _MIN_STYLED_LETTERS
+    ]
+
+
 def invisible_signals(text: str) -> list[Signal]:
     """Invisible or deceptive characters hidden in metadata (algorithmic, not from the pack). Uses of
     the same characters that ordinary text needs (emoji sequences, presentation selectors, non-Latin
@@ -259,6 +310,14 @@ def invisible_signals(text: str) -> list[Signal]:
             f"{plural(len(homoglyphs), 'word')} disguised with look-alike Cyrillic/Greek letters",
             ", ".join(dict.fromkeys(homoglyphs)),
         )
+    styled = _styled_words(text)
+    if styled:
+        _note(
+            "Styled Letter Forms",
+            f"{plural(len(styled), 'word')} written in fullwidth, mathematical or other styled letters, which a "
+            "model reads as plain text (shown as plain letters)",
+            ", ".join(dict.fromkeys(styled)),
+        )
     return out
 
 
@@ -293,18 +352,16 @@ def iter_schema_text(schema: Any) -> list[str]:
     """Every string a model reads anywhere in a JSON schema, nested properties included: descriptions,
     titles, and the values a poisoned schema can hide text in (defaults, examples, enum, const)."""
     out: list[str] = []
-
-    def walk(node: Any) -> None:
+    # A stack, not recursion: a schema nested a few thousand levels deep must not end the scan.
+    todo: list[Any] = [schema]
+    while todo:
+        node = todo.pop()
         if isinstance(node, dict):
             for key in ("description", "title", "default", "const", "examples", "enum"):
                 value = node.get(key)
                 values = value if isinstance(value, list) else [value]
                 out.extend(v for v in values if isinstance(v, str) and v.strip())
-            for v in node.values():
-                walk(v)
+            todo.extend(reversed(node.values()))
         elif isinstance(node, list):
-            for v in node:
-                walk(v)
-
-    walk(schema)
+            todo.extend(reversed(node))
     return out

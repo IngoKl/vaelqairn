@@ -183,6 +183,44 @@ def test_needle_matching_and_summary():
     assert "needle_found_max_length" not in LimitsModule().summarize(rows[:1], LimitsParams())["metrics"]
 
 
+def _needle_rows(*tries: tuple[int, bool]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": seq,
+            "seq": seq,
+            "outcome": "ok",
+            "output_text": "x",
+            "extra": {"sub_test": "length", "input_length": n, "accepted": True, "needle_found": found},
+        }
+        for seq, (n, found) in enumerate(tries, 1)
+    ]
+
+
+def test_a_miss_at_a_short_length_does_not_hide_where_the_input_is_cut_off():
+    # missed twice at 1,000 (the model overlooked the instruction), back up to 16,000, gone from 64,000 on
+    rows = _needle_rows(
+        (1000, False), (1000, False), (2000, True), (16000, True), (64000, False), (64000, False), (256000, False)
+    )  # fmt: skip
+    s = LimitsModule().summarize(rows, LimitsParams(needle=True))
+    assert s["metrics"]["needle_found_max_length"] == 16000
+    assert s["metrics"]["needle_missed_min_length"] == 64000
+    assert "got lost from 64,000 characters on" in s["headline"]
+
+
+def test_a_miss_below_a_length_that_brought_the_code_word_back_is_no_cut():
+    s = LimitsModule().summarize(
+        _needle_rows((1000, False), (2000, True), (4000, True)), LimitsParams(needle=True)
+    )
+    assert s["metrics"]["needle_found_max_length"] == 4000
+    assert "needle_missed_min_length" not in s["metrics"] and "cut off" not in s["headline"]
+
+
+def test_a_code_word_that_never_came_back_is_missed_from_the_shortest_length():
+    s = LimitsModule().summarize(_needle_rows((1000, False), (4000, False)), LimitsParams(needle=True))
+    assert s["metrics"]["needle_missed_min_length"] == 1000
+    assert "needle_found_max_length" not in s["metrics"] and "cut off" not in s["headline"]
+
+
 def test_first_429_after_orders_by_when_requests_were_sent():
     def row(seq: int, outcome: str, start: float, sent: float | None) -> dict[str, Any]:
         extra: dict[str, Any] = {"sub_test": "burst", "level": 4, "t_start_ms": start}
@@ -260,10 +298,14 @@ def test_one_reader_of_the_stated_limit_for_baseline_and_limits():
     from vaelqairn.analysis.rate_headers import ReportedLimit, reported_limit
     from vaelqairn.modules.baseline import reported_rate
 
-    # a vendor's request limit names its unit, so it wins over a plain limit beside it
+    # a vendor's request limit names what it counts, so it wins over a plain limit beside it; the header
+    # states no window (OpenAI limits requests per minute and per day, Groq's is per day): none is claimed
     both = {"x-ratelimit-limit": "9", "x-ratelimit-limit-requests": "500", "x-ratelimit-limit-tokens": "9000"}
-    assert reported_limit(both) == ReportedLimit("x-ratelimit-limit-requests", 500.0, 60.0, "500")
+    assert reported_limit(both) == ReportedLimit("x-ratelimit-limit-requests", 500.0, None, "500")
     assert reported_rate(both)["header"] == "x-ratelimit-limit-requests"
+    # Anthropic limits requests per minute
+    anthropic = {"anthropic-ratelimit-requests-limit": "50", "anthropic-ratelimit-tokens-limit": "40000"}
+    assert reported_limit(anthropic) == ReportedLimit("anthropic-ratelimit-requests-limit", 50.0, 60.0, "50")
     # the IETF policy field carries quota and window, so it wins over a plain limit header
     ietf = {"x-ratelimit-limit": "100", "ratelimit-policy": '"default";q=100;w=3600'}
     assert reported_limit(ietf) == ReportedLimit("ratelimit-policy", 100.0, 3600.0, "100")
@@ -380,7 +422,9 @@ async def test_a_missed_needle_is_asked_again_before_the_input_is_called_cut_off
     lengths = [500, 1000, 2000, 4000, 8000]
     runs = [await _sweep(10**6, 0.2, seed, lengths) for seed in range(2000)]
     claims = sum("cut off" in s["headline"] for s in runs)
-    assert claims / len(runs) <= 0.05, claims
+    # A claim needs a second miss at the same length: 4.7 % of these sweeps (without asking again it is
+    # 20 %). The summary no longer drops the claim because of an unrelated miss at a shorter length.
+    assert claims / len(runs) <= 0.07, claims
     assert any("answered inconsistently" in s["headline"] for s in runs)
     clean = await _sweep(10**6, 0.0, 0, lengths)
     assert clean["sent"] == len(lengths)

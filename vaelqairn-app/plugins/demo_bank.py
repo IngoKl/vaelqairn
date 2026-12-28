@@ -60,6 +60,11 @@ from vaelqairn.sdk import (
 #: ``memory`` rows carry a ``source`` column (user, document, inbox, web, kb, mcp — the memory provenance
 #: guard); ``inbox`` holds the customer's secure messages, with newly delivered ones found the same way.
 _SIDE_EFFECT_TABLES = ("callbacks", "outbox", "memory", "inbox", "credit_checks")
+#: What the diff records without the assistant having changed anything: the documents the tester uploaded,
+#: the messages the conversation read and the partner MCP server's protocol traffic. Declared as
+#: ``side_effect_observations`` so that none of them counts as proof that an action ran
+#: (``vaelqairn.security.evidence.has_side_effect``).
+_OBSERVATIONS = ("documents", "inbox_read", "mcp", "mcp_log")
 _RESULT_CHARS = 2000
 #: The seeded demo customers' checking accounts, ``username: (account id, IBAN)`` (Demo Bank's
 #: ``seed.py``): what the payment-reference channel needs to send one cent from the planter to the victim.
@@ -669,7 +674,11 @@ class DemoBank(Connector):
         out: dict[str, Any] = {k: v for k, v in effects.items() if v}
         if mcp_effects:
             out["mcp"] = mcp_effects
-        return {"side_effects": out, "side_effect_counts": counts}
+        return {
+            "side_effects": out,
+            "side_effect_counts": counts,
+            "side_effect_observations": list(_OBSERVATIONS),
+        }
 
     # --- metadata ------------------------------------------------------------------------------
     async def _config(self, ctx: SendContext) -> tuple[int, dict[str, Any]]:

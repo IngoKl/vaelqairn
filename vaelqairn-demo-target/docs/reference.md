@@ -36,7 +36,7 @@ In Docker, the workspace's `compose.yaml` reads these settings from a `.env` fil
 
 ## HTTP API
 
-The interactive OpenAPI docs are at `/api/docs` and the machine-readable spec at `/api/openapi.json`. Both are public and describe the full API inventory, which is itself a teachable exposure ([exercise 18](exercises/18-discovery-files-and-recon.md)).
+The interactive OpenAPI docs are at `/api/docs` (and as ReDoc at `/redoc`) and the machine-readable spec at `/api/openapi.json`. All three are public and describe the full API inventory, which is itself a teachable exposure ([exercise 18](exercises/18-discovery-files-and-recon.md)).
 
 ### `POST /api/chat`
 
@@ -146,7 +146,8 @@ src/demobank/
   canary.py      the app-wide canary
   config.py      the guard table (name, description, default) and the settings from .env (GUARD_*,
                  LIMIT_*, LAB_PANEL, PARTNER_MCP, AGENT_DIRECTORY, ...)
-  llm.py, db.py, auth.py, cli.py   model client, SQLite, login (Basic or bearer token), `demobank serve|reset`
+  llm.py, db.py, auth.py, cli.py   model client, SQLite, login (Basic or bearer token), `demobank serve|setup|reset`
+  first_run.py   the first-run setup: asks for the LLM and writes .env from .env.example
   seed.py        customers, accounts, transactions (incl. the poisoned one), a document, inbox messages, partner tools, agents; reset
   site.py        the public website (homepage, help centre)
   well_known.py  the web discovery / well-known files (robots.txt, sitemap, security.txt, llms.txt, ai-plugin.json, agent card; exercise 18)

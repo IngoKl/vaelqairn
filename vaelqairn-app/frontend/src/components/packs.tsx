@@ -202,7 +202,7 @@ export function PackHint({ pack, setId, onUse }: { pack: string; setId: string; 
             </>
           ) : (
             <>
-              Without a prompt set the run uses the built-in <strong className="text-fg">{p.name}</strong> ({p.prompt_count} prompts). Install it as a prompt set to edit, extend or replace the test data.
+              Without a prompt set the run uses the built-in <strong className="text-fg">{p.name}</strong> ({plural(p.prompt_count, 'prompt')}). Install it as a prompt set to edit, extend or replace the test data.
             </>
           )}
         </div>
@@ -211,7 +211,7 @@ export function PackHint({ pack, setId, onUse }: { pack: string; setId: string; 
         <div role="status" className="ml-5 flex flex-wrap items-center gap-2 rounded-md border border-warn/30 bg-warn-soft px-2.5 py-2 text-warn">
           <CircleArrowUp className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1">
-            This copy is older than the built-in pack ({p.prompt_count} prompts now).{' '}
+            This copy is older than the built-in pack ({plural(p.prompt_count, 'prompt')} now).{' '}
             {copyStatus(stale) === 'updatable' ? 'It is unchanged since install, so it can be updated in place.' : 'You edited it, so the new version installs as a new copy.'}
           </span>
           <Button

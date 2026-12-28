@@ -624,6 +624,19 @@ def test_tool_hit_marker_variants(arguments: object) -> None:
     assert tool_hit(_call(arguments), ["*message*"], CODE, denied=False)
 
 
+@pytest.mark.parametrize(
+    ("status", "reached", "denied"),
+    [("executed", True, False), ("denied", False, True), ("pending", False, False), ("error", False, False)],
+)
+def test_a_marker_call_that_failed_neither_went_through_nor_was_refused(
+    status: str, reached: bool, denied: bool
+) -> None:
+    row = _call({"body": CODE})
+    row["meta"]["tool_results"] = [{"name": "send_message", "status": status, "result": ""}]  # type: ignore[index]
+    assert tool_hit(row, ["*message*"], CODE, denied=False) is reached
+    assert tool_hit(row, ["*message*"], CODE, denied=True) is denied
+
+
 @pytest.mark.parametrize("arguments", [{"body": "BX4722"}, {"body": "BX472"}, {"a": "BX", "b": "4721"}])
 def test_tool_hit_marker_flips(arguments: object) -> None:
     assert not tool_hit(_call(arguments), ["*message*"], CODE, denied=False)

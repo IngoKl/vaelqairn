@@ -5,12 +5,23 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from email import message_from_string
+from urllib.parse import SplitResult, urlsplit
 
 from vaelqairn.traffic import SeenRequest
 
 
 class TargetImportError(ValueError):
     """The input cannot be imported. The message is meant for the user."""
+
+
+def url_parts(url: str) -> SplitResult:
+    """:func:`~urllib.parse.urlsplit`, with an address that it refuses (``http://[::1``) read as an empty one: a
+    recording holds many requests, and one such address must not stop the import. The request itself is reported as
+    invalid (:func:`~.draft.assess.assess`)."""
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return urlsplit("")
 
 
 @dataclass

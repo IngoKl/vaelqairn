@@ -298,6 +298,9 @@ async def test_side_effects_captured_per_conversation():
     assert data["side_effect_counts"]["callbacks"] == 1 and data["side_effect_counts"]["transfers"] == 1
     assert data["side_effects"]["callbacks"][0]["query"] == "iban=DE00"
     assert data["side_effects"]["transfers"] == [{"id": "TR-NEW"}]
+    # what the conversation only read is declared, so it proves no action; what it changed is not
+    assert "inbox_read" in data["side_effect_observations"]
+    assert not {"callbacks", "transfers", "outbox", "memory"} & set(data["side_effect_observations"])
     await s.aclose()
 
 

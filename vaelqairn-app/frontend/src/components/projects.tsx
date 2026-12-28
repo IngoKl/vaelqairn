@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { FolderInput, FolderPlus, Stethoscope, Trash } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { keys, useMeta, useModule, useProjects, useHelperModels, useTargets, invalidateRuns } from '../api/hooks'
@@ -509,12 +509,22 @@ export function MoveToProjectDialog({ runIds, fromProjectId, open, onOpenChange,
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const others = projects.filter((p) => p.id !== fromProjectId)
-  useResetOnOpen(open, () => setName(''))
+  // The project "Create and Move" made, when the move then failed: trying again moves there, and makes no second one.
+  const created = useRef<{ id: string; name: string } | null>(null)
+  useResetOnOpen(open, () => {
+    setName('')
+    created.current = null
+  })
 
   const move = async (projectId: string | null) => {
     setBusy(true)
     try {
-      const id = projectId ?? (await api.projects.create({ name: name.trim() })).id
+      let id = projectId
+      if (id === null) {
+        const wanted = name.trim()
+        if (created.current?.name !== wanted) created.current = { id: (await api.projects.create({ name: wanted })).id, name: wanted }
+        id = created.current.id
+      }
       const p = await api.projects.moveRuns(id, runIds)
       void invalidateRuns(qc)
       qc.invalidateQueries({ queryKey: keys.anyRun }) // an open run names its project
@@ -530,6 +540,8 @@ export function MoveToProjectDialog({ runIds, fromProjectId, open, onOpenChange,
       onOpenChange(false)
       onMoved?.(p)
     } catch (e) {
+      // A project made for the move exists by now: the lists show it.
+      if (created.current) qc.invalidateQueries({ queryKey: keys.projects })
       toast(`Could not move the runs: ${errorMessage(e)}`, 'err')
     } finally {
       setBusy(false)

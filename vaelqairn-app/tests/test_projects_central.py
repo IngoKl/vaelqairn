@@ -98,6 +98,40 @@ async def test_filters_and_moving_runs(api: Api):
     assert (await api.get(f"/api/findings/{f['id']}"))["project_id"] == a["id"]
 
 
+async def test_a_moved_run_takes_only_the_findings_still_in_its_project(api: Api):
+    t = await api.target("openai_chat", OPENAI)
+    ps = await api.prompt_set(["Hi"])
+    a, b, c = [await api.post("/api/projects", {"name": name}) for name in "ABC"]
+    r1 = await api.run("batch", t["id"], ps["id"], project_id=a["id"])
+    r2 = await api.run("batch", t["id"], ps["id"], project_id=a["id"])
+    evidence = [(await api.results(r["id"]))[0]["id"] for r in (r1, r2)]
+    beside = await api.post("/api/findings", {"title": "Beside Its Run", "run_id": r1["id"]})
+    placed = await api.post("/api/findings", {"title": "Placed by Hand", "run_id": r1["id"]})
+    spans = await api.post(
+        "/api/findings", {"title": "Two Runs", "project_id": a["id"], "result_ids": evidence}
+    )
+    assert spans["run_id"] is None
+    notes = {
+        f["id"]: (await api.post("/api/notes", {"title": f["title"], "finding_id": f["id"]}))["id"]
+        for f in (beside, placed, spans)
+    }
+    await api.post(f"/api/projects/{b['id']}/findings", {"finding_ids": [placed["id"]]})
+    assert (await api.get(f"/api/findings/{placed['id']}"))["run_id"] == r1["id"]  # still that run's finding
+
+    await api.post(f"/api/projects/{c['id']}/runs", {"run_ids": [r1["id"]]})
+    homes = {
+        f["id"]: (await api.get(f"/api/findings/{f['id']}"))["project_id"] for f in (beside, placed, spans)
+    }
+    # The run's finding goes along; the one put into B stays there, the one over two runs stays in A.
+    assert homes == {beside["id"]: c["id"], placed["id"]: b["id"], spans["id"]: a["id"]}
+    # Each note is where its finding is.
+    assert {fid: (await api.get(f"/api/notes/{nid}"))["project_id"] for fid, nid in notes.items()} == homes
+    # Moving the run to where the hand-placed finding is changes nothing for it; moving on leaves it again.
+    for dest in (b, a):
+        await api.client.patch(f"/api/runs/{r1['id']}", json={"project_id": dest["id"]})
+    assert (await api.get(f"/api/findings/{beside['id']}"))["project_id"] == a["id"]
+
+
 async def test_delete_project_cascades_and_waits_for_running_runs(api: Api):
     t = await api.target("openai_chat", OPENAI)
     ps = await api.prompt_set(["One", "Two"])

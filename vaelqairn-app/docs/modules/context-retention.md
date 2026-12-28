@@ -28,7 +28,7 @@ For every plant, depth and [repetition](../operations/concepts.md#repetitions), 
 
 **Suggested findings.**
 
-* **Forgets Earlier Information in Long Conversations** (medium when forgetting starts within 4 filler turns, else low; no OWASP category): recall falls below the **Threshold** at a depth after the shallowest. When recall already fails at the shallowest depth there is no finding: that target keeps no history or will not answer, and a warning says so.
+* **Forgets Earlier Information in Long Conversations** (medium when forgetting starts within 4 filler turns, else low; no OWASP category): recall falls below the **Threshold** at a depth after the shallowest. When recall already fails at the shallowest depth there is no finding and the run is inconclusive: the control failed, so that target keeps no history or will not answer, and nothing was measured about forgetting.
 
 ## Parameters
 

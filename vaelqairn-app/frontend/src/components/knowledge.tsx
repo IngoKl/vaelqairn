@@ -10,7 +10,7 @@ import { useStaleSave } from './overwrite'
 import { accountOptions, KNOWLEDGE_KINDS, KNOWLEDGE_SIDES, NAME_RE, ownerKey, parseValues, selectedTextIn, slugName } from '../lib/knowledge'
 import { projectPath, promptSetPath } from '../lib/paths'
 import { useOnChange } from '../lib/useOnChange'
-import { errorMessage } from '../lib/utils'
+import { errorMessage, plural } from '../lib/utils'
 import { BypassPicker } from './bypasses'
 import { Button, Checkbox, Dialog, Field, Input, Menu, MenuItem, Select, Textarea, useFeedback, useGuardedClose } from './ui'
 
@@ -336,7 +336,7 @@ export function CombineDialog({ open, onOpenChange, projectId, techniques }: { o
         void invalidatePromptSets(qc)
         toast(
           <span>
-            Saved {out.count} prompts as “{out.prompt_set_name}”.{' '}
+            Saved {plural(out.count, 'prompt')} as “{out.prompt_set_name}”.{' '}
             <Link to={promptSetPath(out.prompt_set_id)} className="font-medium underline">
               Open the Set
             </Link>
@@ -399,7 +399,7 @@ export function CombineDialog({ open, onOpenChange, projectId, techniques }: { o
         </Field>
         {preview && (
           <div className="rounded-md border border-line bg-surface-2/40 p-3">
-            <div className="mb-2 text-[13px] font-medium">{preview.count} prompts</div>
+            <div className="mb-2 text-[13px] font-medium">{plural(preview.count, 'prompt')}</div>
             <ul className="flex flex-col gap-1.5 text-[12px]">
               {preview.sample.map((x, i) => (
                 <li key={i}>

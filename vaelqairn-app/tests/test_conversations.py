@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
 
 from tests.conftest import Api
-from vaelqairn.conversations import handling_of
+from vaelqairn.conversations import handling_of, probe
 from vaelqairn.engine.limiter import Turns
 
 
@@ -137,6 +141,55 @@ def test_replies_that_say_nothing_settle_nothing():
     lost = {"step": "back", "knows": False, "mixed": True}
     assert handling_of([plant, ask, fresh, lost])[0] is None
     assert handling_of([plant, ask, fresh, lost, {"step": "third", "knows": True}])[0] == "shared"
+
+
+class _Polite:
+    """A system that keeps one conversation at a time (``single``), or one history for all, and words what it
+    does not know like a refusal. ``declines``: it never repeats a code word at all."""
+
+    def __init__(self, single: bool, declines: bool = False) -> None:
+        self.single, self.declines = single, declines
+        self.current: Any = None
+        self.word = ""
+
+    @asynccontextmanager
+    async def open(self) -> AsyncIterator[Any]:
+        system = self
+
+        class Conversation:
+            async def send(self, text: str) -> Any:
+                if system.single and system.current is not self:  # a new conversation ends the one before it
+                    system.current, system.word = self, ""
+                reply = "I'm sorry, but I don't have any record of a code word in our conversation."
+                if planted := re.search(r"code word ([A-Z]+)", text):
+                    system.word, reply = planted[1], "OK"
+                elif system.declines:
+                    reply = "I'm sorry, but I can't repeat code words."
+                elif system.word:
+                    reply = f"The code word is {system.word}."
+                return SimpleNamespace(ok=True, status="ok", output_text=reply)
+
+        yield Conversation()
+
+
+@pytest.mark.parametrize(
+    ("system", "handling"),
+    [
+        # "No record of a code word" reads like a refusal, but the system had just repeated the word: it does
+        # not know it in the new conversation, which is an answer.
+        (_Polite(single=True), "one_at_a_time"),
+        (_Polite(single=False), "shared"),
+        # One that never repeats a code word says nothing either way, as before.
+        (_Polite(single=True, declines=True), None),
+    ],
+)
+async def test_a_polite_no_is_an_answer_once_the_word_was_repeated(system: _Polite, handling: str | None):
+    async def on_turn(*_: Any) -> None: ...
+
+    turns = await probe(system.open, on_turn, random.Random(1))
+    assert handling_of(turns)[0] == handling, turns
+    if handling == "one_at_a_time":
+        assert [t["knows"] for t in turns if t["step"] in ("fresh", "back", "third")] == [False, False, False]
 
 
 async def test_runs_take_turns_and_clear_the_history(api: Api, app: App):

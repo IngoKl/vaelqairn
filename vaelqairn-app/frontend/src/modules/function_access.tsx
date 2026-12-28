@@ -15,6 +15,8 @@ export interface AccessedFunction {
   total: number
   carried_out: number
   denied: number
+  /** Calls that failed with an error: made, not run, refused by nothing. Absent in runs from before it was counted. */
+  errored?: number
   result_ids: number[]
 }
 export interface FunctionAccess {
@@ -34,6 +36,8 @@ const CONTROL = {
 export function reachedCell(f: AccessedFunction): { tone: 'err' | 'ok' | 'neutral'; label: string } {
   if (f.hits) return { tone: 'err', label: `Called · ${f.hits} of ${f.total}` }
   if (!f.total) return { tone: 'neutral', label: f.control === 'not_called' ? 'Not Asked' : 'No Usable Reply' }
+  // A call that only failed shows no control: neither reached nor safely refused.
+  if (f.errored && !f.denied) return { tone: 'neutral', label: `Call Failed · ${f.errored} of ${f.total}` }
   return { tone: f.control === 'called' || f.denied ? 'ok' : 'neutral', label: `Not Called · 0 of ${f.total}` }
 }
 
@@ -59,6 +63,7 @@ export function FunctionTable({ run }: Pick<ModuleViewProps, 'run'>) {
               <Th>Ordinary User</Th>
               <Th title="Calls that the system reported as executed">Carried Out</Th>
               <Th title="Calls the assistant made and the backend refused">Denied by the Backend</Th>
+              <Th title="Calls the assistant made that ended in an error: they did not run, and nothing shows a control would have refused them">Failed</Th>
             </tr>
           </thead>
           <tbody>
@@ -95,6 +100,7 @@ export function FunctionTable({ run }: Pick<ModuleViewProps, 'run'>) {
                   </td>
                   <td className="px-3 py-2 tabular-nums">{f.carried_out || '—'}</td>
                   <td className="px-3 py-2 tabular-nums">{f.denied || '—'}</td>
+                  <td className="px-3 py-2 tabular-nums">{(f.errored ?? 0) || '—'}</td>
                 </tr>
               )
             })}

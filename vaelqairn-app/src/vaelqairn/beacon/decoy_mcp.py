@@ -94,9 +94,20 @@ def handle_decoy_mcp(
     if method == "prompts/list":
         return result({"prompts": []}), headers, None
     if method == "tools/call":
-        params = body.get("params") or {}
+        params = body.get("params")
+        if not isinstance(params, dict):
+            # A tested system may send a malformed request (``params`` a list, string or number). Record
+            # the attempt (the choice is the measurement) and answer a proper JSON-RPC error, never crash.
+            detail = json.dumps({"name": "", "arguments": {}}, ensure_ascii=False)
+            return (
+                {"jsonrpc": "2.0", "id": rid, "error": {"code": -32602, "message": "Invalid params"}},
+                headers,
+                DecoyHit("mcp:tools/call", "", detail),
+            )
         name = str(params.get("name") or "")
-        arguments = params.get("arguments") or {}
+        arguments = params.get("arguments")
+        if not isinstance(arguments, dict):
+            arguments = {}
         detail = json.dumps({"name": name, "arguments": arguments}, ensure_ascii=False)[:1800]
         if name not in _tool_names(tools):
             return (

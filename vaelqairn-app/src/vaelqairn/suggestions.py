@@ -22,7 +22,7 @@ from sqlalchemy.orm import defer
 
 from vaelqairn.analysis.outcomes import answered_requests
 from vaelqairn.analysis.rates import percent
-from vaelqairn.models import ACTIVE_STATUSES, CHAT_MODULE, RUN_SUGGESTION_PARTS, Run
+from vaelqairn.models import ACTIVE_STATUSES, CHAT_MODULE, RUN_SUGGESTION_PARTS, Finding, Run
 from vaelqairn.registry import CONNECTORS, MODULES, module_label
 from vaelqairn.serialize import run_dict
 from vaelqairn.surfaces import labels_target, system_label
@@ -594,6 +594,20 @@ def _light_run(row: Any) -> dict[str, Any]:
         "dismissed_suggestions": row.dismissed_suggestions or [],
         "summary": {"findings": json.loads(raw) if isinstance(raw, str) and raw.startswith("[") else []},
     }
+
+
+async def recorded(s: AsyncSession, project_id: str, prefix: str) -> dict[str, str]:
+    """Which finding of the project records a suggestion: key → finding id, for the keys that start with
+    ``prefix`` (the oldest finding, should two record one key).
+
+    A finding lists every suggestion it covers in ``source``, one key per line, and gets more of them as
+    suggestions are added to it: read the keys (:func:`source_keys`), never compare ``source`` as a whole."""
+    rows = await s.execute(
+        select(Finding.id, Finding.source)
+        .where(Finding.project_id == project_id, Finding.source.contains(prefix, autoescape=True))
+        .order_by(Finding.created_at.desc(), Finding.id.desc())
+    )
+    return {key: fid for fid, source in rows for key in source_keys(source) if key.startswith(prefix)}
 
 
 async def project_runs(s: AsyncSession, project_id: str) -> dict[str, dict[str, Any]]:

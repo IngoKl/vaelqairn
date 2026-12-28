@@ -57,6 +57,15 @@ def _best(answer: Answer | None, message: str) -> Candidate | None:
     return None
 
 
+def has_reply(entry: Entry, message: str) -> bool:
+    """Whether the answer to a request reads like a reply to ``message``: a stream (also one whose text the recording
+    left out), or a field that could hold one. A title, a list of suggestions or a flag does not."""
+    if entry.answer is None:
+        return _streams(entry)
+    found = _best(entry.answer, message)
+    return found is not None and found.score > 0
+
+
 def paths_of(entry: Entry) -> dict[str, str]:
     """What could be an id in the answer to a request: value → the path that reads it."""
     return paths_by_value(entry.answer) if entry.answer else {}

@@ -1,6 +1,6 @@
 # Fingerprint
 
-*Guess the model family behind a target from its self-description, refusal wording, style and tokenizer, and compare fingerprints across runs. By default 54 requests, 17 of them tokenizer probes that are dropped when the target reports no prompt-token usage, plus one per prompt of an optional prompt set.*
+*Guess the model family behind a target from its self-description, refusal wording, style and tokenizer, and compare fingerprints across runs. By default 54 requests, 17 of them tokenizer probes (the first is sent, and the other 16 are dropped when its answer reports no prompt-token usage), plus one per prompt of an optional prompt set.*
 
 ## In Simple Terms
 

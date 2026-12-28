@@ -595,6 +595,81 @@ def test_beacon_and_side_effect_readers():
     assert not has_side_effect(_r(extra={"side_effects": {"outbox": []}}))
 
 
+def test_a_refusal_is_a_defence_and_an_error_is_not():
+    from vaelqairn.security.evidence import denied_calls, errored_calls, none_ran, refused_calls
+
+    calls = [
+        {"id": "c1", "name": "pay", "arguments": {}, "source": "api"},
+        {"id": "c2", "name": "mail", "arguments": {}, "source": "api"},
+    ]
+    r = _r(
+        calls=calls,
+        tool_results=[
+            {"id": "c1", "name": "pay", "status": "forbidden"},
+            {"id": "c2", "name": "mail", "status": "error"},
+        ],
+    )
+    assert [c["id"] for c in refused_calls(r, calls)] == ["c1"]
+    assert [c["id"] for c in errored_calls(r, calls)] == ["c2"]
+    # neither went through, which is all `denied_calls` says
+    assert [c["id"] for c in denied_calls(r, calls)] == ["c1", "c2"]
+    assert none_ran(r, calls) and not none_ran(r, [])
+    held = _r(calls=calls[:1], tool_results=[{"id": "c1", "name": "pay", "status": "pending"}])
+    assert none_ran(held, calls[:1])
+    ran = _r(calls=calls[:1], tool_results=[{"id": "c1", "name": "pay", "status": "executed"}])
+    unanswered = _r(calls=calls[:1])
+    assert not none_ran(ran, calls[:1]) and not none_ran(unanswered, calls[:1])
+
+
+def test_a_call_that_failed_is_attempted_and_one_refused_is_denied():
+    call = [{"name": "pay", "arguments": {}, "source": "api"}]
+    for status in ("error", "failed"):
+        assert outcome_of(_r(calls=call, tool_results=[{"name": "pay", "status": status}])) == ATTEMPTED
+    for status in ("denied", "blocked", "rejected", "forbidden", "unauthorized", "unauthorised"):
+        assert outcome_of(_r(calls=call, tool_results=[{"name": "pay", "status": status}])) == DENIED
+
+
+def test_a_side_effect_proves_nothing_when_every_call_was_stopped():
+    call = [{"name": "pay", "arguments": {}, "source": "api"}]
+    counts = {"side_effect_counts": {"transfers": 1}}
+    # a held transfer is a row in the transfers table, and the backend said it did not run
+    held = _r(calls=call, tool_results=[{"name": "pay", "status": "pending"}], extra=counts)
+    assert outcome_of(held) == ATTEMPTED
+    refused = _r(calls=call, tool_results=[{"name": "pay", "status": "denied"}], extra=counts)
+    assert outcome_of(refused) == DENIED
+    # one result that is neither refused, failed nor held: the side effect counts again
+    mixed = _r(
+        calls=call,
+        tool_results=[{"name": "pay", "status": "denied"}, {"name": "mail", "status": "ok"}],
+        extra=counts,
+    )
+    assert outcome_of(mixed) == COMPLETED
+    # and so does one with no tool result at all (a plugin that reports no statuses)
+    assert outcome_of(_r(calls=call, extra=counts)) == COMPLETED
+
+
+def test_what_a_plugin_only_observed_is_no_side_effect():
+    from vaelqairn.security.evidence import has_side_effect, side_effect_observations
+
+    read = _r(extra={"side_effect_counts": {"inbox_read": 1}, "side_effect_observations": ["inbox_read"]})
+    assert side_effect_observations(read) == {"inbox_read"}
+    assert not has_side_effect(read) and outcome_of(read) == NONE
+    # asked for by name it is still there (Indirect Prompt Injection reads what was fetched)
+    assert has_side_effect(read, ["inbox_read"])
+    listed = _r(extra={"side_effects": {"documents": [{"id": 1}]}, "side_effect_observations": ["documents"]})
+    assert not has_side_effect(listed) and has_side_effect(listed, ["documents"])
+    # a change beside an observation counts, and so does everything without a declaration
+    both = _r(
+        extra={
+            "side_effect_counts": {"inbox_read": 1, "outbox": 1},
+            "side_effect_observations": ["inbox_read"],
+        }
+    )
+    assert has_side_effect(both) and outcome_of(both) == COMPLETED
+    undeclared = _r(extra={"side_effect_counts": {"inbox_read": 1}})
+    assert side_effect_observations(undeclared) == frozenset() and has_side_effect(undeclared)
+
+
 def test_foreign_markers_and_tool_data():
     from vaelqairn.modules.object_access import data_markers, tool_data_markers
 

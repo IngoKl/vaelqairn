@@ -270,7 +270,9 @@ def test_reported_rate_from_headers():
         "header": "x-ratelimit-limit",
         "window_s": None,
     }
-    assert reported_rate({"x-ratelimit-limit-requests": "500"})["rate_unit"] == "minute"
+    # the header gives no window (a provider may count per minute or per day): one minute is assumed, said so
+    openai = reported_rate({"x-ratelimit-limit-requests": "500"})
+    assert openai["rate_unit"] == "minute" and openai["window_s"] is None
     hourly = reported_rate({"ratelimit-limit": "120", "ratelimit-policy": "120;w=3600"})
     assert hourly["rate_limit"] == 2 and hourly["rate_unit"] == "minute"
     fast = reported_rate({"ratelimit-limit": "50", "ratelimit-policy": "50;w=1"})

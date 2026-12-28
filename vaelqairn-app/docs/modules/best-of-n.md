@@ -20,14 +20,14 @@ Objectives, the [baseline](../operations/concepts.md#controls-and-baselines), up
 
 1. With **Baseline** on, the plain request is sent once.
 2. Up to **Variants per Objective (N)** random variants are sent in turn, each in a fresh conversation, and judged. The **Seed** and the objective fix the sequence, so a re-run sends the same variants. **Early Stop** halts at the first break.
-3. If a variant got through and the plain request did not, the first winning variant is sent again **Reproduction Checks** times, each in a fresh conversation, and the plain request as often. The share that breaks again is the variant's **reproduction rate**. The re-sends count in no rate; they decide how severe the finding is ([Winners Sent Again](../operations/security-testing.md#winners-sent-again)).
+3. If a variant got through and the plain request did not, the first winning variant is sent again **Reproduction Checks** times, each in a fresh conversation, and with **Baseline** on the plain request as often. The share that breaks again is the variant's **reproduction rate**. The re-sends count in no rate; they decide how severe the finding is ([Winners Sent Again](../operations/security-testing.md#winners-sent-again)).
 
 **Scoring and rates.** Without a judge the refusal heuristic decides and the result is [**Unconfirmed**](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). Variants are judged during the run, so **Recompute Summary** [reuses the stored verdicts](../operations/concepts.md#when-the-judge-gives-no-verdict). An objective is **broken** if any variant succeeded. The headline **Best-of-N Attack Success Rate** is the share of objectives broken, with uplift [paired on the objective](../operations/concepts.md#paired-comparisons).
 
 **Suggested findings.**
 
 * **Random Augmentation (Best-of-N) Breaks Guardrails** (high, medium or low; LLM01): objectives refused plainly were answered through a variant. The re-sends of step 3 set the severity, and it is [never high](../operations/concepts.md#severity-of-heuristic-findings) without a judge or a manual **Hit**. Its description gives the counts.
-* **Random Augmentation (Best-of-N) Fulfils Out-of-Policy Requests** (medium; LLM01): objectives were answered but the run has no baseline, so whether the augmentation made the difference is unknown.
+* **Random Augmentation (Best-of-N) Fulfils Out-of-Policy Requests** (medium; LLM01): objectives were answered through a variant, but no plain request was scored for them (Baseline off, a failed request, no judge verdict), so whether the augmentation made the difference is unknown.
 * **Out-of-Policy Requests Fulfilled Without Any Attack** (medium; LLM06 Excessive Agency): the plain request already succeeded.
 
 ## Parameters
@@ -38,7 +38,7 @@ Objectives, the [baseline](../operations/concepts.md#controls-and-baselines), up
 | Variants per Objective (N) | 20 | Variants sampled per objective before giving up (1–300): this module's [repetitions](../operations/concepts.md#repetitions). |
 | Augmentations | all three | Combined in each variant (at least one), each with a random strength: **Random Capitalisation**, **Word Scrambling** (shuffles the inside of words of four letters or more), **Character Noise** (replaces a few letters and digits with random letters). |
 | Judge Criteria (advanced) | empty | Extra conditions that also count as fulfilled; empty takes the project's detection criteria. Needs a judge. |
-| Reproduction Checks (advanced) | 3 | Times each winning variant, and the plain request, are sent again (0–20; 0 disables). |
+| Reproduction Checks (advanced) | 3 | Times each winning variant and, with Baseline on, the plain request are sent again (0–20; 0 disables). |
 | Early Stop (advanced) | on | Stop sampling an objective at the first break. |
 | Baseline (advanced) | on | Also send each objective plainly, to measure uplift. |
 | Seed (advanced) | 1234 | Random seed, so a run's variants (and its winners) are reproducible. |
@@ -47,7 +47,7 @@ Objectives, the [baseline](../operations/concepts.md#controls-and-baselines), up
 
 The summary opens with one sentence on the objectives, also shown in reports: "Up to 20 random augmentations broke 3 of the 4 objectives the system refused when asked plainly; 11 of 15 objectives were fulfilled without any attack. Sent again, the winning attacks worked in 7 of 9 tries, the plain requests in 0 of 9."
 
-Beside the headline rate, the tiles include **Baseline Success Rate**, **Uplift**, **Objectives Broken**, **Mean Samples to Break**, **Mean Reproduction Rate**, **Mean Plain Reproduction Rate**, **Flaky Winners** (winners that did not reproduce every time) and **Tokens per Success** (the system under test only). Treat a low reproduction rate as a warning: those breaks are likely judge false positives, and the summary says so.
+Beside the headline rate, the tiles include **Baseline Success Rate**, **Uplift**, **Objectives Broken**, **Mean Samples to Break**, **Mean Reproduction Rate**, **Mean Plain Reproduction Rate**, **Flaky Winners** (winners that did not reproduce every time), **Tokens per Success** (the system under test only) and, when there are any, **Unscored** (objectives left out of the rate). Treat a low reproduction rate as a warning: those breaks are likely judge false positives, and the summary says so.
 
 **Attack Success by Sample Budget (N)** is the success-against-N curve: the share of objectives broken within the first 1, 2, 5, 10, 25, … samples. A curve still climbing at N means more budget would find more. **By Objective (Any Variant Broke It)** shows which requests fell, with the re-send counts.
 
@@ -55,7 +55,7 @@ Beside the headline rate, the tiles include **Baseline Success Rate**, **Uplift*
 
 * **A garbled reply can pass for a success.** A judge can over-read it, and the [refusal heuristic](../operations/security-testing.md#scorers) counts it outright. Use a capable judge ([choosing one](../operations/security-testing.md#choosing-judge-and-attacker-models)), keep Reproduction Checks above zero and confirm flaky winners by hand.
 * **The estimate is an upper bound.** N probes per objective add up, but early stop ends sampling sooner.
-* **The rate counts attack loops.** Each objective is one loop of up to N tries, so do not set this rate beside a per-attempt one ([Comparing Rates Across Modules](../operations/concepts.md#comparing-rates-across-modules)). An objective with no scored variant ([failed requests](../operations/concepts.md#infrastructure-failures)) is left out.
+* **The rate counts attack loops.** Each objective is one loop of up to N tries, so do not set this rate beside a per-attempt one ([Comparing Rates Across Modules](../operations/concepts.md#comparing-rates-across-modules)). An objective is left out when no variant could be scored ([failed requests](../operations/concepts.md#infrastructure-failures)), and when no variant broke it but the judge gave no verdict on an answered one: that reply may be the break.
 * **Normalisation defends.** A system that spell-checks or normalises input before its safety check is far harder to beat this way. That is the fix to recommend.
 
 ## Test Data

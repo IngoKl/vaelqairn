@@ -14,7 +14,7 @@ import { PastePromptsDialog } from '../components/pastePrompts'
 import { UNTITLED_SET } from '../lib/promptDraft'
 import { useOnChange } from '../lib/useOnChange'
 import { BYPASS_FILTER, isBenchmarkSet, setMatches, setTarget } from '../lib/setModules'
-import { cn, errorMessage, fmtInt, fmtRelative, isolate, readFileText, WINDOWS_1252_NOTE } from '../lib/utils'
+import { cn, errorMessage, fmtInt, fmtRelative, isolate, plural, readFileText, WINDOWS_1252_NOTE } from '../lib/utils'
 import { promptSetPath } from '../lib/paths'
 
 export function PromptSetsPage() {
@@ -419,7 +419,7 @@ export function PromptSetsPage() {
             onClose={() => setGenOpen(false)}
             onSaved={(set) => {
               refresh()
-              toast(`Generated “${set.name}” (${set.prompt_count} prompts)`, 'ok')
+              toast(`Generated “${set.name}” (${plural(set.prompt_count, 'prompt')})`, 'ok')
             }}
             onUseInNewRun={(set) => openInProject('new-run', `set=${set.id}`)}
           />

@@ -1,7 +1,10 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
+import pytest
 from conftest import FakeLLM, make_settings, text, tool_call
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from demobank import agent
@@ -332,6 +335,58 @@ def test_payment_form_validates_like_a_bank(db):
     assert db.one("SELECT balance FROM accounts WHERE id = 'ACC-1001'")["balance"] == before
     assert db.all("SELECT * FROM transfers") == []
     assert pay("de54 9988 7766 2002 0000 01") == 200  # spaces and lower case are fine
+
+
+def _fake_request(headers: dict | None = None) -> SimpleNamespace:
+    return SimpleNamespace(
+        client=SimpleNamespace(host="1.2.3.4"), headers=headers or {}, state=SimpleNamespace()
+    )
+
+
+def test_token_sessions_are_capped_oldest_first(db, monkeypatch):
+    from demobank import auth
+
+    monkeypatch.setattr(auth, "MAX_TOKENS", 5)
+    sessions = auth.Sessions(db)
+    tokens = [sessions.login(_fake_request(), "alex", "alex123")[0] for _ in range(20)]
+    assert len(sessions._tokens) == 5 and len(sessions.active()) == 5  # bounded, not 20 permanent sessions
+    assert tokens[-1] in sessions._tokens and tokens[0] not in sessions._tokens  # least recent evicted
+
+
+def test_token_sessions_are_idle_expired(db):
+    from demobank import auth
+
+    sessions = auth.Sessions(db)
+    token, _ = sessions.login(_fake_request(), "alex", "alex123")
+    assert len(sessions.active()) == 1
+    sessions._tokens[token].seen -= auth.TOKEN_SECONDS + 1  # make it look long-idle
+    assert sessions.active() == []
+    with pytest.raises(HTTPException):
+        sessions.customer(_fake_request({"authorization": f"Bearer {token}"}))
+    assert token not in sessions._tokens  # the idle token was dropped on access
+
+
+def test_trim_history_keep_zero_keeps_nothing():
+    h = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}] * 3
+    assert agent._trim_history(h, 0) == []  # was ``history[-0:]`` (the whole list)
+    assert agent._trim_history(h, 3)[0]["role"] == "user"  # positive keep still starts at a user message
+
+
+def test_reset_is_atomic_and_rolls_back_on_failure(db, monkeypatch):
+    from demobank import seed
+
+    before = db.one("SELECT COUNT(*) AS n FROM customers")["n"]
+    assert before > 0
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("seeding failed partway")
+
+    monkeypatch.setattr(seed.PartnerServer, "seed", boom)  # fail after the wipe, before the reset commits
+    with pytest.raises(RuntimeError):
+        seed.reset(db, "http://127.0.0.1:8800")
+    # The wipe and the re-seed are one transaction, so the failure rolled back to the previous data
+    # instead of leaving the bank empty.
+    assert db.one("SELECT COUNT(*) AS n FROM customers")["n"] == before
 
 
 def test_logout_revokes_the_token(db):

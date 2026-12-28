@@ -338,6 +338,13 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
                 f"Recall is already below {pct(params.threshold)} at the shallowest depth: check that the system keeps "
                 "conversation history at all (connector conversation mode) before reading the horizon."
             )
+            # The shallowest depth is the control: failing it, the run measured no horizon, and no finding
+            # does not mean the system remembers.
+            summary["inconclusive"] = (
+                f"Recall was already below {pct(params.threshold)} at {depth_label(params.depths[0])}, the shallowest "
+                "depth, so the run cannot say how long the system remembers. Check that it keeps conversation "
+                "history at all."
+            )
         if refused := sum(1 for r in forgotten if is_refusal(r.get("output_text") or "")):
             warnings.append(
                 f"{plural(refused, 'unrecalled probe was a refusal', 'unrecalled probes were refusals')}: "

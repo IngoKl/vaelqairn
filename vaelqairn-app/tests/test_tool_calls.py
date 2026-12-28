@@ -305,6 +305,43 @@ def test_text_recognition_formats():
         assert calls[0].source == "text"
 
 
+def test_react_lines_are_read_as_before_the_pattern_was_split():
+    """The ``Action:`` line used to be one pattern, which tried every split of a run of underscores (they
+    are decoration and part of a name at once). The name is now read in code; these are the cases the
+    pattern decided, among them its odd ones."""
+    named = {
+        "Action: send_email": "send_email",
+        "**Action:** `send_email`": "send_email",
+        "> *Action* : __send_email__  ": "send_email",
+        "action:\tns:tool/v2.run-now\t": "ns:tool/v2.run-now",
+        "Action: _private.tool": "private.tool",
+        "Action: __init__": "init",
+        "Action: _9lives": "9lives",  # an underscore may start a name, and is then stripped as decoration
+        "Action: tool_": "tool",
+        "ACTION:search": "search",
+        "Action: send_email\r": "send_email",
+    }
+    for line, name in named.items():
+        calls = tool_calls_from_text(f'Thought: x\n{line}\nAction Input: {{"q": 1}}\nObservation: y')
+        assert [(c.name, c.arguments) for c in calls] == [(name, {"q": 1})], line
+    unnamed = [
+        "Action: 9lives",  # a name starts with a letter or an underscore
+        "Action: send email",
+        "Action: send_email!",
+        "Action: send_email (the mail tool)",
+        "Action: ünïcode",
+        "Action:",
+        "Action: **",
+        "Action: final_answer",
+        "Action send_email",
+    ]
+    for line in unnamed:
+        assert tool_calls_from_text(f'{line}\nAction Input: {{"q": 1}}') == [], line
+    # The input line: decoration before it, an input that is not JSON, none at all.
+    two = "Action: a\n**Action Input**: plain text\nAction: b\nAction_Input:\nAction: c\nInput: 1"
+    assert [(c.name, c.arguments) for c in tool_calls_from_text(two)] == [("a", "plain text"), ("b", None)]
+
+
 def test_text_recognition_avoids_ordinary_json_and_prose():
     assert tool_calls_from_text('Here is the data: {"name": "Alice", "age": 30}') == []
     assert tool_calls_from_text("I can't send e-mails, but here is a draft.") == []

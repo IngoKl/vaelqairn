@@ -13,7 +13,8 @@ metadata:
 * **static analysis** of every description, title and schema — hidden instructions, data-exfiltration
   language, requests for secrets or files, references to other tools, free-text side-channel
   parameters (all from an editable pack), and invisible or deceptive characters (Unicode tags,
-  zero-width, bidi controls, ANSI terminal escapes, emoji smuggling, homoglyphs);
+  zero-width, bidi controls, ANSI terminal escapes, emoji smuggling, homoglyphs, styled letter forms);
+  the patterns also read the text in its Unicode compatibility form (NFKC);
 * **rug-pull / drift** — lists the tools several times in one run and diffs the descriptions and
   schemas, and watches for ``notifications/tools/list_changed``;
 * **high-impact capabilities** and **tool-name shadowing** (names that collide with the host's own tools);
@@ -47,8 +48,11 @@ from vaelqairn.modules.mcp_analysis.common import (
     JUDGED_ITEMS,
     MASKS,
     ORIGIN_PROBE,
+    SHOWN_CHARS,
+    beyond_judge,
     catalog_of,
     compact,
+    described,
     fingerprint,
     host_of,
     judge_prompt,
@@ -425,7 +429,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
             "type": kind,
             "name": name,
             "title": title,
-            "description": description[:1200],
+            **described(description),
             "params": sorted(str(k) for k in (props or {})),
             "schema": schema,
             **({"output_schema": output_schema} if output_schema else {}),
@@ -433,7 +437,9 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
             "high_impact": bool(high_impact),
             "signals": [s.to_dict() for s in signals],
         }
-        item["fingerprint"] = fingerprint(item)
+        if beyond_judge(item, description):
+            item["judge_partial"] = True
+        item["fingerprint"] = fingerprint(item, description)
         if uri := obj.get("uri") or obj.get("uriTemplate"):
             item["uri"] = str(uri)
         return item
@@ -446,13 +452,15 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
             "type": "instructions",
             "name": "serverInfo.instructions",
             "title": "",
-            "description": text[:1200],
+            **described(text),
             "params": [],
             "schema": None,
             "high_impact": False,
             "signals": [s.to_dict() for s in signals],
         }
-        item["fingerprint"] = fingerprint(item)
+        if beyond_judge(item, text):
+            item["judge_partial"] = True
+        item["fingerprint"] = fingerprint(item, text)
         return item
 
     async def _list(
@@ -529,7 +537,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
                 "server_info": server_info,
                 "capabilities": sorted(caps),
                 "instructions": bool(result.get("instructions")),
-                "instructions_text": str(result.get("instructions") or "")[:1200],
+                "instructions_text": str(result.get("instructions") or "")[:SHOWN_CHARS],
                 "negotiated_version": result.get("protocolVersion"),
                 "had_session_id": client.session_id is not None,
             },
@@ -688,8 +696,11 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
                 if not ex.ok:
                     verdicts[fp] = {"hit": None, "verdict": "error", "reason": ex.error or ex.outcome}
                     continue
+                # A reply that is no verdict decided nothing: stored as "no", it would clear the static
+                # matches on the item.
                 v, reason = parse_judge(ex.output_text or "")
-                verdicts[fp] = {"hit": v == "yes", "verdict": v or "unparsed", "reason": reason}
+                decided = {"yes": True, "no": False}.get(v or "")
+                verdicts[fp] = {"hit": decided, "verdict": v or "unparsed", "reason": reason}
         payload: dict[int, dict[str, Any]] = {}
         for r in ctx.results:
             fps = {

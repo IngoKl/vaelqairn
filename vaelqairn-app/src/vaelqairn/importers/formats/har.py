@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import re
 from collections.abc import Iterator
 from typing import Any, override
 from urllib.parse import urldefrag, urlencode, urljoin
@@ -20,6 +21,9 @@ from vaelqairn.traffic import Answer, SeenRequest, SeenSocket
 _STATIC = frozenset({"image", "font", "stylesheet", "script", "media", "manifest", "texttrack", "preflight"})
 _TEXT_FRAME = 1
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
+#: The boundary of a multipart form, in its ``Content-Type``.
+_BOUNDARY = re.compile(r'boundary="?([^";,\s]+)', re.IGNORECASE)
+_ESCAPED = re.compile(r'[\r\n"\\]')
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -37,13 +41,40 @@ def _pairs(value: Any) -> Iterator[tuple[str, str]]:
             yield item["name"], str(item.get("value") or "")
 
 
-def _body(request: dict[str, Any]) -> str | None:
+def _body(request: dict[str, Any], content_type: str) -> str | None:
     post = _dict(request.get("postData"))
     if text := _text(post.get("text")):
         return text
-    # A form may be there as its fields only. A multipart body cannot be put together again from them.
+    # A form may be there as its fields only.
+    if "multipart" in f"{content_type} {_text(post.get('mimeType'))}".lower():
+        return _form_parts(post.get("params"), content_type)
     fields = list(_pairs(post.get("params")))
-    return urlencode(fields) if fields and "multipart" not in _text(post.get("mimeType")).lower() else None
+    return urlencode(fields) if fields else None
+
+
+def _form_parts(params: Any, content_type: str) -> str | None:
+    """A multipart form that the file holds as its fields only, put together again with the boundary of its
+    ``Content-Type``, so that the fields are read like those of a recorded body. What a file held is not in the
+    recording: its part is empty."""
+    boundary = _BOUNDARY.search(content_type)
+    parts: list[str] = []
+    for item in params if boundary and isinstance(params, list) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+            continue
+        head = f'Content-Disposition: form-data; name="{_quoted(item["name"])}"'
+        if file := _text(item.get("fileName")):
+            parts.append(f'{head}; filename="{_quoted(file)}"\r\n\r\n')
+        else:
+            parts.append(f"{head}\r\n\r\n{item.get('value') or ''}")
+    if not boundary or not parts:
+        return None
+    mark = f"--{boundary[1]}"
+    return "".join(f"{mark}\r\n{part}\r\n" for part in parts) + f"{mark}--\r\n"
+
+
+def _quoted(text: str) -> str:
+    """``text`` inside the quotes of a header parameter."""
+    return _ESCAPED.sub(lambda m: " " if m[0] in "\r\n" else "\\" + m[0], text)
 
 
 def _answer(response: dict[str, Any]) -> Answer | None:
@@ -81,13 +112,14 @@ def _entry(index: int, raw: dict[str, Any]) -> Entry | None:
         return Entry(socket=sock)
     response = _dict(raw.get("response"))
     status = response.get("status")
+    content_type = next((v for n, v in reversed(headers) if n.lower() == "content-type"), "")
     seen = SeenRequest(
         index,
         (_text(request.get("method")) or "GET").upper(),
         url,
         kind,
         headers,
-        _body(request),
+        _body(request, content_type),
         status=status if isinstance(status, int) and status > 0 else None,
         content_type=_text(_dict(response.get("content")).get("mimeType")),
         done=True,

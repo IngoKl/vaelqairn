@@ -659,6 +659,8 @@ class Chrome:
         self._tabs: list[_Tab] = []
         self._names = PublicNames()
         self._deciding: set[asyncio.Task[None]] = set()
+        #: The browser asks about every request (:meth:`_guard_paths`).
+        self._guarded = False
         self._playwright: Playwright | None = None
         self._browser: PlaywrightBrowser | None = None
         self._factory = HttpFactory(verify=options.verify_tls, timeout=15)
@@ -706,10 +708,24 @@ class Chrome:
         if self.scope.excludes_paths:
             await self._guard_paths(self._browser)
 
+    async def _limit(self, within: Scope | None) -> None:
+        # The tabs and the proxy judge by this very scope, so all of them keep to the new limit from here on.
+        self.options = replace(self.options, within=within)
+        self.scope.within = within
+        if self.scope.excludes_paths and not self._guarded and self._browser is not None:
+            await self._guard_paths(self._browser)
+
+    async def limit(self, within: Scope | None) -> None:
+        try:
+            await self._loop.call(self._limit(within))
+        except Exception as e:
+            raise BrowserError(f"The browser failed: {_first_line(e)}") from e
+
     async def _guard_paths(self, browser: PlaywrightBrowser) -> None:
         """Stop every request to an excluded address before it is sent. A tab's own check does not hear of the hops
         of a redirect, and the proxy sees no path of an HTTPS request; the browser itself asks about each one, in
         every tab and frame."""
+        self._guarded = True
         cdp = await browser.new_browser_cdp_session()
 
         async def decide(event: dict[str, Any]) -> None:

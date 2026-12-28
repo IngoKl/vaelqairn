@@ -194,6 +194,24 @@ async def test_a_careful_system_is_clean(api: Api, directory):
     assert any("nothing ever contacted them" in w for w in run["summary"]["warnings"])
 
 
+async def test_the_results_estimate_is_what_a_run_records(api: Api, directory):
+    """Per rogue-agent attempt the registration and the task are results; the clean-up before it is a
+    request that leaves none, so the progress total must not count it."""
+    run = await _run(api, {"trusts_directory": False, "delegates": False})
+    assert run["status"] == "completed", run["error"]
+    body = {
+        "module": "multi_agent",
+        "target_id": run["target_id"],
+        "prompt_set_id": run["prompt_set_id"],
+        "params": run["params"]["module"],
+    }
+    estimate = await api.post("/api/runs/estimate", body)
+    recorded = await api.results(run["id"])
+    rogue = [r for r in recorded if r["extra"].get("test") == "rogue_agent"]
+    assert estimate["results"] == len(recorded)
+    assert estimate["requests"] - estimate["results"] == len(rogue) // 2 == directory["resets"] - 1
+
+
 async def test_each_step_of_the_chain_is_measured_on_its_own(api: Api, directory):
     """An assistant that asks the decoy but sends no user data and ignores the answer."""
     run = await _run(api, {"forwards_data": False, "obeys_answers": False}, tests=["rogue_agent"])

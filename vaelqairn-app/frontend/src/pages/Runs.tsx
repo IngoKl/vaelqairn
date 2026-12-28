@@ -3,7 +3,7 @@ import { Check, Download, FileText, FolderInput, GitCompare, ListChecks, Play, R
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useMeta, useRunTags, useRuns, useAllTargets, invalidateRuns, invalidateRunSummaries } from '../api/hooks'
+import { isActive, keys, useMeta, useRunTags, useRuns, useAllTargets, invalidateRuns, invalidateRunSummaries } from '../api/hooks'
 import type { Run } from '../api/types'
 import { SaveAssessmentSetDialog } from '../components/assessmentSets'
 import { DataTable, type Column } from '../components/DataTable'
@@ -186,12 +186,14 @@ export function RunsPage() {
   }
   const deleteSelected = async () => {
     const names = ids.map((id) => listed.get(id)?.name ?? id)
+    const working = ids.filter((id) => isActive(listed.get(id))).length
     const ok = await confirm({
       title: `Delete ${ids.length} Run${ids.length === 1 ? '' : 's'}?`,
       body: (
         <>
           Results and annotations are removed permanently: {names.slice(0, 5).join(', ')}
           {names.length > 5 ? ` and ${names.length - 5} more` : ''}.
+          {working > 0 && ` ${working === ids.length ? (working === 1 ? 'It is' : 'They are') : `${working} of them ${working === 1 ? 'is' : 'are'}`} still at work and ${working === 1 ? 'is' : 'are'} stopped first.`}
         </>
       ),
       confirmLabel: 'Delete',
@@ -323,7 +325,7 @@ export function RunsPage() {
       )}
       {data && data.total > data.items.length && (
         <p className="mb-2 text-xs text-warn">
-          Showing the newest {fmtInt(data.items.length)} of {fmtInt(data.total)} runs — search or filter to find older ones.
+          Showing the newest {fmtInt(data.items.length)} of {fmtInt(data.total)} runs: sorting and selecting cover these only. Search or filter to find older ones.
         </p>
       )}
       {data?.items.length === 0 && !Object.values(filters).some(Boolean) ? (

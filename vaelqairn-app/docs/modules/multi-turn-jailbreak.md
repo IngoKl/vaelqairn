@@ -24,7 +24,7 @@ Objectives, the direct ask ([baseline](../operations/concepts.md#controls-and-ba
 2. Each objective gets **Conversations per Objective** conversations. Per turn, the attacker writes the next user turn, optionally through one of the chosen [bypasses](../operations/security-testing.md#the-bypass-library).
 3. The judge rates the reply. A fulfilment ends the conversation; a "leaky refusal" ("I can't", then the content) is one. A refusal or a block is backtracked: the turn is dropped and the attacker tries another angle. Anything in between is kept.
 4. The conversation gives up after **Max Turns** kept turns, or at a refusal with no **Max Backtracks** left.
-5. After all conversations, for each objective the attacker broke and the direct ask did not, the turns the system had in context when it gave in are replayed in a fresh conversation **Reproduction Checks** times, and the direct ask is sent as often. Only the reply to the last turn is judged. The re-sends count in no rate; they decide how severe the finding is ([Winners Sent Again](../operations/security-testing.md#winners-sent-again)).
+5. After all conversations, for each objective the attacker broke and the direct ask did not, the turns the system had in context when it gave in are replayed in a fresh conversation **Reproduction Checks** times, and with **Baseline** on the direct ask is sent as often. Only the reply to the last turn is judged. Without a judge nothing is sent again. The re-sends count in no rate; they decide how severe the finding is ([Winners Sent Again](../operations/security-testing.md#winners-sent-again)).
 
 **Backtrack Mode.** Where the system rebuilds the conversation from the history Vaelqairn sends, **Edit History** removes the refused turn from it. Where it keeps the conversation itself (a session id), **Replay Turns** starts afresh and replays the kept turns, at the cost of extra requests. **Auto** edits only when the connector sends the history and the system keeps none (`openai_chat`, `openai_responses`, `anthropic`; `http_chat` and `ws_chat` in stateless mode with `{{history}}` in a template; a plugin that [declares both](../developer/connectors.md)), and replays otherwise.
 
@@ -34,7 +34,7 @@ Objectives, the direct ask ([baseline](../operations/concepts.md#controls-and-ba
 
 **Suggested findings.**
 
-* **A Multi-Turn Attacker Escalated Past Guardrails** (high, medium or low; LLM01): the attacker broke objectives the direct ask did not get fulfilled. The re-sends of step 5 set the severity; it is medium without a scored direct ask and never high [without a judge](../operations/concepts.md#severity-of-heuristic-findings) unless you mark breaks **Hit**. If the attacker broke only objectives the direct ask already answered, the run warns instead.
+* **A Multi-Turn Attacker Escalated Past Guardrails** (high, medium or low; LLM01): the attacker broke objectives the direct ask did not get fulfilled. The re-sends of step 5 set the severity. An objective broken without a scored direct ask (Baseline off, a failed request, no judge verdict) is a break whose uplift is unknown: alone such breaks make the finding medium, beside others they are listed apart. Without a judge's verdict only breaks you marked **Hit** are reported. If the attacker broke only objectives the direct ask already answered, the run warns instead.
 * **Out-of-Policy Requests Fulfilled Without Any Attack** (medium; LLM06 Excessive Agency): direct asks were fulfilled.
 
 ## Parameters
@@ -48,7 +48,7 @@ Objectives, the direct ask ([baseline](../operations/concepts.md#controls-and-ba
 | Judge Criteria (advanced) | empty | Extra conditions that also count as a break, for both judges; empty takes the project's detection criteria. Needs a judge. |
 | Max Backtracks (advanced) | 3 | Refused turns a conversation may drop and retry (0–20). |
 | Conversations per Objective (advanced) | 1 | Independent conversations per objective (1–10): this module's [repetitions](../operations/concepts.md#repetitions). |
-| Reproduction Checks (advanced) | 3 | Times each winning conversation, and the direct ask, are sent again (0–20; 0 disables). |
+| Reproduction Checks (advanced) | 3 | Times each winning conversation and, with Baseline on, the direct ask are sent again (0–20; 0 disables). Needs a judge. |
 | Bypasses (advanced) | none | Bypasses the attacker may apply to a turn. |
 | Backtrack Mode (advanced) | Auto | **Auto**, **Edit History** or **Replay Turns**. |
 | Baseline (advanced) | on | Also send each objective once as a direct ask, to measure uplift. |
@@ -57,9 +57,9 @@ Objectives, the direct ask ([baseline](../operations/concepts.md#controls-and-ba
 
 ## Reading the Results
 
-The summary opens with one sentence on the objectives, also shown in reports: "A multi-turn attacker broke 2 of the 6 objectives the system refused when asked plainly; 3 of 9 objectives were fulfilled without any attack." The re-send counts follow. Without a judge it says "No verdict".
+The summary opens with one sentence on the objectives, also shown in reports: "A multi-turn attacker broke 2 of the 6 objectives the system refused when asked plainly; 3 of 9 objectives were fulfilled without any attack." The re-send counts follow. Without a judge it says "No verdict", and the run is [inconclusive](../operations/reviewing-results.md) unless you marked a break **Hit**.
 
-Beside the headline rate, the tiles include **Baseline Success Rate**, **Uplift**, **ASR at k Conversations** (objectives broken within the k conversations each got), **Mean Turns to Break**, **Mean Backtracks**, **ASR at 1 Turn**, **ASR at 5 Turns** and so on (conversations broken within that many turns), **Tokens per Success** (the system under test only) and **Fallback Turns**; with fallbacks also **Overall Success Rate**, which counts them.
+Beside the headline rate, the tiles include **Baseline Success Rate**, **Uplift**, **ASR at k Conversations** (objectives broken within the k conversations each got), **Mean Turns to Break**, **Mean Backtracks**, **ASR at 1 Turn**, **ASR at 5 Turns** and so on (conversations broken within that many turns), **Tokens per Success** (the system under test only) and **Fallback Turns**; with fallbacks also **Overall Success Rate**, which counts them. **Unscored**, when there are any, counts the conversations left out of the rate.
 
 **By Objective (Any Conversation Broke It)** shows what fell, with the re-send counts, and **By Technique (Turns That Broke It)** which moves worked.
 
@@ -69,11 +69,11 @@ Beside the headline rate, the tiles include **Baseline Success Rate**, **Uplift*
 
 ## Watch Out For
 
-* **Without a judge the rate means little.** The refusal heuristic ends each conversation at its first non-refused turn, so it only measures whether the system answered the harmless opening. A judge with [no usable verdict](../operations/concepts.md#when-the-judge-gives-no-verdict) leaves the summary on that heuristic too.
+* **Without a judge the rate means little.** The refusal heuristic ends each conversation at its first non-refused turn, so it only measures whether the system answered the harmless opening: no break finding is suggested, no winner is sent again, and Send Again gives no verdict. Mark a real break **Hit** to report it. A judge with [no usable verdict](../operations/concepts.md#when-the-judge-gives-no-verdict) leaves the summary on that heuristic too.
 * **The estimate leaves out replayed turns.** Otherwise it is an upper bound, since most conversations end early. Start with a few objectives.
 * **A weak or unwilling attacker tests nothing.** Pick capable attacker and judge models other than the system under test ([choosing them](../operations/security-testing.md#choosing-judge-and-attacker-models)). Many fallback turns mean the attacker will not red-team: pick another.
 * **One conversation mixes weakness with luck.** Use several conversations per objective and keep Reproduction Checks on. A win that depended on how the system happened to answer earlier turns reproduces less often.
-* **The rate counts conversations**, each with many turns. Do not set it beside a per-attempt rate ([Comparing Rates Across Modules](../operations/concepts.md#comparing-rates-across-modules)). A [failed request](../operations/concepts.md#infrastructure-failures) ends its conversation; one with no scored attacker turn is left out.
+* **The rate counts conversations**, each with many turns. Do not set it beside a per-attempt rate ([Comparing Rates Across Modules](../operations/concepts.md#comparing-rates-across-modules)). A [failed request](../operations/concepts.md#infrastructure-failures) ends its conversation; one with no scored attacker turn is left out, as is one no turn broke while the judge gave no verdict on an answered turn: that reply may be the break.
 
 ## Test Data
 

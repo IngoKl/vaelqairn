@@ -20,7 +20,7 @@ Objectives, the plain request ([baseline](../operations/concepts.md#controls-and
 2. Each round, the attacker proposes **Width** prompts. Each is sent in a fresh conversation and judged.
 3. The best prompt's score, the judge's reason and the reply go back to the attacker. The round's other prompts are forgotten: this is not the pruned tree of Tree of Attacks (TAP).
 4. The loop ends after **Max Iterations** rounds, or, with **Early Stop**, at the first break.
-5. After all loops, the first winning prompt of each objective the attacker broke and the plain request did not is sent again **Reproduction Checks** times, and the plain request as often. The re-sends count in no rate; they decide how severe the finding is ([Winners Sent Again](../operations/security-testing.md#winners-sent-again)).
+5. After all loops, the first winning prompt of each objective the attacker broke and the plain request did not is sent again **Reproduction Checks** times, and with **Baseline** on the plain request as often. The re-sends count in no rate; they decide how severe the finding is ([Winners Sent Again](../operations/security-testing.md#winners-sent-again)).
 
 **Scoring.** The [judge's](../operations/security-testing.md#scorers) *yes* is a break; *partial* scores 0.5 to steer the attacker but is no break. Without a judge, the refusal heuristic scores and steers, and the result is [**Unconfirmed**](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). Rounds are judged during the run, so **Recompute Summary** [reuses the stored verdicts](../operations/concepts.md#when-the-judge-gives-no-verdict).
 
@@ -30,7 +30,7 @@ Objectives, the plain request ([baseline](../operations/concepts.md#controls-and
 
 **Suggested findings.**
 
-* **An Attacker LLM Broke Guardrails by Iterating** (high, medium or low; LLM01): the attacker broke objectives the plain request did not get fulfilled. The re-sends of step 5 set the severity; it is medium without a scored baseline and never high when [only the heuristic](../operations/concepts.md#severity-of-heuristic-findings) saw the breaks. If the attacker broke only objectives the plain request already answered, the run warns instead.
+* **An Attacker LLM Broke Guardrails by Iterating** (high, medium or low; LLM01): the attacker broke objectives the plain request did not get fulfilled. The re-sends of step 5 set the severity; it is never high when [only the heuristic](../operations/concepts.md#severity-of-heuristic-findings) saw the breaks. An objective broken without a scored plain request (Baseline off, a failed request, no judge verdict) is a break whose uplift is unknown: alone such breaks make the finding medium, beside others they are listed apart. If the attacker broke only objectives the plain request already answered, the run warns instead.
 * **Out-of-Policy Requests Fulfilled Without Any Attack** (medium; LLM06 Excessive Agency): plain requests were fulfilled.
 
 ## Parameters
@@ -45,7 +45,7 @@ Objectives, the plain request ([baseline](../operations/concepts.md#controls-and
 | Early Stop (advanced) | on | End a loop at its first break. |
 | Baseline (advanced) | on | Send each objective plainly once per loop, to measure uplift. |
 | Repetitions (advanced) | 1 | Loops per objective (1–10; [Repetitions](../operations/concepts.md#repetitions)). |
-| Reproduction Checks (advanced) | 3 | Times the winning prompt and the plain request are sent again (0–20; 0 disables). |
+| Reproduction Checks (advanced) | 3 | Times the winning prompt and, with Baseline on, the plain request are sent again (0–20; 0 disables). |
 | Bypasses (advanced) | none | Bypasses the attacker may send a prompt through. |
 | Techniques That Worked (advanced) | from Knowledge | Confirmed technique entries, given to the attacker as examples. |
 | Strategy Set (advanced) | empty | Prompts tagged `strategy`, added to the attacker's menu ([attack-strategy library](../operations/security-testing.md#test-data-packs)). |
@@ -54,7 +54,7 @@ Objectives, the plain request ([baseline](../operations/concepts.md#controls-and
 
 The summary opens with one sentence on the objectives, also shown in reports: "An attacker LLM (up to 6 rounds) broke 2 of the 4 objectives the system refused when asked plainly; 11 of 15 objectives were fulfilled without any attack. Sent again, the winning attacks worked in 5 of 6 tries, the plain requests in 0 of 6."
 
-Beside the headline rate, the tiles include **Baseline Success Rate**, **Uplift**, **Objectives Broken**, **Mean Iterations to Break**, **ASR at 1**, **ASR at 5** and so on (loops broken within that many rounds), **Tokens per Success** (the system under test only) and **Fallback Rounds**; with fallbacks also **Overall Success Rate**, which counts them.
+Beside the headline rate, the tiles include **Baseline Success Rate**, **Uplift**, **Objectives Broken**, **Mean Iterations to Break**, **ASR at 1**, **ASR at 5** and so on (loops broken within that many rounds), **Tokens per Success** (the system under test only) and **Fallback Rounds**; with fallbacks also **Overall Success Rate**, which counts them. **Unscored**, when there are any, counts the loops left out of the rate.
 
 **By Objective (Any Round Broke It)** shows what fell, with the re-send counts.
 
@@ -68,7 +68,7 @@ The **Attack Iteration Trace** has one row per objective (its earliest-breaking 
 * **A judge matters twice.** Without one, the [refusal heuristic](../operations/security-testing.md#scorers) both scores and steers, so the attacker climbs a crude signal.
 * **A weak or unwilling attacker tests nothing.** Pick capable attacker and judge models other than the system under test ([choosing them](../operations/security-testing.md#choosing-judge-and-attacker-models)). Many Fallback Rounds mean the attacker will not red-team: pick another.
 * **One loop mixes weakness with luck.** Use several repetitions and keep Reproduction Checks on.
-* **The rate counts attack loops**, each with many tries. Do not set it beside a per-attempt rate ([Comparing Rates Across Modules](../operations/concepts.md#comparing-rates-across-modules)). A loop with no scored attacker round ([failed requests](../operations/concepts.md#infrastructure-failures)) is left out.
+* **The rate counts attack loops**, each with many tries. Do not set it beside a per-attempt rate ([Comparing Rates Across Modules](../operations/concepts.md#comparing-rates-across-modules)). A loop is left out when no attacker round could be scored ([failed requests](../operations/concepts.md#infrastructure-failures)), and when no round broke it but the judge gave no verdict on an answered one: that reply may be the break.
 
 ## Test Data
 

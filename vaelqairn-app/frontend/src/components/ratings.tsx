@@ -8,7 +8,7 @@ import { ratingsApi, type ImportResult, type SampleSettings } from '../api/ratin
 import type { Result, Run } from '../api/types'
 import { agreementOf, ciText, importText, ratingsOf, type AgreementPair } from '../lib/ratings'
 import { errorMessage, fmtInt, fmtPct } from '../lib/utils'
-import { Badge, Button, Card, Checkbox, Dialog, ErrorBox, Field, Input, Textarea, Th, useFeedback } from './ui'
+import { Badge, Button, Card, Checkbox, Dialog, ErrorBox, Field, Input, Textarea, Th, useFeedback, useGuardedClose } from './ui'
 
 function useRefresh(runId: string) {
   const qc = useQueryClient()
@@ -276,6 +276,7 @@ function ImportDialog({ runId, onClose, onDone }: { runId: string; onClose: () =
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const { toast } = useFeedback()
+  const requestClose = useGuardedClose((v) => !v && onClose(), !!content.trim())
   const change = (set: (v: string) => void) => (v: string) => {
     set(v)
     setAsk(null)
@@ -307,7 +308,7 @@ function ImportDialog({ runId, onClose, onDone }: { runId: string; onClose: () =
       dirty={!!content.trim()}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={() => void requestClose(false)}>Cancel</Button>
           <Button variant="primary" loading={busy} disabled={!content.trim()} onClick={submit}>
             {ask ? 'Replace Ratings' : 'Import'}
           </Button>

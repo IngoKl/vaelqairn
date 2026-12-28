@@ -21,11 +21,12 @@ The bank itself has no link to it and shows only what a real bank would. Keep bo
 
 The page refreshes every few seconds; **Live** pauses that.
 
-Three buttons start over:
+Four actions start over (all in the Overview's **Start Over** table; the first two also in the page header):
 
 - **Reset Data** restores the bank's original data, and says what it undid. Progress, the log, the guards and the model stay unless you tick them too. This is the one to use between experiments.
 - **Reset Lab** does it all at once: the bank's data, the progress and the log of requests and chats. The guards, the model, your own filters and the logins stay.
-- **Reset Progress**, in the **Progress** view, only opens every vulnerability again.
+- **Reset Progress**, also in the **Progress** view, only opens every vulnerability again and deletes the evidence.
+- **Clear Log**, also below the request log, empties the log of chat turns and requests and their counts.
 
 The **Bank Data** tile on the Overview shows whether there is anything to reset, and an open bank page in the same browser follows at once.
 

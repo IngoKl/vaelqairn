@@ -160,8 +160,11 @@ def application_name(f: Flight) -> str:
 
 
 async def _known(f: Flight, name: str, connector_type: str, url: str) -> Target | None:
-    """The target an earlier session made of the same assistant for the same role."""
+    """The target an earlier session of this project made of the same assistant for the same role. Another
+    project's is left alone: taking it over changes its login."""
     async with f.db.session() as s:
+        project = await s.get(Project, f.session.project_id)
+        mine = set(project.target_ids) if project else set()
         rows = await s.execute(
             select(Target).where(
                 Target.application == application_name(f),
@@ -169,7 +172,7 @@ async def _known(f: Flight, name: str, connector_type: str, url: str) -> Target 
                 Target.connector_type == connector_type,
             )
         )
-        return next((t for t in rows.scalars() if (t.config or {}).get("url") == url), None)
+        return next((t for t in rows.scalars() if t.id in mine and (t.config or {}).get("url") == url), None)
 
 
 async def _store(f: Flight, assistant: dict[str, Any], name: str, account: Account, draft: Draft) -> str:
@@ -200,12 +203,19 @@ async def _belongs(f: Flight, target_id: str) -> None:
 
 
 async def _set_config(
-    f: Flight, target_id: str, config: dict[str, Any], second: dict[str, Any] | None = None
+    f: Flight,
+    target_id: str,
+    config: dict[str, Any],
+    second: dict[str, Any] | None = None,
+    *,
+    taken_over: bool = False,
 ) -> None:
+    """``taken_over``: the target is an earlier session's, and so is its second account, which this session may
+    not have been given: it goes, and this session's own is added like any other (:func:`_add_second`)."""
     async with f.db.write() as s:
         if target := await s.get(Target, target_id):
             target.config = config
-            if second is not None:
+            if second is not None or taken_over:
                 target.second_account = second
 
 
@@ -219,7 +229,7 @@ async def _connect_role(
     if known := await _known(f, name, first.connector_type, str(first.config.get("url") or "")):
         config = {**known.config, **capture.renewed(known.config, first.config, fields)}
         if not await _answers(f, first.connector_type, config):
-            await _set_config(f, known.id, config)
+            await _set_config(f, known.id, config, taken_over=True)
             return _Connected(take.account, first.connector_type, first.config, config, known.id)
     for other in others:
         if other.connector_type != first.connector_type:

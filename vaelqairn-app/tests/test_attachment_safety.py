@@ -55,9 +55,59 @@ def test_metadata_goes_and_the_picture_stays(data: bytes):
     assert dict(after.getexif()) == ({274: 6} if kind == "image/jpeg" else {})
 
 
+def _riff(*chunks: bytes) -> bytes:
+    body = b"WEBP" + b"".join(chunks)
+    return b"RIFF" + len(body).to_bytes(4, "little") + body
+
+
 def test_files_that_cannot_be_read_are_kept_as_they_are():
-    for data in (b"\x89PNG\r\n\x1a\n<svg onload=x>", b"\xff\xd8\xff", b"RIFF\x00\x00\x00\x00WEBPVP8 "):
+    for data in (
+        b"\x89PNG\r\n\x1a\n<svg onload=x>",
+        b"\xff\xd8\xff",
+        b"RIFF\x00\x00\x00\x00WEBPVP8 ",
+        _riff(b"VP8X" + bytes(4)),  # an extended header without its flags: the file ends where they would be
+        _riff(b"VP8X" + bytes(4), b"VP8 " + (4).to_bytes(4, "little") + b"abcd"),
+        b"GIF89a",
+        b"GIF89a" + bytes(7) + b"\x21\xfe\x05SECRET",  # a comment that says it is longer than the file
+        b"GIF89a" + bytes(7) + b"\x00;",  # no block starts like this
+    ):
+        assert sniff(data) != "application/octet-stream"
         assert strip_metadata(data, sniff(data)) == data
+
+
+def test_a_gif_loses_its_comment_and_keeps_its_frames():
+    pictures = [Image.new("RGB", (40, 20), colour) for colour in ("red", "blue", "green")]
+    out = io.BytesIO()
+    pictures[0].save(
+        out,
+        "GIF",
+        save_all=True,
+        append_images=pictures[1:],
+        duration=[100, 200, 300],
+        loop=3,
+        comment=b"SECRETNOTE",
+    )
+    data = out.getvalue()
+    # What an editor adds after the colour table: its XMP packet (read as blocks thanks to its 258 closing bytes).
+    table = 13 + (3 << ((data[10] & 7) + 1) if data[10] & 0x80 else 0)
+    xmp = b"\x21\xff\x0bXMP DataXMP<x:xmpmeta>SECRETXMP</x:xmpmeta>\x01" + bytes(range(255, -1, -1)) + b"\x00"
+    data = data[:table] + xmp + data[table:] + b"SECRETTRAIL"
+    assert Image.open(io.BytesIO(data)).info["comment"] == b"SECRETNOTE"
+
+    clean = strip_metadata(data, sniff(data))
+    assert b"SECRET" not in clean and b"NETSCAPE2.0" in clean and clean.endswith(b";")
+    assert strip_metadata(clean, "image/gif") == clean
+    before, after = Image.open(io.BytesIO(data)), Image.open(io.BytesIO(clean))
+    assert "comment" not in after.info and after.info["loop"] == 3
+    assert getattr(after, "n_frames", 1) == 3
+    for frame in range(3):
+        before.seek(frame)
+        after.seek(frame)
+        assert before.convert("RGB").tobytes() == after.convert("RGB").tobytes()
+        assert after.info["duration"] == before.info["duration"] == 100 * (frame + 1)
+    # Cut off anywhere before its end, it cannot be read to the end: kept as it is.
+    end = data.rindex(b";SECRETTRAIL")
+    assert all(strip_metadata(data[:n], "image/gif") == data[:n] for n in range(end + 1))
 
 
 @pytest.mark.parametrize("fmt", ["PNG", "JPEG", "GIF", "WEBP"])

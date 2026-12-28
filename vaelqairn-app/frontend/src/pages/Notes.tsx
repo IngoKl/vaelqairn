@@ -8,10 +8,10 @@ import type { Note } from '../api/types'
 import { useStaleSave } from '../components/overwrite'
 import { Crumbs, Page } from '../components/Layout'
 import { Markdown } from '../components/markdown'
-import { NoteDialog, NoteForm, NoteLinkChips, type NoteDraft } from '../components/notes'
+import { NoteDialog, NoteForm, NoteLinkChips, NotePreview, type NoteDraft } from '../components/notes'
 import { useCurrentProject } from '../components/projectScope'
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorBox, focusRing, Input, Loading, Select, useFeedback, useLeaveGuard } from '../components/ui'
-import { filterNotes, NOTE_FILTERS, NOTE_SORTS, notePreview, sortNotes, type NoteFilter, type NoteSort } from '../lib/notes'
+import { filterNotes, NOTE_FILTERS, NOTE_SORTS, sortNotes, type NoteFilter, type NoteSort } from '../lib/notes'
 import { projectPath } from '../lib/paths'
 import { cn, errorMessage, fmtDate, fmtRelative } from '../lib/utils'
 
@@ -142,7 +142,7 @@ export function NotesPage() {
                         </Badge>
                       )}
                     </span>
-                    {notePreview(n.body, 160, n.title) && <span className="line-clamp-2 text-xs text-muted">{notePreview(n.body, 160, n.title)}</span>}
+                    <NotePreview note={n} max={160} />
                     <span className={cn('flex flex-wrap items-center gap-1.5 text-[11px]', n.id === selected?.id ? 'text-muted' : 'text-faint')}>
                       <NoteLinkChips note={n} />
                       {targetNames.length > 1 && n.target_name && !n.run_name?.includes(n.target_name) && <span>{n.target_name}</span>}
@@ -159,8 +159,16 @@ export function NotesPage() {
                     className="text-accent hover:underline"
                     onClick={() => {
                       setQuery('')
-                      setParam('filter', null)
-                      setParam('target', null)
+                      // One update: a second one would start from the parameters of this render and restore the first.
+                      setSp(
+                        (prev) => {
+                          const next = new URLSearchParams(prev)
+                          next.delete('filter')
+                          next.delete('target')
+                          return next
+                        },
+                        { replace: true },
+                      )
                     }}
                   >
                     Clear Search

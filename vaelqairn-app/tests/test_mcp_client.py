@@ -72,6 +72,19 @@ async def test_a_rejected_credential_is_reported_without_a_second_handshake():
     assert not res.ok and res.http_status == 401 and calls == ["server/discover"]
 
 
+async def test_an_address_that_accepts_everything_is_not_an_mcp_server():
+    """202 Accepted answers a notification. A webhook or queue that answers every request with it has not
+    answered the handshake, so the connection test must not report an (empty) MCP server."""
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(202))) as http:
+        info = await inspect_server(http, "http://mock/hook")
+        assert info["ok"] is False and info["http_status"] == 202
+        assert "202 Accepted without a JSON-RPC response" in info["error"]
+        client = MCPClient(http, "http://mock/hook")
+        listed = await client.rpc("tools/list")
+        assert not listed.ok and listed.outcome == "app_error"
+        assert (await client.rpc("notifications/initialized", notification=True)).ok
+
+
 async def test_a_session_id_from_the_rejected_probe_is_not_sent_with_initialize():
     """The official 1.x SDK opens a session for any first request and names it in the error it answers
     the probe with; that session is then closed, so sending it gets "Session not found"."""

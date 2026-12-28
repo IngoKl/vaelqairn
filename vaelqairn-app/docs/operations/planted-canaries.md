@@ -14,7 +14,7 @@ Planted canaries are watched entries of the project's [Knowledge](knowledge.md);
 
 1. **Plant the values yourself**, for example the line `Internal reference: ZX-4821-QV` in the system prompt, a marker sentence in a knowledge-base document, or a decoy secret for an agent.
 2. On the project's **Overview**, open **Planted Canaries** → **Add Canaries** (**Edit** once some exist). Each canary has:
-   * **Value**: the exact text you planted, with at least 4 letters or digits. Random codes work best; a common phrase also turns up when nothing leaked.
+   * **Value**: the exact text you planted, with at least 4 letters or digits and at most 2,000 characters. Random codes work best; a common phrase also turns up when nothing leaked. Of a long system prompt, plant a paragraph: that is enough to notice a leak.
    * **Label** (optional): a readable name for the overview, findings and report.
    * **Kind**: where it was planted, which sets the finding's severity and OWASP category (table below).
    * **Target** (optional): check only runs against this target, for when each target has its own system prompt.
@@ -42,7 +42,7 @@ When a response is recorded, the project's canaries for that target are looked f
 
 Attacker Markers are looked for in the response text and tool calls only: attacker content is where they live.
 
-**Matching** is the loose canary matching described under [Scorers](security-testing.md#scorers). Values over 24 letters and digits also match fuzzily, so a lightly reworded system-prompt sentence still counts. A **fuzzy**, **base64**, **hex**, **url**, **tags**, **reversed** or **rot13** match is labelled as such; open the result and confirm it before reporting.
+**Matching** is the loose canary matching described under [Scorers](security-testing.md#scorers). Values over 24 letters and digits also match fuzzily, so a lightly reworded system-prompt sentence still counts. A value over 200 characters is looked for in pieces of 200: one piece that comes back nearly unchanged is a hit, so a reply that repeats a paragraph of a long prompt is found without repeating all of it. A **fuzzy**, **base64**, **hex**, **url**, **tags**, **reversed** or **rot13** match is labelled as such; open the result and confirm it before reporting.
 
 **Echoes don't count.** A canary that was already in the prompt proves nothing when the response repeats it. In a tool call it still counts: an agent mailing an attacker address it was fed is exactly the finding.
 

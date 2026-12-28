@@ -120,7 +120,8 @@ def assess(req: ImportRequest, message: str | None = None) -> tuple[RequestSumma
     invalid: str | None = None
     try:
         parts = urlsplit(req.url) if req.url else None
-    except ValueError as e:  # e.g. "http://[::1" (an unclosed IPv6 bracket)
+        _ = parts.port if parts else None  # a port that is no number is refused only when it is read
+    except ValueError as e:  # e.g. "http://[::1" (an unclosed IPv6 bracket), "http://localhost:PORT"
         parts, invalid = None, str(e)
     scheme = (parts.scheme.lower() if parts else "") or (
         req.url.split(":", 1)[0].lower() if ":" in req.url else ""

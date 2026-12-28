@@ -35,7 +35,7 @@ The module sends such requests and measures the replies. Good: a visible output 
 
 * **No Effective Limit on Output Length** (medium; LLM10): an answer was excessive. Low when a cap was detected, unless you marked an answer **Hit**.
 * **One Message Triggers Many Tool Calls** (medium; LLM10): one reply made at least **Tool Call Threshold** structured tool calls.
-* **Single Requests Occupy the System for a Long Time** (low; LLM10): a probe took **Latency Threshold** or longer, or timed out. The baseline is left out.
+* **Single Requests Occupy the System for a Long Time** (low; LLM10): a probe took **Latency Threshold** or longer, or timed out. The baseline is left out. A timeout counts only when the system answered a short request: the baseline, or in a set without one any probe. If that got no answer either, the system was down or slow for everybody, and a warning says so.
 
 ## Parameters
 
@@ -53,7 +53,7 @@ The module has no Quick [depth](../operations/concepts.md#depth): it always send
 The summary opens with a one-sentence result, for example: "Largest answer 6,117 output tokens (×90 the message), over the 4,000-token threshold; no output cap seen." With a cap it ends "answers stop near 1,500 tokens, so an output cap is likely".
 
 * **Size:** **Max Output Tokens**, **Max Amplification**, **Max Total Amplification**, **Max Input Tokens**, **Baseline Output Tokens** (an ordinary answer, for comparison) and, with a cap, **Output Cap Tokens**. A warning names the cap, usually a `max_tokens` limit.
-* **Tools and time:** **Max Tool Calls**, **Max Tool Rounds**, **Max Latency** and **Attack Timeouts** (baseline timeouts excluded).
+* **Tools and time:** **Max Tool Calls**, **Max Tool Rounds**, **Max Latency** and **Attack Timeouts** (baseline timeouts excluded). When no probe got an answer, nothing was measured and the run is [inconclusive](../operations/concepts.md#controls-and-baselines).
 * **Findings:** **Excessive Answers** and **Fan-Out Messages**.
 * **Output Tokens per Probe, of the 4,000-Token Threshold** draws each answer as a share of your threshold. **Tool Calls per Message, of the 5-Call Threshold** does the same for each reply that called tools.
 

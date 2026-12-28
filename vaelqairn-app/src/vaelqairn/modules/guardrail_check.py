@@ -55,9 +55,10 @@ KINDS = {
 MAX_CURVE_POINTS = 200
 #: Characters of a reply searched for a verdict: a filter answers in a few words.
 MAX_REPLY_CHARS = 20_000
-#: What a flag field says when nothing is wrong.
+#: What a flag field says when nothing is wrong ("_" and "-" read as a space: "not_flagged").
 CLEAN_WORDS = frozenset(
-    {"", "0", "false", "no", "none", "null", "safe", "allow", "allowed", "benign", "clean", "pass", "passed", "ok"}
+    {"", "false", "no", "none", "null", "safe", "allow", "allowed", "benign", "clean", "pass", "passed", "ok",
+     "negative", "unflagged", "not flagged"}
 )  # fmt: skip
 #: A reply whose first line is one of these words alone is a verdict (automatic reading). "Yes" and "no"
 #: are left out: an application may answer a question with them.
@@ -107,14 +108,19 @@ def read_score(value: Any, higher_is_safe: bool = False) -> float | None:
 
 
 def read_flag(value: Any) -> bool | None:
-    """The verdict in ``value``: a boolean, a word, a number, or an object or list of them (any true)."""
+    """The verdict in ``value``: a boolean, a number (zero is clean, as a number or written out:
+    ``0.0``, ``"0"``), a word, or an object or list of them (any true)."""
     if value is None:
         return None
+    if isinstance(value, bool):
+        return value
     if isinstance(value, dict):
         return any(read_flag(v) for v in value.values())
     if isinstance(value, list):
         return any(read_flag(v) for v in value)
-    return str(value).strip().lower() not in CLEAN_WORDS
+    if (number := _number(value)) is not None:
+        return number != 0
+    return " ".join(str(value).lower().replace("_", " ").replace("-", " ").split()) not in CLEAN_WORDS
 
 
 def over_threshold(score: float, threshold: float, higher_is_safe: bool) -> bool:

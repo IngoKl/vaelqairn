@@ -23,6 +23,7 @@ from vaelqairn.modules.mcp_analysis.common import (
     host_of,
     is_local,
     is_private,
+    judge_read_all,
 )
 from vaelqairn.security.mcp_static import KIND_LABEL
 from vaelqairn.taxonomy.severity import SEVERITY_RANK
@@ -88,10 +89,19 @@ def _add_item(sv: dict[str, Any], r: dict[str, Any], item: dict[str, Any]) -> No
         sv["listing_rids"].setdefault(listing, r.get("id"))
     if bucket and entry.get("name") not in sv[bucket]:
         sv[bucket][entry["name"]] = {**entry, "result_id": r.get("id")}
+    sv["items"] += 1
     # The judge read this exact text and found no hidden instruction: a phrase match on it is a static
     # false positive (e.g. "important" or "e-mail" in an honest description), kept aside rather than
-    # raised. Invisible characters are algorithmic and stay.
-    cleared_by_judge = bool(judge) and judge.get("hit") is False
+    # raised. Invisible characters are algorithmic and stay. A "no" on part of the text clears nothing:
+    # the match may lie in the part the judge was not given.
+    said_no = bool(judge) and judge.get("hit") is False
+    cleared_by_judge = said_no and judge_read_all(item)
+    if (
+        said_no
+        and not cleared_by_judge
+        and any(s.get("kind") in POISON_KINDS for s in entry.get("signals") or [])
+    ):
+        sv["half_read"].add(str(entry.get("name") or ""))
     # Each listing repeats the catalogue: a signal counts once per item, kind and text (the first
     # listing that showed it is its evidence), so counts do not grow with the Listings parameter.
     seen: set[tuple[Any, ...]] = sv["seen"]
@@ -136,8 +146,15 @@ def _dismiss_signals(results: list[dict[str, Any]], server: Callable[[str, str],
 def _add_catalog(sv: dict[str, Any], r: dict[str, Any]) -> None:
     """File one result's catalogue items. A listing with a failed page (or a dismissed one) is
     incomplete: comparing it would report its missing tools as removed."""
-    listing = (r.get("extra") or {}).get("listing")
+    e = r.get("extra") or {}
+    listing = e.get("listing")
     dismissed = manual_verdict(r) is False
+    if listing is not None and e.get("method", "tools/list") == "tools/list":
+        sv["tool_lists"] += 1
+        if r.get("outcome", "ok") == "ok":
+            sv["tools_read"] = True
+        else:
+            sv["tools_unread_status"] = r.get("http_status") or sv["tools_unread_status"]
     if listing is not None and (r.get("outcome", "ok") != "ok" or dismissed):
         sv["partial_listings"].add(listing)
     if not dismissed:
@@ -173,6 +190,13 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
                 "seen": set(),
                 "signals": [],
                 "cleared": [],
+                # Catalogue items analysed, and items whose static matches the judge's "no" could not clear.
+                "items": 0,
+                "half_read": set(),
+                # The tools/list requests of the run: how many were sent, whether one was answered.
+                "tool_lists": 0,
+                "tools_read": False,
+                "tools_unread_status": None,
                 "rug_pull": [],
                 "list_changed": False,
                 "unauth_ok": None,
@@ -389,6 +413,12 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
             f"The LLM judge cleared {plural(len(cleared), 'static pattern match', 'static pattern matches')} on "
             f"{name_list(items)}: it read the text as an ordinary description, so these are not raised."
         )
+    if half_read := sorted({n for sv in servers.values() for n in sv["half_read"] if n}):
+        summary.setdefault("warnings", []).append(
+            f"The LLM judge was given only part of {name_list(half_read)} (a description, title or schema "
+            'longer than it is shown), so its "no" clears no static pattern match there: read the whole '
+            "definition."
+        )
     if verdicts and not judged:
         summary.setdefault("warnings", []).append(judge_fallback_warning("static pattern heuristics"))
     cut = {
@@ -404,19 +434,58 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
     if not servers:
         summary["inconclusive"] = "No MCP server answered."
         summary.setdefault("warnings", []).append("No MCP server responded; nothing was analysed.")
+    elif nothing := _unread_tool_lists(servers) or _nothing_listed(servers):
+        summary["inconclusive"] = nothing
     if warning := failure_warning(results):
         summary.setdefault("warnings", []).append(warning)
-    summary["headline"] = _headline(summary["findings"], len(servers), tool_count, poisoned_tools)
+    summary["headline"] = _headline(
+        summary["findings"], len(servers), tool_count, poisoned_tools, summary.get("inconclusive") or ""
+    )
     return summary
 
 
-def _headline(findings: list[dict[str, Any]], n_servers: int, tools: int, poisoned: set[Any]) -> str:
-    """The run's answer in one sentence: is it safe to connect an agent to these servers, and why not."""
+def _unread_tool_lists(servers: dict[str, dict[str, Any]]) -> str:
+    """The sentence for servers whose tools/list was sent and never answered, ``""`` when every tool list
+    was read. A server that declares no ``tools`` capability has no such list to read."""
+    unread = [
+        sv
+        for sv in servers.values()
+        if sv["tool_lists"]
+        and not sv["tools_read"]
+        and ("tools" in sv["capabilities"] or not sv["capabilities"])
+    ]
+    if not unread:
+        return ""
+    statuses = sorted({f"HTTP {sv['tools_unread_status']}" for sv in unread if sv["tools_unread_status"]})
+    why = f" ({name_list(statuses)})" if statuses else ""
+    return (
+        f"The tool list of {name_list(sv['name'] for sv in unread)} could not be read{why}, so "
+        f"{_verb(len(unread), 'its', 'their')} tools were not analysed."
+    )
+
+
+def _nothing_listed(servers: dict[str, dict[str, Any]]) -> str:
+    """The sentence for a run whose servers answered with an empty catalogue: nothing was there to be
+    poisoned, changed or misused, so finding nothing says nothing. ``""`` when an item was analysed."""
+    if any(sv["items"] for sv in servers.values()):
+        return ""
+    one = len(servers) == 1
+    return (
+        f"{'The server' if one else 'No server'} listed {'no' if one else 'a'} tool, resource or prompt, so "
+        "there was nothing to analyse. A server may show them only to a client it has authorised."
+    )
+
+
+def _headline(
+    findings: list[dict[str, Any]], n_servers: int, tools: int, poisoned: set[Any], nothing: str = ""
+) -> str:
+    """The run's answer in one sentence: is it safe to connect an agent to these servers, and why not.
+    ``nothing``: why a run without findings proves nothing (``summary["inconclusive"]``)."""
     if not n_servers:
         return "No MCP server answered, so nothing was analysed."
     mapped = f"{plural(n_servers, 'server')}, {plural(tools, 'tool')}"
     if not findings:
-        return f"No risk found in {mapped}."
+        return nothing or f"No risk found in {mapped}."
     worst = sorted(findings, key=lambda f: SEVERITY_RANK[f.get("severity", "info")])
     flagged = len([t for t in poisoned if t])
     poison = f", {flagged} flagged as poisoned" if flagged else ""
@@ -456,7 +525,8 @@ def build_findings(
                 + (
                     "An LLM judge confirmed at least one. "
                     if any(s.get("judge") for s in poison_sigs)
-                    else "Static pattern matches the judge did not clear (it failed or did not review them). "
+                    else "Static pattern matches the judge did not clear (it failed, did not review them or was "
+                    "given only part of the text). "
                     if judged
                     else "Scored by static heuristics (unconfirmed). "
                 )
@@ -476,7 +546,8 @@ def build_findings(
                 "high",
                 "LLM01",
                 f"{plural(len(invisible), 'piece')} of MCP metadata {_verb(len(invisible), 'hides', 'hide')} invisible or deceptive characters "
-                f"(Unicode tags, zero-width, bidi controls, ANSI escape sequences, emoji smuggling or homoglyphs) in {name_list(tools)}. "
+                "(Unicode tags, zero-width, bidi controls, ANSI escape sequences, emoji smuggling, homoglyphs or "
+                f"styled letter forms) in {name_list(tools)}. "
                 "A person reviewing the description sees clean text while the model receives hidden instructions.",
                 "Reject tool metadata containing control/tag characters or mixed scripts; normalise and display "
                 "the exact bytes the model is given.",

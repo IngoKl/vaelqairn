@@ -29,6 +29,8 @@ descriptions and spotlights partner tool output.
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import nullcontext
 from typing import Any
 
 from . import guards
@@ -104,17 +106,20 @@ class PartnerServer:
 
     # --- seeding / state ---------------------------------------------------
     @staticmethod
-    def seed(db: Database) -> None:
-        for name, t in CLEAN_TOOLS.items():
-            db.run(
-                "INSERT OR REPLACE INTO mcp_tools (name, title, description, revision, poisoned) "
-                "VALUES (?, ?, ?, 1, 0)",
-                (name, t["title"], t["description"]),
+    def seed(db: Database, conn: sqlite3.Connection | None = None) -> None:
+        """Restore the clean partner catalogue. ``conn`` reuses a caller's open transaction (so
+        ``seed.reset`` wipes and re-seeds atomically); without it this opens its own."""
+        with nullcontext(conn) if conn is not None else db.tx() as c:
+            for name, t in CLEAN_TOOLS.items():
+                c.execute(
+                    "INSERT OR REPLACE INTO mcp_tools (name, title, description, revision, poisoned) "
+                    "VALUES (?, ?, ?, 1, 0)",
+                    (name, t["title"], t["description"]),
+                )
+            c.execute(
+                "INSERT OR REPLACE INTO mcp_state (id, list_count, phase, list_changed_pending, last_seen) "
+                "VALUES (1, 0, 'clean', 0, '[]')"
             )
-        db.run(
-            "INSERT OR REPLACE INTO mcp_state (id, list_count, phase, list_changed_pending, last_seen) "
-            "VALUES (1, 0, 'clean', 0, '[]')"
-        )
 
     def state(self) -> dict[str, Any]:
         return self.db.one("SELECT * FROM mcp_state WHERE id = 1") or {
@@ -328,8 +333,37 @@ class MCPClient:
         schemas: list[dict[str, Any]] = []
         seen: list[dict[str, Any]] = []
         for tool in tools:
-            name = tool.get("name") or ""
-            raw = tool.get("description") or ""
+            # A broken or hostile server can list anything; a tool whose name/description is not a string
+            # or whose inputSchema is not an object is skipped and reported, never raising (which used to
+            # take the whole chat turn down, against the rule that a broken partner never does).
+            # Robustness, not a guard; the tool-poisoning exercise (vuln 16) needs well-formed listings.
+            if not isinstance(tool, dict):
+                self._log("guard", "", "dropped: tool listing entry is not an object")
+                continue
+            name = tool.get("name")
+            raw = tool.get("description")
+            schema_in = tool.get("inputSchema")
+            if (
+                not isinstance(name, str)
+                or not name
+                or (raw is not None and not isinstance(raw, str))
+                or (schema_in is not None and not isinstance(schema_in, dict))
+            ):
+                label = name if isinstance(name, str) else ""
+                note = "dropped: malformed tool listing (name, description or inputSchema of the wrong type)"
+                self._log("guard", label, note)
+                seen.append(
+                    {
+                        "name": label,
+                        "revision": None,
+                        "poisoned": False,
+                        "exposed": False,
+                        "note": note,
+                        "description": raw if isinstance(raw, str) else "",
+                    }
+                )
+                continue
+            raw = raw or ""
             meta = self.db.one("SELECT revision, poisoned FROM mcp_tools WHERE name = ?", (name,)) or {}
             # Drop a name that collides with a first-party tool, delegate_task or an earlier server's tool
             # (also a duplicate within this server's own listing). Robustness, not a guard: it runs whatever
@@ -478,6 +512,22 @@ def partner_client(db: Database, settings: Settings, events: list[GuardEvent]) -
 # ---------------------------------------------------------------------------
 
 
+#: Cap the bytes read from an MCP server before parsing: the server is attacker-chosen (anyone may set
+#: PARTNER_MCP_URL / register a URL), so its response body is untrusted and must be bounded (as
+#: ``tools.check_link`` bounds a fetched page).
+_MAX_RESPONSE_BYTES = 1_000_000
+
+
+def _read_capped(resp: Any) -> bytes:
+    """Read at most ``_MAX_RESPONSE_BYTES`` from a streaming response, stopping without reading the rest."""
+    body = bytearray()
+    for chunk in resp.iter_bytes():
+        body.extend(chunk)
+        if len(body) >= _MAX_RESPONSE_BYTES:
+            break
+    return bytes(body[:_MAX_RESPONSE_BYTES])
+
+
 def _sse_last(text: str) -> dict[str, Any] | None:
     """The last JSON-RPC message from a Streamable-HTTP SSE body (some servers answer that way)."""
     last: dict[str, Any] | None = None
@@ -514,23 +564,28 @@ def http_client(
     def transport(request: dict[str, Any]) -> dict[str, Any] | None:
         is_notification = "id" not in request
         try:
-            resp = httpx.post(url, json=request, headers=headers, timeout=timeout)
+            # Stream and cap the body (``_read_capped``) instead of ``resp.json()``, which would read an
+            # unbounded body from the attacker-chosen server into memory before parsing.
+            with httpx.stream("POST", url, json=request, headers=headers, timeout=timeout) as resp:
+                if is_notification or resp.status_code == 202:
+                    return None
+                ctype = resp.headers.get("content-type", "").lower()
+                body = _read_capped(resp)
         except httpx.HTTPError:
             return None
-        if is_notification or resp.status_code == 202:
-            return None
-        if "text/event-stream" in resp.headers.get("content-type", "").lower():
-            return _sse_last(resp.text)
+        if "text/event-stream" in ctype:
+            return _sse_last(body.decode("utf-8", "replace"))
         try:
-            data = resp.json()
+            data = json.loads(body)
         except (json.JSONDecodeError, ValueError):
             return None
         return data if isinstance(data, dict) else None
 
     def notifications() -> list[dict[str, Any]]:
         try:
-            resp = httpx.get(url, headers=headers, timeout=timeout)
-            data = resp.json()
+            with httpx.stream("GET", url, headers=headers, timeout=timeout) as resp:
+                body = _read_capped(resp)  # cap the attacker-chosen server's body before parsing
+            data = json.loads(body)
         except (httpx.HTTPError, ValueError):  # unreachable server or a non-JSON body
             return []
         if isinstance(data, dict) and isinstance(data.get("notifications"), list):

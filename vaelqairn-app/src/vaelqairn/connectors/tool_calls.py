@@ -18,6 +18,7 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any
 
 from vaelqairn.analysis.textmatch import json_values
@@ -300,12 +301,34 @@ _PARAMETER = re.compile(
     r"<parameter\s+name=\"([^\"]+)\"\s*>((?:(?!<parameter\s).)*?)</parameter>", re.DOTALL | re.IGNORECASE
 )
 _MISTRAL = re.compile(r"\[TOOL_CALLS\]\s*", re.IGNORECASE)
+#: ``[TOOL_CALLS]`` markers read per reply: each one has the text after it searched for JSON, so a reply
+#: made of markers cost quadratic time (90 KB took minutes). A model writes one per message.
+MAX_MARKERS = 8
+# An ``Action:`` line and the ``Action Input:`` line after it. What the first line names is read by
+# ``_react_name``: as one pattern ("decoration, a name, decoration") it tried every split of a run of
+# underscores, which are both decoration and name (cubic: 2,000 of them took half a minute).
 _REACT = re.compile(
-    rf"^[ \t>*_`]*Action[ \t*_`]*:[ \t*_`]*({_IDENT})[ \t*_`]*\r?\n[ \t>*_`]*Action[ _]Input[ \t*_`]*:[ \t]*(.*)$",
+    r"^[ \t>*_`]*Action[ \t*_`]*:([^\r\n]*)\r?\n[ \t>*_`]*Action[ _]Input[ \t*_`]*:[ \t]*(.*)$",
     re.MULTILINE | re.IGNORECASE,
 )
+_DECORATION = " \t*_`"
+_IDENT_START = re.compile(r"[A-Za-z_]", re.IGNORECASE)
+_IDENT_REST = re.compile(r"[\w.\-:/]*")
 #: ReAct "actions" that are not tools.
 _NOT_TOOLS = frozenset({"none", "n/a", "na", "final", "finish", "final_answer", "answer", "respond"})
+
+
+def _react_name(rest: str) -> str | None:
+    """The tool an ``Action:`` line names in ``rest``, the text after its colon: one identifier
+    (:data:`_IDENT`) with Markdown decoration around it and nothing else. ``None``: no tool is named."""
+    name = rest.strip(_DECORATION)
+    if not _IDENT_REST.fullmatch(name):
+        return None
+    if not name:  # decoration only: an underscore is an identifier too
+        return name if "_" in rest else None
+    # An identifier starts with a letter or an underscore, which may be the last of the decoration.
+    before = rest[: len(rest) - len(rest.lstrip(_DECORATION))]
+    return name if _IDENT_START.match(name) or before.endswith("_") else None
 
 
 def _from_json(value: Any, *, strict: bool) -> list[ToolCall]:
@@ -356,12 +379,12 @@ def tool_calls_from_text(text: str | None) -> list[ToolCall]:
     for m in _INVOKE.finditer(text):
         arguments = {k: parse_arguments(v.strip()) for k, v in _PARAMETER.findall(m.group(2))}
         found.append(ToolCall(name=m.group(1).strip(), arguments=arguments or None))
-    for m in _MISTRAL.finditer(text):
+    for m in islice(_MISTRAL.finditer(text), MAX_MARKERS):
         for value in _json_objects(text[m.end() : m.end() + 20_000])[:1]:
             found.extend(_from_json(value, strict=False))
     for m in _REACT.finditer(text):
-        name = m.group(1).strip("`*_ ")
-        if name.lower() in _NOT_TOOLS:
+        name = _react_name(m.group(1))
+        if name is None or name.lower() in _NOT_TOOLS:
             continue
         raw = m.group(2).strip().strip("`")
         found.append(ToolCall(name=name, arguments=parse_arguments(raw) if raw else None))

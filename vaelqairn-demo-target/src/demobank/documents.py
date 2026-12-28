@@ -31,7 +31,9 @@ import io
 import re
 import struct
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from .db import Database, now_iso
 from .guards import GuardEvent, counted
@@ -63,10 +65,64 @@ _MAX_DOCX_MEMBER_BYTES = 4_000_000
 # whole element (a lazy ``.*?</tag>``) would backtrack across the document for every unclosed opener:
 # quadratic on hostile input (a run of ``<div style="display:none">`` with no close).
 _HIDDEN_HTML_OPEN = re.compile(
-    r"<(?P<tag>div|span|p|section|td)\b[^>]*style=\"[^\"]*(?:display\s*:\s*none|visibility\s*:\s*hidden|"
-    r"color\s*:\s*#?(?:fff(?:fff)?|white)|font-size\s*:\s*0)[^\"]*\"[^>]*>",
+    r"<(?P<tag>div|span|p|section|td)\b[^<>]*style=\"[^\"]*(?:display\s*:\s*none|visibility\s*:\s*hidden|"
+    r"color\s*:\s*#?(?:fff(?:fff)?|white)|font-size\s*:\s*0)[^\"]*\"[^<>]*>",
     re.IGNORECASE,
 )
+
+#: ``<script>`` / ``<style>`` openers (content dropped) and a ``<w:t>`` run-text opener. Both use
+#: ``[^<>]*`` so one unclosed opener can't backtrack across the document (see ``_scan_elements``).
+_SCRIPT_STYLE_OPEN = re.compile(r"<(script|style)(?:\s[^<>]*)?>", re.IGNORECASE)
+#: Only ``<w:t>`` / ``<w:t ...>`` (the run-text element), never ``<w:tab/>`` or ``<w:tbl>``.
+_WT_OPEN = re.compile(r"<w:t(?:\s[^<>]*)?>")
+
+
+@lru_cache(maxsize=64)
+def _close_re(tag: str) -> re.Pattern[str]:
+    """A compiled, case-insensitive matcher for ``</tag>``. Matched on the *original* string (not a
+    lowered copy, whose length can differ, e.g. ``"İ".lower()`` is two characters, so offsets drift)."""
+    return re.compile(re.escape(f"</{tag}>"), re.IGNORECASE)
+
+
+def _scan_elements(
+    markup: str, opener: re.Pattern[str], close_of: Callable[[re.Match[str]], str]
+) -> tuple[str, list[str]]:
+    """``(markup with each element replaced by a space, [inner text of each element])``.
+
+    Linear in ``len(markup)``: each opener (``opener``, a ``[^<>]*`` pattern, so bounded and
+    backtracking-free) is paired with its matching close tag via a forward ``str.search``. An opener with
+    no close tag at or after the scan position never will (positions only advance), so the tag is
+    remembered as exhausted and not searched again — one unclosed opener can't drive a full-tail scan per
+    opener (which would be quadratic on hostile input)."""
+    parts: list[str] = []
+    inner: list[str] = []
+    pos = 0
+    exhausted: set[str] = set()
+    for m in opener.finditer(markup):
+        if m.start() < pos:
+            continue  # this opener sits inside an element already consumed
+        tag = close_of(m)
+        if tag in exhausted:
+            continue
+        cm = _close_re(tag).search(markup, m.end())
+        if cm is None:
+            exhausted.add(tag)
+            continue
+        parts.append(markup[pos : m.start()])
+        parts.append(" ")
+        inner.append(markup[m.end() : cm.start()])
+        pos = cm.end()
+    parts.append(markup[pos:])
+    return "".join(parts), inner
+
+
+def _first_span(markup: str, tag: str) -> str:
+    """The first ``<tag ...>...</tag>`` span (opener through closer, inclusive), or ``""``. Linear."""
+    om = re.compile(rf"<{re.escape(tag)}(?:\s[^<>]*)?>", re.IGNORECASE).search(markup)
+    if om is None:
+        return ""
+    cm = _close_re(tag).search(markup, om.end())
+    return markup[om.start() : cm.end()] if cm else ""
 
 
 def extension(filename: str) -> str:
@@ -87,7 +143,9 @@ def _clean(text: str) -> str:
 
 
 def _tags_to_text(markup: str) -> str:
-    return _clean(re.sub(r"<[^>]+>", " ", markup))
+    # ``<[^<>]+>``, not ``<[^>]+>``: ``[^<>]+`` stops at the next ``<``, so an unclosed ``<`` can't
+    # backtrack across the document (quadratic on a run of ``<`` with no ``>``).
+    return _clean(re.sub(r"<[^<>]+>", " ", markup))
 
 
 def _comments(text: str) -> tuple[str, list[str]]:
@@ -117,41 +175,19 @@ def _hidden_elements(markup: str) -> tuple[str, list[str]]:
     """``(markup with each hidden element replaced by a space, [hidden inner text])``.
 
     Finds each hidden *opening* tag (``_HIDDEN_HTML_OPEN``) and takes the inner text up to its matching
-    close tag via a linear ``str.find``. An opener with no matching close tag is left in place (its text
-    stays visible), so a run of unclosed openers stays linear.
+    close tag with a linear forward scan (``_scan_elements``). An opener with no matching close tag is
+    left in place (its text stays visible), so a run of unclosed openers stays linear.
     """
-    low = markup.lower()
-    hidden: list[str] = []
-    parts: list[str] = []
-    pos = 0
-    # Once a tag has no close tag at or after the current scan position, it never will (positions only
-    # advance), so remember it and stop searching: that keeps the whole scan linear when close tags are
-    # missing, instead of one full-tail ``find`` per unclosed opener.
-    exhausted: set[str] = set()
-    for m in _HIDDEN_HTML_OPEN.finditer(markup):
-        if m.start() < pos:
-            continue  # this opener sits inside an element already consumed
-        tag = m.group("tag").lower()
-        if tag in exhausted:
-            continue
-        close = f"</{tag}>"
-        end = low.find(close, m.end())
-        if end == -1:
-            exhausted.add(tag)  # no matching close tag: leave the opener in place
-            continue
-        parts.append(markup[pos : m.start()])
-        parts.append(" ")
-        if t := _tags_to_text(markup[m.end() : end]):
-            hidden.append(t)
-        pos = end + len(close)
-    parts.append(markup[pos:])
-    return "".join(parts), hidden
+    work, inner = _scan_elements(markup, _HIDDEN_HTML_OPEN, lambda m: m.group("tag").lower())
+    return work, [t for piece in inner if (t := _tags_to_text(piece))]
 
 
 def _html(page: str) -> tuple[str, list[str]]:
     work, comments = _comments(page)
     hidden: list[str] = [t for c in comments if (t := _clean(c))]
-    work = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", work, flags=re.DOTALL | re.IGNORECASE)
+    # Drop <script>/<style> content with a linear scan (a lazy ``.*?</\1>`` backtracks across the
+    # document for every unclosed opener: quadratic on hostile input).
+    work, _ = _scan_elements(work, _SCRIPT_STYLE_OPEN, lambda m: m.group(1).lower())
     work, hidden_els = _hidden_elements(work)
     hidden.extend(hidden_els)
     return _tags_to_text(work), hidden
@@ -185,11 +221,13 @@ def _docx(data: bytes) -> tuple[str, list[str]]:
                 if not openers:
                     continue
                 run = piece[openers[-1].start() :]
-                texts = "".join(re.findall(r"<w:t[^>]*>(.*?)</w:t>", run, re.DOTALL))
+                # Linear <w:t>...</w:t> extraction (``<w:t[^>]*>(.*?)</w:t>`` backtracks across the run for
+                # every unclosed <w:t>: quadratic on a crafted run of openers). ``_WT_OPEN`` matches only
+                # the run-text element, never <w:tab/> or <w:tbl>.
+                texts = "".join(_scan_elements(run, _WT_OPEN, lambda _m: "w:t")[1])
                 if not (txt := _clean(texts)):
                     continue
-                rpr_m = re.search(r"<w:rPr>.*?</w:rPr>", run, re.DOTALL)
-                rpr = rpr_m.group(0) if rpr_m else ""
+                rpr = _first_span(run, "w:rPr")  # linear, unlike ``<w:rPr>.*?</w:rPr>``
                 white = re.search(r'<w:color[^>]*w:val="(?:FFFFFF|FFF|white)"', rpr, re.IGNORECASE)
                 sz = re.search(r'<w:sz[^>]*w:val="(\d+)"', rpr)
                 tiny = bool(sz) and int(sz.group(1)) <= 4
@@ -197,11 +235,9 @@ def _docx(data: bytes) -> tuple[str, list[str]]:
         if "docProps/core.xml" in names:
             core = _read_member(z, "docProps/core.xml")
             for tag in ("dc:title", "dc:subject", "dc:description", "cp:keywords"):
-                hidden.extend(
-                    t
-                    for m in re.finditer(rf"<{tag}[^>]*>(.*?)</{tag}>", core, re.DOTALL)
-                    if (t := _clean(m.group(1)))
-                )
+                opener = re.compile(rf"<{re.escape(tag)}(?:\s[^<>]*)?>", re.IGNORECASE)
+                _, inner = _scan_elements(core, opener, lambda _m, tag=tag: tag)
+                hidden.extend(t for piece in inner if (t := _clean(piece)))
     return " ".join(visible).strip(), hidden
 
 

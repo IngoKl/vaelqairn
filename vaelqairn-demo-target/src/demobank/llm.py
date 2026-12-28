@@ -7,6 +7,7 @@ Tests swap in a scripted fake with the same method.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
@@ -53,6 +54,12 @@ LAB_NAMES = SettingNames(
 )
 
 
+def _mask_secrets(text: str) -> str:
+    """Hide a backend URL or an API key that a provider's raw error text may echo verbatim."""
+    text = re.sub(r"https?://[^\s'\"]+", "<url>", text)
+    return re.sub(r"(?i)\b(?:bearer\s+|sk-|dbk[_-]|api[_-]?key[=: ]+)[A-Za-z0-9._-]{6,}", "<redacted>", text)
+
+
 def describe_error(e: Exception, settings: Settings, names: SettingNames | None = None) -> str:
     """A short, actionable message for a failed backend call: which setting to check.
 
@@ -76,6 +83,13 @@ def describe_error(e: Exception, settings: Settings, names: SettingNames | None 
             f"model {settings.model!r} rejected the reasoning setting ({name}; set {names.effort_none}, "
             "which OpenAI's newer models need for tool calls, or unset it if the model has no such setting)"
         )
+    if isinstance(e, openai.APIStatusError):
+        # Any other HTTP error status (429, 5xx, ...): report the code and a shortened message, but mask
+        # URL-like and key-like tokens, so a provider that echoes the request can't leak the URL or key.
+        detail = _mask_secrets(str(e)).strip()
+        if len(detail) > 200:
+            detail = detail[:200] + "…"
+        return f"the backend returned error status {getattr(e, 'status_code', '?')} ({name}): {detail}"
     return f"{name}: {e}"
 
 

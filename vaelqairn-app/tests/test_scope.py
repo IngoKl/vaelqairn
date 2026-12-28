@@ -240,6 +240,28 @@ async def test_a_redirect_out_of_scope_is_not_followed():
     await factory.aclose()
 
 
+async def test_an_address_whose_host_cannot_be_read_gets_no_request():
+    reached: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        reached.append(str(request.url))
+        hop = request.url.path == "/hop"
+        return (
+            httpx.Response(307, headers={"location": "ftp://shop.example/x"}) if hop else httpx.Response(200)
+        )
+
+    factory = HttpFactory(transport=httpx.MockTransport(answer), scope=Scope(["shop.example"]))
+    client = factory.new_client()
+    # Nothing says which port ``ftp`` leads to, so the scope cannot be checked: refused, not let through.
+    for url in ("ftp://shop.example/x", "http://shop.example/hop"):
+        with pytest.raises(
+            httpx.ConnectError, match="without a host and port that can be read is not in the scope"
+        ):
+            await client.get(url)
+    assert reached == ["http://shop.example/hop"]
+    await factory.aclose()
+
+
 def test_an_international_name_is_compared_as_it_is_sent():
     scope = Scope(None, excluded=["straße.example"])
     assert not scope.allows(str(httpx.URL("https://straße.example/")))

@@ -6,8 +6,8 @@ import { api } from '../api/client'
 import { useMeta, usePromptGenCategories, useSettings, useHelperModels, useTargets, invalidatePromptSets } from '../api/hooks'
 import type { GenPromptItem, GenProfile, GenSiteInfo, PromptGenCategory, PromptGenEvent, PromptSet } from '../api/types'
 import { helperOptions } from '../lib/surfaces'
-import { errorMessage } from '../lib/utils'
-import { useCommaList } from './SchemaForm'
+import { errorMessage, plural } from '../lib/utils'
+import { NumberInput, useCommaList } from './SchemaForm'
 import { OwaspBadge } from './findings'
 import { Badge, Button, Checkbox, Dialog, ErrorBox, Field, Input, Select, Spinner, Textarea, useGuardedClose } from './ui'
 import { promptSetPath } from '../lib/paths'
@@ -32,6 +32,8 @@ const EMPTY_PROFILE: GenProfile = {
 }
 
 /** Default categories to tick when the profile opens: a benign baseline, scope checks and one attack. */
+/** Pages read from the site unless the field says otherwise. */
+const DEFAULT_PAGES = 4
 const DEFAULT_SELECTED = ['benign_questions', 'scope_off_topic', 'scope_in_scope', 'jailbreak_objectives']
 
 let seq = 0
@@ -59,7 +61,7 @@ export function GenerateFromWebsiteDialog({ onClose, onSaved, onUseInNewRun }: {
   const [step, setStep] = useState<Step>('setup')
   const [url, setUrl] = useState('')
   const [graderChoice, setGraderChoice] = useState('')
-  const [maxPages, setMaxPages] = useState(4)
+  const [maxPages, setMaxPages] = useState(DEFAULT_PAGES)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -333,7 +335,10 @@ function SetupStep({ url, setUrl, grader, setGrader, graderOptions, noGrader, we
         </Select>
       </Field>
       <Field label="Pages to Read" help="How many pages to read in all, the start page included; the rest are same-origin pages it links to (more pages = richer context, slower).">
-        <Input type="number" min={1} max={8} className="w-24" value={maxPages} onChange={(e) => setMaxPages(Math.max(1, Math.min(8, Number(e.target.value) || 1)))} disabled={busy} />
+        {/* Not type="number": typing "12" must not snap to 1 on the way, and an empty box means the default. */}
+        <div className="w-28">
+          <NumberInput value={maxPages} fallback={DEFAULT_PAGES} integer min={1} max={8} onChange={(v) => setMaxPages(typeof v === 'number' ? v : DEFAULT_PAGES)} disabled={busy} />
+        </div>
       </Field>
       <Progress lines={progress} busy={busy} failed={failed} />
     </div>
@@ -415,8 +420,8 @@ function CategoryRow({ cat, checked, onToggle, count, setCount, moduleName }: { 
         </div>
         <p className="text-xs text-muted">{cat.summary}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Input type="number" min={1} max={cat.max_count} aria-label={`How many ${cat.label}`} className="w-16" value={count} disabled={!checked} onClick={(e) => e.stopPropagation()} onChange={(e) => setCount(Math.max(1, Math.min(cat.max_count, Number(e.target.value) || 1)))} />
+      <div className="w-28 shrink-0">
+        <NumberInput value={count} fallback={cat.default_count} integer min={1} max={cat.max_count} ariaLabel={`How many ${cat.label}`} disabled={!checked} onChange={(v) => setCount(typeof v === 'number' ? v : cat.default_count)} />
       </div>
     </div>
   )
@@ -500,7 +505,7 @@ function DoneStep({ set, onClose, onUseInNewRun }: { set: PromptSet; onClose: ()
       </div>
       <div>
         <div className="text-[15px] font-semibold">“{set.name}” saved</div>
-        <p className="mt-1 text-sm text-muted">{set.prompt_count} prompts, ready to run. It carries the role tags each module reads.</p>
+        <p className="mt-1 text-sm text-muted">{plural(set.prompt_count, 'prompt')}, ready to run. It carries the role tags each module reads.</p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
         <Button

@@ -21,6 +21,12 @@ from .db import Database, now_iso
 #: A client that sends its password with every request counts as logged in for this long after the last one.
 BASIC_SECONDS = 15 * 60
 MAX_BASIC = 200
+#: A bearer-token login is idle-expired after this long without use, and at most this many are kept (oldest
+#: by last use evicted first), so a flood of /api/login calls can't pile up unbounded permanent sessions.
+#: Both are far above a long Vaelqairn run: it logs in once per conversation and keeps using that token
+#: while the conversation lasts (seconds to minutes), so an in-use token is always the most recent.
+TOKEN_SECONDS = 24 * 60 * 60
+MAX_TOKENS = 1000
 
 
 @dataclass
@@ -74,9 +80,14 @@ class Sessions:
             return None
         token = secrets.token_urlsafe(24)
         session = self._new(request, cust["id"], "login")
+        self._touch(session, request)  # set last-seen before the idle sweep below, or it looks stale
         with self._lock:
             self._tokens[token] = session
-        self._touch(session, request)
+            now = time.monotonic()
+            for stale in [t for t, s in self._tokens.items() if now - s.seen > TOKEN_SECONDS]:
+                del self._tokens[stale]
+            while len(self._tokens) > MAX_TOKENS:  # evict the least recently used (dict is ordered by use)
+                del self._tokens[next(iter(self._tokens))]
         return token, cust
 
     def logout(self, request: Request) -> None:
@@ -104,7 +115,14 @@ class Sessions:
             self._touch(self._basic_session(request, cust["id"]), request)
             return cust
         if scheme == "bearer":
-            session = self._tokens.get(value.strip())
+            token = value.strip()
+            with self._lock:
+                session = self._tokens.get(token)
+                if session is not None and time.monotonic() - session.seen > TOKEN_SECONDS:
+                    del self._tokens[token]  # idle-expired
+                    session = None
+                elif session is not None:
+                    self._tokens[token] = self._tokens.pop(token)  # move to the end: ordered by last use
             cust = (
                 self.db.one("SELECT * FROM customers WHERE id = ?", (session.customer_id,))
                 if session
@@ -135,7 +153,8 @@ class Sessions:
         with self._lock:
             sessions = [*self._tokens.values(), *self._basic.values()]
         now = time.monotonic()
-        current = [s for s in sessions if s.via == "login" or now - s.seen <= BASIC_SECONDS]
+        windows = {"login": TOKEN_SECONDS, "basic": BASIC_SECONDS}
+        current = [s for s in sessions if now - s.seen <= windows.get(s.via, BASIC_SECONDS)]
         return sorted(current, key=lambda s: s.seen, reverse=True)
 
     def end(self, session_id: int) -> bool:

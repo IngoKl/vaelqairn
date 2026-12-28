@@ -10,12 +10,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Generator
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Any
+from typing import Any, override
 
 import httpx
+import wsproto
+import wsproto.connection
 import wsproto.events
 import wsproto.utilities
 from httpx_ws import (
@@ -28,13 +30,14 @@ from httpx_ws import (
 
 from vaelqairn.connectors.base import ConnectorError, Outcome
 from vaelqairn.connectors.declarative.socketio import http_url
+from vaelqairn.connectors.declarative.templating import wire_headers
 from vaelqairn.connectors.http import parse_retry_after, response_headers
 
 log = logging.getLogger(__name__)
 
 #: Characters of a recorded frame (the reply itself is never cut).
 MAX_FRAME_CHARS = 20_000
-#: Read size per network read (not a message size limit: fragments are joined).
+#: Read size per network read (not a message size limit: fragments are joined, see :class:`_Arriving`).
 _READ_BYTES = 1 << 20
 #: Seconds :meth:`WsLink.close` waits for the connection task to finish.
 _CLOSE_WAIT_S = 5
@@ -80,6 +83,14 @@ def _leaf(e: BaseException) -> BaseException:
     return e
 
 
+class WsSendError(ConnectorError):
+    """A frame that could not be sent, because the connection is closed (``WS_CLOSED``): the server did
+    not get it, so sending it on a new connection cannot make it arrive twice."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, outcome="network_error", error_code="WS_CLOSED")
+
+
 def handshake_error(e: WebSocketUpgradeError, request: dict[str, Any]) -> ConnectorError:
     """A refused WebSocket handshake (the server answered with an HTTP status instead of 101)."""
     resp = e.response
@@ -98,12 +109,61 @@ def handshake_error(e: WebSocketUpgradeError, request: dict[str, Any]) -> Connec
     )
 
 
+class _Arriving(wsproto.connection.Connection):
+    """wsproto's connection with a cap on the message that is still arriving. httpx-ws joins the pieces
+    of a message (fragments, or one frame read in parts) until its last one came, without a limit, so a
+    server that never ends a message would fill the memory. Past :attr:`limit` the pieces are dropped
+    instead of handed on, and :attr:`on_over` is called once."""
+
+    #: Bytes one message may have (text: characters, as wsproto hands it on); 0: no limit.
+    limit = 0
+    on_over: Callable[[], None] | None = None
+    _size = 0
+    _over = False
+
+    @override
+    def events(self) -> Generator[wsproto.events.Event]:
+        for event in super().events():
+            if isinstance(event, wsproto.events.Message) and self._too_large(event):
+                continue
+            yield event
+
+    def _too_large(self, piece: wsproto.events.Message[Any]) -> bool:
+        if self._over:
+            return True  # the connection is being closed: nothing more is taken
+        self._size += len(piece.data)
+        if 0 < self.limit < self._size:
+            self._over = True
+            if self.on_over is not None:
+                self.on_over()
+            return True
+        if piece.message_finished:
+            self._size = 0
+        return False
+
+
+class _Session(AsyncWebSocketSession):
+    """httpx-ws's session, reading through :class:`_Arriving` (``aconnect_ws(session_class=…)``)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # Nothing was read yet: the receiving task starts when the session is entered.
+        self.arriving = _Arriving(wsproto.ConnectionType.CLIENT)
+        self.connection = self.arriving
+
+
 class WsLink:
     """One WebSocket connection, owned by a background task; frames arrive in :attr:`queue`."""
 
-    def __init__(self, url: str, handler: Handler, *, max_unread_bytes: int = 0) -> None:
+    def __init__(
+        self, url: str, handler: Handler, *, max_unread_bytes: int = 0, max_message_bytes: int = 0
+    ) -> None:
         self.url = url
         self.handler = handler
+        #: The connection is closed when one message grows past this while it arrives (0: no limit);
+        #: :attr:`too_large` then says so. Complete messages are counted by whoever reads them.
+        self.max_message_bytes = max_message_bytes
+        self.too_large = False
         #: The connection is closed when this much has arrived that nothing read (0: no limit): a
         #: server that keeps pushing between messages would otherwise fill the memory.
         self.max_unread_bytes = max_unread_bytes
@@ -163,12 +223,14 @@ class WsLink:
             async with aconnect_ws(
                 http_url(self.url),
                 client,
-                headers=headers,
+                headers=wire_headers(headers),
                 subprotocols=subprotocols or None,
                 keepalive_ping_interval_seconds=keepalive_s or None,
                 keepalive_ping_timeout_seconds=keepalive_s or None,
                 max_message_size_bytes=_READ_BYTES,
+                session_class=_Session,
             ) as ws:
+                ws.arriving.limit, ws.arriving.on_over = self.max_message_bytes, self._message_too_large
                 self._ws, self.subprotocol, self.response = ws, ws.subprotocol, ws.response
                 if not ready.done():
                     ready.set_result(None)
@@ -226,6 +288,14 @@ class WsLink:
                     )
                     return
 
+    def _message_too_large(self) -> None:
+        """Called in the receiving task: give the connection up."""
+        self.too_large = True
+        self._mark_closed(
+            f"closed by Vaelqairn: the server sent one message of over {self.max_message_bytes:,} bytes"
+        )
+        self._stop.set()
+
     def _mark_closed(self, reason: str) -> None:
         if not self.closed:
             self.closed = True
@@ -234,20 +304,12 @@ class WsLink:
 
     async def send_text(self, text: str) -> None:
         if self.closed or self._ws is None:
-            raise ConnectorError(
-                f"The WebSocket connection is closed ({self.close_reason or 'not open'})",
-                outcome="network_error",
-                error_code="WS_CLOSED",
-            )
+            raise WsSendError(f"The WebSocket connection is closed ({self.close_reason or 'not open'})")
         try:
             await self._ws.send_text(text)
         except (HTTPXWSException, wsproto.utilities.LocalProtocolError) as e:
             self._mark_closed(f"connection lost ({type(e).__name__})")
-            raise ConnectorError(
-                f"Sending on the WebSocket failed: {type(e).__name__}",
-                outcome="network_error",
-                error_code="WS_CLOSED",
-            ) from None
+            raise WsSendError(f"Sending on the WebSocket failed: {type(e).__name__}") from None
 
     def drain(self) -> list[Frame]:
         """Frames that arrived since the last exchange (not part of the next reply)."""

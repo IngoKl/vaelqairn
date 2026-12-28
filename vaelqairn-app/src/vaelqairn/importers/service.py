@@ -6,28 +6,35 @@ from __future__ import annotations
 import asyncio
 import json
 from typing import Any
-from urllib.parse import urlsplit
 
 from vaelqairn.importers.base import Entry, Recording, Source, importer_for
 from vaelqairn.importers.draft.assess import assess, ws_kind
 from vaelqairn.importers.draft.build import ImportResult, analyze_requests
 from vaelqairn.importers.ids import looks_like_id
 from vaelqairn.importers.learning.learn import CapturedResponse, LearnIn, learn
+from vaelqairn.importers.request import url_parts
 from vaelqairn.importers.trace.conversation import (
     continues_elsewhere,
     opening_message,
     stale_ids,
     wire_conversation,
+    wire_page_ids,
 )
 from vaelqairn.importers.trace.frames import wire_socket
 from vaelqairn.importers.trace.later_messages import next_message_at, wire_next
-from vaelqairn.importers.trace.message import entry_carries, message_frame, usable, worth
+from vaelqairn.importers.trace.message import entry_carries, message_frame, replied_to, usable, worth
 from vaelqairn.importers.trace.reply import find_reply, followup_of
 from vaelqairn.traffic import Answer
 
 NO_ANSWER = (
     "The recording does not hold the text of this answer (browsers leave out some streamed ones). Send a test message "
     "to learn where the reply is."
+)
+POLLED = (
+    "This Socket.IO chat was recorded while it used HTTP long-polling, where every packet travels with a request of its "
+    "own. The event and the shape of a message were read from the request that sent it. Not learned: which events "
+    "carry the reply, how it ends, and what the page sent when it connected (a login in the connect packet, for "
+    "example). The target connects by WebSocket: send a test message to learn the reply, and check Socket.IO Auth."
 )
 KNOWN_FORMAT = (
     "The answers of this API have a known format, so there is nothing to learn. Send a test message to check the "
@@ -45,7 +52,7 @@ def _wire_reply(entries: list[Entry], index: int, result: ImportResult, message:
     if config.get("followup"):  # an API known by its address
         return index
     end = next_message_at(entries, index)
-    path = urlsplit(entry.request.url).path
+    path = url_parts(entry.request.url).path
     value = str(result.analysis.get("conversation_value") or "")
     conversation = value or next((s for s in path.split("/") if looks_like_id(s)), "")
     found = find_reply(entries, index, end, message, frozenset({conversation} - {""}))
@@ -61,7 +68,7 @@ def _wire_reply(entries: list[Entry], index: int, result: ImportResult, message:
         config["response_type"] = "sse"
     result.warnings.append(
         f"The answer to the message holds no reply. The page gets it with a second request, {reply.method} "
-        f"{urlsplit(reply.url).path}, so the target sends that after each message (Follow-Up Request)."
+        f"{url_parts(reply.url).path}, so the target sends that after each message (Follow-Up Request)."
         + (
             f" The page repeated it until the reply was there; so does the target (Poll Until: "
             f"{followup['poll_until']}). For a reply that arrives in parts, set Poll Until to the field that says "
@@ -91,6 +98,9 @@ async def _learn_recorded(
         if not frames["frames"]:
             return None, NO_ANSWER
         answer = Answer(200, "websocket", json.dumps(frames, ensure_ascii=False))
+    elif connector_type == "ws_chat":
+        # A request and no socket: the answer to it is not what the server sent for the message.
+        return None, POLLED if result.analysis.get("protocol") == "socketio" else NO_ANSWER
     elif entry.answer is None:
         return None, NO_ANSWER
     else:
@@ -136,6 +146,7 @@ def _analyze(
                 notes.append(
                     f"No request in {source.where} carries “{message[:80]}”, so the most chat-like one was taken."
                 )
+        pool = replied_to(pool, entries, summaries)
         index = max(pool, key=lambda i: worth(entries[i], summaries[i], frames.get(i)), default=None)
     frame = ws_frame or (frames.get(index) if index is not None else None)
     if index is None:
@@ -172,6 +183,7 @@ def _wire(entries: list[Entry], source: Source, index: int, result: ImportResult
         result.analysis["conversation_mode"] = config["conversation_mode"]
         if continues:
             result.analysis["multi_turn"] = True
+    wire_page_ids(entries, index, result)
     single = config.get("conversation_mode") == "stateless" and not config.get("next_message")
     if single and (other := continues_elsewhere(entries, index)):
         result.analysis["continues_with"] = other

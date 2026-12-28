@@ -14,7 +14,7 @@ import { useStaleSave } from '../components/overwrite'
 import { groupModules } from '../lib/moduleGroups'
 import { PastePromptsDialog } from '../components/pastePrompts'
 import { automaticTarget, eligibleModuleIds, isBenchmarkSet, setTarget } from '../lib/setModules'
-import { draftPromptKey, isBlankNewSet, matchingPromptKeys, newDraftPrompt, promptPage, PROMPTS_PER_PAGE, toPromptIn, type DraftPrompt } from '../lib/promptDraft'
+import { draftPromptKey, isBlankNewSet, keepClientKeys, matchingPromptKeys, newDraftPrompt, promptPage, PROMPTS_PER_PAGE, toPromptIn, type DraftPrompt } from '../lib/promptDraft'
 import { useOnChange } from '../lib/useOnChange'
 import { cn, findVariables, fmtInt, isolate } from '../lib/utils'
 import { benchmarkPath } from '../lib/paths'
@@ -114,6 +114,8 @@ function PromptSetEditor({ id }: { id: string | undefined }) {
   // ``sent``: the draft a save took. What was typed while it was on its way stays, as unsaved changes.
   const show = (stored: PromptSet, sent?: Draft) => {
     const d = toDraft(stored)
+    // A save leaves out prompts without text: the rows it stored are the others, in their order.
+    if (sent) d.prompts = keepClientKeys(d.prompts, sent.prompts.filter((p) => p.turns.some((t) => t.trim() !== '')))
     setDraft((current) => (sent && current !== sent ? current : d))
     // New prompts get their ids from the save: a search would lose sight of them.
     if (matches) setMatches(matchingPromptKeys(d.prompts, query))
@@ -165,7 +167,9 @@ function PromptSetEditor({ id }: { id: string | undefined }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  if (error) return <MissingItem what="Prompt Set" error={error} backTo="/prompt-sets" backLabel="Prompt Sets" />
+  // Only when there is nothing to show: a refresh in the background that failed (the server is restarting)
+  // must not take the editor away, with the prompts typed into it.
+  if (error && !draft) return <MissingItem what="Prompt Set" error={error} backTo="/prompt-sets" backLabel="Prompt Sets" />
   if (isLoading || !draft) return <Loading />
 
   const setPrompt = (i: number, p: Partial<PromptIn>) => setDraft({ ...draft, prompts: draft.prompts.map((x, j) => (j === i ? { ...x, ...p } : x)) })
@@ -220,7 +224,14 @@ function PromptSetEditor({ id }: { id: string | undefined }) {
       subtitle={`${draft.prompts.length} prompt${draft.prompts.length === 1 ? '' : 's'} · ${draft.prompts.filter((p) => p.turns.length > 1).length} multi-turn${dirty ? ` · unsaved changes (${SAVE_KEYS} saves)` : ''}`}
       actions={
         <>
-          <Menu trigger={<Button icon={<Download className="size-3.5" />}>Export</Button>}>
+          {/* The export is the stored set: with unsaved changes it would not hold what the editor shows. */}
+          <Menu
+            trigger={
+              <Button icon={<Download className="size-3.5" />} disabled={dirty} title={dirty ? 'Save first: the export holds the saved set' : undefined}>
+                Export
+              </Button>
+            }
+          >
             {['json', 'jsonl', 'csv', 'txt'].map((f) => (
               <MenuItem key={f} onSelect={() => id && void download(api.promptSets.exportUrl(id, f), `prompt_set_${id}.${f}`)}>
                 {f.toUpperCase()}
@@ -345,7 +356,13 @@ function PromptSetEditor({ id }: { id: string | undefined }) {
           submitLabel={(n) => `Add ${n}`}
           onClose={() => setBulkOpen(false)}
           onSubmit={(items) => {
-            setDraft({ ...draft, prompts: [...draft.prompts.filter((p) => p.turns.some((t) => t.trim())), ...items.map((turns) => newDraftPrompt(turns))] })
+            const kept = draft.prompts.filter((p) => p.turns.some((t) => t.trim()))
+            // Show what was added: a search or an earlier page would hide it.
+            setQuery('')
+            setMatches(null)
+            setPage(Math.floor(kept.length / PROMPTS_PER_PAGE))
+            setFocusNew(false)
+            setDraft({ ...draft, prompts: [...kept, ...items.map((turns) => newDraftPrompt(turns))] })
             setBulkOpen(false)
           }}
         />

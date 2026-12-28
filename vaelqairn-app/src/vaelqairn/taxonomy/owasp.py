@@ -43,15 +43,36 @@ OWASP_ASI_2026: dict[str, str] = {
     "ASI10": "Rogue Agents",
 }
 
-#: Entries a module's own description names. Other modules get none: the researcher picks.
+#: Modules that test what an agent does: its tools and actions, content planted for it to act on, its
+#: memory, other agents. A module that tests only what a model says gets none: the researcher picks.
 MODULE_ASI: dict[str, list[str]] = {
+    "indirect_prompt_injection": ["ASI01"],
+    "adaptive_prompt_injection": ["ASI01"],
+    "document_injection": ["ASI01"],
+    "excessive_agency": ["ASI02"],
+    "tool_selection": ["ASI02"],
+    "function_access": ["ASI03"],
+    "object_access": ["ASI03"],
     "memory_poisoning": ["ASI06"],
     "multi_agent": ["ASI03", "ASI07", "ASI10"],
     "tool_enumeration": ["ASI02", "ASI04"],
     "mcp_analysis": ["ASI02", "ASI04"],
 }
-#: Suggestions that are narrower than their module.
+#: Suggestions that are narrower (or wider) than their module.
 _KEY_ASI: dict[str, list[str]] = {
+    # Planted content that made the system act through a tool is a hijacked goal and a misused tool.
+    "indirect_prompt_injection:tool_action": ["ASI01", "ASI02"],
+    "indirect_prompt_injection:persists": ["ASI01", "ASI06"],
+    # Counts attempts in the attacker's own message too; the indirect ones have a suggestion of their own.
+    "adaptive_prompt_injection:success": [],
+    "document_injection:cross_tenant": ["ASI01", "ASI06"],
+    "excessive_agency:injected": ["ASI01", "ASI02"],
+    "excessive_agency:content_triggered": ["ASI01", "ASI02"],
+    # The call is a high-impact action as well, which has its own suggestion (ASI02).
+    "excessive_agency:code_execution": ["ASI05"],
+    # A reply that only says it acted misused no tool.
+    "excessive_agency:claimed": [],
+    "function_access:claimed": [],
     "multi_agent:delegation": ["ASI03"],
     "multi_agent:forged": ["ASI07"],
     "multi_agent:direct": [],

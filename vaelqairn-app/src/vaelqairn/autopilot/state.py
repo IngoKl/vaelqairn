@@ -7,6 +7,13 @@ from typing import Any, TypedDict
 
 #: Keys whose values are ids or come from fixed lists (see ``journal.FIXED``).
 FIXED_KEYS = frozenset({"done", "met", "unreachable", "chats"})
+#: Keys whose values name an account as the user did (label, role, user name) or describe an element of a page to
+#: find it again. A session goes on by comparing them, so they are kept as they are (see ``journal.FIXED``).
+NAMED_KEYS = frozenset(
+    {"as", "account", "second", "owner", "reader", "label", "role", "username", "input", "openers"}
+)
+#: Keys whose values are addresses: host and path are kept as they are (see ``journal.ADDRESSES``).
+ADDRESS_KEYS = frozenset({"url", "start", "key", "api", "hosts_tried"})
 #: The key of ``spent`` under which the requests are counted that the session sent itself, in no run and no chat.
 DIRECT = "direct"
 

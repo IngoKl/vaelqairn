@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftPromptKey, isBlankNewSet, matchingPromptKeys, newDraftPrompt, promptPage, PROMPTS_PER_PAGE, toPromptIn, UNTITLED_SET } from './promptDraft'
+import { draftPromptKey, isBlankNewSet, keepClientKeys, matchingPromptKeys, newDraftPrompt, promptPage, PROMPTS_PER_PAGE, toPromptIn, UNTITLED_SET } from './promptDraft'
 
 describe('prompt drafts', () => {
   it('gives every new prompt its own key, kept when rows above it go', () => {
@@ -15,6 +15,19 @@ describe('prompt drafts', () => {
   it('keys saved prompts by their server id', () => {
     expect(draftPromptKey({ id: 'p1', turns: ['x'], label: '', tags: [], meta: {} }, 4)).toBe('p1')
     expect(draftPromptKey({ turns: ['x'], label: '', tags: [], meta: {} }, 4)).toBe('row-4')
+  })
+
+  it('keeps the key of a row that a save gave an id', () => {
+    const typed = newDraftPrompt(['new'])
+    const sent = [{ id: 'p1', turns: ['old'], label: '', tags: [], meta: {} }, typed]
+    const stored = [sent[0], { id: 'p2', turns: ['new'], label: '', tags: [], meta: {} }]
+    const shown = keepClientKeys(stored, sent)
+    // The row being typed into is not remounted (focus and caret stay), and it has its id for the next save.
+    expect(draftPromptKey(shown[1], 1)).toBe(draftPromptKey(typed, 1))
+    expect(shown[1].id).toBe('p2')
+    expect(draftPromptKey(shown[0], 0)).toBe('p1')
+    // Not the rows that were sent: nothing is guessed.
+    expect(keepClientKeys(stored, [typed])).toBe(stored)
   })
 
   it('sends prompts without the client key', () => {

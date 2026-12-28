@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from vaelqairn.connectors.declarative.templating import wire_headers
 from vaelqairn.connectors.http import keeps_credentials, without_credentials
 
 #: Redirects followed for requests that use the connector's cookie jar (httpx's own default).
@@ -199,7 +200,7 @@ async def send_with_jar(
     request: httpx.Request | None = None
     origin = http.build_request(method, url).url
     for _hop in range(MAX_REDIRECTS + 1):
-        request = http.build_request(method, url, headers=headers, **kwargs)
+        request = http.build_request(method, url, headers=wire_headers(headers), **kwargs)
         own = keeps_credentials(origin, request.url)
         if cookie := jar_cookie_header(headers, jar, request.url, configured=own):
             request.headers["Cookie"] = cookie

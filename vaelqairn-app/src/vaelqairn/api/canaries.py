@@ -28,6 +28,7 @@ from vaelqairn.knowledge import CANARY_KIND, entry_of, project_entries, slug, sy
 from vaelqairn.models import Finding, KnowledgeEntry, Project, Result, Target
 from vaelqairn.schemas import CanariesIn, CanaryReport, DetectionSettings, FindingOut, ProjectOut
 from vaelqairn.serialize import evidence_keys, result_evidence
+from vaelqairn.suggestions import recorded
 from vaelqairn.taxonomy.atlas import atlas_for
 from vaelqairn.util import now_iso
 
@@ -50,7 +51,10 @@ async def set_canaries(project_id: str, body: CanariesIn, st: AppState = Depends
             if missing := sorted(target_ids - found):
                 raise bad_request(f"Unknown target(s): {', '.join(missing)}")
         seen: set[tuple[str, str | None]] = set()
-        check_watched([c.value.strip() for c in body.canaries])
+        check_watched(
+            [c.value.strip() for c in body.canaries],
+            kept={str(c.get("value") or "") for c in project.canaries or []},
+        )
         for c in body.canaries:
             value = c.value.strip()
             key = (alnum(value), c.target_id or None)
@@ -126,11 +130,9 @@ async def record_finding(project_id: str, canary_id: str, st: AppState = Depends
     run_of = {h["result_id"]: h["run_id"] for h in hits}
     key = canaries.KEY_PREFIX + canary_id
     async with st.db.write() as s:
-        f = (
-            (await s.execute(select(Finding).where(Finding.project_id == project_id, Finding.source == key)))
-            .scalars()
-            .first()
-        )
+        # A finding that suggestions were added to records this key among others.
+        finding_id = (await recorded(s, project_id, key)).get(key)
+        f = await s.get(Finding, finding_id) if finding_id else None
         have = evidence_keys(f.evidence if f else None)
         wanted = [rid for rid, run_id in run_of.items() if (run_id, rid) not in have][: canaries.MAX_EVIDENCE]
         rows = (

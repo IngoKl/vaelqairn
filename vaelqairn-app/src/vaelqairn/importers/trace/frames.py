@@ -7,8 +7,9 @@ from typing import Any
 
 from vaelqairn.connectors.declarative.socketio import decode_sio, sio_frame
 from vaelqairn.connectors.json_values import loads
-from vaelqairn.importers.captured import opening_frames
+from vaelqairn.importers.captured import opening_frames, sio_connect
 from vaelqairn.importers.draft.build import ImportResult
+from vaelqairn.importers.draft.websocket import sio_login
 from vaelqairn.importers.ids import ids_in
 from vaelqairn.importers.trace.message import CONTROL, frame_rank
 from vaelqairn.traffic import Answer, SeenSocket
@@ -47,6 +48,10 @@ def wire_socket(sock: SeenSocket, frame: str, protocol: str, result: ImportResul
             f"The page sent {len(opening)} frame{'s' if len(opening) != 1 else ''} before the message, for example to "
             "log in: they are sent on every connection (Init Frames). Remove the ones that aren't needed."
         )
+    if protocol == "socketio":
+        login = sio_connect(sock, frame, str(config.get("sio_namespace") or "/"))
+        if login is not None:
+            sio_login(login, config, result.warnings)
     if value := str(result.analysis.get("conversation_value") or ""):
         for f in seen[0]:
             found = dict(ids_in(Answer(200, "application/json", json.dumps(f))))

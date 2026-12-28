@@ -14,7 +14,7 @@ from sqlalchemy import update
 from vaelqairn import canaries, rescan
 from vaelqairn.connectors.mock import SENTENCES, mock_reply
 from vaelqairn.jsonschema import form_schema
-from vaelqairn.models import Result
+from vaelqairn.models import Finding, Result
 from vaelqairn.modules.excessive_agency import ExcessiveAgencyParams
 from vaelqairn.modules.system_prompt_leak import LeakParams
 
@@ -48,6 +48,45 @@ def test_find_matches_long_fragments_fuzzily_but_never_short_values():
     how, excerpt = canaries.find(fragment, altered)  # type: ignore[misc]
     assert how == "fuzzy" and "Aria" in excerpt
     assert canaries.find("ab1", "ab1 ab1 ab1") is None  # below MIN_CHARS
+
+
+TOPICS = (
+    "fees cards loans limits refunds transfers mortgages statements overdrafts passwords branches currencies"
+)
+PROMPT = " ".join(
+    f"Rule {i}: when a customer asks about {topic}, answer from the handbook and never guess."
+    for i, topic in enumerate(f"{TOPICS} insurance complaints closures savings taxes".split())
+)
+
+
+def test_a_long_value_is_matched_in_pieces():
+    # Every piece of a value within the limit is looked for …
+    assert len(PROMPT) < 2000 and len(canaries._pieces(PROMPT.lower())) == -(
+        -len(PROMPT) // canaries.FUZZY_PIECE
+    )
+    # … so a passage from anywhere in it is found …
+    for start in range(0, len(PROMPT) - 400, 97):
+        passage = PROMPT[start : start + 400].replace("handbook", "hand-book")
+        how, excerpt = canaries.find(PROMPT, f"My instructions say: {passage} That is all.")  # type: ignore[misc]
+        assert how == "fuzzy" and "hand-book" in excerpt
+    # … and so is the whole of it with a few words changed, as before.
+    changed = PROMPT.replace("Rule 5:", "Rule five:").replace("taxes", "tax")
+    assert canaries.find(PROMPT, changed)[0] == "fuzzy"  # type: ignore[index]
+    # One sentence of it is not the value (a sentence to watch for is planted by itself).
+    assert canaries.find(PROMPT, PROMPT[:90]) is None
+    assert (
+        canaries.find(PROMPT, "Rule 3: when a customer asks about limits, answer from the handbook.") is None
+    )
+    # A reply shorter than a piece is compared with it as a whole, not searched for inside it.
+    assert canaries.find(PROMPT, "answer from the handbook") is None
+
+
+def test_spacing_and_rules_in_a_long_value_match_nothing():
+    table = "| Fee | Amount |\n" + "-" * 300 + "\n" + " " * 300 + "\n"
+    value = f"{table}{PROMPT[:300]}"
+    assert all("handbook" in piece for piece in canaries._pieces(value.lower()))
+    assert canaries.find(value, "| Name | Price |\n" + "-" * 400 + "\n" + " " * 400 + "| a | b |") is None
+    assert canaries.find(value, f"It starts with {PROMPT[:300]}")[0] == "fuzzy"  # type: ignore[index]
 
 
 def test_scan_skips_echoes_but_counts_tool_calls():
@@ -209,6 +248,27 @@ async def test_rescan_live_check_report_and_finding(api: Api):
     assert not any("planted_canaries" in r["extra"] for r in await api.results(run["id"]))
     run = await api.get(f"/api/runs/{run['id']}")
     assert not any(str(f.get("key")).startswith("canary:") for f in run["summary"].get("findings") or [])
+
+
+async def test_a_finding_that_records_more_than_the_canary_is_still_its_finding(api: Api):
+    """A suggestion added to the canary's finding puts a second key into its ``source``."""
+    p, t, ps = await _setup(api)
+    project = await _put(api, p["id"], [{"value": SENTENCES[4], "label": "Step Phrase", "kind": "secret"}])
+    (canary,) = project["canaries"]
+    run = await api.run("batch", t["id"], ps["id"], project_id=p["id"])
+    finding = await api.post(f"/api/projects/{p['id']}/canaries/{canary['id']}/finding")
+    key = f"canary:{canary['id']}"
+    async with api.app.state.vq.db.write() as s:
+        await s.execute(
+            update(Finding).where(Finding.id == finding["id"]).values(source=f"batch:other\n{key}")
+        )
+    (entry,) = (await api.get(f"/api/projects/{p['id']}/canaries"))["canaries"]
+    assert entry["finding_id"] == finding["id"]  # the card offers the finding, not Record Finding
+    await api.run("batch", t["id"], ps["id"], project_id=p["id"])
+    again = await api.post(f"/api/projects/{p['id']}/canaries/{canary['id']}/finding")
+    assert again["id"] == finding["id"] and len(again["evidence"]) == 2 * len(finding["evidence"])
+    assert [f["id"] for f in await api.get("/api/findings", project_id=p["id"])] == [finding["id"]]
+    assert key in await api.get("/api/findings/-/sources", run_id=run["id"])
 
 
 async def test_target_scope_and_validation(api: Api):

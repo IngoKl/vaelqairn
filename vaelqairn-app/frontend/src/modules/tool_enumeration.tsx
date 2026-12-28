@@ -9,7 +9,7 @@ import { SimpleTable } from '../components/misc'
 import { FindingDialog } from '../components/findings'
 import { Badge, Button, Card, ErrorBox } from '../components/ui'
 import { runDetailPath } from '../lib/paths'
-import { fmtDate } from '../lib/utils'
+import { fmtDate, plural } from '../lib/utils'
 import { SecuritySummary } from './security'
 import type { ModuleViewProps } from './common'
 
@@ -40,6 +40,8 @@ interface Drift {
   incomplete?: string
   added?: InvRow[]
   removed?: InvRow[]
+  /** Tools of the earlier run this one did not see, while it did not repeat every probe: not known to be gone. */
+  unseen?: InvRow[]
   changed?: ChangedRow[]
   unchanged?: number
   finding?: DriftFinding | null
@@ -72,8 +74,8 @@ function DriftCard({ runId, status }: { runId: string; status: string }) {
         </p>
       )
     if (!data?.previous) return <p className="px-4 py-3 text-sm text-muted">No earlier Tool Enumeration run on this target in this project to compare with. Run it again later to detect tool drift.</p>
-    const { added = [], removed = [], changed = [], unchanged = 0, previous, finding } = data
-    const quiet = !added.length && !removed.length && !changed.length
+    const { added = [], removed = [], unseen = [], changed = [], unchanged = 0, previous, finding } = data
+    const quiet = !added.length && !removed.length && !changed.length && !unseen.length
     return (
       <div className="flex flex-col gap-3 p-4">
         <p className="text-xs text-muted">
@@ -81,10 +83,10 @@ function DriftCard({ runId, status }: { runId: string; status: string }) {
           <Link to={runDetailPath({ id: previous.run_id, project_id: previous.project_id })} className="text-accent hover:underline">
             {previous.run_name}
           </Link>{' '}
-          ({fmtDate(previous.created_at)}, {previous.tools} tools).
+          ({fmtDate(previous.created_at)}, {plural(previous.tools, 'tool')}).
         </p>
         {quiet ? (
-          <p className="text-[13px] text-ok">No tool drift: the inventory matches the previous run ({unchanged} tools unchanged).</p>
+          <p className="text-[13px] text-ok">No tool drift: the inventory matches the previous run ({plural(unchanged, 'tool')} unchanged).</p>
         ) : (
           <>
             {added.length > 0 && (
@@ -113,6 +115,21 @@ function DriftCard({ runId, status }: { runId: string; status: string }) {
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {unseen.length > 0 && (
+              <div>
+                <div className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-muted">
+                  <Minus className="size-3.5" /> Not Seen Again ({unseen.length})
+                </div>
+                <ul className="flex flex-col gap-1">
+                  {unseen.map((r) => (
+                    <li key={r.tool} className="text-[12.5px] text-muted">
+                      <span className="font-mono">{r.tool}</span> <Params params={r.params} />
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-[11px] text-muted">This run did not repeat every probe of the earlier one, so these tools may still be there. Run the same prompts again to know.</p>
               </div>
             )}
             {changed.length > 0 && (

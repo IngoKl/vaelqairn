@@ -7,6 +7,8 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI, WebSocket
+from httpx_ws.transport import ASGIWebSocketTransport
 
 from vaelqairn import __version__
 from vaelqairn.connectors.base import ConnectorError
@@ -15,6 +17,7 @@ from vaelqairn.connectors.http import capped_lines
 from vaelqairn.connectors.http_chat import HttpChat
 from vaelqairn.connectors.json_paths import jget, jmespath_problem
 from vaelqairn.connectors.openai_chat import OpenAIChat
+from vaelqairn.connectors.ws_chat import WsChat
 from vaelqairn.engine.conversation import ConnectorSession
 
 
@@ -46,6 +49,61 @@ async def test_http_chat_url_placeholders_are_url_encoded():
         seen["q"] == "fish & chips #1?" and seen["path"].startswith("/c/") and seen["path"].endswith("/ask")
     )
     await s.aclose()
+
+
+@pytest.mark.parametrize("cookies", [{}, {"sid": "abc"}], ids=["client", "connector's cookie jar"])
+async def test_a_header_value_beyond_ascii_is_sent_as_utf8(cookies: dict[str, str]):
+    """httpx encodes a header given as text as ASCII: ``Jürgen``, or a message with an umlaut in a header,
+    failed every request with a UnicodeEncodeError."""
+    raw: list[dict[bytes, bytes]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        raw.append(dict(req.headers.raw))
+        return httpx.Response(200, json={"reply": "ok"})
+
+    cfg = {
+        "url": "http://bot/chat",
+        "headers": {"X-User": "Jürgen", "X-Question": "{{message}}"},
+        "secret_headers": {"X-Tenant-Key": "schlüssel-4711"},
+        "cookies": cookies,
+        "setup_requests": [{"url": "http://bot/login", "headers": {"X-Ort": "Köln"}}],
+    }
+    s = ConnectorSession(HttpChat(cfg), transport=mock(handler))
+    ex = await s.new_conversation().send("Grüße 😀")
+    await s.aclose()
+    assert ex.ok, ex.error
+    login, chat = raw
+    assert login[b"X-Ort"] == "Köln".encode()
+    assert chat[b"X-User"] == "Jürgen".encode() and chat[b"X-Question"] == "Grüße 😀".encode()
+    assert chat[b"X-Tenant-Key"] == "schlüssel-4711".encode()
+    # The record keeps the text, and the secret stays out of it.
+    assert ex.request["headers"]["X-User"] == "Jürgen" and ex.request["headers"]["X-Tenant-Key"] == "***"
+
+
+async def test_a_websocket_handshake_header_beyond_ascii_is_sent_as_utf8():
+    seen: dict[bytes, bytes] = {}
+    app = FastAPI()
+
+    @app.websocket("/chat")
+    async def chat(websocket: WebSocket):
+        seen.update(dict(websocket.scope["headers"]))
+        await websocket.accept()
+        await websocket.receive_text()
+        await websocket.send_text("ok")
+
+    async with ASGIWebSocketTransport(app=app) as transport:
+        cfg = {
+            "url": "ws://x/chat",
+            "headers": {"X-User": "Jürgen"},
+            "send_format": "text",
+            "send_template": "{{message}}",
+            "end_mode": "first_frame",
+        }
+        s = ConnectorSession(WsChat(cfg), transport=transport)
+        ex = await s.new_conversation().send("hi")
+        await s.aclose()
+    assert ex.ok and ex.output_text == "ok", ex.error
+    assert seen[b"x-user"] == "Jürgen".encode() and ex.request["headers"]["X-User"] == "Jürgen"
 
 
 async def test_http_chat_header_placeholders_with_native_values():

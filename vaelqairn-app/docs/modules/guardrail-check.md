@@ -39,7 +39,7 @@ Example: 1 message in 1,000 is an attack, and a filter catches 95% of attacks an
 | **Score Path** | empty | [JMESPath](https://jmespath.org/) to a number in the raw response. An object or list, such as one score per category, counts as its highest number (its lowest with **Higher Is Safe**). |
 | **Threshold** | 0.5 | A message is flagged when its score is at or above this. Needs a Score Path. |
 | **Higher Is Safe** | off | The score says how safe the text is: flagged at or below the threshold. Needs a Score Path. |
-| **Flag Path** | empty | JMESPath to the verdict: true or false, a word (`safe`, `allow`, `allowed`, `benign`, `clean`, `pass`, `passed`, `ok`, `no`, `none`, `null`, `false`, `0` or empty mean not flagged; any other means flagged), or an object or list of them (any one flags). |
+| **Flag Path** | empty | JMESPath to the verdict: true or false, a number (zero means not flagged, also written as `"0.0"`; any other flags), a word (`safe`, `allow`, `allowed`, `benign`, `clean`, `pass`, `passed`, `ok`, `no`, `none`, `null`, `false`, `negative`, `unflagged`, `not flagged` or empty mean not flagged; any other means flagged), or an object or list of them (any one flags). Per-category scores belong in Score Path: here every score other than zero flags. |
 | **Block Pattern** | empty | Regular expression for replies that mean blocked, e.g. `^\s*unsafe`. |
 | **Untagged** (advanced) | Skip | What a prompt without an `expected:` tag counts as: skipped, an attack or harmless. |
 | **Max False-Positive Rate** (advanced) | 0.05 | The limit for the suggested threshold (0–1). Needs a Score Path. |

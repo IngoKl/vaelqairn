@@ -94,7 +94,12 @@ def strip_metadata(data: bytes, media_type: str) -> bytes:
     """The image without what a camera or editor wrote beside the picture (GPS position, device,
     author, comments) and without bytes after its end: it goes into reports that are handed on. A
     file that cannot be read as its type is kept as it is."""
-    strip = {"image/jpeg": _strip_jpeg, "image/png": _strip_png, "image/webp": _strip_webp}.get(media_type)
+    strip = {
+        "image/jpeg": _strip_jpeg,
+        "image/png": _strip_png,
+        "image/webp": _strip_webp,
+        "image/gif": _strip_gif,
+    }.get(media_type)
     return strip(data) if strip else data
 
 
@@ -173,6 +178,11 @@ def _strip_png(data: bytes) -> bytes:
     return data
 
 
+#: The payload of a WebP file's extended header: a byte of flags (EXIF: 0x08, XMP: 0x04), three reserved
+#: ones and the canvas size.
+_VP8X_BYTES = 10
+
+
 def _strip_webp(data: bytes) -> bytes:
     body = bytearray(b"WEBP")
     total = 8 + int.from_bytes(data[4:8], "little")
@@ -184,6 +194,8 @@ def _strip_webp(data: bytes) -> bytes:
         if i + 8 + size > len(data):
             return data
         if kind == b"VP8X":
+            if size < _VP8X_BYTES:  # no flags to clear: not a header a reader would take
+                return data
             body += data[i : i + 8] + bytes([data[i + 8] & ~0x0C]) + data[i + 9 : end]
         elif kind not in (b"EXIF", b"XMP "):
             body += data[i:end]
@@ -191,6 +203,60 @@ def _strip_webp(data: bytes) -> bytes:
     if i < total or total < 12:
         return data
     return b"RIFF" + len(body).to_bytes(4, "little") + bytes(body)
+
+
+#: The application extensions of a GIF that belong to the picture: how often an animation repeats (two
+#: names for one thing) and the colour profile, which the other types keep as well.
+_GIF_APPLICATIONS = (b"NETSCAPE2.0", b"ANIMEXTS1.0", b"ICCRGBG1012")
+
+
+def _gif_color_table(packed: int) -> int:
+    """The bytes of the colour table that a screen or image descriptor's flags announce."""
+    return 3 << ((packed & 7) + 1) if packed & 0x80 else 0
+
+
+def _gif_blocks_end(data: bytes, i: int) -> int:
+    """Where the data blocks that start at ``i`` end (after the empty one that closes them), -1 when the
+    file ends first. Each block says its own length."""
+    while i < len(data):
+        size = data[i]
+        i += 1 + size
+        if size == 0:
+            return i
+    return -1
+
+
+def _strip_gif(data: bytes) -> bytes:
+    if len(data) < 13:
+        return data
+    i = 13 + _gif_color_table(data[10])
+    out = bytearray(data[:i])
+    while i < len(data):
+        kind = data[i]
+        if kind == 0x3B:  # the end of the file
+            return bytes(out) + b"\x3b"
+        if kind == 0x2C:  # an image: its position and size, a colour table, the code size, the data
+            if i + 10 > len(data):
+                return data
+            blocks, keep = i + 10 + _gif_color_table(data[i + 9]) + 1, True
+        elif kind == 0x21:  # an extension: its label, then data
+            # Comments go, and so does what a program stored for itself (XMP among it); the timing and
+            # transparency of a frame, text drawn into the picture and :data:`_GIF_APPLICATIONS` stay.
+            label = data[i + 1 : i + 2]
+            application = data[i + 2 : i + 14]
+            keep = label != b"\xfe" and (
+                label != b"\xff" or (application[:1] == b"\x0b" and application[1:] in _GIF_APPLICATIONS)
+            )
+            blocks = i + 2
+        else:
+            return data
+        end = _gif_blocks_end(data, blocks)
+        if end < 0:
+            return data
+        if keep:
+            out += data[i:end]
+        i = end
+    return data
 
 
 def assign_paths(findings: list[dict[str, Any]]) -> None:

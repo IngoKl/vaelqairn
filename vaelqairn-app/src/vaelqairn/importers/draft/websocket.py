@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from vaelqairn.connectors.declarative.socketio import decode_sio, socketio_url
 from vaelqairn.connectors.declarative.ws_config import WsChatConfig
-from vaelqairn.connectors.json_paths import jmespath_of, set_path
+from vaelqairn.connectors.json_paths import jmespath_of, set_path, walk
 from vaelqairn.importers.draft.assess import is_sio_polling, sio_polling_events
 from vaelqairn.importers.draft.body import (
     CONVERSATION_ID,
@@ -145,6 +145,31 @@ def _frame_template(
     config["send_template"] = template
 
 
+def sio_login(payload: Any, config: dict[str, Any], warnings: list[str]) -> None:
+    """Take over what a page sent when it connected to its Socket.IO namespace (``40{"token": …}``), which is how
+    such a page says who it is: the payload becomes ``sio_auth``, and the first credential in it the secret Auth
+    Token, sent as ``{{auth_token}}``."""
+    auth = copy.deepcopy(payload)
+    moved: str | None = None
+    for path, key, value in list(walk(auth, max_depth=3, max_items=10)):
+        if not isinstance(value, str) or not (query_credential(key, value) or _token_subprotocol(value)):
+            continue
+        if moved is None and not config.get("auth_token"):
+            config["auth_token"], moved = value, jmespath_of(path)
+            set_path(auth, path, "{{auth_token}}")
+        else:
+            warnings.append(
+                f"'{jmespath_of(path)}' in the Socket.IO connect packet looks like a second credential and stays in "
+                "Socket.IO Auth, outside the secret fields: replace it with ${ENV:NAME}."
+            )
+    config["sio_auth"] = auth
+    warnings.append(
+        "The page sent data when it connected to Socket.IO, which is how such a page logs in: the target sends the "
+        "same on every connection (Socket.IO Auth)"
+        + (f", with the credential in '{moved}' as the secret Auth Token." if moved else ".")
+    )
+
+
 def read_frame(frame: str, protocol: str) -> dict[str, Any]:
     """Where a frame the page sent holds the message and the conversation id (``message_field``,
     ``message_value``, ``conversation_field``, ``conversation_value``); keys are missing when it doesn't."""
@@ -198,7 +223,7 @@ def ws_chat_draft(
         subprotocols = [p.strip() for p in proto.value.split(",") if p.strip()]
         proto.stored_as = "Subprotocols"
     carry_user_agent(rows, config)
-    config["headers"] = place_secrets(rows, config)
+    config["headers"] = place_secrets(rows, config, warnings)
     for i, p in enumerate(subprotocols):  # some servers take the access token as a subprotocol
         if _token_subprotocol(p) and not config.get("auth_token"):
             config["auth_token"] = p

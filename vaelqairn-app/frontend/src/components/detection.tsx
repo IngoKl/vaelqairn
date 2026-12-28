@@ -8,7 +8,7 @@ import type { BlockSignature, DetectionSettings, DismissedMatch, Project } from 
 import { KNOWLEDGE_KINDS } from '../lib/knowledge'
 import { useOnChange } from '../lib/useOnChange'
 import { errorMessage } from '../lib/utils'
-import { Badge, Button, Card, Checkbox, Field, Input, Select, Textarea, useFeedback, useLeaveGuard } from './ui'
+import { Badge, Button, Card, Checkbox, Field, Input, LoadError, Loading, Select, Textarea, useFeedback, useLeaveGuard } from './ui'
 
 const DEFAULT_SETTINGS: DetectionSettings = { secret_scan: true, canary_pattern: '', patterns: [], judge_criteria: '', suggest_knowledge: true }
 
@@ -69,7 +69,7 @@ function formOf(settings: DetectionSettings): DetectionSettings {
 export function DetectionCard({ project }: { project: Project }) {
   const qc = useQueryClient()
   const { toast } = useFeedback()
-  const { data } = useQuery({ queryKey: keys.detection(project.id), queryFn: () => api.projects.detection(project.id) })
+  const { data, error } = useQuery({ queryKey: keys.detection(project.id), queryFn: () => api.projects.detection(project.id) })
   const [draft, setDraft] = useState<DetectionSettings>(DEFAULT_SETTINGS)
   const [saving, setSaving] = useState(false)
   const stored = data ? JSON.stringify(formOf(data)) : ''
@@ -96,10 +96,19 @@ export function DetectionCard({ project }: { project: Project }) {
       setSaving(false)
     }
   }
+  const subtitle = 'Every response in this project is checked as it is recorded; what is found becomes a suggested finding and a knowledge suggestion.'
+  // Not the form with its defaults: it would look like the project's settings, take input, and lose it once they arrive.
+  if (!data) {
+    return (
+      <Card title="Detection" subtitle={subtitle} className="mb-4" bodyClassName="p-4">
+        {error ? <LoadError what="detection settings" error={error} /> : <Loading />}
+      </Card>
+    )
+  }
   return (
     <Card
       title="Detection"
-      subtitle="Every response in this project is checked as it is recorded; what is found becomes a suggested finding and a knowledge suggestion."
+      subtitle={subtitle}
       className="mb-4"
       bodyClassName="p-4"
       actions={

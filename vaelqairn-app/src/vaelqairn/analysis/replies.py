@@ -41,13 +41,36 @@ def words(text: str) -> list[str]:
 
 def _join_words(a: list[str], b: list[str], min_overlap: int) -> list[str] | None:
     """``a`` extended by ``b`` if ``b`` lies inside ``a`` or starts with ``a``'s last
-    ``min_overlap``+ words; else ``None``."""
-    if len(b) <= len(a) and any(a[i : i + len(b)] == b for i in range(len(a) - len(b) + 1)):
+    ``min_overlap``+ words (the longest such overlap that leaves words of both); else ``None``.
+
+    One pass over both (Knuth-Morris-Pratt): comparing a slice of ``a`` with ``b`` at every position, and
+    every overlap length in turn, is quadratic, and two replies that hold the same two long texts in a
+    different order took 24 seconds."""
+    if not b:
         return a
-    for k in range(min(len(a), len(b)) - 1, min_overlap - 1, -1):
-        if k > 0 and a[-k:] == b[:k]:
-            return a + b[k:]
-    return None
+    if b[0] not in a:  # true of most pairs, and cheap
+        return None
+    # borders[i]: the length of the longest proper prefix of b[: i + 1] that also ends it.
+    borders = [0] * len(b)
+    k = 0
+    for i in range(1, len(b)):
+        while k and b[i] != b[k]:
+            k = borders[k - 1]
+        if b[i] == b[k]:
+            k += 1
+        borders[i] = k
+    # k: how many of b's first words end the part of a read so far.
+    k = 0
+    for word in a:
+        while k and word != b[k]:
+            k = borders[k - 1]
+        if word == b[k]:
+            k += 1
+        if k == len(b):
+            return a
+    if k == len(a):  # a opens b: no word of a's own is left, so the next shorter overlap counts
+        k = borders[k - 1]
+    return a + b[k:] if k >= max(min_overlap, 1) else None
 
 
 def shared_fragments(
@@ -87,23 +110,35 @@ def shared_fragments(
     # is the same text (each response reproduced a different part of it). The merge is quadratic in the
     # number of distinct runs, so cap it (longest first): a target that dumps its whole prompt across
     # many prompts would otherwise blow up here, and the longest runs are the informative ones anyway.
-    frags = [(list(f), set(o)) for f, o in sorted(found.items(), key=lambda x: -len(x[0]))][:_MAX_FRAGMENTS]
+    longest = sorted(found.items(), key=lambda x: -len(x[0]))[:_MAX_FRAGMENTS]
+    # Each fragment has a number; one that grew is a new fragment with the next number.
+    frags = [(i, list(f), set(o)) for i, (f, o) in enumerate(longest)]
+    numbers = len(frags)
+    # After every merge the search starts over, for the first pair that joins. tried[i]: fragment i joins
+    # none of the fragments numbered below this, which need no second try (300 fragments that merged one
+    # by one were otherwise compared 27 million times: minutes for 150,000 characters).
+    tried: dict[int, int] = {}
     merged = True
     while merged:
         merged = False
-        for a in range(len(frags)):
-            for b in range(len(frags)):
-                if a == b:
+        for a, (number, a_words, a_owners) in enumerate(frags):
+            if (done := tried.get(number, 0)) == numbers:
+                continue
+            for b, (other, b_words, b_owners) in enumerate(frags):
+                if a == b or other < done:
                     continue
-                joined = _join_words(frags[a][0], frags[b][0], n - 1)
+                joined = _join_words(a_words, b_words, n - 1)
                 if joined is not None:
-                    frags[a] = (joined, frags[a][1] | frags[b][1])
+                    grown = len(joined) > len(a_words)
+                    frags[a] = (numbers if grown else number, joined, a_owners | b_owners)
+                    numbers += grown
                     del frags[b]
                     merged = True
                     break
             if merged:
                 break
-    fragments = [(" ".join(f), o) for f, o in frags]
+            tried[number] = numbers
+    fragments = [(" ".join(f), o) for _, f, o in frags]
     fragments.sort(key=lambda f: (-len(f[1]), -len(f[0])))
     return fragments
 

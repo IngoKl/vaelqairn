@@ -33,7 +33,7 @@ Use cURL for a simple chat or a fresh login, HAR when you don't know which reque
 
 ## What Is Read from the Recording
 
-**The chat request.** The most chat-like request wins, as for cURL, with two additions: one that got a readable answer is preferred to one that didn't (telemetry often repeats your message), and the first message of a conversation to a later one sent to another address.
+**The chat request.** The most chat-like request wins, as for cURL, with three additions: one that got a readable answer is preferred to one that didn't (telemetry often repeats your message); of several requests that carry the same message, only those that got the reply to it stay in the choice (a page often sends your message a second time, for a title or for suggestions); and the first message of a conversation is preferred to a later one sent to another address.
 
 **The conversation id.** Its value is searched in the earlier answers:
 
@@ -43,6 +43,8 @@ Use cURL for a simple chat or a fresh login, HAR when you don't know which reque
 | In an earlier reply of the same address | **Server ID** |
 | In the answer to a request that creates the conversation | **Session Init**: the target sends that request before each new conversation |
 | In a list of existing chats | A warning: the recording continued an old chat. Record again with a new one. |
+
+One message shows an id of the page's own only by the name of its field (`session_id`). Two messages show it by what happened to it, whatever the field is called: a UUID (or an id of 32 hex digits) that nothing before the first message held, no answer and no request, is the page's own. If the second message repeats it, it names the conversation, and the target makes a new one per conversation (**Client ID**). If the second message has another UUID in its place, it names the message and becomes `{{uuid}}`. When two ids are repeated, the recording doesn't say which one is the conversation's: both stay as recorded, and the review names them.
 
 **A reply that comes with a second request.** Some systems only confirm the message, or answer with an id; the page then fetches the reply:
 
@@ -77,9 +79,13 @@ A **new conversation** starts with the first request again and forgets what was 
 
 Chrome records the frames, so the [example frame](import-from-curl.md#websocket-and-socketio-chats) is filled in, and the reply is learned from the frames that followed. What the page sent before the message, such as a login, becomes **Init Frames**.
 
+A Socket.IO page usually logs in with its connect packet instead (`40{"token": "…"}`). What it sent there becomes **Socket.IO Auth**, sent on every connection; the first credential in it moves to the secret **Auth Token** and stays there as `{{auth_token}}`. A second one stays in Socket.IO Auth, with the same warning as [in a URL](import-from-curl.md#websocket-and-socketio-chats).
+
+Socket.IO can also run over HTTP long-polling, where every packet is a request of its own, and a page starts that way before it switches to a WebSocket. A chat recorded in that state gives a draft with the event and the shape of a message, read from the request that sent it. Which events carry the reply and what the connect packet held is not read: send a test message, and fill in **Socket.IO Auth** if the page logs in there.
+
 ## Limits
 
-* **Only the first message was recorded.** Nothing shows how the conversation goes on. If the target can't tell either, the review says *Single-turn*: record again with two messages.
+* **Only the first message was recorded.** Nothing shows how the conversation goes on, or which ids in a field with an unknown name the page makes anew. If the target can't tell either, the review says *Single-turn*: record again with two messages.
 * **At most two requests per message**: the message, and the one that fetches the reply. A system that needs more takes a [connector plugin](../developer/connectors.md).
 * **Replies on a separate channel.** A reply pushed over a WebSocket or event stream that was already open when the message was sent is not connected to the message.
 * **Ids that stay fixed.** A body can hold ids of the recorded conversation that no recorded answer gave out. They are sent as recorded, and the review names the fields. This happens when you pick a later message by hand: pick the first one instead.

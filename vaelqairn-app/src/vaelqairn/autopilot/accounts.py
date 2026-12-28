@@ -589,7 +589,7 @@ def _is_iban(text: str) -> bool:
 def _ids_on(view: PageView, requests: Sequence[SeenRequest] = ()) -> dict[str, str]:
     """What looks like the id of one of many things, with what it is an id of (empty: what the page is about): codes
     and bank account numbers in the text, and segments of the addresses it links to or loaded data from."""
-    segments = [s for e in view.elements if e.href for s in urlsplit(e.href).path.split("/")]
+    segments = [s for e in view.elements if e.href for s in reading.parts_of(e.href).path.split("/")]
     found = dict.fromkeys(
         [*_OBJECT_ID.findall(view.text), *(s for s in segments if len(s) >= 5 and reading.is_id(s))], ""
     )
@@ -597,7 +597,7 @@ def _ids_on(view: PageView, requests: Sequence[SeenRequest] = ()) -> dict[str, s
     for r in requests:
         if r.kind not in ("xhr", "fetch") or r.method != "GET":
             continue
-        for of, s in pairwise(urlsplit(r.url).path.split("/")):
+        for of, s in pairwise(reading.parts_of(r.url).path.split("/")):
             # Long random ids name something technical, such as a session, that nobody would ask for.
             if (_OBJECT_ID.fullmatch(s) or (s.isdigit() and len(s) >= 5)) and of and not reading.is_id(of):
                 found.setdefault(s, _thing(of.replace("-", " ").replace("_", " ")))

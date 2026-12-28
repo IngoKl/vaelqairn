@@ -36,6 +36,60 @@ async def test_huge_ids_and_offsets_are_client_errors(api: Api):
     assert 400 <= r.status_code < 500
     r = await api.client.post("/api/findings", json={"title": "x", "result_ids": [HUGE]})
     assert 400 <= r.status_code < 500
+    for url in (
+        f"/api/autopilot/sessions/x/steps/{HUGE}",
+        f"/api/autopilot/sessions/x/steps/{HUGE}/screenshot",
+    ):
+        assert (await api.client.get(url)).status_code == 422, url
+    assert (await api.client.post("/api/notifications/read", json={"ids": [HUGE]})).status_code == 422
+    assert (await api.client.delete(f"/api/findings/x/evidence/{HUGE}")).status_code == 422
+
+
+def _integers(
+    schema: dict[str, Any], schemas: dict[str, Any], trail: str, seen: frozenset[str] = frozenset()
+):
+    """``(where, schema)`` of every integer in a JSON schema, following its references."""
+    if ref := schema.get("$ref"):
+        name = ref.rsplit("/", 1)[-1]
+        if name not in seen:
+            yield from _integers(schemas[name], schemas, trail or name, seen | {name})
+        return
+    if schema.get("type") == "integer":
+        yield trail, schema
+    for part in (*schema.get("anyOf", []), *schema.get("oneOf", []), *schema.get("allOf", [])):
+        yield from _integers(part, schemas, trail, seen)
+    if isinstance(schema.get("items"), dict):
+        yield from _integers(schema["items"], schemas, trail, seen)
+    for name, prop in (schema.get("properties") or {}).items():
+        yield from _integers(prop, schemas, f"{trail}.{name}", seen)
+
+
+def _is_id(name: str) -> bool:
+    return name in ("id", "ids") or name.endswith(("_id", "_ids"))
+
+
+async def test_every_integer_id_a_request_names_fits_the_database(api: Api):
+    """An id beyond SQLite's 64 bits fails inside the driver (a 500): every integer in a path, and every
+    integer id in a query or a body, has bounds (``DbInt``, ``ResultId``), so it is a 422 instead."""
+    spec = api.app.openapi()
+    schemas = spec["components"]["schemas"]
+    unbounded: list[str] = []
+    for path, operations in spec["paths"].items():
+        for method, operation in operations.items():
+            found = [
+                (f"{p['in']} {p['name']}", s)
+                for p in operation.get("parameters", [])
+                if p["in"] == "path" or _is_id(p["name"])
+                for _, s in _integers(p.get("schema", {}), schemas, "")
+            ]
+            for content in (operation.get("requestBody") or {}).get("content", {}).values():
+                found += [
+                    (f"body {where}", s)
+                    for where, s in _integers(content.get("schema", {}), schemas, "")
+                    if _is_id(where.rsplit(".", 1)[-1])
+                ]
+            unbounded += [f"{method.upper()} {path}: {where}" for where, s in found if "maximum" not in s]
+    assert not unbounded
 
 
 async def test_run_list_pages_and_filters_in_sql(api: Api):

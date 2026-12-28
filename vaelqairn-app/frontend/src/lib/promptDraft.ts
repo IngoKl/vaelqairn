@@ -14,10 +14,20 @@ export function newDraftPrompt(turns: string[]): DraftPrompt {
   return { turns, label: '', tags: [], meta: {}, clientKey: `new-${next++}` }
 }
 
-/** The React key of a prompt row: its server id, else its client key. */
+/** The React key of a prompt row: its client key (a row added in this editor keeps it after a save), else its server id. */
 export function draftPromptKey(p: DraftPrompt, index: number): string {
   // The index is only a last resort for a prompt made without ``newDraftPrompt``.
-  return p.id ?? p.clientKey ?? `row-${index}`
+  return p.clientKey ?? p.id ?? `row-${index}`
+}
+
+/**
+ * The prompts as a save stored them, with the client keys of the rows that were sent: a row typed into keeps
+ * its React identity (focus, caret) when the save gives it an id. By position, as a save keeps the order; a
+ * different number of prompts is left as stored.
+ */
+export function keepClientKeys(stored: DraftPrompt[], sent: DraftPrompt[]): DraftPrompt[] {
+  if (stored.length !== sent.length) return stored
+  return stored.map((p, i) => (sent[i].clientKey ? { ...p, clientKey: sent[i].clientKey } : p))
 }
 
 /** The prompt as the API takes it (the client key is the editor's own). */

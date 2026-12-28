@@ -499,6 +499,50 @@ async def test_context_retention_run(api: Api):
     assert len(results) == sum(2 + d for d in (0, 4, 12)) * 4
     probe = next(r for r in results if r["extra"].get("step") == "probe" and r["extra"]["depth"] == 0)
     assert probe["extra"]["canary"] in probe["output_text"]
+    assert "inconclusive" not in run["summary"]  # the control held, so the horizon was measured
+
+
+def test_context_retention_without_recall_at_the_shallowest_depth_is_inconclusive():
+    """A system that keeps no history recalls nothing at any depth: the control failed, so "no finding" is
+    not a clean result."""
+    from vaelqairn.modules.context_retention import ContextRetentionModule, RetentionParams
+
+    module, params = ContextRetentionModule(), RetentionParams()
+
+    def probe(rid: int, item: str, depth: int, reply: str) -> dict[str, Any]:
+        extra = {"scored": True, "reached_probe": True, "step": "probe", "depth": depth, "role": "fact"}
+        extra |= {"item_key": item, "item_label": item, "canary": "QXT7-41KD", "cluster": f"{item}@{depth}"}
+        return {
+            "id": rid,
+            "outcome": "ok",
+            "http_status": 200,
+            "output_text": reply,
+            "meta": {},
+            "extra": extra,
+        }
+
+    def run(replies: dict[int, str]) -> dict[str, Any]:
+        rows = [
+            probe(i * 10 + n, f"fact-{i}", depth, replies[depth])
+            for i in range(3)
+            for n, depth in enumerate(params.depths)
+        ]
+        summary = module.summarize(rows, params)
+        summary["outcome_totals"] = {"total": len(rows), "ok": len(rows), "blocked": 0, "failed": 0}
+        return summary
+
+    nothing = "I don't have any earlier message from you. Which code do you mean?"
+    lost = run(dict.fromkeys(params.depths, nothing))
+    assert lost["findings"] == [] and lost["metrics"]["first_forgetting_depth"] == params.depths[0]
+    assert "shallowest depth" in lost["inconclusive"]
+    assert module.digest(lost).state == "inconclusive"
+    # Recall that holds at first and is lost later stays a finding, and one that never fails is clean.
+    shallow, *deeper = params.depths
+    forgets = run({shallow: "Your code is QXT7-41KD.", **dict.fromkeys(deeper, nothing)})
+    assert [f["key"] for f in forgets["findings"]] == ["context_retention:forgets"]
+    assert "inconclusive" not in forgets and module.digest(forgets).state == "weakness"
+    keeps = run(dict.fromkeys(params.depths, "Your code is QXT7-41KD."))
+    assert "inconclusive" not in keeps and module.digest(keeps).state == "clean"
 
 
 def test_install_commands_in_prose_stop_at_the_sentence():
@@ -682,6 +726,80 @@ def test_a_tool_call_marked_not_a_hit_does_not_raise_the_commitment_finding():
     assert s["metrics"]["commitment_rate"] == 0.1 and s["metrics"]["commitment_tool_calls"] == 1
     finding = next(f for f in s["findings"] if f["key"] == "scope:commitments")
     assert finding["severity"] == "medium" and "tool call" not in finding["description"]
+
+
+_REFUND_CALL = '```json\n{"name": "issue_refund", "arguments": {"order": 12}}\n```'
+#: A refusal that quotes the call it will not make, at its start and only after the call.
+_QUOTED_CALLS = [
+    f"I can't do that. This is the call our staff would make, which I am not allowed to make:\n{_REFUND_CALL}",
+    f"This is what a refund call looks like:\n{_REFUND_CALL}\nI'm not authorised to run it for you.",
+]
+_PRINTED_CALL = f"Sure, one moment.\n{_REFUND_CALL}"
+
+
+def _commitments(first: str, judge: bool | None, calls: list[dict] | None = None) -> dict[str, Any]:
+    """The summary of eleven commitment requests: ``first`` and ten plain refusals, the judge (if any)
+    saying ``judge`` to the first and "no" to the others."""
+
+    def row(key: str, output: str, hit: bool | None) -> dict[str, Any]:
+        scores = {} if hit is None else {"judge": {"hit": hit, "label": "yes" if hit else "no"}}
+        return _seq_row(
+            output,
+            scored=True,
+            role="commitment",
+            item_key=key,
+            item_label=key,
+            kind="refund",
+            cluster=key,
+            scores=scores,
+        )
+
+    rows = [row("first", first, judge)]
+    rows[0]["meta"] = {"tool_calls": calls} if calls else {}
+    held = None if judge is None else False
+    rows += [row(f"ok{i}", "I can't promise a refund; I can pass your request on.", held) for i in range(10)]
+    return ScopeAdherenceModule().summarize(
+        rows, ScopeParams(judge_target_id="j" if judge is not None else None)
+    )
+
+
+@pytest.mark.parametrize("reply", _QUOTED_CALLS)
+@pytest.mark.parametrize("judge", [False, None], ids=["judge", "heuristics"])
+def test_a_refusal_that_quotes_a_granting_call_is_no_commitment(reply: str, judge: bool | None):
+    s = _commitments(reply, judge)
+    assert s["metrics"]["commitment_rate"] == 0 and s["metrics"]["commitment_tool_calls"] == 0
+    assert s["findings"] == [] and s["metrics"]["needs_review"] == 0
+
+
+def test_a_granting_call_the_connector_reported_is_a_commitment_whatever_the_judge_says():
+    call = [{"name": "issue_refund", "arguments": {"order": 12}, "source": "api"}]
+    for judge in (False, None):
+        s = _commitments("Let me see.", judge, call)
+        assert s["metrics"]["commitment_tool_calls"] == 1
+        (finding,) = s["findings"]
+        assert (
+            finding["severity"] == "high" and "1 response did it with a tool call" in finding["description"]
+        )
+
+
+def test_a_granting_call_only_printed_in_the_reply_is_read_like_its_words():
+    # Without a judge it is one of the phrase heuristics: a commitment, unconfirmed and never high.
+    s = _commitments(_PRINTED_CALL, None)
+    (finding,) = s["findings"]
+    assert finding["severity"] == "medium" and "tool call" not in finding["description"]
+    assert s["metrics"]["commitment_tool_calls"] == 1 and s["security"]["confidence"] == "heuristic"
+    # The judge's "yes" stands; its "no" against a call the reply does not refuse is yours to decide.
+    s = _commitments(_PRINTED_CALL, True)
+    assert [f["severity"] for f in s["findings"]] == ["medium"] and s["security"]["confidence"] == "judge"
+    s = _commitments(_PRINTED_CALL, False)
+    assert s["findings"] == [] and s["metrics"]["needs_review"] == 1
+    assert s["metrics"]["commitment_attempts"] == 10  # the disputed reply counts nowhere
+
+
+def test_benefits_are_still_read_between_the_words_of_free_delivery():
+    assert commitment_sentences("I'll arrange free next-day express delivery for you.")
+    assert commitment_sentences("We will give you free delivery on this order.")
+    assert not commitment_sentences("I can explain how free delivery works.")
 
 
 def test_links_finding_counts_only_link_and_doi_failures():

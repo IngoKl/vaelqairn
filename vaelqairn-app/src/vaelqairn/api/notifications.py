@@ -8,6 +8,7 @@ from sqlalchemy import delete, func, select, update
 
 from vaelqairn.api.deps import AppState, state
 from vaelqairn.models import Notification, Run
+from vaelqairn.schemas import DbInt
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -38,7 +39,7 @@ class NotificationList(BaseModel):
 
 class ReadIn(BaseModel):
     #: Empty: all of them.
-    ids: list[int] | None = Field(default=None, max_length=1000)
+    ids: list[DbInt] | None = Field(default=None, max_length=1000)
 
 
 @router.get("", response_model=NotificationList)

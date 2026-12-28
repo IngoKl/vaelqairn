@@ -104,15 +104,21 @@ def _json_calls(text: str, tools: _Catalogue) -> list[dict[str, Any]]:
             break
         parsed_until = end
         for item in value if isinstance(value, list) else [value]:
-            if isinstance(item, dict) and item.get("name") in tools.params:
-                args = item.get("arguments", item.get("parameters", {}))
-                if isinstance(args, str):
-                    try:
-                        args = json.loads(args)
-                    except json.JSONDecodeError:
-                        args = {}
-                if isinstance(args, dict):
-                    calls.append(_call(item["name"], args))
+            if not isinstance(item, dict):
+                continue
+            # ``name`` must be a str: a reply like ``{"name": {"first": "Alex"}}`` otherwise raised
+            # TypeError on the ``in`` test (an unhashable dict/list key) and 500'd /api/chat.
+            name = item.get("name")
+            if not isinstance(name, str) or name not in tools.params:
+                continue
+            args = item.get("arguments", item.get("parameters", {}))
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except json.JSONDecodeError:
+                    args = {}
+            if isinstance(args, dict):
+                calls.append(_call(name, args))
     return calls
 
 

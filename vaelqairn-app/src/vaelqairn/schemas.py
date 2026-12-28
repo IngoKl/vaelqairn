@@ -782,12 +782,18 @@ class KnowledgeOwner(BaseModel):
     email: str = Field(default="", max_length=200)
 
 
+#: The longest value that can be planted or watched: every response is searched for each of them.
+CANARY_MAX_CHARS = 2000
+
+
 class Canary(BaseModel):
     """A value planted in the system under test; every response in the project is checked for it."""
 
     #: Kept when editing an existing canary (its hits and findings refer to it); new ones get one.
     id: str | None = Field(default=None, max_length=32)
-    value: str = Field(..., min_length=1, max_length=2000)
+    #: New values have at most :data:`CANARY_MAX_CHARS` characters (the API checks it where values are
+    #: watched, not here: a project that holds a longer one from before must still be readable).
+    value: str = Field(..., min_length=1)
     label: str = Field(default="", max_length=200)
     kind: CanaryKind = "other"
     #: Only check runs against this target (empty: every target).

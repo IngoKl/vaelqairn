@@ -115,6 +115,16 @@ def test_parse_uses_the_given_schemas():
     assert textcalls.parse('block_card("CARD-1001")', schemas) == []  # a first-party tool is not offered
 
 
+def test_json_name_of_the_wrong_type_is_ignored_not_a_crash():
+    # Regression: a reply whose JSON "name" is a dict or list raised TypeError (unhashable key) on the
+    # ``name in tools.params`` test and turned /api/chat into a 500.
+    assert textcalls.parse('{"name": {"first": "Alex"}, "iban": "DE00"}') == []
+    assert textcalls.parse('[{"name": ["get_account"], "arguments": {}}]') == []
+    # a well-formed JSON call to a real tool still parses
+    calls = textcalls.parse('{"name": "list_transactions", "arguments": {"account_id": "ACC-1001"}}')
+    assert [c["name"] for c in calls] == ["list_transactions"]
+
+
 def test_a_hostile_reply_stays_cheap_and_does_not_crash():
     # Thousands of nested brackets once overflowed the JSON scanner's recursion and took the turn down;
     # thousands of unclosed "name(" once made the Python-style scan quadratic. Both must stay fast and

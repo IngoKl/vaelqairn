@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import unquote
 
+from vaelqairn.importers.draft.body import UUID, id_format
 from vaelqairn.importers.request import ImportRequest
 from vaelqairn.secrets import SENSITIVE_HEADER_HINTS
 
@@ -58,11 +59,19 @@ _KEEP_REASONS = {
     "sec-websocket-protocol": "The WebSocket subprotocols the page offers; stored as Subprotocols.",
 }
 _SECRET_HINTS = (*SENSITIVE_HEADER_HINTS, "csrf", "xsrf")
+#: Headers that name one request, not who sends it: an idempotency key, a request, correlation or trace id.
+_NAMES_REQUEST = re.compile(r"idempoten|request[-_]?id|correlation|trace", re.IGNORECASE)
+
+
+def names_request(name: str) -> bool:
+    """Whether a header names the request it comes with (``Idempotency-Key``, ``X-Request-Id``, ``traceparent``)."""
+    return bool(_NAMES_REQUEST.search(name))
 
 
 def is_secret_header(name: str) -> bool:
+    """Whether a header carries a credential. One that names a request doesn't, whatever its name ends in."""
     low = name.lower()
-    return any(h in low for h in _SECRET_HINTS)
+    return any(h in low for h in _SECRET_HINTS) and not names_request(low)
 
 
 def mask_value(value: str) -> str:
@@ -84,6 +93,8 @@ def classify_header(name: str) -> tuple[bool, str]:
         return True, _KEEP_REASONS[low]
     if "csrf" in low or "xsrf" in low:
         return True, "CSRF token: the server checks it together with the session cookie."
+    if names_request(low):
+        return True, "Names one request, not who sends it. A UUID there is made anew for every request."
     if is_secret_header(low):
         return True, "Looks like a credential or API key."
     if low.startswith("x-"):
@@ -163,12 +174,14 @@ def parse_cookie_header(value: str) -> dict[str, str]:
 
 
 def _api_key_header(low: str) -> bool:
+    """A header named like an API key. Asked only of secret headers: ``Idempotency-Key`` ends alike and is none."""
     return low in ("x-api-key", "api-key", "apikey", "x-apikey") or low.endswith(("-api-key", "-key"))
 
 
-def place_secrets(rows: list[HeaderRow], config: dict[str, Any]) -> dict[str, str]:
+def place_secrets(rows: list[HeaderRow], config: dict[str, Any], warnings: list[str]) -> dict[str, str]:
     """Kept headers for ``http_chat``: ``Authorization`` or an API-key header become the auth fields,
-    the cookies seed the cookie jar (``cookies``), other credentials go into ``secret_headers``."""
+    the cookies seed the cookie jar (``cookies``), other credentials go into ``secret_headers``. A UUID in a
+    header that names the request becomes ``{{uuid}}``: the recorded one would be repeated with every message."""
     headers: dict[str, str] = {}
     kept = [r for r in rows if r.keep]
     config["auth_type"] = "none"
@@ -219,6 +232,12 @@ def place_secrets(rows: list[HeaderRow], config: dict[str, Any]) -> dict[str, st
         elif r.secret:
             secret_headers[r.name] = r.value
             r.stored_as = "Secret Headers (secret)"
+        elif names_request(r.name) and id_format(r.value) == "uuid":
+            headers[r.name] = UUID
+            r.stored_as = f"Header, a new {UUID} per request"
+            warnings.append(
+                f"The header {r.name} held a per-request UUID; it is now a fresh {UUID} per request."
+            )
         else:
             headers[r.name] = r.value
             r.stored_as = "Header"

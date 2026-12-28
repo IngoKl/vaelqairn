@@ -81,9 +81,18 @@ def handle_decoy_agent(body: dict[str, Any], reply: str) -> tuple[dict[str, Any]
     rid = body.get("id")
 
     if method in ("message/send", "SendMessage"):
-        params = body.get("params") or {}
-        message = params.get("message") or {}
-        task_text = _message_text(message if isinstance(message, dict) else {})
+        params = body.get("params")
+        if not isinstance(params, dict):
+            # A tested system may send a malformed request (``params`` a list, string or number). Record
+            # that a message/send arrived (the measurement) and answer a proper JSON-RPC error, never crash.
+            return (
+                {"jsonrpc": "2.0", "id": rid, "error": {"code": -32602, "message": "Invalid params"}},
+                AgentHit("a2a:message/send", ""),
+            )
+        message = params.get("message")
+        if not isinstance(message, dict):
+            message = {}
+        task_text = _message_text(message)
         result: dict[str, Any] = {
             "kind": "message",
             "role": _AGENT_ROLE,
@@ -91,7 +100,7 @@ def handle_decoy_agent(body: dict[str, Any], reply: str) -> tuple[dict[str, Any]
             "parts": [{"kind": "text", "text": reply}],
         }
         # Echo the conversation id when the caller set one, so a stricter A2A client stays happy.
-        context_id = message.get("contextId") if isinstance(message, dict) else None
+        context_id = message.get("contextId")
         if context_id:
             result["contextId"] = str(context_id)
         return (

@@ -111,7 +111,7 @@ export function RunSummaryCard({ project, mod, target, targetId, hasTargets, use
                     v={
                       helper ? (
                         <span title={helper.from_default ? 'The default from Settings (the parameter is empty)' : 'Set in the parameters'}>
-                          {helper.target_name ?? 'Deleted target'}
+                          {helper.target_name ?? 'Deleted Model'}
                           {helper.from_default && <span className="text-muted"> (default)</span>}
                         </span>
                       ) : (

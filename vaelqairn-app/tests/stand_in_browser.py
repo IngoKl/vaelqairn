@@ -15,6 +15,7 @@ import httpx
 
 from vaelqairn.browser.driver import BrowserError, BrowserOptions, Element, PageView, Refusal, Traffic
 from vaelqairn.browser.scope import judge
+from vaelqairn.scope import Scope
 from vaelqairn.traffic import Answer, SeenRequest
 
 JPEG = b"\xff\xd8\xff\xe0 a picture"
@@ -279,6 +280,10 @@ class StandInBrowser:
     async def open(self) -> StandInTab:
         self.tabs.append(StandInTab(self))
         return self.tabs[-1]
+
+    async def limit(self, within: Scope | None) -> None:
+        self.options = replace(self.options, within=within)
+        self.scope = self.options.limits()
 
     async def close(self) -> None:
         self.closed = True

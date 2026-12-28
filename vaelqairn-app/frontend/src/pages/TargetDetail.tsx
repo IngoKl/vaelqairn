@@ -33,7 +33,8 @@ function useTargetOfPage() {
 export function TargetDetailPage() {
   const { target, isLoading, error } = useTargetOfPage()
   if (isLoading) return <Loading />
-  if (error) return <ErrorBox error={error} />
+  // A refresh in the background that failed (the server is restarting) leaves the page with what it has.
+  if (error && !target) return <ErrorBox error={error} />
   if (!target) return <MissingItem what="target" backTo="/targets" backLabel="Targets" />
   if (target.purpose === 'helper') return <Navigate to={`/helper-models?edit=${encodeURIComponent(target.id)}`} replace />
   return <Detail key={target.id} target={target} />
@@ -48,7 +49,8 @@ export function TargetEditPage() {
   const { toast } = useFeedback()
   const [reloads, setReloads] = useState(0)
   if (isLoading || !meta) return <Loading />
-  if (error) return <ErrorBox error={error} />
+  // A refresh in the background that failed must not take the editor away, with what was typed into it.
+  if (error && !target) return <ErrorBox error={error} />
   if (!target) return <MissingItem what="target" backTo="/targets" backLabel="Targets" />
   const back = target.purpose === 'helper' ? '/helper-models' : targetPath(target.id)
   const refresh = () => {

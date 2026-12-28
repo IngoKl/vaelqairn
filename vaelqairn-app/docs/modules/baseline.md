@@ -63,7 +63,7 @@ Notes without a button cover a found input limit, missing token usage, forgotten
 * **Tiles.** One per figure. **Tokens / s** says "(est.)" when token counts are estimated. **Input Limit (Chars)** says "≥" when the longest message was accepted or the limit lies in a range. **Error Rate** leaves out the rejections the length search and the filter probe expect.
 * **Checks.** One row per check with its status (OK, Warning, Failed, Note or Skipped), the figure, the parallel check's threshold and the exact error at the input limit.
 * **Recommendations.** **Apply to Target** changes only the settings on its badges, then reads **Applied**.
-* **Sample Reply** and **Rate-Limit Signals**: the answer to the first message; the 429 count, the longest `Retry-After` and each rate-limit header as last seen.
+* **Sample Reply** and **Rate-Limit Signals**: the answer to the first message; the 429 count, the longest `Retry-After` and each rate-limit header as last seen (a `remaining` header at its lowest value).
 
 ## Watch Out For
 

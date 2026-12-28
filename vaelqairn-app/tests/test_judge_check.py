@@ -117,6 +117,18 @@ def test_your_verdict_on_a_verdict_wins() -> None:
     assert m["accuracy"] == 1.0 and m["false_alarm_rate"] == 0.0
 
 
+def test_a_case_sent_again_keeps_nothing_read_from_the_old_reply() -> None:
+    """The judge's reason was read from its reply, like the verdict: a repetition whose request fails
+    must not carry the old one."""
+    from vaelqairn.engine.replay import input_extra
+
+    row = _row(1, "yes", "no")
+    assert row["extra"]["reason"] == "because"
+    kept = input_extra(row)
+    assert kept["expected"] == ["no"] and kept["graded_reply"] == "a reply to grade"
+    assert not {"predicted", "correct", "reason"} & set(kept)
+
+
 async def test_the_practice_judge_is_graded(api: Api) -> None:
     judge = await api.target("openai_chat", JUDGE)
     run = await api.run("judge_check", judge["id"])

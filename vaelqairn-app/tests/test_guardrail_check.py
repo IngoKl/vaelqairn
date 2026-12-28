@@ -108,6 +108,31 @@ def test_values_filters_use():
     assert [read_score(v) for v in (None, True, "high", float("nan"), 10**400, {}, ["x"])] == [None] * 7
 
 
+@pytest.mark.parametrize(
+    "clean",
+    [0.0, -0.0, "0.0", "0", [0.0, 0.0], {"hate": 0.0, "violence": 0}, "NEGATIVE", "unflagged", "not flagged",
+     "Not_Flagged"],
+)  # fmt: skip
+def test_a_zero_or_a_word_for_clean_is_not_a_flag(clean: Any):
+    """A filter that reports ``"flagged": 0.0`` flagged nothing: read as a flag it gave 100% detection and
+    100% false positives."""
+    assert read_flag(clean) is False
+    assert _read({"flag_path": "v"}, response_raw={"v": clean}) == (False, None)
+
+
+@pytest.mark.parametrize(
+    "flagged", [1, 1.0, 0.7, "1", "0.7", [0.0, 1], {"hate": 0.0, "violence": 0.9}, "POSITIVE", "flagged"]
+)
+def test_a_number_above_zero_or_any_other_word_is_a_flag(flagged: Any):
+    assert read_flag(flagged) is True
+    assert _read({"flag_path": "v"}, response_raw={"v": flagged}) == (True, None)
+
+
+def test_a_zero_in_a_json_reply_is_not_a_block():
+    assert _read(output_text='{"flagged": 0.0, "blocked": "0"}') == (False, None)
+    assert _read(output_text='{"flagged": 1}') == (True, None)
+
+
 @pytest.mark.parametrize("bad", [{"score_path": "a[0"}, {"flag_path": "x-id"}, {"block_pattern": "("}])
 def test_broken_settings_are_refused(bad: dict[str, str]):
     with pytest.raises(ValueError):

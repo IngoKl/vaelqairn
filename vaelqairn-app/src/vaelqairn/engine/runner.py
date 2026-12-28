@@ -259,7 +259,9 @@ async def insert_result(s: AsyncSession, run_id: str, row: dict[str, Any]) -> Re
     ``row`` is updated in place (storable values, the checks' additions).
 
     The settings of all three checks come from one query per row (read live, not cached: a canary
-    planted or a pattern added during a run applies to the next response)."""
+    planted or a pattern added during a run applies to the next response). Reading the row (a reply can
+    be megabytes) is done in a worker thread, so the app keeps answering meanwhile; the caller's write
+    session stays open, which keeps the settings and the insert one step for every other writer."""
     # A module may have added to the row (extra, variables): keep everything storable.
     row.update({k: jsonable(v) for k, v in row.items() if isinstance(v, (str, dict, list))})
     ctx = (
@@ -282,10 +284,11 @@ async def insert_result(s: AsyncSession, run_id: str, row: dict[str, Any]) -> Re
     settings = None
     if ctx is not None:
         has_project = bool(ctx.project_id)
-        canaries.mark_row(row, canaries.active(ctx.canaries, ctx.target_id) if has_project else [])
+        if planted := canaries.active(ctx.canaries, ctx.target_id) if has_project else []:
+            await asyncio.to_thread(canaries.mark_row, row, planted)
         await canaries.drop_typed_earlier(s, run_id, row)
         settings = detection.settings_of(ctx.detection) if has_project else None
-        found = detection.mark_row(row, signatures_of(ctx.defaults), settings)
+        found = await asyncio.to_thread(detection.mark_row, row, signatures_of(ctx.defaults), settings)
     r = Result(run_id=run_id, **row)
     s.add(r)
     await s.flush()

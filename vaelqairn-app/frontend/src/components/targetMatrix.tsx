@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Copy, Download, Square } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import { keys, useAllRuns } from '../api/hooks'
+import { invalidateRuns, keys, useAllRuns } from '../api/hooks'
 import type { TargetMatrix, TargetMatrixCell, TargetMatrixRow } from '../api/types'
 import { projectPath, runDetailPath } from '../lib/paths'
 import { fmtPp } from '../lib/rateCompare'
@@ -173,6 +173,8 @@ export function TargetMatrixView({ group, reference, onReference, projectId }: {
     } finally {
       setStopping(null)
       void qc.invalidateQueries({ queryKey: keys.compare })
+      // The run lists, the overview's counts and the sidebar's badge show them as stopped at once.
+      void invalidateRuns(qc)
     }
   }
   const copy = async () => {

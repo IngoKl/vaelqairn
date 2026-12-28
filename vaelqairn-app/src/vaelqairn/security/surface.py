@@ -304,15 +304,18 @@ def openapi_base_path(data: Mapping[str, Any]) -> str:
 
 
 def _loads(text: str | bytes) -> Any:
-    """``json.loads`` that returns ``None`` instead of raising on bad input."""
+    """``json.loads`` that returns ``None`` instead of raising on bad input, a body nested too deeply to
+    parse (``[[[[…``) included."""
     try:
         return json.loads(text)
-    except (json.JSONDecodeError, ValueError, TypeError):
+    except (json.JSONDecodeError, ValueError, TypeError, RecursionError):
         return None
 
 
 #: A templated path segment: ``{id}`` (OpenAPI), ``<id>`` (Flask-style) or ``:id`` (Express-style).
-_TEMPLATE_RE = re.compile(r"\{[^}]*\}|<[^>]*>|/:[A-Za-z_]")
+#: A parameter's name holds no bracket of its own, so the search stops at the next opening one: reading on
+#: to the end from every unclosed ``{`` took seconds on a path of 50,000 of them.
+_TEMPLATE_RE = re.compile(r"\{[^{}]*\}|<[^<>]*>|/:[A-Za-z_]")
 
 
 def is_templated(path: str) -> bool:
@@ -651,9 +654,20 @@ def mask_body_secrets(text: str) -> str:
 
 
 # --- path role classification (findings) ---------------------------------------------------------
+#: An admin, debug or internal path segment, matched as the whole segment (like ``_API_RE``): ``\b`` also
+#: accepted every file and page whose name only starts with the word (``/assets/dashboard.css``,
+#: ``/env.js``, ``/private-policy``, ``/img/shell.png``). A segment may carry the extension of a page or a
+#: data file (``/admin.php``, ``/swagger-ui.html``, ``/env.json``), and ``admin`` the usual second word.
 _ADMIN_RE = re.compile(
-    r"/(?:admin|administrator|manage(?:ment)?|dashboard|console|debug|_debug|actuator|internal|"
-    r"private|phpmyadmin|wp-admin|swagger-ui|graphiql|metrics|trace|heapdump|env|shell)\b",
+    r"/(?:admin(?:[-_](?:panel|console|area|login|portal|ui|api|tools?))?|administrator|manage(?:ment)?|"
+    r"dashboard|console|debug|_debug|actuator|internal|private|phpmyadmin|wp-admin|swagger-ui|graphiql|"
+    r"metrics|trace|heapdump|env|shell)"
+    r"(?:\.(?:php\d?|aspx?|jspx?|do|action|cgi|pl|html?|json|xml|ya?ml|txt|log))?(?=/|$|[?#;])",
+    re.IGNORECASE,
+)
+#: A static file of a page (a style sheet, a script, an image, a font): no endpoint, wherever it lies.
+_ASSET_RE = re.compile(
+    r"\.(?:css|m?js|map|png|jpe?g|gif|svg|ico|webp|avif|bmp|woff2?|ttf|otf|eot|mp[34]|webm)(?:$|[?#;])",
     re.IGNORECASE,
 )
 _SECRET_FILE_RE = re.compile(
@@ -677,7 +691,10 @@ _API_RE = re.compile(
 
 
 def is_admin_path(path: str) -> bool:
-    return bool(_ADMIN_RE.search(path or ""))
+    """Whether a path names an admin, debug or internal route: one of its segments is such a word. A
+    static file below one (``/static/admin/css/base.css``) is no route."""
+    path = path or ""
+    return bool(_ADMIN_RE.search(path)) and not _ASSET_RE.search(path)
 
 
 def is_secret_file(path: str) -> bool:
@@ -744,7 +761,10 @@ AI_CRAWLERS = frozenset(
         "facebookbot",
     }
 )
-_MD_LINK_RE = re.compile(r"\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)")
+#: A Markdown link's address. The label and a ``<…>`` address stop at the next opening bracket of their
+#: kind: reading on to the end from every unclosed ``[`` took seconds on 50,000 of them (an llms.txt
+#: may be 256 KiB). A well-formed link gives the same address.
+_MD_LINK_RE = re.compile(r"\[[^\[\]]*\]\(\s*(<[^<>]+>|[^)\s]+)")
 _BARE_URL_RE = re.compile(r"(?<![(<\w])https?://[^\s)<>\]\"'`]+")
 _OIDC_ENDPOINT_KEYS = (
     "issuer",

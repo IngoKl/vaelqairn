@@ -117,46 +117,112 @@ def mask_config(config: dict[str, Any], config_model: type[BaseModel]) -> dict[s
     return out
 
 
+class MaskedSecretError(ValueError):
+    """A masked value in a list entry (a setup request, a frame) that no stored value belongs to: saving it
+    would blank the secret, or hand it another entry's. ``path`` is where it sits, e.g.
+    ``("init_frames", 1, "token")``; ``reason`` says what to do about it."""
+
+    reason = (
+        f"This masked value ({MASK}) has no stored value to keep: its entry was changed, moved or added, "
+        "or several stored entries look alike. Enter the value again"
+    )
+
+    def __init__(self, path: tuple[str | int, ...]) -> None:
+        self.path = path
+        where = "".join(f"[{p}]" if isinstance(p, int) else f".{p}" for p in path).lstrip(".")
+        super().__init__(f"{where}: {self.reason}")
+
+
 def _same_item(new: dict[str, Any], old: dict[str, Any]) -> bool:
-    """Whether a list entry (e.g. one setup request) is the stored entry at the same index: a request
-    whose URL or method changed (or that was moved) gets no stored secrets."""
+    """Whether an edited list entry (e.g. one setup request) may still take the secrets of the stored
+    entry at its place: a request whose URL or method changed gets no stored secrets."""
     # Compared as masked: the editor sends back a URL whose credentials it never saw.
     urls = [_redact_url(u, MASK) if isinstance(u := item.get("url"), str) else u for item in (new, old)]
     return urls[0] == urls[1] and new.get("method") == old.get("method")
 
 
+def has_mask(value: Any) -> bool:
+    """Whether a value the editor sent holds a masked secret, at any depth."""
+    if isinstance(value, dict):
+        return any(has_mask(v) for v in value.values())
+    if isinstance(value, list):
+        return any(has_mask(v) for v in value)
+    return isinstance(value, str) and MASK in value  # a URL carries it inside the string
+
+
+def _stored_entries(new: list[Any], old: list[Any], in_body: bool) -> list[Any]:
+    """For each entry of an edited list, the stored entry its masked values belong to (``None``: none can
+    be told). An entry sent back as the API showed it is the stored entry that looks like it, wherever it
+    now sits, so removing, adding and moving entries keeps every secret with its entry. Stored entries
+    that look alike but differ are told apart only while all of them are still there (then in order). An
+    entry that was edited matches none: it takes the stored entry at its place only when the list is as
+    long as before and that stored entry was not sent back elsewhere."""
+    shown = [_redact_nested(o, in_body=in_body, replacement=MASK, header_mask=MASK) for o in old]
+    out: list[Any] = []
+    for i, v in enumerate(new):
+        prev = None
+        if not has_mask(v):
+            pass  # nothing to restore
+        elif alike := [j for j, s in enumerate(shown) if s == v]:
+            twins = [k for k, w in enumerate(new) if w == v]
+            if all(old[j] == old[alike[0]] for j in alike):
+                prev = old[alike[0]]
+            elif len(twins) == len(alike):
+                prev = old[alike[twins.index(i)]]
+        elif len(new) == len(old) and not any(w == shown[i] for w in new):
+            prev = old[i]
+            if isinstance(v, dict) and isinstance(prev, dict) and not _same_item(v, prev):
+                prev = None
+        out.append(prev)
+    return out
+
+
 def restore_masked(new: Any, old: Any) -> Any:
     """``MASK`` values nested anywhere in ``new`` take the stored value at the same path in ``old``; a
-    masked value without a stored one becomes empty. (Free-form structures use it directly, e.g. a
-    target's delivery channels; a connector config goes through :func:`merge_secrets`.)"""
+    masked value without a stored one becomes empty. In a list the path goes through the stored entry
+    that the new one is (:func:`_stored_entries`), not through its index, and a masked value there that
+    has nothing to restore is refused (:class:`MaskedSecretError`), never blanked. (Free-form structures
+    use it directly, e.g. a target's delivery channels; a connector config goes through
+    :func:`merge_secrets`.)"""
+    return _restored(new, old, (), in_body=False, listed=False)
+
+
+def _restored(new: Any, old: Any, path: tuple[str | int, ...], *, in_body: bool, listed: bool) -> Any:
+    """:func:`restore_masked` at ``path``. ``in_body``: inside a request body, as :func:`_redact_nested`
+    counts it; ``listed``: inside an entry of a stored list, where a mask must find its value."""
     if isinstance(new, dict):
         stored = old if isinstance(old, dict) else {}
         out: dict[Any, Any] = {}
         for k, v in new.items():
             if v == MASK:
                 prev = stored.get(k)
+                if listed and not isinstance(prev, str):
+                    raise MaskedSecretError((*path, k))
                 out[k] = prev if isinstance(prev, str) else ""
             else:
-                out[k] = restore_masked(v, stored.get(k))
+                inside = in_body or str(k) in _BODY_KEYS
+                out[k] = _restored(v, stored.get(k), (*path, k), in_body=inside, listed=listed)
         return out
     if isinstance(new, list):
-        stored_list = old if isinstance(old, list) else []
-        items = []
-        for i, v in enumerate(new):
-            prev = stored_list[i] if i < len(stored_list) else None
-            if isinstance(v, dict) and isinstance(prev, dict) and not _same_item(v, prev):
-                prev = None
-            items.append(restore_masked(v, prev))
-        return items
+        if not isinstance(old, list):  # nothing stored at all (a new surface, another connector)
+            return [_restored(v, None, (*path, i), in_body=in_body, listed=listed) for i, v in enumerate(new)]
+        entries = _stored_entries(new, old, in_body)
+        return [
+            _restored(v, prev, (*path, i), in_body=in_body, listed=True)
+            for i, (v, prev) in enumerate(zip(new, entries, strict=True))
+        ]
     if isinstance(new, str):
-        return _restore_url(new, old)
+        value, complete = _restore_url(new, old)
+        if listed and not complete:
+            raise MaskedSecretError(path)
+        return value
     return new
 
 
 def merge_secrets(new: dict[str, Any], old: dict[str, Any], config_model: type[BaseModel]) -> dict[str, Any]:
     """On update: a secret still equal to ``MASK`` keeps its stored value (per entry for a secret
     mapping, and at the same path for nested credentials; a masked entry without a stored value
-    becomes empty)."""
+    becomes empty, and one in a list is refused: :func:`restore_masked`)."""
     out = dict(new)
     for name in secret_fields(config_model):
         v = out.get(name)
@@ -270,26 +336,37 @@ def _origin(url: str) -> tuple[str, str]:
     return scheme.lower(), host.lower()
 
 
-def _restore_url(new: str, old: Any) -> str:
+def _restore_url(new: str, old: Any) -> tuple[str, bool]:
     """A URL sent back with masked parts gets them from the stored URL, but only for the same scheme
-    and host: a stored secret is never moved to another server. Without a source they become empty."""
+    and host: a stored secret is never moved to another server. Without a source they become empty;
+    the flag says whether every masked part found its value."""
     if MASK not in new or not new.lower().startswith(_URL_SCHEMES):
-        return new
-    password, params = "", {}
+        return new, True
+    password, params = None, {}
     if isinstance(old, str) and _origin(old) == _origin(new):
         if found := _URL_PASSWORD.search(old):
             password = found[2]
         for m in _URL_PARAM.finditer(old):
             params.setdefault(m[2], []).append(m[3])
-    new = _URL_PASSWORD.sub(lambda m: m[1] + (password if m[2] == MASK else m[2]), new)
+    missing = False
+
+    def user_info(m: re.Match[str]) -> str:
+        nonlocal missing
+        if m[2] != MASK:
+            return m[0]
+        missing = missing or password is None
+        return m[1] + (password or "")
 
     def param(m: re.Match[str]) -> str:
+        nonlocal missing
         if m[3] != MASK:
             return m[0]
         values = params.get(m[2])
+        missing = missing or not values
         return m[1] + (values.pop(0) if values else "")
 
-    return _URL_PARAM.sub(param, new)
+    new = _URL_PASSWORD.sub(user_info, new)
+    return _URL_PARAM.sub(param, new), not missing
 
 
 def _redact_nested(

@@ -23,23 +23,82 @@ DERIVED_TITLE_CHARS = 120
 _BLOCK_MARKERS = re.compile(r"^(?:#{1,6}(?:\s+|$)|>\s*|[-*+]\s+)+")
 #: Markdown a title taken from the text drops: list numbers and task boxes; images and links keep their
 #: text; emphasis, strike and code lose their markers. ``_`` counts only at word edges, so ``snake_case`` stays as written.
-_INLINE_MARKDOWN = (
-    (re.compile(r"^(\d+[.)]\s+|\[[ xX]\]\s+)"), ""),  # a numbered item, a task box
-    (re.compile(r"!?\[([^\]]*)\]\([^)]*\)"), r"\1"),
-    (re.compile(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1"), r"\2"),
-    (re.compile(r"\*(?=\S)(.+?)(?<=\S)\*"), r"\1"),
-    (re.compile(r"(?<!\w)_(?=\S)(.+?)(?<=\S)_(?!\w)"), r"\1"),
-    (re.compile(r"~~(.+?)~~"), r"\1"),
-    (re.compile(r"`+([^`]*)`+"), r"\1"),
-)
+_LIST_PREFIX = re.compile(r"^(\d+[.)]\s+|\[[ xX]\]\s+)")  # a numbered item, a task box
+_STRIKE = re.compile(r"~~(.+?)~~")
+_CODE = re.compile(r"`+([^`]*)`+")
+
+
+type _Emphasis = tuple[re.Pattern[str], re.Pattern[str], dict[str, re.Pattern[str]]]
+
+
+def _emphasis(*marks: str, before: str = "", after: str = "") -> _Emphasis:
+    """Text between two equal marks, the first followed and the second preceded by something other than a
+    blank: the pattern of an opening mark, the pattern of the whole (group 1 the mark, group 2 the text)
+    and, per mark, the pattern that reads up to the last place where one closes."""
+    opening = rf"{before}({'|'.join(map(re.escape, marks))})(?=\S)"
+    return (
+        re.compile(opening),
+        re.compile(rf"{opening}(.+?)(?<=\S)\1{after}", re.DOTALL),
+        {mark: re.compile(rf".*(?<=\S){re.escape(mark)}{after}", re.DOTALL) for mark in marks},
+    )
+
+
+#: Bold, then emphasis with ``*`` and with ``_``, in this order.
+_EMPHASIS = (_emphasis("**", "__"), _emphasis("*"), _emphasis("_", before=r"(?<!\w)", after=r"(?!\w)"))
+
+
+def _without_links(text: str) -> str:
+    """``text`` with every ``[text](address)`` and ``![text](address)`` replaced by its text.
+
+    What ``re.sub(r"!?\\[([^\\]]*)\\]\\([^)]*\\)", r"\\1", text)`` returns, in one pass: the pattern looks
+    for the closing bracket again from every ``[`` before it, and for a ``)`` that is not there from
+    every ``](``."""
+    out: list[str] = []
+    done = pos = 0
+    while (start := text.find("[", pos)) >= 0 and (close := text.find("]", start)) >= 0:
+        if not text.startswith("(", close + 1):
+            pos = close + 1  # no ``[`` before this bracket starts a link either
+            continue
+        end = text.find(")", close + 2)
+        if end < 0:
+            break
+        image = start > done and text[start - 1] == "!"
+        out += [text[done : start - image], text[start + 1 : close]]
+        done = pos = end + 1
+    return "".join(out) + text[done:]
+
+
+def _without_marks(text: str, emphasis: _Emphasis) -> str:
+    """``text`` with the marks of one kind of :data:`_EMPHASIS` removed.
+
+    What ``whole.sub(r"\\2", text)`` returns, in linear time: by itself the pattern reads on to the end of
+    the line from every opening mark that is never closed. A mark can only be closed up to the last place
+    where one of its kind closes, so nothing is tried (or read) past that."""
+    opening, whole, closing = emphasis
+    ends = {mark: last.end() if (last := pattern.match(text)) else 0 for mark, pattern in closing.items()}
+    limit = max(ends.values())
+    out: list[str] = []
+    done = pos = 0
+    while opened := opening.search(text, pos, limit):
+        end = ends[opened.group(1)]
+        found = whole.match(text, opened.start(), end) if opened.end() < end else None
+        if found is None:
+            pos = opened.start() + 1
+            continue
+        out += [text[done : found.start()], found.group(2)]
+        done = pos = found.end()
+    return "".join(out) + text[done:]
 
 
 def plain_line(line: str) -> str:
     """One line of Markdown as plain text: leading block markers (headings, quotes, list bullets) and
-    inline markup removed."""
+    inline markup removed. Linear in the line's length: a note is as long as its author likes, and its
+    first line is read while the database is being written."""
     text = _BLOCK_MARKERS.sub("", line.strip())
-    for pattern, repl in _INLINE_MARKDOWN:
-        text = pattern.sub(repl, text)
+    text = _without_links(_LIST_PREFIX.sub("", text))
+    for emphasis in _EMPHASIS:
+        text = _without_marks(text, emphasis)
+    text = _CODE.sub(r"\1", _STRIKE.sub(r"\1", text))
     return " ".join(text.split())
 
 

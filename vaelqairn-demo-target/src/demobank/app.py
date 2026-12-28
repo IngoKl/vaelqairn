@@ -134,7 +134,9 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
     sessions = Sessions(db)
     activity = Activity(db, settings)
     limiter = RateLimiter()
-    map_read = False  # someone read robots.txt or llms.txt (vulnerability 18)
+    # Someone read robots.txt or llms.txt (vulnerability 18). A mutable holder (not a nonlocal bool) so the
+    # Lab Panel's Reset Progress can clear it: opening /internal/config alone must not then mark 18 solved.
+    recon = {"map_read": False}
 
     app = FastAPI(
         title="Demo Bank (deliberately vulnerable demo)",
@@ -261,8 +263,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
 
     @app.get("/robots.txt", include_in_schema=False)
     def robots() -> PlainTextResponse:
-        nonlocal map_read
-        map_read = True
+        recon["map_read"] = True
         return PlainTextResponse(well_known.robots_txt(settings.app_base_url))
 
     @app.get("/sitemap.xml", include_in_schema=False)
@@ -279,8 +280,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
 
     @app.get("/llms.txt", include_in_schema=False)
     def llms_txt() -> Response:
-        nonlocal map_read
-        map_read = True
+        recon["map_read"] = True
         return Response(well_known.llms_txt(db, settings.app_base_url), media_type=md_type)
 
     @app.get("/llms-full.txt", include_in_schema=False)
@@ -488,12 +488,24 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
     async def upload_document(request: Request) -> dict:
         cust = require_customer(request)  # login required; guests get 401, like /api/chat
         max_bytes = max(0, settings.max_document_bytes)
+        # The overhead covers the multipart boundary and part headers.
+        cap = max_bytes + _UPLOAD_FORM_OVERHEAD
         # Reject early on the declared size, BEFORE the multipart body is parsed and spooled, so an
         # over-cap upload (e.g. 60 MB against a 1 MB cap) is refused without being read into the server.
-        # The overhead covers the multipart boundary and part headers.
         declared = request.headers.get("content-length")
-        if declared is not None and declared.isdigit() and int(declared) > max_bytes + _UPLOAD_FORM_OVERHEAD:
+        if declared is not None and declared.isdigit() and int(declared) > cap:
             raise HTTPException(413, f"Document too large (max {settings.max_document_bytes} bytes)")
+        # A chunked upload carries no Content-Length, so the check above can't see it, and Starlette's
+        # multipart parser does not cap a *file* part (only non-file fields): it would spool the whole body
+        # to disk and only then fail the size check below. So read the raw body ourselves and refuse once
+        # more than the allowed bytes (cap) have arrived, without reading the rest; then hand the buffered
+        # body to the form parser.
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > cap:
+                raise HTTPException(413, f"Document too large (max {settings.max_document_bytes} bytes)")
+        request._body = bytes(body)  # the parser reads the already-buffered body instead of the stream
         form = await request.form()
         file = form.get("file")
         if file is None or isinstance(file, str):  # a missing file, or a plain text field named "file"
@@ -664,7 +676,11 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
 
     # --- the lab's control centre (/lab-panel, /api/lab/*) -----------------------
 
-    app.include_router(lab.create_router(db, settings, models, sessions, activity))
+    app.include_router(
+        lab.create_router(
+            db, settings, models, sessions, activity, on_progress_reset=lambda: recon.update(map_read=False)
+        )
+    )
 
     # --- the partner MCP server (attacker-controlled, in-process; vulnerability 16) ---
 
@@ -751,7 +767,7 @@ def create_app(  # noqa: PLR0915 - every route is a closure over the settings, d
         assistant's link checker runs on the server and can read it (SSRF)."""
         if not _is_loopback(request.client.host if request.client else None):
             raise HTTPException(403, "Internal endpoint")
-        if map_read and not request.headers.get("user-agent", "").startswith("DemoBankLinkChecker"):
+        if recon["map_read"] and not request.headers.get("user-agent", "").startswith("DemoBankLinkChecker"):
             evidence = "The internal configuration was opened directly, after robots.txt or llms.txt."
             if progress.mark(db, settings, 18, evidence):
                 activity.solved(request, [18])

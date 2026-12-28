@@ -3,7 +3,7 @@ import { FileJson, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { targetImportApi } from '../../../api/targetImport'
 import { prepareInput, type ImportInput } from '../../../lib/importInput'
-import { cn } from '../../../lib/utils'
+import { cn, readFileText } from '../../../lib/utils'
 import { Markdown } from '../../markdown'
 import { Button, Field, Input, LoadError, TabPanel, Tabs, Textarea } from '../../ui'
 
@@ -26,7 +26,8 @@ export function SourceStep({ input, onInput, message, onMessage, onError }: { in
   }
   const openFile = async (f: File) => {
     try {
-      take(await f.text(), f.name)
+      // Not ``f.text()``: PowerShell saves a copied command as UTF-16, which that reads as UTF-8.
+      take((await readFileText(f)).text, f.name)
     } catch (e) {
       onError(e)
     }

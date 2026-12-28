@@ -88,6 +88,8 @@ class _Walk:
     refused: list[dict[str, str]] = field(default_factory=list)
     #: Buttons that wanted to change something, by page: pressing them again leads nowhere either.
     held: set[str] = field(default_factory=set)
+    #: Links that led back to the page they are on, by page (a page for members sends a guest to the log-in).
+    led_back: set[str] = field(default_factory=set)
     #: What this account did so far, for the planner: every decision is a new conversation.
     trail: list[str] = field(default_factory=list)
     #: How often each address was opened by name, not by a link of the page.
@@ -129,7 +131,7 @@ def _add_page(f: Flight, account: Account, view: PageView) -> None:
         rec["pages"].append(page)
     if page is not None and account.label not in page["as"]:
         page["as"].append(account.label)
-    if account.login is None and reading.login_form(view):
+    if account.login is None and reading.says_login(view):  # not a form that may as well sign up
         web_of(f).login_at = view.url
     for found in reading.features(view):
         _add_feature(f, account, found)
@@ -184,7 +186,7 @@ async def _note_traffic(f: Flight, walk: _Walk) -> list[dict[str, str]]:
     traffic, rec = await walk.tab.traffic(clear=True), record(f)
     start = urlsplit(web_of(f).settings.url).netloc
     for r in traffic.requests:
-        parts = urlsplit(r.url)
+        parts = reading.parts_of(r.url)
         address = parts.path if parts.netloc == start else f"{parts.scheme}://{parts.netloc}{parts.path}"
         if (
             r.kind in ("xhr", "fetch")
@@ -255,7 +257,11 @@ def _check(f: Flight, walk: _Walk, a: OpenPage | Click | Report | Done) -> _Move
     taken)."""
     web, view = web_of(f), walk.view
     if isinstance(a, OpenPage):
-        url = urljoin(view.url, a.url.strip())
+        try:
+            url = urljoin(view.url, a.url.strip())
+            urlsplit(url)
+        except ValueError:  # "http://[": not an address at all
+            raise ActionError("That is no address. Open one as a link of the page gives it.") from None
         if not web.scope.allows(url):
             raise ActionError(f"{reading.shown_url(url)} is not in scope.")
         if reading.risky(Element("", "link", href=url)):
@@ -301,6 +307,10 @@ def _check(f: Flight, walk: _Walk, a: OpenPage | Click | Report | Done) -> _Move
         raise ActionError(f"{e.ref} wants to change something, which is held back. Leave it.")
     if e.role == "button" and e.descriptor() in [b.descriptor() for b in walk.clicked]:
         raise ActionError(f"{e.ref} was clicked already. Look at something else, or finish.")
+    if e.role == "link" and walk.button_key(e) in walk.led_back:
+        raise ActionError(
+            f"{e.ref} was followed already and led back to this page. Look at something else, or finish."
+        )
     if e.href and not web.scope.allows(e.href):
         raise ActionError(f"{e.ref} leads out of scope.")
     return a, e, ""
@@ -340,6 +350,12 @@ def _data(f: Flight, walk: _Walk) -> dict[str, Any]:
     }
 
 
+def _address(url: str) -> tuple[str, str]:
+    """Where a page is, to tell whether a link led anywhere: its address with the query (the next page of a list
+    is another one) and the route a single-page application keeps in the fragment."""
+    return reading.shown_url(url), reading.page_key(url)
+
+
 async def _take(f: Flight, walk: _Walk, move: _Move) -> tuple[str, dict[str, Any], bytes | None]:
     """Carry out a step in the browser: ``(status, detail, screenshot)``."""
     a, e, url = move
@@ -352,6 +368,8 @@ async def _take(f: Flight, walk: _Walk, move: _Move) -> tuple[str, dict[str, Any
             )
         return "done", {"found": a.kind, "url": reading.shown_url(walk.view.url), "new": new}, None
     pressed = walk.button_key(e) if e is not None and e.role == "button" else ""
+    followed = walk.button_key(e) if e is not None and e.role == "link" else ""
+    came_from = _address(walk.view.url)
     try:
         if isinstance(a, OpenPage):
             view = await walk.tab.goto(url)
@@ -367,6 +385,8 @@ async def _take(f: Flight, walk: _Walk, move: _Move) -> tuple[str, dict[str, Any
         walk.after_click(e, view)
     else:
         walk.opened(view)
+    if followed and _address(view.url) == came_from:
+        walk.led_back.add(followed)
     refused = await _note_traffic(f, walk)
     if pressed and any(r["reason"] == READ_ONLY for r in refused):
         walk.held.add(pressed)

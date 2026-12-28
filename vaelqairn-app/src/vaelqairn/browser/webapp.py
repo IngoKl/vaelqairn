@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 from urllib.parse import urljoin
 
@@ -123,8 +123,23 @@ class WebApp:
         self.accounts += [Account(login.label, login.role, login) for login in settings.logins]
         #: Where a login form was seen.
         self.login_at = ""
+        #: Pages with a form that has a password and that nothing calls a login, at the last search for one.
+        self.unsure_logins = 0
         self._browser: Browser | None = None
         self._tabs: dict[str, Tab] = {}
+
+    async def limit_to(self, limit: Scope | None) -> None:
+        """The project's scope as it is now: what the project excluded since the browser was opened is not
+        reached from here on, by this object's own checks or by the open browser."""
+        if str(limit) == str(self.options.within):
+            return
+        self.options = replace(self.options, within=limit)
+        self.scope = self.options.limits()
+        if self._browser is not None:
+            try:
+                await self._browser.limit(limit)
+            except BrowserError:
+                await self.close()  # one that cannot be told is not used on: the next step opens another
 
     def add(self, account: Account, password: str) -> None:
         """An account the session signed up (or signs up now)."""
@@ -200,20 +215,28 @@ class WebApp:
         if self.login_at and (view := await self._with_form(tab, self.login_at)):
             return view
         start = await tab.goto(self.settings.url)
-        found = start if reading.login_form(start) else None
+        found = start if reading.says_login(start) else None
+        # Forms with a password that nothing calls a login: such a form may sign up, in words nobody here reads.
+        unsure = {reading.page_key(start.url): start.url} if not found and reading.login_form(start) else {}
         if found is None and (link := reading.login_link(start)):
             view = await tab.click(link.ref)
             found = view if reading.login_form(view) else None
-        # Its link can be called anything ("My Account"), so the start page's links come last.
         paths = [urljoin(start.url, path) for path in LOGIN_PATHS]
-        links = [u for u in reading.links(start, start.url) if self.scope.allows(u) and u not in paths]
-        for url in [*paths, *links[:MAX_LOGIN_LINKS]]:
+        for url in paths:
             if found is None:
                 found = await self._with_form(tab, url)
-        if found is None:
-            return await tab.goto(self.settings.url)
-        self.login_at = found.url
-        return found
+        # Its link can be called anything ("My Account"), so the start page's links come last.
+        links = [u for u in reading.links(start, start.url) if self.scope.allows(u) and u not in paths]
+        for url in links[:MAX_LOGIN_LINKS]:
+            if found is None and (view := await self._with_form(tab, url)):
+                if reading.says_login(view):
+                    found = view
+                else:
+                    unsure.setdefault(reading.page_key(view.url), view.url)
+        if found is None and len(unsure) == 1:  # of two, one may be the sign-up: then the user has to say
+            found = await self._with_form(tab, next(iter(unsure.values())))
+        self.login_at, self.unsure_logins = (found.url if found else ""), len(unsure)
+        return found or await tab.goto(self.settings.url)
 
     @staticmethod
     async def _with_form(tab: Tab, url: str) -> PageView | None:
@@ -231,10 +254,14 @@ class WebApp:
         if account.login is None:
             return await tab.goto(self.settings.url)
         view = await self.login_page(tab)
-        form = reading.login_form(view)
+        # Only on the page that was given or found: where none was, the start page may have a form that signs up.
+        form = reading.login_form(view) if self.settings.login_url or self.login_at else None
         if form is None:
             account.problem = (
-                "No login form was found. Give the address of the login page, or log in by hand."
+                "Several pages have a form with a password, and none says that it is the login. Give the address "
+                "of the login page, or log in by hand."
+                if self.unsure_logins > 1
+                else "No login form was found. Give the address of the login page, or log in by hand."
             )
             return view
         user, password = form
@@ -244,15 +271,17 @@ class WebApp:
             )
             return view
         before = max((r.id for r in (await tab.traffic()).requests), default=0)
+        asked = view
         async with self.writing(tab):
             await tab.fill(user.ref, account.login.username)
             if password is None:  # the password is asked for next
                 view = await tab.press(user.ref, "Enter")
-                password = next((e for e in view.elements if e.type == "password"), None)
+                password = reading.current_password(view)
                 if password is None:
                     account.problem = "The application asked for no password after the user name."
-                    account.refused = reading.login_refused(view)
+                    account.refused = reading.login_refused(view, before=asked)
                     return view
+                asked = view
             await tab.fill(password.ref, self._passwords.get(account.label, ""))
             view = await tab.press(password.ref, "Enter")
             for _ in range(10):  # a single-page application changes the page a little later
@@ -271,13 +300,15 @@ class WebApp:
         self._judge_login(account, view)
         unauthorised = any(r.status == 401 and r.method != "GET" for r in sent)
         account.refused = (
-            bool(account.problem) and not account.failed_status and reading.login_refused(view, unauthorised)
+            bool(account.problem)
+            and not account.failed_status
+            and reading.login_refused(view, unauthorised, before=asked)
         )
         return view
 
     def _judge_login(self, account: Account, view: PageView) -> PageView:
         if reading.asks_for_second_factor(view):
-            account.problem = "It asks for a second factor. Choose Log In by Hand for this account."
+            account.problem = "It asks for a second factor. Choose I Log In Myself for this account."
         elif any(e.type == "password" for e in view.elements):
             account.problem = "The login form is still there: the user name or the password may be wrong."
         else:

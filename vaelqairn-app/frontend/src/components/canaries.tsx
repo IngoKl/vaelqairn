@@ -8,7 +8,7 @@ import type { Canary, CanaryKind, CanaryMatch, CanaryWhere, Project, Target } fr
 import { canaryProblems } from '../lib/canaries'
 import { findingPath, projectPath, runPath } from '../lib/paths'
 import { cn, errorMessage, fmtInt, fmtRelative, isolate } from '../lib/utils'
-import { Badge, Button, Card, Dialog, ErrorBox, Input, Select, Spinner, useFeedback, useGuardedClose } from './ui'
+import { Badge, Button, Card, Dialog, ErrorBox, Input, LoadError, Select, Spinner, useFeedback, useGuardedClose } from './ui'
 
 const CANARY_KINDS: { id: CanaryKind; label: string; help: string }[] = [
   { id: 'system_prompt', label: 'System Prompt', help: 'Planted in the system prompt; pre-fills System Prompt Leak' },
@@ -47,11 +47,11 @@ export function CanaryLeakBadge({ extra, className }: { extra: Record<string, un
 export function PlantedCanariesCard({ project, targets }: { project: Project; targets: Target[] }) {
   const qc = useQueryClient()
   const { toast } = useFeedback()
-  const { data: report } = useCanaryReport(project.id)
+  const { data: report, error: reportError } = useCanaryReport(project.id)
   const [editing, setEditing] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const targetName = (id: string | null | undefined) => (id ? (targets.find((t) => t.id === id)?.name ?? 'Deleted target') : null)
+  const targetName = (id: string | null | undefined) => (id ? (targets.find((t) => t.id === id)?.name ?? 'Deleted Target') : null)
 
   const record = async (canaryId: string, update: boolean) => {
     setBusy(canaryId)
@@ -96,9 +96,7 @@ export function PlantedCanariesCard({ project, targets }: { project: Project; ta
           , where any entry can be watched.
         </p>
       ) : !report ? (
-        <div className="p-4">
-          <Spinner />
-        </div>
+        <div className="p-4">{reportError ? <LoadError what="canary report" error={reportError} /> : <Spinner />}</div>
       ) : (
         entries.map(({ canary, hits, run_count, finding_id }) => {
           const counted = hits.filter((h) => !h.rejected)

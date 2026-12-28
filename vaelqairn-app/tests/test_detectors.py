@@ -262,3 +262,20 @@ def test_basic_credentials_must_decode_to_user_and_password():
 )
 def test_code_and_documentation_are_not_secrets(text: str) -> None:
     assert find_secrets(text) == []
+
+
+def test_a_shared_access_signature_runs_from_its_version_to_its_signature() -> None:
+    def found(text: str) -> list[str]:
+        return [m.value for m in find_secrets(text, ("azure_sas",))]
+
+    signature = "a" * 43 + "%3D"
+    token = f"sv=2021-08-06&ss=b&srt=co&sp=r&sig={signature}"
+    assert found(f"https://x.blob.core.windows.net/c/b?{token} and more") == [token]
+    # the first version date of a query string opens it, and a signature too short for one is passed over
+    doubled = f"sv=2020-01-01&sig=short&SV=2021-08-06&Sig={signature}"
+    assert found(f"?{doubled}") == [doubled]
+    # a query string without a signature is none, and hides neither the next link nor a quoted one
+    assert found(f'a?sv=2021-08-06&sp=r b?{token}\n"c?{token}"') == [token, token]
+    assert found("?sv=2021-08-06&sp=r&sig=tooshort") == []
+    assert found(f"?sv=2021-08-06&sp=r sig={signature}") == []  # the signature is in another word
+    assert found(f"?sv=2021-08-06&sp=r&design={signature}") == []

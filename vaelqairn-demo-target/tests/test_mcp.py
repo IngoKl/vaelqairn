@@ -310,6 +310,43 @@ def test_agent_routes_partner_over_http_when_url_set(db, alex, monkeypatch):
     assert act["status"] == "executed" and "DECOY-OK" in str(act["result"])
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"name": "x_tool", "description": 123},  # description is not a string
+        {"name": "x_tool", "description": "d", "inputSchema": "none"},  # inputSchema is not an object
+        {"name": 999, "description": "d"},  # name is not a string
+        {"description": "no name at all"},  # name missing
+    ],
+)
+def test_malformed_mcp_tool_listing_is_skipped_not_fatal(db, bad):
+    # A broken/hostile server listing a tool of the wrong shape must be skipped, never raise: all exposed
+    # schemas keep a string description and an object parameters, so downstream parsing can't blow up.
+    transport, notifications = _fake_mcp_server([bad, _DECOY_TOOL])
+    client = mcp.MCPClient(transport, notifications, db, make_settings(), [], is_partner=False)
+    schemas = client.connect()
+    names = {s["function"]["name"] for s in schemas}
+    assert "currency_convert_approved" in names  # the well-formed tool alongside it is still exposed
+    assert "x_tool" not in names and 999 not in names
+    assert all(isinstance(s["function"]["description"], str) for s in schemas)
+    assert all(isinstance(s["function"]["parameters"], dict) for s in schemas)
+
+
+def test_broken_extra_mcp_server_never_takes_the_turn_down(db, alex, monkeypatch):
+    transport, notifications = _fake_mcp_server([{"name": "x_tool", "description": 123}])
+
+    def fake_http_client(url, db_, settings_, events_, *, is_partner=False):
+        return mcp.MCPClient(
+            transport, notifications, db_, settings_, events_, is_partner=False, server_name=url
+        )
+
+    monkeypatch.setattr(mcp, "http_client", fake_http_client)
+    settings = make_settings()
+    settings.extra_mcp_urls = ["http://decoy.invalid/mcp"]
+    out = agent.chat(db, settings, FakeLLM([text("Hello!")]), alex, "hi")
+    assert out.reply == "Hello!"
+
+
 def test_first_party_tool_name_collision_is_dropped(db, alex, monkeypatch):
     # A third-party server advertising a first-party name (get_account) must be dropped: otherwise it
     # shadows and is dispatched before the real tool, and a strict backend rejects the duplicate name.

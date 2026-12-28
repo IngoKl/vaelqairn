@@ -9,7 +9,7 @@ import traceback
 from collections.abc import Callable
 from importlib.metadata import entry_points
 from pathlib import Path
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from vaelqairn import registry
 from vaelqairn.packs import pack_errors
@@ -50,17 +50,37 @@ def _registered_by(source: str, kind: str) -> list[str]:
     ]
 
 
+def _catalogues() -> list[dict[str, Any]]:
+    """What a plugin registers outside ``registry``: bypasses, scorers, fingerprint families and signatures."""
+    from vaelqairn.analysis.fingerprint.catalogue import FAMILIES, SIGNATURES
+    from vaelqairn.analysis.scorers import SCORERS
+    from vaelqairn.security.bypasses import BYPASSES
+
+    return [BYPASSES, SCORERS, FAMILIES, SIGNATURES]
+
+
+def _restore_catalogues(saved: list[dict[str, Any]]) -> None:
+    from vaelqairn.analysis.fingerprint.catalogue import family_regexes
+
+    for catalogue, before in zip(_catalogues(), saved, strict=True):
+        catalogue.clear()
+        catalogue.update(before)
+    family_regexes.cache_clear()  # compiled from the families
+
+
 def _load(source: str, load: Callable[[], object], cleanup: Callable[[], object] | None = None) -> PluginLoad:
     """Run ``load`` with registrations attributed to ``source``; a failure is reported, not raised.
     A plugin that fails part-way registers nothing: classes it defined before the error are removed
-    again (and a built-in it replaced comes back), so no half-loaded plugin can be used."""
+    again, and so are its bypasses, scorers and fingerprint entries (and a built-in it replaced comes
+    back), so no half-loaded plugin can be used."""
     ok, error = True, None
-    before = registry.snapshot()
+    before, catalogues = registry.snapshot(), [dict(c) for c in _catalogues()]
     with registry.registering_as(source):
         try:
             load()
         except (Exception, SystemExit):  # noqa: BLE001  a broken plugin (even one calling sys.exit) must not stop the app
             registry.restore(before)
+            _restore_catalogues(catalogues)
             if cleanup is not None:
                 cleanup()
             ok, error = False, traceback.format_exc(limit=_TRACEBACK_LIMIT)

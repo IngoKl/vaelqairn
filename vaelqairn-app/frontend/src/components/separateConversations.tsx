@@ -153,7 +153,7 @@ export function ConversationsNotice({ target, surface }: { target: Target; surfa
       )}
       {(handling === 'shared' || found?.new_session_helps) && (
         <Link to={targetEditPath(target.id)} className="w-fit text-accent hover:underline">
-          {found?.new_session_helps ? 'Use a session per conversation' : 'Set up a Clear Conversation request'}
+          {found?.new_session_helps ? 'Use a Session per Conversation' : 'Set Up a Clear Conversation Request'}
         </Link>
       )}
     </div>

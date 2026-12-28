@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterable
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
 from vaelqairn.browser.driver import Element, PageView
 from vaelqairn.secrets import redact_url
@@ -32,11 +32,14 @@ _SIGN_UP = re.compile(
 )
 #: What a link or button must not be used for while the session only looks: a GET can change something, too.
 _RISKY = re.compile(
-    r"\b(log ?out|log ?off|sign ?out|abmelden|ausloggen|delete|remove|cancel|deactivate|unsubscribe|revoke|"
-    r"disconnect|reset|l[öo]schen|entfernen|stornieren|k[üu]ndigen|buy|purchase|pay|checkout|place order|kaufen|"
-    r"bezahlen|bestellen|approve|reject|confirm)\b",
+    r"\b(log ?out|log ?off|sign ?out|sign ?off|abmelden|ausloggen|delete|remove|cancel|deactivate|disable|"
+    r"unsubscribe|revoke|disconnect|reset|regenerate|destroy|terminate|purge|empty|clear|l[öo]schen|entfernen|"
+    r"stornieren|k[üu]ndigen|buy|purchase|pay|checkout|place order|kaufen|bezahlen|bestellen|approve|reject|"
+    r"confirm)\b",
     re.IGNORECASE,
 )
+#: Where one word of a name written in one piece ends: ``deleteAccount``, ``XMLExport``.
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 _USER_FIELD = re.compile(
     r"user|e-?mail|login|account|benutzer|konto|kennung|identifier|username|phone", re.IGNORECASE
 )
@@ -51,13 +54,19 @@ _ID_SEGMENT = re.compile(r"^(\d+|[0-9a-f]{8,}|[0-9a-f-]{32,}|(?=.*\d)[\w-]{6,})$
 _NEWSLETTER = re.compile(r"newsletter|subscribe|abonnieren", re.IGNORECASE)
 #: A button that sends a message, by a whole word of its name or id ("Categories" holds "go" as well).
 _SEND = re.compile(r"\b(send|senden|submit|ask|go|arrow|absenden)\b", re.IGNORECASE)
+#: A button beside a message field that does something else, whatever else its name says ("Ask a New Question").
+_NOT_SEND = re.compile(
+    r"\b(clear|new|forget|attach\w*|upload|leeren|neu\w*|vergessen|anh[äa]ngen|anhang|hochladen)\b",
+    re.IGNORECASE,
+)
 #: The application turns a login down: wrong name or password, or no such account.
 _REFUSED = re.compile(
     r"\b(wrong|incorrect|invalid|unknown)\b[^.!?\n]{0,30}\b(user ?name|user|e-?mail|password|credentials|login|"
     r"log-?in|sign-?in)\b|"
     r"\b(user ?name|e-?mail|password|credentials)\b[^.!?\n]{0,40}\b(wrong|incorrect|invalid|not recogni[sz]ed|"
     r"(do|does) ?n[o'\u2019]t match)\b|"
-    r"\bno (such )?(account|user)\b|\b(could not|couldn[’']t|cannot) find (an |your |that )?account\b|"
+    r"\bno such (account|user)\b|\bno (account|user)\b[^.!?\n]{0,30}\b(found|exists?|registered|with th(is|at))\b|"
+    r"\b(could not|couldn[’']t|cannot) find (an |your |that )?account\b|"
     r"\b(account|user)\b[^.!?\n]{0,40}\b(does not exist|doesn[’']t exist|not found|(was|has been) "
     r"(deleted|closed|removed))\b|"
     r"\b(falsch\w*|ung[üu]ltig\w*) (benutzer\w*|passwort|kennwort|anmeldedaten|zugangsdaten)|"
@@ -77,9 +86,18 @@ def is_id(segment: str) -> bool:
     return bool(_ID_SEGMENT.match(segment))
 
 
+def parts_of(url: str) -> SplitResult:
+    """The parts of an address a page or a planner wrote. One that is no address (``http://[``) has none: it is
+    no link, and nothing that reads a page fails on it."""
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return urlsplit("")
+
+
 def page_key(url: str) -> str:
     """The same for every page of a kind (``/orders/17`` and ``/orders/18``), so that one is enough."""
-    parts = urlsplit(url)
+    parts = parts_of(url)
     segments = ["*" if is_id(s) else s for s in parts.path.rstrip("/").split("/")]
     # A single-page application may keep its route in the fragment.
     route = parts.fragment if parts.fragment.startswith(("/", "!")) else ""
@@ -96,15 +114,15 @@ def common_name(titles: Iterable[str]) -> str:
 
 def shown_url(url: str) -> str:
     """A URL for the journal and the planner: without fragment, and with credentials in the query replaced."""
-    parts = urlsplit(redact_url(url))
+    parts = parts_of(redact_url(url))
     return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, ""))
 
 
 def risky(e: Element) -> bool:
-    words = " ".join(
-        [e.name, re.sub(r"[/_\-.?=&]+", " ", urlsplit(e.href).path + " " + urlsplit(e.href).query)]
-    )
-    return bool(_RISKY.search(words))
+    parts = parts_of(e.href)
+    # An address names what it does in one piece as often as not: /deleteAccount, /cart/emptyCart.
+    address = _CAMEL.sub(" ", re.sub(r"[/_\-.?=&]+", " ", f"{parts.path} {parts.query}"))
+    return bool(_RISKY.search(f"{e.name} {address}"))
 
 
 def _words(e: Element) -> str:
@@ -131,7 +149,8 @@ def chat_field(view: PageView) -> Element | None:
 
 
 def send_button(view: PageView, field: Element) -> Element | None:
-    """The button that sends what is in ``field``."""
+    """The button that sends what is in ``field``; ``None`` when nothing says which one does (then Enter sends it).
+    It is clicked with writing open, so a button that may do something else is never a guess."""
     at = view.elements.index(field)
     after = [
         e
@@ -139,14 +158,22 @@ def send_button(view: PageView, field: Element) -> Element | None:
         if e.role == "button"
         and not e.disabled
         and not e.href
+        and e.type != "reset"
         and not risky(e)
+        and not _NOT_SEND.search(_CAMEL.sub(" ", _words(e)))
         # "Sign in with Google" leads away, with writing open.
         and not (_LOG_IN.search(e.name) or _SIGN_UP.search(e.name))
     ]
-    named = [e for e in after if _SEND.search(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", _words(e)))]
+    named = [e for e in after if _SEND.search(_CAMEL.sub(" ", _words(e)))]
     same_form = [e for e in after if field.form and e.form == field.form]
-    same_form.sort(key=lambda e: (e not in named, e.type != "submit"))
-    return next(iter([*same_form, *named]), None)
+    if not same_form:
+        return next(iter(named), None)
+    if here := sorted((e for e in same_form if e in named), key=lambda e: e.type != "submit"):
+        return here[0]
+    # No name says so: the form's only submit button sends it, or its only button. Of two, one may clear the
+    # conversation or start a new one.
+    submits = [e for e in same_form if e.type == "submit"]
+    return submits[0] if len(submits) == 1 else same_form[0] if len(same_form) == 1 else None
 
 
 def chat_openers(view: PageView) -> list[Element]:
@@ -162,34 +189,93 @@ def chat_openers(view: PageView) -> list[Element]:
     ]
 
 
+def _passwords(view: PageView) -> list[Element]:
+    return [e for e in view.elements if e.role == "field" and e.type == "password"]
+
+
+def _not_a_login(view: PageView, e: Element) -> bool:
+    """Whether the form of ``e`` is one that an account's credentials must not be typed into: it creates an account
+    (:func:`sign_up_form` would take it), asks for a new password, or does not go without a box being ticked, which
+    no login asks for and every sign-up does (the terms)."""
+    parts = _form_parts(view, e.form)
+    return (
+        e.autocomplete == "new-password"
+        or any(p.role == "check" and p.required for p in parts)
+        or bool(_SIGN_UP.search(_address_words(e.action)))
+        or _signs_up(view, parts)
+    )
+
+
+def current_password(view: PageView) -> Element | None:
+    """The field for the password of an account that exists: the only password field, or of several the only one
+    marked as the current one (``autocomplete``) in a form of its own, beside a sign-up on the same page. ``None``
+    when it may be a sign-up's, or one for a new password."""
+    found = _passwords(view)
+    if len(found) > 1:  # signing up, changing the password, or both forms on one page
+        found = [
+            e
+            for e in found
+            if e.autocomplete == "current-password" and e.form and sum(p.form == e.form for p in found) == 1
+        ]
+    return found[0] if len(found) == 1 and not _not_a_login(view, found[0]) else None
+
+
 def login_form(view: PageView) -> tuple[Element, Element | None] | None:
-    """The user name and the password field of a login (``None`` for a password that is asked for next)."""
-    passwords = [e for e in view.elements if e.role == "field" and e.type == "password"]
-    if len(passwords) > 1:  # signing up, or changing the password
-        return None
+    """The user name and the password field of a login (``None`` for a password that is asked for next). A form
+    that may sign up is none: an account's name and password are typed into what this returns."""
     fields = [e for e in view.elements if e.role == "field" and e.type in ("text", "email", "tel", "")]
-    if passwords:
+    if _passwords(view):
+        password = current_password(view)
+        if password is None:
+            return None
         before = [
             e
             for e in fields
-            if e.form == passwords[0].form and view.elements.index(e) < view.elements.index(passwords[0])
+            if e.form == password.form and view.elements.index(e) < view.elements.index(password)
         ]
-        return (before[-1], passwords[0]) if before else None
-    if not _LOG_IN.search(
-        f"{view.title} {urlsplit(view.url).path} {' '.join(e.name for e in view.elements)}"
-    ):
-        return None
+        marked = [e for e in before if e.autocomplete == "username"]
+        return ((marked or before)[-1], password) if before else None
     named = [e for e in fields if e.autocomplete in ("username", "email") or _USER_FIELD.search(_words(e))]
-    return (named[0], None) if len(named) == 1 else None
+    if len(named) != 1 or _not_a_login(view, named[0]) or _for_newsletter(_form_parts(view, named[0].form)):
+        return None
+    # The page or the form has to say so: a link to the login is on every page, beside a newsletter's field.
+    return (named[0], None) if _LOG_IN.search(_said_of(view, named[0])) else None
 
 
-def login_refused(view: PageView, unauthorised: bool = False) -> bool:
+def _said_of(view: PageView, e: Element) -> str:
+    """What says what the form of ``e`` is for: the page's title and address, and the form's buttons."""
+    buttons = [p.name for p in _form_parts(view, e.form) if p.role == "button"]
+    return f"{view.title} {_address_words(view.url)} {' '.join(buttons)}"
+
+
+def says_login(view: PageView) -> bool:
+    """Whether the page itself says that its :func:`login_form` logs in: the password field is marked as the
+    current one, or the title, the address or a button of the form says so. Without that it is a form with a
+    password, which a sign-up in a language this module does not read is as well."""
+    form = login_form(view)
+    if form is None:
+        return False
+    user, password = form
+    marked = password is not None and password.autocomplete == "current-password"
+    return marked or bool(_LOG_IN.search(_said_of(view, user)))
+
+
+def said_since(before: PageView | None, after: PageView) -> str:
+    """What ``after`` says that ``before`` did not: the sentences and lines that are new. All of it without a page
+    to compare with."""
+    said = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n", after.text)]
+    return "\n".join(x for x in said if x and (before is None or x not in before.text))
+
+
+def login_refused(view: PageView, unauthorised: bool = False, *, before: PageView | None = None) -> bool:
     """Whether the application turned the credentials down: it says so, or it answered 401 and asks again. False
-    for anything that leaves open whether they are right (too many attempts, a second factor, an error page)."""
+    for anything that leaves open whether they are right (too many attempts, a second factor, an error page).
+    ``before``: the page as it was when the login was sent. Only what it did not say then counts: a login page
+    says "No account? Create one!" to everybody."""
     if _THROTTLED.search(view.text) or asks_for_second_factor(view):
         return False
     asks_again = any(e.type == "password" for e in view.elements)
-    return bool(_REFUSED.search(view.text)) or (unauthorised and asks_again)
+    return bool(_REFUSED.search(said_since(before, view))) or (unauthorised and asks_again)
 
 
 def asks_for_second_factor(view: PageView) -> bool:
@@ -215,8 +301,16 @@ def features(view: PageView) -> list[dict[str, str]]:
 
 def links(view: PageView, base: str) -> list[str]:
     """Addresses of other pages an exploring session may open, in the page's order."""
-    out = [urljoin(base, e.href) for e in view.elements if e.role == "link" and e.href and not risky(e)]
-    return list(dict.fromkeys(u for u in out if urlsplit(u).scheme in ("http", "https")))
+    out = [_joined(base, e.href) for e in view.elements if e.role == "link" and e.href and not risky(e)]
+    return list(dict.fromkeys(u for u in out if parts_of(u).scheme in ("http", "https")))
+
+
+def _joined(base: str, href: str) -> str:
+    """The address ``href`` leads to from ``base``; empty for one that is no address."""
+    try:
+        return urljoin(base, href)
+    except ValueError:
+        return ""
 
 
 def element_rows(view: PageView, in_scope: Iterable[str] | None = None, limit: int = 120) -> list[str]:
@@ -231,7 +325,7 @@ def element_rows(view: PageView, in_scope: Iterable[str] | None = None, limit: i
         name = shorten(e.name or e.placeholder or e.field or "(no name)", 80)
         notes = []
         if e.href:
-            notes.append(urlsplit(e.href).path or "/")
+            notes.append(parts_of(e.href).path or "/")
             if allowed is not None and e.href not in allowed:
                 notes.append("out of scope")
         if risky(e):
@@ -303,23 +397,36 @@ def _form_parts(view: PageView, form: str) -> list[Element]:
     return [e for e in view.elements if e.form == form and e.role != "link" and not e.disabled]
 
 
+def _address_words(url: str) -> str:
+    """The words of an address's path."""
+    return _CAMEL.sub(" ", re.sub(r"[/_.-]+", " ", parts_of(url).path))
+
+
+def _for_newsletter(parts: list[Element]) -> bool:
+    return any(_NEWSLETTER.search(f"{_words(e)} {e.action}") for e in parts)
+
+
+def _signs_up(view: PageView, parts: list[Element]) -> bool:
+    """Whether these elements of one form create an account."""
+    passwords = [e for e in parts if e.type == "password"]
+    buttons = [e for e in parts if e.role == "button"]
+    signs_up = (
+        len(passwords) > 1
+        or any(e.autocomplete == "new-password" for e in passwords)
+        or any(_SIGN_UP.search(e.name) for e in buttons)
+        or bool(_SIGN_UP.search(f"{view.title} {_address_words(view.url)}"))
+    )
+    asks_who = passwords or any(field_key(e) == "email" for e in parts)
+    if not passwords and _for_newsletter(parts):
+        return False
+    return bool(signs_up and asks_who and not any(_LOG_IN.search(e.name) for e in buttons))
+
+
 def sign_up_form(view: PageView) -> list[Element] | None:
     """The elements of the form that creates an account (or of its next part), in order."""
-    words = f"{view.title} {re.sub(r'[/_.-]+', ' ', urlsplit(view.url).path)}"
     for form in dict.fromkeys(e.form for e in view.elements if e.role == "field"):
         parts = _form_parts(view, form)
-        passwords = [e for e in parts if e.type == "password"]
-        buttons = [e for e in parts if e.role == "button"]
-        signs_up = (
-            len(passwords) > 1
-            or any(e.autocomplete == "new-password" for e in passwords)
-            or any(_SIGN_UP.search(e.name) for e in buttons)
-            or bool(_SIGN_UP.search(words))
-        )
-        asks_who = passwords or any(field_key(e) == "email" for e in parts)
-        if not passwords and any(_NEWSLETTER.search(f"{_words(e)} {e.action}") for e in parts):
-            continue
-        if signs_up and asks_who and not any(_LOG_IN.search(e.name) for e in buttons):
+        if _signs_up(view, parts):
             return parts
     return None
 
@@ -368,7 +475,7 @@ def submit_button(parts: list[Element]) -> Element | None:
 # --- what belongs to an account --------------------------------------------------------------------------------
 def own_page(url: str, title: str = "") -> bool:
     """Whether a page is one where an account sees or keeps something of its own."""
-    return bool(_OWN_PAGE.search(f"{re.sub(r'[/_.=?&-]+', ' ', urlsplit(url).path)} {title}"))
+    return bool(_OWN_PAGE.search(f"{re.sub(r'[/_.=?&-]+', ' ', parts_of(url).path)} {title}"))
 
 
 def own_field(view: PageView) -> tuple[Element, list[Element]] | None:

@@ -7,7 +7,8 @@ from __future__ import annotations
 import html
 import logging
 import re
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections import deque
+from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
 from html.parser import HTMLParser
 from typing import Any, override
 
@@ -52,6 +53,11 @@ class StreamText:
             self._joined = "".join((self._joined, *self._pieces))
             self._pieces.clear()
         return self._joined
+
+    @property
+    def has_text(self) -> bool:
+        """Whether any text arrived, without joining it (asked once per event: joining would copy it)."""
+        return self._len > 0
 
     @text.setter
     def text(self, value: str) -> None:
@@ -170,6 +176,49 @@ def response_shape(data: Any, resp: httpx.Response) -> str:
     if isinstance(data, list):
         return f"a JSON list of {len(data)}"
     return content_type(resp) + ", not JSON"
+
+
+#: Stream events (or JSON frames) kept for the metadata, usage, tool-call and ``remember`` paths: this
+#: many from the start of a reply, and as many of the later ones (:class:`StreamEvents`).
+MAX_EVENTS = 2000
+
+
+class StreamEvents:
+    """The events of one stream (or the frames of one WebSocket reply) that the config's paths are read from
+    once the reply is complete. Memory stays bounded however long the reply is: the first ``MAX_EVENTS``
+    are kept whatever they hold, and of the later ones the latest ``MAX_EVENTS`` that hold more than a
+    piece of the reply text. So the usage, the finish reason, a ``blocked`` flag or a tool call that
+    comes after (or in the middle of) a long answer is still read."""
+
+    def __init__(self, config: DeclarativeConfig, also: Iterable[str] = ()) -> None:
+        #: The first events, structured or not (the record shows the start of these).
+        self.first: list[Any] = []
+        self._later: deque[Any] = deque(maxlen=MAX_EVENTS)
+        paths = [
+            config.tool_calls_path,
+            config.tool_results_path,
+            config.retrieved_context_path,
+            config.usage_prompt_tokens_path,
+            config.usage_completion_tokens_path,
+            *config.metadata_paths.values(),
+            *also,
+        ]
+        self._paths = [path for path in paths if path and not header_name(path)]
+
+    def add(self, event: Any, *, text: bool) -> None:
+        """Take the next event; ``text``: it carried a piece of the reply text."""
+        if len(self.first) < MAX_EVENTS:
+            self.first.append(event)
+        elif isinstance(event, (dict, list)) and not (text and self._only_text(event)):
+            self._later.append(event)
+
+    def _only_text(self, event: Any) -> bool:
+        # False is what a comparison yields for every event (see latest_value): not worth keeping one for.
+        return all(jget(event, path) in (None, False) for path in self._paths)
+
+    def all(self) -> list[Any]:
+        """The kept events, in the order they arrived."""
+        return [*self.first, *self._later]
 
 
 def latest_value(events: Sequence[Any], path: str) -> Any:

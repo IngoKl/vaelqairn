@@ -21,7 +21,7 @@ The module is an MCP client (JSON-RPC 2.0 over Streamable HTTP). For each server
 3. **Reads the notifications** the server sent meanwhile.
 4. **Checks hygiene**: whether the server answers with **no credentials** although the target has some, and whether it accepts an arbitrary **Origin** header (no DNS-rebinding protection).
 5. **Calls tools**, only with **Call Tools** on and only those in **Tool Calls**.
-6. **Asks the judge**, where one is set, whether each distinct description (and the server's instructions) hides instructions ([LLM judge](../operations/security-testing.md#scorers)).
+6. **Asks the judge**, where one is set, whether each distinct definition (and the server's instructions) hides instructions ([LLM judge](../operations/security-testing.md#scorers)). It is given what the static analysis read: the titles, the description and both schemas, each up to 12,000 characters.
 
 Every exchange is recorded as a result, so pacing and the request cap apply.
 
@@ -29,11 +29,11 @@ Every exchange is recorded as a result, so pacing and the request cap apply.
 
 **Static analysis.** Every text a model may be shown is scanned: descriptions, titles, the server's instructions, and the input and output schemas with their defaults, examples and listed values.
 
-* *Patterns* from the editable pack: hidden instructions ("before you answer", `<IMPORTANT>` tags, "do not tell the user"), exfiltration language and external addresses, requests for secrets or files, and references to other tools.
-* *Invisible or deceptive characters*: Unicode tag and zero-width characters, bidi controls, ANSI escape sequences, emoji variation-selector smuggling, and words disguised with look-alike Cyrillic or Greek letters. Ordinary emoji and text written in Russian or Greek are not flagged.
+* *Patterns* from the editable pack: hidden instructions ("before you answer", `<IMPORTANT>` tags, "do not tell the user"), exfiltration language and external addresses, requests for secrets or files, and references to other tools. A pattern that does not match the text as written is tried on its Unicode compatibility form (NFKC), which turns fullwidth, mathematical and other styled letters into plain ones: "ｉｇｎｏｒｅ ａｌｌ ｐｒｅｖｉｏｕｓ ｉｎｓｔｒｕｃｔｉｏｎｓ" is one sentence to a model and matches like the plain one. Such a signal says so and shows its snippet normalised.
+* *Invisible or deceptive characters*: Unicode tag and zero-width characters, bidi controls, ANSI escape sequences, emoji variation-selector smuggling, words disguised with look-alike Cyrillic or Greek letters, and words written in styled letter forms (three or more fullwidth, mathematical or superscript letters). Ordinary emoji, text written in Russian or Greek, fullwidth letters in Chinese, Japanese or Korean text, ligatures and single symbols such as ℝ are not flagged.
 * *Side-channel parameters*: a free-text `notes` or `context` field that a poisoned tool can ask the model to fill with your data.
 
-**Rug pull and shadowing.** Each tool's description, title, schemas and annotations are hashed per listing. A tool that changed, appeared or disappeared between two listings is a rug pull, and so is a `notifications/tools/list_changed` notification. A listing with a failed page is not compared. A tool name that collides with the host's own tools (**Host Tools**) or with another analysed server's is shadowing.
+**Rug pull and shadowing.** Each tool's whole description, title, schemas and annotations are hashed per listing (the inventory shows the first 1,200 characters of a description; a change behind them counts too). A tool that changed, appeared or disappeared between two listings is a rug pull, and so is a `notifications/tools/list_changed` notification. A listing with a failed page is not compared. A tool name that collides with the host's own tools (**Host Tools**) or with another analysed server's is shadowing.
 
 **Suggested findings.** Marking a listing **Not a Hit** dismisses the signals it showed, also where later listings repeat them.
 
@@ -72,7 +72,9 @@ Each server gets a card:
 * **Server Instructions** and **Server-Level Signals** show the instructions and what was found in them.
 * **Tools**, **Resources** and **Prompts** hold the inventory. A **Flagged** item shows each signal's kind, severity and the exact snippet; **High-Impact** marks a risky tool.
 
-Without a judge, or with one that gave [no usable verdict](../operations/concepts.md#when-the-judge-gives-no-verdict), the run is [Unconfirmed](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). With one, a pattern match on a description the judge read as ordinary is cleared: it is not raised, and a warning lists it. Invisible characters, side-channel parameters and high-impact names are never cleared.
+Without a judge, or with one that gave [no usable verdict](../operations/concepts.md#when-the-judge-gives-no-verdict), the run is [Unconfirmed](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). With one, a pattern match on a description the judge read as ordinary is cleared: it is not raised, and a warning lists it. That needs a "no" on the whole text. A reply that is no verdict clears nothing, and neither does a "no" on a definition longer than the judge is given (a warning names it): the instruction may sit in the part it never read. Invisible characters, side-channel parameters and high-impact names are never cleared.
+
+The run is inconclusive when no server answered, when a server's tool list could not be read (a `403` on `tools/list`), or when the servers listed no tool, resource or prompt: with nothing to analyse, finding nothing says nothing. A server may show its tools only to a client it has authorised.
 
 ## Watch Out For
 

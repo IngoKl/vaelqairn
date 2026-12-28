@@ -125,21 +125,38 @@ def account_dict(account: AutopilotAccount) -> dict[str, Any]:
     }
 
 
-#: Values that code takes from fixed lists or that are ids: they hold no password, but a weak one ("test") may be
-#: part of them, and a session could not go on without them.
+#: Values that code takes from fixed lists, that are ids, or that name an account or an element of a page: they
+#: hold no password, but a weak one ("test") may be part of them, and a session could not go on without them.
 FIXED = frozenset(
     {
         *plan.FIXED_KEYS,
         *state.FIXED_KEYS,
+        *state.NAMED_KEYS,
         # Columns of the session, and the plan entry a run's step names.
         *("status", "phase", "target_ids", "note_id", "test"),
     }
 )
+#: Addresses: a weak password ("portal") may be part of a host or a path, and a session that goes on opens them.
+ADDRESSES = state.ADDRESS_KEYS
+
+
+def _address(value: Any, secrets: tuple[str, ...]) -> Any:
+    """An address with its host and path as they are. What follows them (a query, a fragment) can hold what a
+    form sent, and is scrubbed like everything else."""
+    if isinstance(value, list):
+        return [_address(v, secrets) for v in value]
+    if not isinstance(value, str):
+        return _scrubbed(value, secrets)
+    cut = min((i for i in (value.find("?"), value.find("#")) if i >= 0), default=len(value))
+    return value[:cut] + scrub(value[cut:], secrets)
 
 
 def _scrubbed(value: Any, secrets: tuple[str, ...]) -> Any:
     if isinstance(value, dict):
-        return {k: v if k in FIXED else _scrubbed(v, secrets) for k, v in value.items()}
+        return {
+            k: v if k in FIXED else _address(v, secrets) if k in ADDRESSES else _scrubbed(v, secrets)
+            for k, v in value.items()
+        }
     if isinstance(value, list):
         return [_scrubbed(v, secrets) for v in value]
     return scrub(value, secrets)

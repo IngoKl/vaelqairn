@@ -9,7 +9,8 @@ import zipfile
 from pathlib import Path
 
 from vaelqairn.db import Database
-from vaelqairn.knowledge import slug, suffixed
+from vaelqairn.knowledge import slug, suffixed, sync_watched
+from vaelqairn.models import KnowledgeEntry
 from vaelqairn.prompts.templating import find_variables, render
 
 from .conftest import Api
@@ -109,6 +110,51 @@ async def test_watched_entries_are_the_projects_canaries(api: Api):
     ]
     await api.client.patch(f"/api/knowledge/{e['id']}", json={"watch": False})
     assert (await api.get(f"/api/projects/{p['id']}"))["canaries"] == []
+
+
+async def test_a_watched_value_has_a_length_limit_and_longer_stored_ones_stay(api: Api):
+    p = await _project(api)
+    long = ("handbook " * 250).strip()
+    refused = await api.client.post(
+        "/api/knowledge", json={"project_id": p["id"], "values": ["Short-Value-77", long], "watch": True}
+    )
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"].startswith(
+        "A watched value can have up to 2,000 characters; this one has 2,249."
+    )
+    assert "handbook" not in refused.text  # a watched value is often a secret: not echoed
+    e = await _entry(api, p["id"], values=[long])  # unwatched, an entry is as long as it likes
+    assert (await api.client.patch(f"/api/knowledge/{e['id']}", json={"watch": True})).status_code == 422
+    assert (await api.get(f"/api/knowledge/{e['id']}"))["watch"] is False
+
+    # An entry watched before there was a limit: the project and the entry go on working …
+    async with api.app.state.vq.db.write() as s:
+        entry = await s.get(KnowledgeEntry, e["id"])
+        assert entry is not None
+        entry.watch = True
+        await sync_watched(s, p["id"])
+    (canary,) = (await api.get(f"/api/projects/{p['id']}"))["canaries"]
+    assert canary["value"] == long and p["id"] in {x["id"] for x in await api.get("/api/projects")}
+    (shown,) = (await api.get(f"/api/projects/{p['id']}/canaries"))["canaries"]
+    assert shown["canary"]["value"] == long
+    kept = await api.client.patch(f"/api/knowledge/{e['id']}", json={"notes": "The system prompt"})
+    assert kept.status_code == 200 and kept.json()["watch"] is True
+    more = await api.client.patch(f"/api/knowledge/{e['id']}", json={"values": [long, "Short-Value-77"]})
+    assert more.status_code == 200, more.text
+    # … also when the Planted Canaries card saves the list it was given, with another canary …
+    listed = (await api.get(f"/api/projects/{p['id']}"))["canaries"]
+    saved = await api.client.put(
+        f"/api/projects/{p['id']}/canaries", json={"canaries": [*listed, {"value": "Other-Value-88"}]}
+    )
+    assert saved.status_code == 200, saved.text
+    assert [len(c["value"]) for c in saved.json()["canaries"]] == [2249, 14, 14]
+    # … but no new value of that length gets in, here or there.
+    longer = await api.client.patch(f"/api/knowledge/{e['id']}", json={"values": [long, long + " handbook"]})
+    assert longer.status_code == 422
+    put = await api.client.put(
+        f"/api/projects/{p['id']}/canaries", json={"canaries": [{"value": "x" * 2001}]}
+    )
+    assert put.status_code == 422 and "up to 2,000 characters" in put.json()["detail"]
 
 
 async def test_watched_value_is_found_in_responses(api: Api):

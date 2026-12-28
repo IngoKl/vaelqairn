@@ -182,7 +182,7 @@ export function RetestBanner({
             {chosen.length === markable.length ? 'Clear Selection' : `Select ${markable.length} Not Reproduced`}
           </Button>
           <Button size="xs" loading={busy} disabled={!chosen.length} icon={<Check className="size-3.5" />} onClick={() => void mark()}>
-            Mark {chosen.length || ''} as Fixed
+            {chosen.length ? `Mark ${chosen.length} as Fixed` : 'Mark as Fixed'}
           </Button>
         </span>
       )}

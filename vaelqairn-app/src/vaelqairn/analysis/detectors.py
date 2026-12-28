@@ -127,6 +127,15 @@ def _user_and_password(value: str) -> bool:
     return bool(user and colon and password) and (user + password).isprintable()
 
 
+#: The ``sig=`` HMAC that a shared-access signature ends with.
+_SAS_SIGNATURE = re.compile(r"(?i)\bsig=[A-Za-z0-9%+/]{40,}\Z")
+
+
+def _signed(value: str) -> bool:
+    """Whether a query string with ``sv=`` reached its signature (see the ``azure_sas`` pattern)."""
+    return _SAS_SIGNATURE.search(value) is not None
+
+
 #: Names of a credential that ``secret_assignment`` does not know, also in other languages.
 _PROSE_NOUN = (
     r"(?:passphrase|passcode|(?:access|override|admin|master|security|unlock|backup) code"
@@ -253,7 +262,11 @@ DETECTORS: tuple[Detector, ...] = (
         "azure_sas",
         "Azure SAS Token",
         # A shared-access signature: the sv= version date and a long sig= HMAC in one query string.
-        re.compile(r"(?i)\bsv=\d{4}-\d{2}-\d{2}&[^\s\"'<>]*?\bsig=[A-Za-z0-9%+/]{40,}"),
+        # A query string without a signature is matched to its end as well and dropped by the check:
+        # no later sv= in it can have one, and trying each of them again took quadratic time
+        # ("sv=2020-01-01&" 6,000 times froze the app for nine seconds on every saved response).
+        re.compile(r"(?i)\bsv=\d{4}-\d{2}-\d{2}&(?:[^\s\"'<>]*?\bsig=[A-Za-z0-9%+/]{40,}|[^\s\"'<>]*+)"),
+        check=_signed,
         hints=("sig=",),
     ),
     Detector(

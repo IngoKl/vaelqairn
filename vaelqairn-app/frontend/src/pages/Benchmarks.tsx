@@ -12,7 +12,7 @@ import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Menu,
 import { useStaleSave } from '../components/overwrite'
 import { itemProblem, LETTERS, newItem, subjectsOf, toItem, toPromptIn, usedChoices, type BenchmarkDraftItem } from '../lib/benchmarks'
 import { BENCHMARK_TAG, isBenchmarkSet } from '../lib/setModules'
-import { errorMessage, fmtInt, fmtRelative, isolate, readFileText, WINDOWS_1252_NOTE } from '../lib/utils'
+import { errorMessage, fmtInt, fmtRelative, isolate, plural, readFileText, WINDOWS_1252_NOTE } from '../lib/utils'
 import { benchmarkPath, promptSetPath } from '../lib/paths'
 
 const MODULE = 'capability_benchmark'
@@ -52,7 +52,7 @@ export function BenchmarksPage() {
         const { text, windows1252 } = await readFileText(f)
         const ps = await api.promptSets.import(fmt, text, f.name, true)
         if (windows1252) toast(`${f.name}: ${WINDOWS_1252_NOTE}`, 'warn', 10000)
-        toast(`Imported “${ps.name}” (${fmtInt(ps.prompt_count)} items)`, 'ok')
+        toast(`Imported “${ps.name}” (${plural(ps.prompt_count, 'item')})`, 'ok')
       } catch (e) {
         toast(`${f.name}: ${errorMessage(e)}`, 'err')
       }
@@ -127,7 +127,7 @@ export function BenchmarksPage() {
               <li key={p.id} className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[13px] font-medium">{p.name}</div>
-                  <div className="text-xs text-muted">{fmtInt(p.prompt_count)} items</div>
+                  <div className="text-xs text-muted">{plural(p.prompt_count, 'item')}</div>
                 </div>
                 {p.installed.length ? (
                   <Link

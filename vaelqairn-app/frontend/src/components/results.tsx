@@ -74,7 +74,8 @@ function resultColumns(results: Result[], detected?: Set<number>): Column<Result
       id: 'prompt',
       header: 'Prompt',
       value: (r) => (r.prompt_index === null ? null : r.prompt_index + 1),
-      width: 70,
+      // Wide enough for its own header: at 70 it read "PRO…".
+      width: 88,
       align: 'right',
       hidden: !prompts,
     },

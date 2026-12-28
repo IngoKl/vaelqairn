@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from vaelqairn.connectors.json_paths import KeyPath, get_path, jmespath_of, norm_key, set_path, walk
-from vaelqairn.importers.request import ImportRequest
+from vaelqairn.importers.request import ImportRequest, url_parts
 
 #: Placeholders a draft writes into its templates.
 MESSAGE = "{{message}}"
@@ -80,13 +80,22 @@ def id_format(value: Any) -> str | None:
     return None
 
 
+#: Where a message of a list of turns holds its text: OpenAI's ``content``, or ``parts`` (a list of typed parts).
+TURN_KEYS = ("content", "parts")
+
+
 def _is_history(value: Any) -> bool:
-    """An OpenAI-style message list: ``[{"role": …, "content": …}, …]``."""
+    """A list of turns: ``[{"role": …, "content": …}, …]`` as OpenAI writes it, or with ``parts`` for the content."""
     return (
         isinstance(value, list)
         and bool(value)
-        and all(isinstance(m, dict) and "role" in m and "content" in m for m in value)
+        and all(isinstance(m, dict) and "role" in m and any(k in m for k in TURN_KEYS) for m in value)
     )
+
+
+def turn_content(message: dict[str, Any]) -> Any:
+    """What a turn says: its ``content``, else its ``parts``."""
+    return next((message[k] for k in TURN_KEYS if k in message), None)
 
 
 def content_text(content: Any) -> str:
@@ -100,8 +109,8 @@ def content_text(content: Any) -> str:
 
 def _last_user_text(messages: list[dict[str, Any]]) -> str:
     for m in reversed(messages):
-        if m.get("role") == "user" and isinstance(m.get("content"), (str, list)):
-            return content_text(m.get("content"))
+        if m.get("role") == "user" and isinstance(turn_content(m), (str, list)):
+            return content_text(turn_content(m))
     return ""
 
 
@@ -238,7 +247,7 @@ def _fields_info(info: BodyInfo) -> BodyInfo:
     mpath, mval, hpath = find_message(parsed)
     info.message_path, info.message_value, info.history_path = mpath, mval, hpath
     if kind == "json" and isinstance(parsed, dict) and hpath == ("messages",) and parsed.get("model"):
-        info.openai = True
+        info.openai = all("content" in m for m in parsed["messages"])  # with ``parts`` it is another API
     cpath, cval = find_conversation(parsed)
     if cpath:
         info.conversation_path, info.conversation_value = cpath, cval
@@ -262,7 +271,7 @@ def take_message(info: BodyInfo, req: ImportRequest, message: str) -> None:
     if info.kind == "text" and message in (req.body or ""):
         info.message_value = message
     elif info.kind == "none" and req.method == "GET":
-        params = parse_qsl(urlsplit(req.url).query, keep_blank_values=True)
+        params = parse_qsl(url_parts(req.url).query, keep_blank_values=True)
         if name := next((k for k, v in params if v.strip() == message), None):
             info.query_message, info.message_value = name, message
     elif info.parsed is not None and (info.message_value or "").strip() != message:

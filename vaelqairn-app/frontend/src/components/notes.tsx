@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { FileText, Link2, NotebookPen, Pin, ShieldAlert, Table2 } from 'lucide-react'
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import { invalidateNotes, useNotes } from '../api/hooks'
@@ -200,6 +200,13 @@ const LINK_ICON: Record<NoteLink['kind'], ReactNode> = {
 }
 
 /** Chips that open what a note is about (struck through when it was deleted). */
+/** A note's text under its title, in two lines at most; nothing for a note that is its title only. */
+export function NotePreview({ note, max }: { note: Pick<Note, 'body' | 'title'>; max: number }) {
+  // Made once per text, not on every keystroke in the search box next to the list.
+  const text = useMemo(() => notePreview(note.body, max, note.title), [note.body, note.title, max])
+  return text ? <span className="line-clamp-2 text-xs text-muted">{text}</span> : null
+}
+
 export function NoteLinkChips({ note, omit = [], className }: { note: Note; omit?: NoteLink['kind'][]; className?: string }) {
   const links = noteLinks(note).filter((l) => !omit.includes(l.kind))
   if (!links.length) return null
@@ -265,7 +272,7 @@ export function LinkedNotes({ about, query, projectId, hideEmpty, title = 'Notes
                 {n.pinned && <Pin className="mt-0.5 size-3 shrink-0 text-accent" aria-label="Pinned" />}
                 <button type="button" onClick={() => setEditing(n)} className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-accent" title="Edit the note">
                   <span className="block truncate text-[13px] font-medium hover:text-accent">{n.title}</span>
-                  {notePreview(n.body, 220, n.title) && <span className="line-clamp-2 text-xs text-muted">{notePreview(n.body, 220, n.title)}</span>}
+                  <NotePreview note={n} max={220} />
                 </button>
                 <Link to={notePath(n)} className="shrink-0 text-[11px] text-muted hover:text-accent" title="Open in Notes">
                   <FileText className="size-3.5" />

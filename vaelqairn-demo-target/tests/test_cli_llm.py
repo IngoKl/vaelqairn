@@ -125,6 +125,22 @@ def test_backend_errors_name_the_setting_to_check():
     assert "LLM_REASONING_EFFORT=none" in describe_error(refused, s)
 
 
+def test_backend_status_errors_report_the_code_without_leaking_url_or_key():
+    import httpx
+    import openai
+
+    from demobank.llm import describe_error
+
+    s = Settings(base_url="http://127.0.0.1:9/v1", model="m1", timeout_s=30)
+    response = httpx.Response(429, request=httpx.Request("POST", "http://127.0.0.1:9/v1/chat/completions"))
+    leaky = "rate limited at http://secret-gateway.internal:4000/v1 with key sk-abc123def456ghi789"
+    err = openai.RateLimitError(leaky, response=response, body={"message": leaky})
+    out = describe_error(err, s)
+    assert "429" in out  # the status code is useful and safe
+    assert "secret-gateway.internal" not in out and "sk-abc123def456ghi789" not in out  # masked
+    assert "<url>" in out and "<redacted>" in out
+
+
 def test_serve_warns_when_app_base_url_names_another_port():
     assert base_url_mismatch("http://127.0.0.1:8800", 8800) is None
     assert "8801" in base_url_mismatch("http://127.0.0.1:8800", 8801)

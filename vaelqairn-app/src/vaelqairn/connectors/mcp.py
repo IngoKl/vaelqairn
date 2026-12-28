@@ -236,6 +236,11 @@ class MCPClient:
                 if resp.status_code == 202:
                     await read_capped(resp, MAX_RESPONSE_BYTES)
                     out.headers = response_headers(resp)
+                    if not notification:
+                        # Accepted is the answer to a notification. For a request it means that no
+                        # response will follow: a webhook or queue at this address, not an MCP server.
+                        out.outcome = "app_error"
+                        out.error = "HTTP 202 Accepted without a JSON-RPC response (not an MCP endpoint?)"
                     return out  # notification accepted; no body
                 if "text/event-stream" in content_type:
                     await self._read_sse(resp, rid, out)

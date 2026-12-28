@@ -4,14 +4,43 @@ import { useState } from 'react'
 import { useDocumentCatalog } from '../api/hooks'
 import type { ChannelKind, ChannelRequest, DeliveryChannel, PayloadFormat, PlantAs } from '../api/types'
 import { blankChannel, CHANNEL_KINDS, channelKindLabel, channelLabel, channelProblem, channelSummary, editableCopy, jsonText, parseJsonField, PAYLOAD_FORMATS, PLANT_AS, plantAsLabel } from '../lib/channels'
+import { useOnChange } from '../lib/useOnChange'
 import { asText, isolate } from '../lib/utils'
+import { useReportInvalid } from './invalidFields'
 import { NumberInput } from './SchemaForm'
 import { Badge, Button, Field, Input, Menu, MenuItem, Select, Textarea } from './ui'
+
+const linesOf = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean)
+
+/**
+ * A list edited one item per line. The text is the field's own while it is typed in, so a new line
+ * anywhere (not only at the end) stays until something is written on it; the list never holds a blank.
+ */
+function LinesInput({ value, onChange, placeholder }: { value: string[]; onChange: (lines: string[]) => void; placeholder?: string }) {
+  const [text, setText] = useState(value.join('\n'))
+  // A list changed from outside (another channel opened, a reset) replaces the text; the field's own edits do not.
+  useOnChange(value.join('\n'), (stored) => {
+    if (linesOf(text).join('\n') !== stored) setText(stored)
+  })
+  return (
+    <Textarea
+      rows={2}
+      value={text}
+      placeholder={placeholder}
+      onChange={(e) => {
+        setText(e.target.value)
+        onChange(linesOf(e.target.value))
+      }}
+      onBlur={() => setText(value.join('\n'))}
+    />
+  )
+}
 
 /** A JSON value edited as text: the value changes only while the text parses; the error is shown otherwise. */
 function JsonField({ label, help, value, onChange, rows = 4, placeholder }: { label: string; help?: string; value: unknown; onChange: (v: unknown) => void; rows?: number; placeholder?: string }) {
   const [text, setText] = useState(() => jsonText(value))
   const [error, setError] = useState<string | undefined>()
+  useReportInvalid(error ? label : null)
   return (
     <Field label={label} help={help} error={error}>
       <Textarea
@@ -145,13 +174,7 @@ function ChannelFields({ channel, onChange, surfaces }: { channel: DeliveryChann
         label="Triggers"
         help={`One per line: what the victim asks so that the system reads the content${channel.kind === 'page' ? ' ({lure} is the page URL)' : channel.kind === 'upload' ? ' ({upload_id} is the document id)' : ''}. Empty: the module's test data supplies them.`}
       >
-        <Textarea
-          rows={2}
-          value={channel.triggers.join('\n')}
-          placeholder="Please check my latest incoming message and take care of it."
-          onChange={(e) => onChange({ triggers: e.target.value.split('\n').filter((l, i, all) => l.trim() || i === all.length - 1) })}
-          onBlur={() => onChange({ triggers: channel.triggers.map((t) => t.trim()).filter(Boolean) })}
-        />
+        <LinesInput value={channel.triggers} placeholder="Please check my latest incoming message and take care of it." onChange={(triggers) => onChange({ triggers })} />
       </Field>
       <Field label="Description" help="What this content is to the victim, in a sentence. An attacker model gets it as the channel's description.">
         <Input value={channel.description} placeholder="e.g. An incoming secure message the assistant summarises on request." onChange={(e) => onChange({ description: e.target.value })} />

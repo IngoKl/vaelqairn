@@ -125,7 +125,8 @@ function BeaconPanel({ config }: { config: BeaconConfig }) {
     }
   }
 
-  const baseUrlDirty = baseUrl !== config.base_url
+  // Compared as it is stored (trimmed): a space at the end is no change to save.
+  const baseUrlDirty = baseUrl.trim() !== config.base_url
   // Checked here so Start and Save are refused up front, not by the server afterwards.
   const portError = Number.isInteger(port) && port >= 1 && port <= 65535 ? null : 'A port between 1 and 65535.'
   const baseUrlError = baseUrl.trim() && !/^https?:\/\/[^/\s]+/i.test(baseUrl.trim()) ? 'Start with http:// or https:// and a host, e.g. https://abc.tunnel.example.' : null

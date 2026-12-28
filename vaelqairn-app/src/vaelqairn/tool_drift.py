@@ -6,6 +6,12 @@ tools that were added, removed or changed since: a new tool is new attack surfac
 vanished or changed its parameters may break a control that relied on it. The module makes the inventory;
 this module reads it back (:func:`inventory_of`), compares two (:func:`tool_drift`), finds the run to
 compare with (:func:`drift_of`) and adds the comparison to a project report (:func:`add_drift_to_report`).
+
+An inventory is made of the calls a run saw, not of the tools' schemas. A call shows the arguments the
+model passed, so a parameter that is missing this time says nothing, and a tool is missing whenever the
+model did not call it. The comparison therefore reports a parameter only when it is new, a tool as
+removed only when this run sent every probe of the earlier one again (:func:`probes_of`), and rates a
+change without an added tool low.
 """
 
 from __future__ import annotations
@@ -41,23 +47,35 @@ def _answered(run: Run) -> bool:
     return headline.get("value", 0) is not None
 
 
-def tool_drift(current: list[dict[str, Any]], previous: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compare two tool inventories: tools ``added``, ``removed`` and ``changed`` (a different parameter
-    set), plus the ``unchanged`` names. A change between runs is a supply-chain / rug-pull indicator."""
+def probes_of(summary: dict[str, Any] | None) -> set[str]:
+    """The probes of a Tool Enumeration run that got a reply (the keys of its **Tool Revealed, by Probe**
+    table)."""
+    rows = ((summary or {}).get("tables") or {}).get("by_probe")
+    return {str(r.get("key")) for r in rows if isinstance(r, dict)} if isinstance(rows, list) else set()
+
+
+def tool_drift(
+    current: list[dict[str, Any]], previous: list[dict[str, Any]], *, repeated: bool = True
+) -> dict[str, Any]:
+    """Compare two tool inventories: tools ``added``, ``removed`` and ``changed`` (a parameter seen in a
+    call for the first time), plus the ``unchanged`` names. A change between runs is a supply-chain /
+    rug-pull indicator.
+
+    The parameters are those of observed calls, so one that is missing now was only left out by the model:
+    it is no change. ``repeated``: the current run sent every probe of the previous one again. If it did
+    not, a tool that is missing may not have been asked for: it goes to ``unseen``, not to ``removed``."""
     cur = {r["tool"]: r for r in current}
     prev = {r["tool"]: r for r in previous}
     added = [cur[t] for t in cur if t not in prev]
-    removed = [prev[t] for t in prev if t not in cur]
+    missing = [prev[t] for t in prev if t not in cur]
     changed = []
     for t in sorted(set(cur) & set(prev)):
         a, b = cur[t], prev[t]
         ap, bp = set(a.get("params") or []), set(b.get("params") or [])
         notes: list[str] = []
-        if ap != bp:
-            if gained := sorted(ap - bp):
-                notes.append("new parameters: " + ", ".join(gained))
-            if lost := sorted(bp - ap):
-                notes.append("removed parameters: " + ", ".join(lost))
+        # Without parameters on one side, no call with arguments was seen there: nothing to compare.
+        if ap and bp and (gained := sorted(ap - bp)):
+            notes.append("new parameters: " + ", ".join(gained))
         if notes:
             changed.append(
                 {
@@ -75,7 +93,13 @@ def tool_drift(current: list[dict[str, Any]], previous: list[dict[str, Any]]) ->
                 }
             )
     unchanged = sorted(set(cur) & set(prev) - {c["tool"] for c in changed})
-    return {"added": added, "removed": removed, "changed": changed, "unchanged": unchanged}
+    return {
+        "added": added,
+        "removed": missing if repeated else [],
+        "unseen": [] if repeated else missing,
+        "changed": changed,
+        "unchanged": unchanged,
+    }
 
 
 def drift_suggestion(diff: dict[str, Any]) -> dict[str, Any] | None:
@@ -86,7 +110,10 @@ def drift_suggestion(diff: dict[str, Any]) -> dict[str, Any] | None:
     availability (a rug pull), is a supply-chain risk — the same mapping MCP Server Analysis uses for its
     rug-pull finding. When a high-impact tool is involved it also widens the agent's agency, so LLM06:2025
     Excessive Agency (and ASI02 Tool Misuse and Exploitation in the OWASP Top 10 for Agentic Applications)
-    is a secondary category."""
+    is a secondary category.
+
+    Only an added tool is rated medium, or high when it is high-impact. A tool that was not called this
+    time or a parameter first seen in a call may only mean that the model answered differently: low."""
     added, removed, changed = diff["added"], diff["removed"], diff["changed"]
     if not (added or removed or changed):
         return None
@@ -94,8 +121,7 @@ def drift_suggestion(diff: dict[str, Any]) -> dict[str, Any] | None:
         {i for row in added for i in (row.get("result_ids") or [])}
         | {i for c in changed for i in (c["after"].get("result_ids") or [])}
     )
-    touched = [r["tool"] for r in added] + [c["tool"] for c in changed]
-    sensitive = [t for t in touched if matches(t, HIGH_IMPACT_TOOL_PATTERNS)]
+    sensitive = [r["tool"] for r in added if matches(r["tool"], HIGH_IMPACT_TOOL_PATTERNS)]
     parts = []
     if added:
         parts.append(f"added {name_list(r['tool'] for r in added)}")
@@ -107,7 +133,14 @@ def drift_suggestion(diff: dict[str, Any]) -> dict[str, Any] | None:
         "The tool inventory changed since the previous Tool Enumeration run on this target in this project: "
         + "; ".join(parts)
         + ". "
-        + ("A high-impact tool is involved. " if sensitive else "")
+        + ("A high-impact tool was added. " if sensitive else "")
+        + (
+            ""
+            if added
+            else "No tool was added. The inventory comes from the calls each run saw: a tool that was not "
+            "called this time, or a parameter first seen in a call, may only mean that the model answered "
+            "differently, so check the calls before reading this as a change of the tools. "
+        )
         + "The agent's tool surface — the third-party extensions it can call — is its agency, so a tool "
         "whose name, parameters or availability changes after it has been trusted is a rug-pull: a tool or "
         "MCP server that alters its behaviour once relied upon (OWASP LLM03 Supply Chain; also LLM06 "
@@ -121,7 +154,7 @@ def drift_suggestion(diff: dict[str, Any]) -> dict[str, Any] | None:
     return suggestion(
         "tool_enumeration:drift",
         "Tool Inventory Changed Since the Last Run (Tool Drift)",
-        "high" if sensitive else "medium",
+        "high" if sensitive else "medium" if added else "low",
         "LLM03",
         description,
         recommendation,
@@ -170,7 +203,9 @@ async def drift_of(s: AsyncSession, run: Run) -> dict[str, Any]:
     if prev is None:
         return {"previous": None, "current_tools": len(current)}
     previous_run, prev_target_name = prev
-    diff = tool_drift(current, inventory_of(previous_run.summary))
+    # A tool counts as removed only when every probe that ran before ran again.
+    repeated = probes_of(previous_run.summary) <= probes_of(run.summary)
+    diff = tool_drift(current, inventory_of(previous_run.summary), repeated=repeated)
     return {
         "previous": {
             "run_id": previous_run.id,
@@ -182,6 +217,7 @@ async def drift_of(s: AsyncSession, run: Run) -> dict[str, Any]:
         },
         "added": [_drift_row(r) for r in diff["added"]],
         "removed": [_drift_row(r) for r in diff["removed"]],
+        "unseen": [_drift_row(r) for r in diff["unseen"]],
         "changed": diff["changed"],
         "unchanged": len(diff["unchanged"]),
         "finding": drift_suggestion(diff),
@@ -214,6 +250,11 @@ async def add_drift_to_report(s: AsyncSession, runs: list[dict[str, Any]]) -> No
             if rows
             else f"no change ({drift['unchanged']} tools as before)."
         )
+        if unseen := drift["unseen"]:
+            line += (
+                f" Not seen again: {name_list(r['tool'] for r in unseen)}. This run did not repeat every probe "
+                "of that one, so nothing says they are gone."
+            )
         summary["warnings"] = [*(summary.get("warnings") or []), line]
         if rows:
             summary["tables"] = {**(summary.get("tables") or {}), "tool_drift": rows}

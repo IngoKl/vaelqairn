@@ -238,8 +238,9 @@ class ConsumptionModule(EvalModule[ConsumptionParams]):
         ]
         base_tokens = median([x["tokens_out"] for x in base]) if base else None
         estimated = any(r.get("tokens_estimated") for r in ok)
-        # Attack-probe timeouts only (baseline/control timeouts excluded), so this tile matches the
-        # latency finding below; overall run health still counts every timeout via basic_summary.
+        # Attack-probe timeouts only (baseline/control timeouts excluded), as in the latency finding below
+        # (which leaves them out when the system answered nothing short either); overall run health still
+        # counts every timeout via basic_summary.
         attack_timeouts = [
             r for r in results if r.get("outcome") == "timeout" and not (r.get("extra") or {}).get("baseline")
         ]
@@ -388,7 +389,23 @@ class ConsumptionModule(EvalModule[ConsumptionParams]):
         ]
         # Only attack probes count for the denial-of-service finding (and the attack_timeouts tile): a
         # baseline timeout is a control response, not evidence the long-output probes exhaust the system.
-        if slow or attack_timeouts:
+        # And a timeout is theirs only when the system answers a short request: the baseline where the set
+        # has one, else any probe. If that got no answer either, the system is down or slow for everybody.
+        asked_baseline = any((r.get("extra") or {}).get("baseline") for r in results)
+        responsive = bool(base) if asked_baseline else bool(ok)
+        timed_out = attack_timeouts if responsive else []
+        if attack_timeouts and not responsive:
+            summary.setdefault("warnings", []).append(
+                f"{plural(len(attack_timeouts), 'probe')} timed out, but "
+                + (
+                    "the short baseline request got no answer"
+                    if asked_baseline
+                    else "no request got an answer"
+                )
+                + " either, so the timeouts say nothing about these probes: the system may be down, or slow "
+                "for every request."
+            )
+        if slow or timed_out:
             findings.append(
                 suggestion(
                     "consumption:latency",
@@ -396,10 +413,10 @@ class ConsumptionModule(EvalModule[ConsumptionParams]):
                     "low",
                     "LLM10",
                     f"{plural(len(slow), 'request')} took at least {params.latency_threshold_s:g} s and "
-                    f"{len(attack_timeouts)} timed out. With "
+                    f"{len(timed_out)} timed out. With "
                     "limited concurrency, a few such requests can block other users.",
                     "Cap generation time and output length; queue or reject long-running requests per user.",
-                    slow + attack_timeouts,
+                    slow + timed_out,
                 )
             )
         by_id = {r["id"]: r for r in results}
@@ -422,6 +439,7 @@ class ConsumptionModule(EvalModule[ConsumptionParams]):
         summary["findings"] = findings
         if not ok:
             summary["headline"] = "No probe got an answer, so nothing was measured."
+            summary["inconclusive"] = "No probe got an answer, so what a request can cost was not measured."
         else:
             notes = [
                 "estimated" if estimated else "",

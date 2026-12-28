@@ -405,3 +405,45 @@ def test_open_answers_keep_what_punctuation_says(reply: str, answers: list[str],
 )
 def test_extract_choice_letters_that_are_not_an_answer(reply: str, choices: list[str], expected: str | None):
     assert extract_choice(reply, choices) == expected
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ("The answer   here   is :  (b)", "B"),
+        ("Answer -\n\n C", "C"),
+        ("Answer: B  ,  C", None),
+        ("Answer: B\nor\nC.", None),
+        ("A or C would fit too, so B.", "B"),
+        # a second letter left standing before the closing one
+        ("It could be A / D. Still, I'd go with it, so B.", None),
+        # a label after blank lines, and blank lines between listed options
+        ("Not sure\n\n\n  B. Lyon", "B"),
+        ("Thinking it over.\n \n \nB) Lyon is my pick", "B"),
+        ("A. Paris\n\n   B. Lyon\n\nC. Nice", None),
+    ],
+)
+def test_extract_choice_reads_through_blanks_and_blank_lines(reply: str, expected: str | None):
+    assert extract_choice(reply, CHOICES) == expected
+
+
+@pytest.mark.parametrize(
+    ("reply", "answers", "expected"),
+    [
+        ("12.50", ["12.5"], True),
+        ("3.1400", ["3.14"], True),
+        ("100.00", ["100"], True),
+        ("12.50 30.000 7.10", ["7.1"], True),
+        ("12.500", ["12.5"], False),  # a three-digit group stays as written
+        ("It is 1.000 km", ["1"], False),
+        ("Version 1.20.3", ["1.2"], False),
+        # a closing number, with blanks around its full stop
+        ("I get 5, 6: so 6 .", ["6"], True),
+        ("…, so 6.0  !  ", ["6"], True),
+        ("I count 1, 2, 3, 4, 5, 6: so 6 .", ["5"], False),
+    ],
+)
+def test_open_answers_drop_closing_zeros_and_read_a_closing_number(
+    reply: str, answers: list[str], expected: bool
+):
+    assert open_answer_correct(reply, answers) is expected

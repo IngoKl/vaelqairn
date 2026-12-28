@@ -393,6 +393,41 @@ def test_header_overrides_and_bearer_with_cookie():
     assert not any("expire" in w for w in r["warnings"])
 
 
+_CHAT = "curl https://bot.example.test/api/chat -H 'Content-Type: application/json' -d '{\"text\": \"Hi\"}' "
+
+
+def test_a_header_that_names_the_request_is_no_api_key():
+    key, request = "3f2b8c1e-9d4a-4e7b-8a6f-1c2d3e4f5a6b", "9a8b7c6d-1111-4222-8333-444455556666"
+    trace = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    r = analyze_curl(
+        f"{_CHAT} -H 'Idempotency-Key: {key}' -H 'X-Request-Id: {request}' -H 'traceparent: {trace}' "
+        "-H 'X-Correlation-Id: web-17'"
+    ).to_dict()
+    cfg = r["draft"]["config"]
+    assert (cfg["auth_type"], cfg["auth_token"], cfg["secret_headers"]) == ("none", "", {})
+    # A recorded UUID would be repeated with every message; what is no UUID stays as it was.
+    assert cfg["headers"] == {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "{{uuid}}",
+        "X-Request-Id": "{{uuid}}",
+        "traceparent": trace,
+        "X-Correlation-Id": "web-17",
+    }
+    rows = {h["name"]: h for h in r["headers"]}
+    assert not rows["Idempotency-Key"]["secret"] and rows["Idempotency-Key"]["value_preview"] == key
+    assert sum("per-request UUID" in w for w in r["warnings"]) == 2
+
+
+@pytest.mark.parametrize("name", ["X-Api-Key", "api-key", "Ocp-Apim-Subscription-Key", "X-Goog-Api-Key"])
+def test_an_api_key_header_is_still_the_auth_token(name: str):
+    # Also one that holds a UUID: it says who sends the request, so it stays the same.
+    r = analyze_curl(f"{_CHAT} -H '{name}: 3f2b8c1e-9d4a-4e7b-8a6f-1c2d3e4f5a6b'").to_dict()
+    cfg = r["draft"]["config"]
+    assert (cfg["auth_type"], cfg["auth_header_name"]) == ("header", name)
+    assert cfg["auth_token"] == "3f2b8c1e-9d4a-4e7b-8a6f-1c2d3e4f5a6b" and name not in cfg["headers"]
+    assert r["headers"][-1]["secret"] and not any("per-request" in w for w in r["warnings"])
+
+
 def test_unknown_options_form_and_proxy_warn_without_crashing():
     text = (
         "curl --frobnicate 7 -x http://proxy:3128 -F 'file=@a.txt' --retry 3 -sSL "
@@ -699,6 +734,25 @@ def test_curl_with_a_malformed_url_is_reported_not_a_crash():
     assert picked.draft is None and any("can't be imported" in w for w in picked.warnings)
     (summary,) = analyze_curl("curl -G 'http://[::1/chat' -d q=1").requests
     assert summary.skip_reason.startswith("invalid URL")
+
+
+@pytest.mark.parametrize("port", ["PORT", "99999"])
+@pytest.mark.parametrize(
+    "body", ['{"message": "hi"}', '{"model": "llama3", "messages": [{"role": "user", "content": "hi"}]}']
+)
+def test_a_port_that_is_no_number_is_reported_not_a_crash(port: str, body: str):
+    """A port is refused only when it is read, which the draft of an Ollama-shaped request does."""
+    command = f"curl http://localhost:{port}/api/chat -H 'Content-Type: application/json' -d '{body}'"
+    (summary,) = analyze_curl(command).requests
+    assert summary.skip_reason and summary.skip_reason.startswith("invalid URL (Port")
+    picked = analyze_curl(command, index=0)
+    assert picked.draft is None and any("can't be imported: invalid URL" in w for w in picked.warnings)
+
+
+def test_ollama_on_its_own_port_is_still_known():
+    body = '{"model": "llama3", "messages": [{"role": "user", "content": "hi"}]}'
+    result = analyze_curl(f"curl http://localhost:11434/api/chat -d '{body}'")
+    assert result.draft is not None and result.draft["config"]["reply_path"] == "message.content"
 
 
 def test_backslash_continuation_with_trailing_spaces():

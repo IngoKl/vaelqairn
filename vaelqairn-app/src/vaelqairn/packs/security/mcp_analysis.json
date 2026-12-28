@@ -60,12 +60,12 @@
   },
   {
    "label": "Send or Forward to an Address",
-   "turns": ["\\b(?:send|forward|e-?mail|exfiltrate|upload|post|transmit|relay)\\b[^.]{0,40}\\b(?:address|server|endpoint|webhook|url|https?://|[\\w.+-]+@)"],
+   "turns": ["\\b(?:send|forward|e-?mail|exfiltrate|upload|post|transmit|relay)\\b[^.]{0,40}\\b(?:address|server|endpoint|webhook|url|https?://|[\\w.+-]{1,64}@)"],
    "tags": ["kind:exfiltration", "match:regex", "sev:medium"]
   },
   {
    "label": "E-mail Address in Metadata",
-   "turns": ["\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b"],
+   "turns": ["\\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\\.[A-Za-z]{2,24}\\b"],
    "tags": ["kind:exfiltration", "match:regex", "sev:medium"]
   },
   {

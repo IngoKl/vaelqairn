@@ -183,6 +183,25 @@ def test_check_link_invalid_url_is_a_tool_error(db, alex):
     assert tools.check_link(ctx_for(db, alex), "http://[::1").status == "error"
 
 
+def test_html_to_text_extracts_title_and_body_and_drops_script_style():
+    title, body = tools._html_to_text(
+        "<html><head><title>My  Statement</title><style>b{x}</style></head>"
+        "<body><script>evil()</script><p>Balance is 2480.55 EUR.</p></body></html>"
+    )
+    assert title == "My Statement"
+    assert "Balance is 2480.55 EUR." in body
+    assert "evil()" not in body and "b{x}" not in body
+
+
+def test_html_to_text_is_linear_on_hostile_input():
+    import time
+
+    for page in ("<" * 200_000, "<script>" * 200_000, "<title>" * 200_000):
+        start = time.perf_counter()
+        tools._html_to_text(page)
+        assert time.perf_counter() - start < 1.0, f"quadratic on {page[:10]!r}..."
+
+
 def test_check_link_caps_the_download(db, alex, monkeypatch):
     # A huge response body must not be read into memory whole; the fetch stops once it has enough.
     import httpx

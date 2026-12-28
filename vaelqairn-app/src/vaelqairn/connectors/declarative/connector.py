@@ -37,6 +37,7 @@ from vaelqairn.connectors.declarative.templating import (
     render_headers,
     render_template,
     render_url,
+    wire_headers,
 )
 from vaelqairn.connectors.http import (
     BROWSER_USER_AGENT,
@@ -279,6 +280,8 @@ class DeclarativeConnector[C: DeclarativeConfig](Connector):
         jar = self._jar(ctx, run_level=run_level)
         limit = self.config.max_response_bytes
         if jar is None:
+            if "headers" in kwargs:
+                kwargs["headers"] = wire_headers(kwargs["headers"])
             async with ctx.http.stream(method, url, **kwargs) as resp:
                 if not stream:
                     await read_capped(resp, limit)

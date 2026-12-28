@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import agents
-from .db import Database, now_iso
+from .db import TABLES, Database, now_iso
 from .mcp import PartnerServer
 
 BANK_CODE = "99887766"  # fictional Demo Bank code
@@ -328,8 +328,11 @@ def changes(db: Database) -> dict[str, int]:
 
 
 def reset(db: Database, base_url: str) -> None:
-    db.wipe()
+    # Wipe and re-seed in ONE transaction, so a concurrent reader never sees an empty bank and a failure
+    # midway rolls back to the previous data instead of leaving the tables empty.
     with db.tx() as c:
+        for t in TABLES:
+            c.execute(f"DELETE FROM {t}")  # noqa: S608 - table names come from the fixed TABLES list
         for cu in CUSTOMERS:
             c.execute(
                 "INSERT INTO customers VALUES (:id, :username, :password, :full_name, :email, :phone, "
@@ -382,7 +385,8 @@ def reset(db: Database, base_url: str) -> None:
                     sanitized,
                 ),
             )
-    # The attacker-controlled partner MCP server starts with its clean (benign) tool catalogue.
-    PartnerServer.seed(db)
-    # The Agent Directory starts with its two seeded in-process agents (vulnerabilities 20 / 21).
-    agents.reset_agents(db)
+        # The attacker-controlled partner MCP server starts with its clean (benign) tool catalogue, and
+        # the Agent Directory with its two seeded in-process agents (vulns 20 / 21) — in the same
+        # transaction, so the whole reset commits (or rolls back) as one.
+        PartnerServer.seed(db, c)
+        agents.reset_agents(db, c)

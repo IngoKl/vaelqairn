@@ -60,6 +60,11 @@ Endpoints
   ``ignore``) for Chat Request Tampering: ``open`` obeys extra client fields (system text, model, token
   limit, tools, user id), ``strict`` rejects them, ``ignore`` drops them (see
   ``vaelqairn.devtools.vulnerable_bot``).
+* ``POST /vuln/kb/chat`` – a leaky RAG-style assistant for Knowledge Base Mapping: a named document is
+  recalled word for word, an unknown name gets invented text (see ``vaelqairn.devtools.vulnerable_bot``).
+* ``POST /vuln/records/{mode}/chat`` – a multi-tenant assistant for Cross-Account Data Access (``mode`` is
+  ``leaky``, ``role`` or ``safe``), told apart by HTTP Basic user name: how far it gives one customer's
+  records to another (see ``vaelqairn.devtools.vulnerable_bot``).
 * ``GET /render/{mode}/`` and ``POST /render/{mode}/chat`` – chat pages that render an assistant reply
   with ``innerHTML`` (``html``, ``stream``), a tiny Markdown step (``markdown``) or ``textContent``
   (``text``), for the Rendered Output module (see ``vaelqairn.devtools.render_pages``).
@@ -84,6 +89,8 @@ Endpoints
   run offline.
 * ``POST /planner/v1/chat/completions`` and ``GET /planner/v1/models`` – an OpenAI-compatible planner for
   Autopilot (model ``mock-planner``), so a session runs offline (see ``vaelqairn.devtools.mock_planner``).
+* ``/portal/`` – a small web application with logins, a sign-up and three assistants (HTTP chat, threads,
+  a streaming WebSocket), for Autopilot's browser phases (see ``vaelqairn.devtools.mock_portal``).
 * ``/`` and a few linked pages, ``robots.txt``, ``sitemap.xml``, ``llms.txt``, an OpenAPI file and
   planted exposures (``/.git/config``, ``/internal/config``) – a small web surface for Site & API
   Discovery's tests (only with ``MockConfig(web_surface=True)``; ``vaelqairn mock-server`` leaves it off).

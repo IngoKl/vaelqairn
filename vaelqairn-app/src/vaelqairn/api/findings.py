@@ -26,7 +26,7 @@ from vaelqairn.engine.launch import add_run
 from vaelqairn.export.report.provenance import add_provenance, suggestion_provenance
 from vaelqairn.models import Finding, Result, Run
 from vaelqairn.registry import module_label
-from vaelqairn.schemas import EvidenceIn, FindingIn, FindingOut, FindingPatch, Strict
+from vaelqairn.schemas import DbInt, EvidenceIn, FindingIn, FindingOut, FindingPatch, Strict
 from vaelqairn.serialize import (
     by_severity,
     evidence_keys,
@@ -552,7 +552,7 @@ async def add_suggestion(
 
 @router.delete("/{finding_id}/evidence/{result_id}", response_model=FindingOut)
 async def remove_evidence(
-    finding_id: str, result_id: int, run_id: str | None = None, st: AppState = Depends(state)
+    finding_id: str, result_id: DbInt, run_id: str | None = None, st: AppState = Depends(state)
 ) -> dict[str, Any]:
     """Remove a result from the evidence. ``run_id`` names its run: a finding can hold two results with
     one id (the ids of a deleted run's results are handed out again); without it both are removed."""

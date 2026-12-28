@@ -9,9 +9,12 @@ import pytest
 
 from vaelqairn.connectors.http_chat import HttpChatConfig
 from vaelqairn.connectors.openai_chat import OpenAIChatConfig
+from vaelqairn.connectors.ws_chat import WsChatConfig
+from vaelqairn.models import Target
 from vaelqairn.secrets import (
     MASK,
     REDACTED,
+    MaskedSecretError,
     blank_nested,
     connector_secrets,
     env_secret_values,
@@ -24,6 +27,8 @@ from vaelqairn.secrets import (
     scrub,
     scrub_list,
 )
+
+from .conftest import Api
 
 STORED = {
     "url": "http://bot/chat",
@@ -68,9 +73,12 @@ def test_merge_secrets_restores_masked_nested_values_by_path():
 def test_merge_secrets_does_not_hand_secrets_to_a_changed_request():
     edited = mask_config(STORED, HttpChatConfig)
     edited["setup_requests"][0]["url"] = "http://attacker/login"
+    with pytest.raises(MaskedSecretError) as refused:  # refused, not saved with an empty password
+        merge_secrets(edited, STORED, HttpChatConfig)
+    assert refused.value.path == ("setup_requests", 0, "headers", "Authorization")
+    edited["setup_requests"][0] |= {"headers": {}, "body": {"username": "alex", "password": "typed-again"}}
     merged = merge_secrets(edited, STORED, HttpChatConfig)
-    assert merged["setup_requests"][0]["headers"]["Authorization"] == ""
-    assert merged["setup_requests"][0]["body"]["password"] == ""
+    assert merged["setup_requests"][0]["body"]["password"] == "typed-again"
 
 
 def test_env_references_and_placeholders_stay_visible():
@@ -112,7 +120,10 @@ def test_a_request_whose_method_changed_gets_no_stored_secret():
     new = {
         "setup_requests": [{"url": "http://a.example/login", "method": "GET", "headers": {"X-Token": MASK}}]
     }
-    assert restore_masked(new, old)["setup_requests"][0]["headers"]["X-Token"] == ""
+    with pytest.raises(
+        MaskedSecretError, match=r"setup_requests\[0\]\.headers\.X-Token: .*Enter the value again"
+    ):
+        restore_masked(new, old)
 
 
 def test_scrubbing_covers_url_encoded_forms_and_a_secret_inside_another(monkeypatch: pytest.MonkeyPatch):
@@ -144,3 +155,116 @@ def test_each_value_of_a_secret_mapping_is_scrubbed():
         base_url="http://a.example/v1", model="m", secret_headers={"X-Extra": "mapped-value"}
     )
     assert "mapped-value" in connector_secrets(SimpleNamespace(config=config))
+
+
+# --- masked values in lists: kept with their entry, not with its index --------------------------------
+FRAMES = {
+    "url": "ws://bot/ws",
+    "init_frames": [
+        {"type": "hello", "token": "token-of-hello"},
+        {"type": "locale", "value": "en"},
+        {"type": "auth", "token": "token-of-auth"},
+    ],
+}
+
+
+def _frames(edit) -> list:
+    """The stored init frames after the editor sent back ``edit(what the API showed)``."""
+    shown = mask_config(FRAMES, WsChatConfig)
+    assert [f.get("token") for f in shown["init_frames"]] == [MASK, None, MASK]
+    return merge_secrets({**shown, "init_frames": edit(shown["init_frames"])}, FRAMES, WsChatConfig)[
+        "init_frames"
+    ]
+
+
+def test_a_masked_value_in_a_list_stays_with_its_entry_when_entries_are_removed_added_or_moved():
+    hello, locale, auth = FRAMES["init_frames"]
+    assert _frames(lambda f: f) == [hello, locale, auth]
+    assert _frames(lambda f: f[1:]) == [locale, auth]  # the first removed: auth must not get hello's token
+    assert _frames(lambda f: f[2:]) == [auth]
+    assert _frames(lambda f: [f[0], f[2]]) == [hello, auth]  # a plain entry before a secret one removed
+    assert _frames(lambda f: [{"type": "new"}, *f]) == [{"type": "new"}, hello, locale, auth]  # one added
+    assert _frames(lambda f: [f[2], f[1], f[0]]) == [auth, locale, hello]  # moved
+
+
+def test_an_edited_list_entry_keeps_its_secret_only_when_its_place_says_which_it_is():
+    hello, locale, _ = FRAMES["init_frames"]
+    # A field beside the secret changed, nothing else: the entry at that place.
+    renamed = {"type": "authenticate", "token": MASK}
+    assert _frames(lambda f: [f[0], f[1], renamed]) == [hello, locale, {**renamed, "token": "token-of-auth"}]
+    # Edited and another entry removed in the same save: its old place is unknown, so it is refused
+    # (index 1 was the plain locale frame, index 0 belongs to hello).
+    with pytest.raises(MaskedSecretError) as refused:
+        _frames(lambda f: [f[0], renamed])
+    assert refused.value.path == ("init_frames", 1, "token")
+    with pytest.raises(MaskedSecretError):
+        _frames(lambda f: [renamed, f[1], f[0]])  # the stored entry at its place was sent back elsewhere
+    # A new value typed over the mask is taken as it is, and a mask in a new entry is refused.
+    typed = {"type": "auth", "token": "typed-now"}
+    assert _frames(lambda f: [typed]) == [typed]
+    with pytest.raises(MaskedSecretError):
+        _frames(lambda f: [*f, {"type": "extra", "token": MASK}])
+
+
+def test_stored_entries_that_look_alike_are_only_told_apart_while_all_are_there():
+    def login(user: str, password: str) -> dict:
+        return {"method": "POST", "url": "http://bot/login", "body": {"user": user, "password": password}}
+
+    def saved(old: list, edit) -> list:
+        stored = {"url": "http://bot/chat", "setup_requests": old}
+        shown = mask_config(stored, HttpChatConfig)
+        edited = {**shown, "setup_requests": edit(shown["setup_requests"])}
+        return merge_secrets(edited, stored, HttpChatConfig)["setup_requests"]
+
+    two = [login("a", "pw-a"), login("b", "pw-b")]
+    assert saved(two, lambda r: r[1:]) == [two[1]]  # user b keeps b's password
+    assert saved(two, lambda r: [r[1], r[0]]) == [two[1], two[0]]
+    twins = [login("a", "pw-one"), login("a", "pw-two")]
+    assert saved(twins, lambda r: r) == twins
+    with pytest.raises(MaskedSecretError):  # which of the two was removed cannot be told
+        saved(twins, lambda r: r[1:])
+    same = [login("a", "pw-a"), login("a", "pw-a")]
+    assert saved(same, lambda r: r[1:]) == [same[0]]
+
+
+def test_a_masked_url_in_a_list_is_restored_from_the_entry_it_was_shown_for():
+    old = {"urls": ["http://a.test/x?key=first-key", "http://b.test/x?key=second-key"]}
+    shown = mask_nested(old)
+    assert restore_masked({"urls": shown["urls"][1:]}, old) == {"urls": [old["urls"][1]]}
+    with pytest.raises(MaskedSecretError) as refused:
+        restore_masked({"urls": ["http://c.test/x?key=" + MASK]}, old)
+    assert refused.value.path == ("urls", 0)
+
+
+def test_a_mask_with_nothing_stored_at_all_still_becomes_empty():
+    # A new surface or another connector: there is no stored list an entry could have belonged to.
+    new = {"auth_token": MASK, "init_frames": [{"type": "auth", "token": MASK}]}
+    assert merge_secrets(new, {}, WsChatConfig) == {
+        "auth_token": "",
+        "init_frames": [{"type": "auth", "token": ""}],
+    }
+
+
+async def test_saving_a_target_keeps_list_secrets_with_their_entries_and_refuses_a_lost_one(api: Api):
+    created = await api.target("ws_chat", {**FRAMES, "url": "ws://mock/ws/chat"})
+    shown = created["config"]["init_frames"]
+    assert [f.get("token") for f in shown] == [MASK, None, MASK]
+
+    async def save(frames: list) -> tuple[int, object]:
+        body = {
+            "name": "frames",
+            "connector_type": "ws_chat",
+            "config": {**created["config"], "init_frames": frames},
+        }
+        r = await api.client.put(f"/api/targets/{created['id']}", json=body)
+        async with api.app.state.vq.db.session() as s:
+            row = await s.get(Target, created["id"])
+        assert row is not None
+        return r.status_code, r.json().get("detail") if r.status_code != 200 else row.config["init_frames"]
+
+    assert await save(shown[1:]) == (200, FRAMES["init_frames"][1:])
+    # The first frame is gone now; a pasted copy of it has nothing to restore: refused, naming the field.
+    status, detail = await save([shown[0], *shown[1:]])
+    assert status == 422 and isinstance(detail, list)
+    assert detail[0]["loc"] == ["init_frames", 0, "token"] and "Enter the value again" in detail[0]["msg"]
+    assert await save(shown[1:]) == (200, FRAMES["init_frames"][1:])  # nothing was blanked meanwhile

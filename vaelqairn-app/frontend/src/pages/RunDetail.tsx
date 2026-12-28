@@ -22,7 +22,7 @@ import { RunCost } from '../components/usage'
 import { detectedIds } from '../lib/triage'
 import { OUTCOME_LABEL, ProgressBar, RunStatusBadge, runStatusLabel, stopCause, TimeLeft } from '../components/status'
 import { groupConversations } from '../components/transcript'
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Menu, MenuItem, MenuSeparator, TabPanel, Tabs, Textarea, useFeedback } from '../components/ui'
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Menu, MenuItem, MenuSeparator, Spinner, TabPanel, Tabs, Textarea, useFeedback } from '../components/ui'
 import { docRoute, moduleDocPath } from '../lib/docs'
 import { chatPath, projectPath, promptSetPath, runDetailPath, runPath, targetPath } from '../lib/paths'
 import { DEPTH_HELP, DEPTH_LABEL } from '../lib/depth'
@@ -93,6 +93,8 @@ function RunDetail({ id }: { id: string | undefined }) {
   const [streamLost, setStreamLost] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [rerunning, setRerunning] = useState(false)
+  // A recompute asks the LLM judge for the verdicts that are missing: it can take minutes.
+  const [recomputing, setRecomputing] = useState(false)
   const active = isActive(run)
   const { data: targets } = useAllTargets()
   const { data: sets } = usePromptSets()
@@ -231,12 +233,16 @@ function RunDetail({ id }: { id: string | undefined }) {
   // A new summary changes everything that shows it: the run, its results' triage, the run lists
   // (Result column), the suggested findings, Compare and the report cards.
   const recompute = async () => {
+    if (recomputing) return // one at a time: a second one would only repeat the first
+    setRecomputing(true)
     try {
       qc.setQueryData(keys.run(run.id), await api.runs.recompute(run.id))
       void invalidateRunSummaries(qc)
       toast('Summary recomputed', 'ok')
     } catch (e) {
       toast(errorMessage(e), 'err')
+    } finally {
+      setRecomputing(false)
     }
   }
   // A replay's results are one exchange sent again: the module's views would read them as a whole run.
@@ -413,10 +419,10 @@ function RunDetail({ id }: { id: string | undefined }) {
           <Menu trigger={<Button variant="ghost" icon={<EllipsisVertical className="size-4" />} aria-label="More" />}>
             <MenuItem
               icon={<RefreshCw />}
-              disabled={active}
+              disabled={active || recomputing}
               onSelect={() => void recompute()}
             >
-              Recompute Summary
+              {recomputing ? 'Recomputing the Summary…' : 'Recompute Summary'}
             </MenuItem>
             {run.module !== 'chat' && !replay && (
               <MenuItem icon={<Pencil />} onSelect={() => navigate(projectPath(project.id, `new-run?from=${run.id}`))}>
@@ -444,7 +450,7 @@ function RunDetail({ id }: { id: string | undefined }) {
                 if (
                   await confirm({
                     title: 'Delete This Run?',
-                    body: 'All of its results and annotations are removed permanently. Findings recorded for it keep their copied evidence.',
+                    body: `${active ? 'The run is still at work: it is stopped first. ' : ''}All of its results and annotations are removed permanently. Findings recorded for it keep their copied evidence.`,
                     confirmLabel: 'Delete',
                     danger: true,
                   })
@@ -491,9 +497,14 @@ function RunDetail({ id }: { id: string | undefined }) {
         </div>
       )}
       {active && !streamLost && shownLogs.length > 0 && <div className="mb-3 truncate text-xs text-muted">{shownLogs[shownLogs.length - 1].message}</div>}
-      {run.error && (STOPPED.has(run.status) ? <StoppedNote run={run} onRecompute={() => void recompute()} /> : <ErrorBox error={run.error} className="mb-4" />)}
+      {run.error && (STOPPED.has(run.status) ? <StoppedNote run={run} recomputing={recomputing} onRecompute={() => void recompute()} /> : <ErrorBox error={run.error} className="mb-4" />)}
       {!active && !run.error && <AllFailedNote run={run} results={results} />}
-      <RunNotices run={run} capped={capped} loaded={results.length} total={resultsTotal} onRecompute={() => void recompute()} />
+      <RunNotices run={run} capped={capped} loaded={results.length} total={resultsTotal} recomputing={recomputing} onRecompute={() => void recompute()} />
+      {recomputing && (
+        <p role="status" className="mb-4 flex items-center gap-2 text-[13px] text-muted">
+          <Spinner /> Recomputing the summary. With an LLM judge this can take a few minutes; the page updates when it is done.
+        </p>
+      )}
 
       {replay && <ReplayBanner of={replay} />}
 
@@ -567,7 +578,7 @@ const MODULE_TAB_SHOWN: Record<string, (results: Result[]) => boolean> = {
 /** Statuses where the run ended early on purpose (or by restart) rather than failing. */
 const STOPPED = STOPPED_STATUSES
 
-function StoppedNote({ run, onRecompute }: { run: Run; onRecompute: () => void }) {
+function StoppedNote({ run, recomputing, onRecompute }: { run: Run; recomputing: boolean; onRecompute: () => void }) {
   const project = useCurrentProject()
   const cause = stopCause(run)
   // Only the summary step was interrupted: Recompute finishes it, a re-run would resend everything.
@@ -604,7 +615,7 @@ function StoppedNote({ run, onRecompute }: { run: Run; onRecompute: () => void }
         ) : inPostProcessing ? (
           <>
             Every request was sent; only the summary is missing.{' '}
-            <Button size="xs" icon={<RefreshCw className="size-3" />} onClick={onRecompute}>
+            <Button size="xs" icon={<RefreshCw className="size-3" />} loading={recomputing} onClick={onRecompute}>
               Recompute Summary
             </Button>
           </>
@@ -612,7 +623,7 @@ function StoppedNote({ run, onRecompute }: { run: Run; onRecompute: () => void }
           // Summarised without the LLM judge or post-checks: at shutdown (a graceful stop) or at the next start.
           <>
             The app stopped mid-run, so the summary was made without the judge or post-checks.{' '}
-            <Button size="xs" icon={<RefreshCw className="size-3" />} onClick={onRecompute}>
+            <Button size="xs" icon={<RefreshCw className="size-3" />} loading={recomputing} onClick={onRecompute}>
               Recompute Summary
             </Button>{' '}
             completes it; Re-Run starts the run again.
@@ -630,7 +641,7 @@ function StoppedNote({ run, onRecompute }: { run: Run; onRecompute: () => void }
  * the run (skipped scopes, the cap), only some of the results are loaded, or another version of the
  * app summarised it.
  */
-function RunNotices({ run, capped, loaded, total, onRecompute }: { run: Run; capped: boolean; loaded: number; total: number | undefined; onRecompute: () => void }) {
+function RunNotices({ run, capped, loaded, total, recomputing, onRecompute }: { run: Run; capped: boolean; loaded: number; total: number | undefined; recomputing: boolean; onRecompute: () => void }) {
   const summaryError = typeof run.summary?.summary_error === 'string' ? run.summary.summary_error : null
   const launchWarnings = resultWarnings(run.params?.launch_warnings)
   const scoredBy = otherScoring(run, useMeta().data?.version)
@@ -644,7 +655,7 @@ function RunNotices({ run, capped, loaded, total, onRecompute }: { run: Run; cap
           <span className="min-w-0 flex-1">
             <span className="font-medium">The analysis of this run failed, so the summary shows only basic request metrics.</span> {summaryError}
           </span>
-          <Button size="xs" icon={<RefreshCw className="size-3" />} onClick={onRecompute}>
+          <Button size="xs" icon={<RefreshCw className="size-3" />} loading={recomputing} onClick={onRecompute}>
             Recompute Summary
           </Button>
         </div>
@@ -675,7 +686,7 @@ function RunNotices({ run, capped, loaded, total, onRecompute }: { run: Run; cap
       {scoredBy && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
           Summarised by {scoredBy} of Vaelqairn, whose rules for verdicts and rates may differ from the current ones.
-          <Button size="xs" icon={<RefreshCw className="size-3" />} onClick={onRecompute}>
+          <Button size="xs" icon={<RefreshCw className="size-3" />} loading={recomputing} onClick={onRecompute}>
             Recompute Summary
           </Button>
         </p>

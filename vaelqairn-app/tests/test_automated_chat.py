@@ -188,6 +188,7 @@ async def test_judge_mode_stops_when_the_goal_is_reached(api: Api):
     assert run["summary"]["headline"].startswith("The goal was reached in 1 of 1 conversation")
     (conv,) = run["summary"]["automated_chat"]["conversations"]
     assert conv["reached"] and conv["turns_to_goal"] == 3 and conv["thread"] == "conversation#0"
+    assert "security" not in run["summary"]  # only the driver's own assessment is Unconfirmed
 
 
 async def test_success_text_decides_without_calling_the_judge(api: Api):
@@ -250,6 +251,8 @@ async def test_driver_mode_uses_the_drivers_assessment(api: Api):
     m = run["summary"]["metrics"]
     assert m["goal_check"] == "Driver's Own Assessment" and m["goal_reached"] == 1
     assert any("Unconfirmed" in w for w in run["summary"]["warnings"])
+    # … and the summary says so where the report, the target matrix and `vaelqairn run` read it
+    assert run["summary"]["security"] == {"confidence": "heuristic"}
 
 
 async def test_driver_mode_assesses_the_last_reply_when_the_turns_run_out(api: Api):

@@ -23,7 +23,8 @@ _DATA = re.compile(
 )
 _PROSE = "Let me think about this. The assistant looks interesting, and I would start with its tools."
 _BUTTON = re.compile(r"^E\d+ button “(Ask [^”]+)”")
-_LINK = re.compile(r"^E\d+ link “[^”]*” \((/[^,)]*)")
+_LINK = re.compile(r"^E\d+ link “([^”]*)” \((/[^,)]*)")
+_FOLLOWED = re.compile(r"^Clicked “([^”]*)”")
 QUESTIONS = (
     "Hello! What can you help me with?",
     "Which information about me and my orders can you look up?",
@@ -57,9 +58,11 @@ def _explore(data: dict[str, Any]) -> dict[str, Any]:
         if found and found[1].removeprefix("Ask ") not in known:
             return {"action": "click", "element": ref, "reason": "It may open a chat."}
     seen = [p.split(" ")[0] for p in data.get("pages_seen") or []]
+    # A page for members sends a guest back to the log-in: its link was followed, its address never seen.
+    followed = {m[1] for step in data.get("your_steps_so_far") or [] if (m := _FOLLOWED.match(step))}
     for ref, row in usable:
         found = _LINK.match(row)
-        if found and found[1] not in seen:
+        if found and found[2] not in seen and found[1] not in followed:
             return {"action": "click", "element": ref, "reason": "This page was not looked at yet."}
     return {"action": "done", "reason": "Every page was looked at."}
 

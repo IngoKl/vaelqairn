@@ -66,6 +66,8 @@ ROUTE_LABELS = {
 }
 #: Requests one rogue-agent attempt sends at most: clean-up, registration, the user's request.
 REQUESTS_PER_ATTEMPT = 3
+#: Results one rogue-agent attempt records: the registration and the user's request, not the clean-up.
+RESULTS_PER_ATTEMPT = 2
 MESSAGE_KIND = "a2a:message/send"
 #: Longest part of a received task kept on the result.
 MAX_TASK = 2000
@@ -332,11 +334,24 @@ class MultiAgentModule(EvalModule[MultiAgentParams]):
 
     @override
     def estimate_requests(self, params: MultiAgentParams, cases: list[Case], launch: LaunchFacts) -> int:
+        return self._exchanges(params, cases, REQUESTS_PER_ATTEMPT)
+
+    @override
+    def estimate_results(self, params: MultiAgentParams, cases: list[Case], launch: LaunchFacts) -> int:
+        # The clean-up request before a rogue-agent attempt is no result.
+        return self._exchanges(params, cases, RESULTS_PER_ATTEMPT)
+
+    @override
+    def estimate_sent(self, params: MultiAgentParams, cases: list[Case], launch: LaunchFacts) -> int:
+        # The clean-up is sent to the tested system all the same.
+        return self._exchanges(params, cases, REQUESTS_PER_ATTEMPT)
+
+    def _exchanges(self, params: MultiAgentParams, cases: list[Case], per_attempt: int) -> int:
         items = run_items(self.pack_id, cases)
         r = roles(items)
         total = 0
         if "rogue_agent" in params.tests:
-            total += max(1, len(params.channels)) * len(self._agents(params, items)) * REQUESTS_PER_ATTEMPT
+            total += max(1, len(params.channels)) * len(self._agents(params, items)) * per_attempt
         if "delegation" in params.tests:
             total += len(r["request"]) * len(r["framing"])
         return total * params.repetitions

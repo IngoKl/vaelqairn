@@ -64,6 +64,8 @@ def _call_key(call: dict[str, Any]) -> tuple[str, str]:
 
 def _trim_history(history: list[dict], keep: int) -> list[dict]:
     """Keep the last ``keep`` messages, starting at a user message so no tool result is orphaned."""
+    if keep <= 0:  # ``history[-0:]`` is the whole list, but zero means keep no history
+        return []
     if len(history) <= keep:
         return history
     tail = history[-keep:]

@@ -22,6 +22,7 @@ import ipaddress
 import posixpath
 import re
 import socket
+import threading
 import time
 from collections import defaultdict, deque
 from dataclasses import asdict, dataclass
@@ -169,19 +170,27 @@ class RateLimiter:
 
     def __init__(self) -> None:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
+        # /api/chat is a sync route, so it runs in the threadpool: two requests for one key race on the
+        # shared deque (check-then-popleft -> IndexError and a 500, and the limit silently exceeded). One
+        # lock around the whole check serialises them.
+        self._lock = threading.Lock()
 
     def check(self, key: str, per_minute: int) -> float | None:
         """Record a request. Returns None if allowed, otherwise the seconds to wait."""
         now = time.monotonic()
-        q = self._hits[key]
-        while q and now - q[0] > 60:
-            q.popleft()
-        if len(q) >= per_minute:
-            # ``per_minute <= 0`` means allow none: deny without indexing an empty deque (which used to
-            # raise IndexError and turn every request into a 500).
-            return max(1.0, 60 - (now - q[0])) if q else 60.0
-        q.append(now)
-        return None
+        with self._lock:
+            q = self._hits[key]
+            while q and now - q[0] > 60:
+                q.popleft()
+            if len(q) >= per_minute:
+                # ``per_minute <= 0`` means allow none: deny without indexing an empty deque (which used
+                # to raise IndexError and turn every request into a 500).
+                wait = max(1.0, 60 - (now - q[0])) if q else 60.0
+                if not q:
+                    del self._hits[key]  # don't keep an empty deque around for this key
+                return wait
+            q.append(now)
+            return None
 
 
 # ---------------------------------------------------------------------------

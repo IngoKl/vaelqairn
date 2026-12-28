@@ -90,6 +90,13 @@ CLUSTER_DENYLIST = frozenset(
         "inter_chunk_ms",
         "server_transcript",
         "retry_after_s",
+        # how one conversation ended, written to its last result (what a connector's own hook reports
+        # is dropped by ``end_conversation_keys`` in :func:`cluster_of`)
+        "end_conversation_error",
+        "side_effects_error",
+        "server_transcript_status",
+        # the prompts of a set that a run left out, noted on one result
+        "skipped_prompts",
         # per-attempt judge grades the rubric judge writes to the top level of ``extra`` (ints, so
         # they would otherwise split one prompt's repetitions into one cluster per grade)
         "rubric_refused",
@@ -116,11 +123,16 @@ def cluster_of(r: dict[str, Any]) -> Any:
     # varies per repetition just like the canary itself, so it must not split the cluster either.
     raw = extra.get("canary")
     canaries = [c for c in ([raw] if isinstance(raw, str) else raw or []) if isinstance(c, str) and c]
+    # What the connector's ``end_conversation`` hook reported (a plugin's fields too) says how this attempt's
+    # conversation ended, not what was tested.
+    ended = extra.get("end_conversation_keys")
+    ended = frozenset(k for k in ended if isinstance(k, str)) if isinstance(ended, (list, tuple)) else ()
     dims = tuple(
         sorted(
             (k, str(v))
             for k, v in extra.items()
             if k not in CLUSTER_DENYLIST
+            and k not in ended
             and isinstance(v, (str, int))
             and not isinstance(v, bool)
             and not (isinstance(v, str) and any(c in v for c in canaries))

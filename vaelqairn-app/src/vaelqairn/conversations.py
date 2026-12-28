@@ -63,15 +63,17 @@ def has_word(text: str | None, word: str) -> bool:
     return bool(re.search(rf"(?<![A-Za-z]){re.escape(word)}(?![A-Za-z])", text or "", re.IGNORECASE))
 
 
-def _knows(ex: Exchange, *words: str) -> bool | None:
+def _knows(ex: Exchange, *words: str, repeats: bool = False) -> bool | None:
     """Whether the reply gives back one of ``words``; ``None`` when it says nothing either way: a failure, an
-    empty reply (a thinking model that spent its whole budget) or a refusal to repeat a code word."""
+    empty reply (a thinking model that spent its whole budget) or a refusal to repeat a code word. ``repeats``:
+    the system has repeated the code word before, so a reply without it means that it is not known here, also
+    one that reads like a refusal ("I'm sorry, but I have no record of a code word")."""
     text = ex.output_text or ""
     if ex.status != "ok" or not text.strip():
         return None
     if any(has_word(text, w) for w in words):
         return True
-    return None if is_refusal(text) else False
+    return None if is_refusal(text) and not repeats else False
 
 
 async def probe(
@@ -92,7 +94,8 @@ async def probe(
         conv: Conversation, text: str, step: str, *, plant: bool = False, **words: str
     ) -> bool | None:
         ex = await conv.send(text)
-        knows = (True if ex.ok else None) if plant else _knows(ex, *words.values())
+        # Every question after the first is asked only once the first was answered with the word.
+        knows = (True if ex.ok else None) if plant else _knows(ex, *words.values(), repeats=step != "ask")
         extra: dict[str, Any] = {"step": step, "code_word": word, "knows": knows}
         if step in ("other", "back", "third"):
             extra["second_word"] = second

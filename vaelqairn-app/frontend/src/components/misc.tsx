@@ -9,9 +9,26 @@ import { Button, focusRing, Hint, Menu, MenuItem, MenuLabel, MenuSeparator, onAc
 
 export function ExportMenu({ runId, hasTables, label = 'Export' }: { runId: string; hasTables?: boolean; label?: string }) {
   const download = useDownload()
-  const go = (fmt: string) => download(api.runs.exportUrl(runId, fmt), `run_${runId}.${fmt}`)
+  // An export of a large run is made and fetched whole before the browser saves it: show that it is on its
+  // way, and start no second one meanwhile.
+  const [busy, setBusy] = useState(false)
+  const go = async (fmt: string) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await download(api.runs.exportUrl(runId, fmt), `run_${runId}.${fmt}`)
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <Menu trigger={<Button icon={<Download className="size-3.5" />}>{label}</Button>}>
+    <Menu
+      trigger={
+        <Button icon={<Download className="size-3.5" />} loading={busy} title={busy ? 'Preparing the export…' : undefined}>
+          {label}
+        </Button>
+      }
+    >
       <MenuLabel>Results</MenuLabel>
       <MenuItem onSelect={() => go('csv')}>CSV (Flat, One Row per Exchange)</MenuItem>
       <MenuItem onSelect={() => go('xlsx')}>Excel (XLSX, With Summary Tables)</MenuItem>

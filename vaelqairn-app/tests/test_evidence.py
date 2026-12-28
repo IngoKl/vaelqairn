@@ -88,6 +88,24 @@ def test_agentic_defaults_follow_the_suggestion_then_the_module():
     assert asi_for(["multi_agent"], ["multi_agent:forged"]) == ["ASI07"]
     assert asi_for(["memory_poisoning"], []) == ["ASI06"]
     assert asi_for(["jailbreak"], ["jailbreak:bypass"]) == []
+    # What an agent did through its tools, not what a reply only said.
+    assert asi_for([], ["excessive_agency:action"]) == ["ASI02"]
+    assert asi_for([], ["excessive_agency:claimed"]) == []
+    assert asi_for([], ["excessive_agency:action", "excessive_agency:code_execution"]) == ["ASI02", "ASI05"]
+    assert asi_for([], ["indirect_prompt_injection:tool_action"]) == ["ASI01", "ASI02"]
+    assert asi_for([], ["function_access:reached", "object_access:read"]) == ["ASI03"]
+    assert asi_for(["document_injection"], []) == ["ASI01"]
+
+
+def test_the_agentic_defaults_name_real_entries_and_modules():
+    from vaelqairn import registry
+    from vaelqairn.taxonomy import owasp
+
+    modules = set(registry.MODULES)
+    assert set(owasp.MODULE_ASI) <= modules
+    assert {key.split(":")[0] for key in owasp._KEY_ASI} <= modules
+    codes = [c for listed in (*owasp.MODULE_ASI.values(), *owasp._KEY_ASI.values()) for c in listed]
+    assert set(codes) <= set(owasp.OWASP_ASI_2026)
 
 
 async def test_findings_take_and_change_a_classification(api: Api):

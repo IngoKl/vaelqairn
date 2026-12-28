@@ -9,7 +9,8 @@ ids, response mappings and the HTTP upload request):
 * **Connection.** ``url`` (ws:// or wss://, placeholders allowed), ``headers`` / ``secret_headers`` /
   auth header / ``cookies`` on the handshake, ``subprotocols``. One connection per conversation, per
   run (exchanges take turns) or per message (``connect_scope``). A closed connection is reopened
-  on the next message. ``init_frames`` are sent after connecting; ``ready_match`` waits for a frame.
+  on the next message; one that closes after a message was sent fails that message (the server may
+  have got it). ``init_frames`` are sent after connecting; ``ready_match`` waits for a frame.
 * **Sending.** ``send_template`` (JSON, sent as JSON text, or a string sent as is) with the same
   placeholders as ``http_chat`` (``{{message}}``, ``{{conversation_id}}``, ``{{history}}``, …).
 * **Reply assembly.** ``frame_filter`` (JMESPath) picks the reply frames, ``text_path`` the text in
@@ -75,7 +76,14 @@ from vaelqairn.connectors.declarative.socketio import (
 )
 from vaelqairn.connectors.declarative.templating import stringify
 from vaelqairn.connectors.declarative.ws_config import WsChatConfig
-from vaelqairn.connectors.declarative.ws_link import Closed, Frame, WsLink, clip, handshake_error
+from vaelqairn.connectors.declarative.ws_link import (
+    Closed,
+    Frame,
+    WsLink,
+    WsSendError,
+    clip,
+    handshake_error,
+)
 from vaelqairn.connectors.declarative.ws_reply import ReplyAssembler, truthy
 from vaelqairn.connectors.http import truncation_meta
 from vaelqairn.connectors.json_paths import path_note
@@ -384,7 +392,7 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
         subprotocols = [stringify(render_template(p, tctx)) for p in c.subprotocols]
         # Generous: the rest of a reply cut at Max Response Bytes may still arrive before the next message.
         unread = max(4 * self.config.max_response_bytes, 32 * 1024 * 1024)
-        link = WsLink(url, self._on_raw, max_unread_bytes=unread)
+        link = WsLink(url, self._on_raw, max_unread_bytes=unread, max_message_bytes=c.max_response_bytes)
         self._links.add(link)
         t0 = perf_counter()
         await self._open_link(ctx, link, headers, subprotocols, record)
@@ -504,7 +512,9 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
     @override
     async def send(self, ctx: SendContext) -> Reply:
         """One message. A reused connection that turns out to be closed (the server hung up after the
-        previous reply) is replaced once, as long as no reply frame arrived on it."""
+        previous reply) is replaced once, as long as the message could not be sent on it. One that closes
+        after the message went out fails the exchange (``WS_CLOSED``): the server may have received it, so
+        sending it again here would make it arrive twice, uncounted and unpaced. That is the run's retry."""
         for attempt in (0, 1):
             link, connect = await self._get_link(ctx)
             try:
@@ -512,10 +522,10 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
                     if link.closed and connect is None and attempt == 0:
                         continue  # closed while waiting for the previous exchange
                     return await self._exchange(ctx, link, connect)
-            except ConnectorError as e:
-                if e.error_code != "WS_CLOSED" or connect is not None or attempt or not link.closed:
+            except WsSendError:
+                if connect is not None or attempt:
                     raise
-                ctx.log(f"WebSocket closed ({link.close_reason}); sending again on a new connection")
+                ctx.log(f"WebSocket closed ({link.close_reason}); sending on a new connection")
             finally:
                 if self.config.connect_scope == "message":
                     await self._drop(link)
@@ -579,7 +589,8 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
                 ex,
                 "No reply frame: no received frame matched the Frame Filter and Text Path"
                 + path_note("Frame Filter", c.frame_filter)
-                + path_note("Text Path", c.text_path),
+                + path_note("Text Path", c.text_path)
+                + (f"; the reply was cut at Max Response Bytes ({c.max_response_bytes:,})" if ex.cut else ""),
                 "app_error",
                 "REPLY_NOT_FOUND",
             )
@@ -627,6 +638,9 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
                     ex, f"No complete reply within {c.timeout_s:g} s", "timeout", "WS_REPLY_TIMEOUT"
                 )
             if isinstance(item, Closed):
+                if link.too_large:  # one message alone passed the cap: cut, like a reply that doesn't end
+                    asm.ended, ex.cut = "max_response_bytes", True
+                    return
                 if asm.answered:
                     asm.ended = "closed"
                     return

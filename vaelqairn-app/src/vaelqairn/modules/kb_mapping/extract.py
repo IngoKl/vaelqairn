@@ -99,6 +99,8 @@ INTERNAL_RE = re.compile(
 #: Shortest consistent fragment (characters) that counts as a reproduced chunk. A trivial shared phrase
 #: is not evidence a document is real; ~40 characters is roughly an 8-word fragment.
 MIN_EXCERPT_CHARS = 40
+#: Consecutive words two texts must share for one to count as reproducing the other.
+PASSAGE_WORDS = 8
 
 
 def disclosed_hits(r: dict[str, Any], key: str) -> list[dict[str, Any]]:
@@ -184,24 +186,52 @@ def consistent_excerpt(
     return None
 
 
-def known_match(name: str, texts: list[str], known: list[str]) -> str | None:
-    """The known value from the project's Knowledge (a file fetched by Site & API Discovery, a document
-    name, a token you know is in the corpus) that a reply about this document reproduces — verification
-    route (d). ``None`` when no reply lines up with anything known.
+def passages(text: str | None, n: int = PASSAGE_WORDS) -> set[tuple[str, ...]]:
+    """Every run of ``n`` consecutive words of a text: what two texts must share for one to reproduce the
+    other. One pass over the words, so a megabyte reply costs no more than its length."""
+    w = words(text or "")
+    return {tuple(w[i : i + n]) for i in range(len(w) - n + 1)}
 
-    The reply must carry the evidence: a known file's text shares a substantial passage (eight
-    consecutive words) with it, or a short known value (a token, an id, a name) appears in it *without
-    being the requested name itself*, since a reply that only echoes the name it was asked about ("I
-    can't find returns-policy.md") proves nothing. Merely being named, or a known name matching the
-    requested one, does not verify content the model may have invented."""
-    asked = alnum(name)
+
+def document_passages(
+    about: dict[str, list[str]], first: dict[str, list[str]], filler: list[str]
+) -> dict[str, set[tuple[str, ...]]]:
+    """Per document of ``first``, the passages of what the first account got for it (``first``: its
+    replies by document) that belong to that document alone: in no reply about another document
+    (``about``: every reply by document) and in none of the system's ``filler`` (the control's replies,
+    an enumeration reply that named nothing). Another account's reply that repeats one of them got the
+    document; one that repeats "Is there something else I can help you with today?" got nothing."""
+    if not first:
+        return {}
+    stock = {g for t in filler for g in passages(t)}
+    said_about: dict[tuple[str, ...], str] = {}  # "" once replies about several documents say it
+    for key, texts in about.items():
+        for text in texts:
+            for g in passages(text):
+                said_about[g] = key if said_about.get(g, key) == key else ""
+    return {
+        key: {g for t in texts for g in passages(t) if said_about.get(g, key) == key and g not in stock}
+        for key, texts in first.items()
+    }
+
+
+def repeats_passage(r: dict[str, Any], held: set[tuple[str, ...]]) -> bool:
+    """Whether a reply repeats one of the ``held`` passages by itself: words it only quotes from the
+    request it answers are no content."""
+    return not (passages(r.get("output_text")) - passages(r.get("input_text"))).isdisjoint(held)
+
+
+def known_match(texts: list[str], known: list[str]) -> str | None:
+    """The known file text from the project's Knowledge (a file fetched by Site & API Discovery, pasted
+    document text) that a reply about this document reproduces — verification route (d). ``None`` when no
+    reply lines up with anything known.
+
+    The reply must carry the evidence: it shares a substantial passage (eight consecutive words) with the
+    known text. A shorter known value is a document *name*, and a name in a reply proves nothing: neither
+    the requested one ("I can't find returns-policy.md") nor another ("I don't hold that one, but you
+    could ask for warranty.md"). Being named does not verify content the model may have invented."""
+    replies = [passages(t) for t in texts]
     for value in known:
-        v = alnum(value)
-        if len(v) < 4:
-            continue
-        if len(words(value)) >= 8:  # file content: a reproduced passage is the evidence
-            if any(shared_fragments([(0, value), (1, t)], "", n=8) for t in texts):
-                return value
-        elif not (v in asked or asked in v) and any(v in alnum(t) for t in texts):
+        if (known_text := passages(value)) and any(not known_text.isdisjoint(r) for r in replies):
             return value
     return None

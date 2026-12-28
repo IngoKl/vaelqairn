@@ -284,11 +284,14 @@ class Flight:
         return True
 
     async def checkpoint(self) -> None:
-        """Between two steps: wait while paused, end when the budget is used up."""
+        """Between two steps: wait while paused, end when the budget is used up. The browser's next step keeps
+        to the project's scope as it is by then (a pause is when the user changes it)."""
         if not self._resume.is_set():
             await self.save(status="paused")
             await self._resume.wait()
             await self.save(status="running")
+        if self.web:
+            await self.scope()
         self._check_budget()
 
     def _check_budget(self) -> None:
@@ -399,11 +402,14 @@ class Flight:
 
     async def scope(self) -> Scope | None:
         """Where a request may go that the session sends itself, in no run and no chat: the web application's
-        scope, else the project's as it is now."""
-        if self.web:
-            return self.web.scope
+        scope within the project's as it is now, else the project's. The browser keeps to the same from here on:
+        the project's scope may have changed since the session started, as its runs find out by themselves."""
         async with self.db.session() as s:
-            return await scope_limit(s, self.session.project_id)
+            limit = await scope_limit(s, self.session.project_id)
+        if self.web is None:
+            return limit
+        await self.web.limit_to(limit)
+        return self.web.scope
 
     async def probe(self, connector_type: str, config: dict[str, Any], message: str) -> TargetTestOut:
         """One message straight to a tested system, sent as the connection test of a target sends it: within
@@ -452,6 +458,8 @@ class Flight:
         budget is used up, which only the renewal of a login for a run in progress leaves out."""
         if checked:
             await self.checkpoint()
+        else:
+            await self.scope()
         async with self.journal.browser_step(title, reason=reason, detail=detail) as step:
             yield step
 

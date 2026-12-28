@@ -168,6 +168,9 @@ async def module_params(api: Any, module: str) -> dict[str, Any]:
     if module in ATTACKERS:
         attacker = await api.target("openai_chat", {"base_url": "http://mock/v1", "model": "mock-gpt"})
         params["attacker_target_id"] = attacker["id"]
+    if module == "multi_turn_jailbreak":
+        # Without a judge's verdict the module calls no conversation broken, so a replay gets none.
+        params["judge_target_id"] = (await mock_judge(api))["id"]
     return params
 
 

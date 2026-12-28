@@ -5,9 +5,12 @@
 .pytest_cache
 .ruff_cache
 .claude
-.env
+# Unlike in .gitignore, a pattern without **/ matches at the top of the build context only.
+**/.env
 data
-*.db*
+**/*.db*
+# Browser recordings hold live logins (cookies, tokens)
+**/*.har
 reports
 research_notes
 tests

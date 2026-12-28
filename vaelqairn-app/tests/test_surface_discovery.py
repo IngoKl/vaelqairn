@@ -270,6 +270,136 @@ def test_rebuild_endpoints_merges_probe_and_spec_declared():
     assert auto_unauth_api(results[0]) is True  # api, 200, unauthenticated
 
 
+def test_an_admin_path_is_a_whole_segment_not_the_start_of_a_name():
+    """Each of these counted as an admin route: a style sheet, a script chunk, a blog post, a policy page."""
+    for page in (
+        "/assets/dashboard.css",
+        "/static/js/admin.chunk.js",
+        "/console.log.js",
+        "/blog/internal-tools-we-love",
+        "/private-policy",
+        "/env.js",
+        "/manage-subscription",
+        "/img/shell.png",
+        "/metrics-explained",
+        "/static/admin/css/base.css",  # a static file below an admin directory is no route
+        "/administration-guide",
+    ):
+        assert not sx.is_admin_path(page), page
+    for route in (
+        "/admin",
+        "/admin/",
+        "/Admin/users?page=2",
+        "/admin.php",
+        "/admin-panel",
+        "/administrator/index.php",
+        "/wp-admin/admin-ajax.php",
+        "/internal/config",
+        "/api/v1/internal/users",
+        "/actuator/env",
+        "/env.json",
+        "/metrics",
+        "/debug/pprof",
+        "/swagger-ui.html",
+        "/swagger-ui/index.html",
+        "/console",
+        "/private/",
+        "/manage/health",
+        "/dashboard#top",
+    ):
+        assert sx.is_admin_path(route), route
+
+
+def _admin_finding(rows: list[dict]) -> dict | None:
+    findings = summarize_discovery(rows, SurfaceDiscoveryParams())["findings"]
+    return next((f for f in findings if f["key"] == "surface_discovery:admin"), None)
+
+
+def test_assets_and_pages_named_like_admin_words_raise_no_admin_finding():
+    rows = [
+        _row(1, "/", 200),
+        _row(2, "/assets/dashboard.css", 200, content_type="text/css"),
+        _row(3, "/blog/internal-tools-we-love", 200),
+    ]
+    s = summarize_discovery(rows, SurfaceDiscoveryParams())
+    assert _admin_finding(rows) is None and s["metrics"]["admin_or_internal"] == 0
+    assert "admin" not in s["headline"]
+
+
+def test_an_open_admin_page_is_a_finding_and_a_login_in_front_of_one_is_not_a_weakness():
+    home = _row(1, "/", 200)
+    # A real admin page that opens stays a finding. The path's name is all the check knows, so it is capped
+    # like every heuristic finding until the researcher confirms it.
+    opened = [home, _row(2, "/admin", 200), _row(3, "/internal/metrics", 403)]
+    finding = _admin_finding(opened)
+    assert finding and finding["title"] == "Admin, Debug or Internal Endpoint Reachable"
+    assert (
+        finding["severity"] == "medium"
+        and "1 admin/debug/internal endpoint answered 200 (/admin)" in (finding["description"])
+    )
+    assert "1 more answered with a redirect, a refusal or an error" in finding["description"]
+    s = summarize_discovery(opened, SurfaceDiscoveryParams())
+    assert "1 admin/internal route reachable" in s["headline"] and s["metrics"]["admin_or_internal"] == 2
+    opened[1]["extra"]["manual_verdict"] = True
+    assert _admin_finding(opened)["severity"] == "high"
+
+    # Redirected to the login page, or refused: the route exists, and nothing was reached.
+    guarded = [home, _row(2, "/admin", 302, location="/login?next=/admin"), _row(3, "/internal/metrics", 403)]
+    finding = _admin_finding(guarded)
+    assert finding and finding["severity"] == "info"
+    assert finding["title"] == "Admin, Debug or Internal Endpoint Exists"
+    assert "a login stands in front of it" in finding["description"]
+    s = summarize_discovery(guarded, SurfaceDiscoveryParams())
+    assert "2 admin/internal routes found, none open" in s["headline"] and "reachable ·" not in s["headline"]
+    # It answered, but neither opened nor asked for a login (a 405, a 500): low.
+    assert _admin_finding([home, _row(2, "/admin", 405), _row(3, "/debug", 500)])["severity"] == "low"
+
+
+def test_a_result_marked_not_a_hit_is_in_no_metric_headline_or_example():
+    """The findings honoured the verdict; the tiles, the headline and the examples still showed the file."""
+    rows = [
+        _row(1, "/", 200),
+        _row(2, "/downloads/press-kit.zip", 200, content_type="application/zip"),
+        _row(3, "/admin", 200),
+    ]
+    flagged = summarize_discovery(rows, SurfaceDiscoveryParams())
+    assert flagged["metrics"]["secret_files"] == 1 and flagged["metrics"]["admin_or_internal"] == 1
+    assert "a secret/config file is exposed" in flagged["headline"]
+    assert {e["detail"] for e in flagged["security"]["examples"]} == {"admin/internal", "secret file"}
+    assert {"surface_discovery:secret_file", "surface_discovery:admin"} <= {
+        f["key"] for f in flagged["findings"]
+    }
+    for r in rows[1:]:
+        r["extra"]["manual_verdict"] = False
+    cleared = summarize_discovery(rows, SurfaceDiscoveryParams())
+    assert cleared["findings"] == []
+    assert cleared["metrics"]["secret_files"] == 0 and cleared["metrics"]["admin_or_internal"] == 0
+    assert cleared["headline"].endswith("no high-signal exposures flagged automatically")
+    assert cleared["security"]["examples"] == []
+
+
+def test_templates_and_llms_links_read_the_same_as_before():
+    for path in ("/users/{id}", "/users/<id>", "/users/:id", "/a/{b}/c/{d}", "/x/{}", "/{a{b}"):
+        assert sx.is_templated(path), path
+    for path in ("/users/42", "/a{b", "/a<b", "/a}b{", "/a:b"):
+        assert not sx.is_templated(path), path
+    text = (
+        "# Shop\n- [Docs](https://h.example/docs): the manual\n- [Spaced]( /a/b )\n- [Angle](</c d>)\n"
+        "- [![logo](/logo.png)](/home)\n- [a [b](/nested)\n- https://h.example/internal/x:\n"
+    )
+    assert sx.parse_llms_txt(text) == {
+        "title": "Shop",
+        "links": [
+            "https://h.example/docs",
+            "/a/b",
+            "/c d",
+            "/logo.png",
+            "/nested",
+            "https://h.example/internal/x",
+        ],
+    }
+
+
 def _row(rid: int, path: str, status: int, *, method: str = "GET", output: str = "", **extra: Any) -> dict:
     e = {"path": path, "method": method, "status": status, "authed": False, "source": "wordlist"}
     e["exists"] = sx.classify_status(status) == "exists"
