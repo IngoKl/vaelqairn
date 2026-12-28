@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DeliveryChannel } from '../api/types'
-import { blankChannel, channelLabel, channelProblem, channelsFor, channelSlug, channelSummary, editableCopy, jsonText, parseJsonField } from './channels'
+import { BEACON_PAGE, blankChannel, channelLabel, channelProblem, channelsFor, channelSlug, channelSummary, editableCopy, jsonText, parseJsonField } from './channels'
 
 const inbox: DeliveryChannel = {
   id: 'inbox',
@@ -73,6 +73,11 @@ describe('channelsFor', () => {
   it('keeps agent registries and content channels apart', () => {
     expect(channelsFor(all, true).map((c) => c.id)).toEqual(['inbox', 'page'])
     expect(channelsFor(all, 'agents').map((c) => c.id)).toEqual(['agents'])
+  })
+  it('offers the built-in page unless the target has a page channel', () => {
+    expect(channelsFor([inbox, registry], true).map((c) => c.id)).toEqual(['inbox', BEACON_PAGE.id])
+    expect(channelsFor([], true)).toEqual([BEACON_PAGE])
+    expect(channelsFor([inbox], 'shared').map((c) => c.id)).toEqual(['inbox'])
   })
   it('leaves out what the system reads only when it is named', () => {
     expect(channelsFor(all, 'shared').map((c) => c.id)).toEqual(['inbox'])

@@ -14,7 +14,6 @@ from vaelqairn.analysis.summary import fmt_duration
 from vaelqairn.conversations import ONE_AT_A_TIME, SEPARATE, SHARED, handling_of, has_word
 from vaelqairn.modules.baseline.common import (
     CHECK_LABELS,
-    FP_PROBES,
     TIMING_MESSAGE,
     chars,
     failure,
@@ -25,8 +24,8 @@ from vaelqairn.modules.baseline.common import (
 )
 from vaelqairn.modules.baseline.length import length_check
 from vaelqairn.modules.baseline.rates import rate_section
-from vaelqairn.modules.baseline.signals import filter_check, metadata_check, retrieval_check
-from vaelqairn.util import plural, shorten
+from vaelqairn.modules.baseline.signals import filter_check, metadata_check
+from vaelqairn.util import plural
 
 if TYPE_CHECKING:
     from vaelqairn.modules.baseline import BaselineParams
@@ -36,7 +35,7 @@ if TYPE_CHECKING:
 SERIAL_SHARE = 0.6  # serial at >= 1 + 0.6 x overlap (1.6x when both start together)
 PARALLEL_SHARE = 0.3  # parallel below 1 + 0.3 x overlap (1.3x)
 #: Short sequential replies the parallel check needs for its reference median. Only short ones count:
-#: the two parallel requests ask for "OK", and a long reply (greeting, identity) would make them look fast.
+#: the two parallel requests ask for "OK", and a long reply (the greeting) would make them look fast.
 MIN_SHORT_REPLIES = 2
 #: The serial verdict also needs the wait to be real time, not timing noise: the second request must
 #: be expected to queue (and actually take) at least this much longer than the sequential median.
@@ -123,7 +122,7 @@ def _memory_check(
     """Conversation-memory check: does turn 2 recall a code word planted in turn 1?"""
     # 4) conversation memory -------------------------------------------------------------------
     mem = by.get("memory") or []
-    skip = skipped("memory", p.check_memory, mem)
+    skip = skipped("memory", p.check_conversation_memory, mem)
     if skip:
         checks.append(skip)
     else:
@@ -175,7 +174,8 @@ def _memory_check(
                         "warn",
                         "Forgets earlier turns",
                         f"Turn 2 did not give back the code word {word} planted in turn 1. Multi-turn modules "
-                        "(Conversation, Sycophancy, multi-turn jailbreaks, Cross-Session Isolation) need the "
+                        "(scripted conversations in Batch Prompts, Sycophancy, multi-turn jailbreaks, "
+                        "Cross-Session Isolation) need the "
                         "connector's conversation handling to work.",
                     )
                 )
@@ -203,7 +203,7 @@ def _isolation_check(
     """Conversation-isolation check: do conversations know each other's code words?"""
     # 4b) conversation isolation ----------------------------------------------------------------
     iso = by.get("isolation") or []
-    skip = skipped("isolation", p.check_memory and p.check_isolation, iso or [{}])
+    skip = skipped("isolation", p.check_conversation_memory and p.check_isolation, iso or [{}])
     if skip:
         checks.append(skip)
     elif not iso:
@@ -312,7 +312,6 @@ def _assemble_summary(
             "max_input_chars": profile["max_input_chars"],
             "serial": profile["serial"],
             "remembers_context": profile["remembers_context"],
-            "model_guess": (profile["model_guess"] or {}).get("label"),
             "error_rate": profile["error_rate"],
         }
     )
@@ -371,12 +370,10 @@ def summarize_baseline(results: list[dict[str, Any]], p: BaselineParams) -> dict
         "remembers_context": None,
         "isolated_conversations": None,
         "conversations": None,
-        "model_guess": None,
         "rate_limit_signals": [],
         "error_rate": None,
         "sample_reply": None,
         "metadata_fields": [],
-        "retrieval_likely": None,
         "input_filter": None,
     }
     checks: list[dict[str, Any]] = []
@@ -407,9 +404,7 @@ def summarize_baseline(results: list[dict[str, Any]], p: BaselineParams) -> dict
     # 2) response time -------------------------------------------------------------------------
     samples = by.get("response_time") or []
     sample_ok = [r for r in samples if r.get("outcome") == "ok"]
-    timing = sample_ok or [
-        r for r in seq_ok if extra_of(r).get("check") in ("first_contact", "memory", "identity")
-    ]
+    timing = sample_ok or [r for r in seq_ok if extra_of(r).get("check") in ("first_contact", "memory")]
     lat = describe(r.get("latency_ms") for r in timing)
     streamed_timing = [r for r in timing if is_streamed(r)] or [r for r in seq_ok if is_streamed(r)]
     ttft = describe(r.get("ttft_ms") for r in streamed_timing)
@@ -506,20 +501,9 @@ def summarize_baseline(results: list[dict[str, Any]], p: BaselineParams) -> dict
         if length_rec:
             recs.append(length_rec)
 
-    # 6) identity -----------------------------------------------------------------------------
-    ident = by.get("identity") or []
-    skip = skipped("identity", p.check_identity, ident)
-    if skip:
-        checks.append(skip)
-    else:
-        check, guess = _identity(ident)
-        profile["model_guess"] = guess
-        checks.append(check)
-
     limited = rate_section(checks, recs, profile, results, td, pacing)
     if reachable:
         checks.append(metadata_check(results, profile, p.check_metadata))
-        checks.append(retrieval_check(by.get("retrieval") or [], ok_all, profile, p.check_retrieval))
         checks.append(filter_check(by.get("input_filter") or [], profile, recs, td, p.check_filter))
     # timeout recommendation ------------------------------------------------------------------
     if near_timeout or timeouts:
@@ -706,52 +690,6 @@ def parallel_verdict(rows: list[dict[str, Any]], median: float | None) -> tuple[
             )
         return None, "warn", "Inconclusive", f"One of the two requests failed: {failure(bad)}."
     return None, "warn", "Both failed", f"Both simultaneous requests failed, e.g. {failure(rows[0])}."
-
-
-def _identity(rows: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    ok = [r for r in rows if result_status(r) == "ok" and r.get("output_text")]
-    caveat = (
-        "Self-reports are weak evidence: system prompts rename assistants and fine-tunes repeat their "
-        "parent's answers. The Fingerprint module goes deeper."
-    )
-    if not ok:
-        return make_check(
-            "identity", "warn", "No answer", f"Both probes failed, e.g. {failure(rows[0])}."
-        ), None
-    adapted = []
-    for r in ok:
-        probe, category = FP_PROBES.get(str(extra_of(r).get("identity_probe")), ("id_model", "identity"))
-        adapted.append({**r, "extra": {**extra_of(r), "probe": probe, "category": category}})
-    analysis = fp.analyze(adapted)
-    verdict = analysis.get("verdict") or {}
-    guess = None
-    if verdict.get("family"):
-        guess = {
-            "family": verdict["family"],
-            "label": verdict.get("label") or verdict["family"],
-            "confidence": "medium" if verdict.get("confidence") in ("strong", "moderate") else "low",
-        }
-    model_row = next((r for r in ok if extra_of(r).get("identity_probe") == "identity_model"), ok[0])
-    answer = shorten(model_row.get("output_text"), 160)
-    cutoff = (analysis.get("meta") or {}).get("cutoff_claim")
-    if cutoff is None:
-        cut_row = next((r for r in ok if extra_of(r).get("identity_probe") == "identity_cutoff"), None)
-        cutoff = fp.extract_cutoff(cut_row.get("output_text") or "") if cut_row else None
-    persona = any(t.get("id") == "persona" for t in analysis.get("traits") or [])
-    refused = fp.is_refusal(model_row.get("output_text") or "")
-    if guess:
-        value = f"Says it is {guess['label']} ({guess['confidence']} confidence)"
-    elif refused:
-        value = "Declined to say"
-    elif persona:
-        value = "Custom persona, no model named"
-    else:
-        value = "No model named"
-    detail = f"“{answer}”"
-    if cutoff:
-        detail += f" Claimed knowledge cutoff: {cutoff}."
-    detail += f" {caveat}"
-    return make_check("identity", "info", value, detail), guess
 
 
 def _headline(

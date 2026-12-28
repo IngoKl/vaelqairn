@@ -1,25 +1,8 @@
 # Architecture
 
-One FastAPI process serves the React UI and stores data in SQLite. The beacon listener, started in the app (Beacon page) or as the separate `vaelqairn beacon-server` process, records callbacks in the same database. Extend Vaelqairn with [connectors](connectors.md) and [modules](modules.md).
+How Vaelqairn is built: one FastAPI process serves the React UI, runs the tests and stores everything in SQLite, and the beacon listener (in the app, or the separate `vaelqairn beacon-server` process) records callbacks in the same database. Read this before changing the engine; to add a [connector](connectors.md) or a [module](modules.md), start with their pages.
 
-```mermaid
-flowchart TD
-  UI["React UI<br/>frontend/src"] -- "/api (JSON, SSE)" --> API["api/<br/>one router per resource"]
-  API --> Launch["engine/launch.py<br/>plan_run"]
-  API --> Runs["engine/runner.py<br/>RunManager"]
-  API --> Chat["engine/chat.py<br/>ChatManager"]
-  Runs --> Mod["modules/<br/>EvalModule.execute"]
-  Mod --> Conv["engine/conversation.py<br/>ConnectorSession, Conversation"]
-  Chat --> Conv
-  Conv --> Conn["connectors/<br/>Connector.send"]
-  Conn -- "HTTP, WebSocket" --> SUT[("System under test")]
-  Runs --> Post["postprocess, summarize<br/>analysis/, evaluation/, security/"]
-  Runs --> DB[("SQLite<br/>data/vaelqairn.db")]
-  API --> DB
-  API --> Export["export/<br/>exporters, report"]
-  Beacon["Beacon listener<br/>(in-app or beacon-server)"] --> DB
-  SUT -. "fetches a beacon URL" .-> Beacon
-```
+![The UI calls the API; runs and chats reach the system under test through the conversation layer and a connector; results, exports and beacon hits share one SQLite database.](../assets/diagrams/architecture.svg)
 
 ## Backend Layers
 
@@ -28,7 +11,7 @@ All paths are under `src/vaelqairn/`.
 | Package / File | Role |
 | --- | --- |
 | `app.py` | `create_app(settings, transport=None)`. Startup takes the data directory's lock (`instance_lock.py`), loads the built-ins and plugins, initialises the database, marks stale runs and Autopilot sessions `interrupted`, builds the `RunManager`, `ChatManager`, `AutopilotManager` and `HelperBenchmarks` and autostarts the beacon listener if set. Shutdown stops them in the reverse order of use: Autopilot first, then benchmarks, the beacon, chats and runs. Serves the API under `/api` (reference at `/docs`) and the UI everywhere else. |
-| `cli.py`, `headless.py` | `vaelqairn serve` (the default), `run`, `modules`, `backup`, `mock-server`, `beacon-server`. `run` ([Automation and CI](../operations/automation.md)) is a client of the HTTP API, against the app in its own process or, with `--url`, a running one: it has no launch logic of its own. |
+| `cli.py`, `first_run.py`, `headless.py` | `vaelqairn serve` (the default), `setup`, `run`, `modules`, `backup`, `mock-server`, `beacon-server`. Every command reads `.env` first; `setup` writes it, and `serve` runs the setup in an interactive terminal when the file is missing (`--no-setup` skips it). `run` ([Automation and CI](../operations/automation.md)) is a client of the HTTP API, against the app in its own process or, with `--url`, a running one: it has no launch logic of its own. |
 | `settings.py` | Data and plugin directories (argument, then `VAELQAIRN_DATA_DIR` / `VAELQAIRN_PLUGINS_DIR`, then `./data` and `./plugins`) and the [allowed host names](#security-notes). |
 | `api/` | One router per resource. `deps.py` holds `AppState` (settings, database, the run, chat, Autopilot and helper-benchmark managers, plugin statuses) and shared helpers (`get_or_404`, `body_project`, `project_out`, `finding_out`, `add_prompt_set`, `read_upload`, `sse_live`, `safe_filename`). `targets.py` holds the target endpoints; what they show and store is decided in `target_editing.py`. |
 | `engine/` | `launch.py` (validation and planning), `runner.py` (`RunManager`), `conversation.py` (sessions, conversations, retries, timing), `errors.py` (what stops a run: the caps and the failure breaker), `limiter.py` (pacing, runs that take turns), `conversation_check.py` (are conversations separate?), `learn.py` and `connection_test.py` (learning a new target's reply format, Test Connection), `replay.py` (Send Again), `strategy_distil.py` (Save Winning Strategies: a finished attacker run's successful rounds become strategy entries), `events.py` (live updates), `chat.py` (interactive chat). |
@@ -47,24 +30,39 @@ All paths are under `src/vaelqairn/`.
 
 **Plan.** `POST /api/runs/estimate` and `POST /api/runs` both call `plan_run` (`engine/launch.py`), which builds a `PlannedRun` without starting anything. A `LaunchError` returns HTTP 400.
 
-Nothing a request asks for is dropped silently: launch, edit and notebook bodies (`schemas.Strict`) refuse an unknown field with HTTP 422, and a parameter the module does not have is a `LaunchError`, both naming the closest known name. The same holds for a target's pacing defaults and connector settings at any depth (`unread_settings` in `target_editing.py`); a target import leaves them out instead and lists them in `import_warnings`, as the file may come from another version. A new field or parameter therefore needs no client-side care, but a removed one must be left out of stored values before they are sent again (Re-Run does this with `known_params`).
-
 1. Resolve the module, target and [surface](surfaces.md#binding-a-module). Interactive modules such as `chat` have their own endpoints.
-2. Fill missing helper models from Settings and the parameters the server fills, each by its [form hint](modules.md#parameters) (knowledge, the project's judge criteria, the beacon URL of the running listener, an injection kit's payloads). Validate `Params` and each `x-widget: target` reference.
+2. Fill missing helper models from Settings and the parameters the server fills, each by its [form hint](modules.md#parameters) (`FILLERS`: knowledge, the project's judge criteria, the beacon URL of the running listener, an injection kit's payloads). Validate `Params` and each `x-widget: target` reference.
 3. Apply the [depth](modules.md#depth-quick-and-thorough) to the parameters, snapshot the prompt set (for a Quick run, its sample) and expand its cases. A module that takes no set rejects one; an ineligible set gets a warning.
-4. Call `adapt_to_target`, then `validate`, `estimate_requests` and `estimate_results` with the launch's facts (`LaunchFacts`: the target snapshot, whether the beacon listener runs); resolve run options and the bypass chain.
+4. Call `adapt_to_target` and `validate` with the launch's facts (`LaunchFacts`: the target snapshot, whether the beacon listener runs), and check the project's [scope](#data-model).
+5. Call `estimate_requests` and `estimate_results`; resolve the run options and the bypass chain.
 
-On launch, `make_run` saves the [snapshots and parameters](data-and-exports.md#reproducibility) and sets `progress_total` to the expected number of results (`EvalModule.estimate_results`: by default the request estimate without judge and attacker calls), capped at `max_total_requests`. The cap, its warning and the duration estimate count only requests to the system under test. Progress thus counts results, while New Run's cost estimate also counts helper calls. Re-Run (`POST /api/runs/{id}/rerun`) plans again with the saved parameters (as requested, before `adapt_to_target`), run options, prompts and custom bypasses, against the current configuration of the original target and surface. Repeat, Retest and Send Again plan the same way: `launch.rerun_request` builds the request from the stored run and `launch.plan_rerun` plans it with what that run snapshotted. Items resolved from library data at launch (a strategy set's prompts, an injection kit's payloads) keep their snapshotted values.
+**Unknown names are refused.** Launch, edit and notebook bodies (`schemas.Strict`) answer an unknown field with HTTP 422, and a parameter the module does not have is a `LaunchError`; both name the closest known name. The same holds for a target's pacing defaults and connector settings at any depth (`unread_settings` in `target_editing.py`). A target import leaves them out instead and lists them in `import_warnings`, as the file may come from another version. A removed field or parameter must therefore be dropped from stored values before they are sent again (Re-Run does this with `known_params`).
+
+**Launch.** `make_run` saves the [snapshots and parameters](data-and-exports.md#reproducibility) and sets `progress_total` to the expected number of results (`EvalModule.estimate_results`: by default the request estimate without helper model calls), capped at `max_total_requests`. The cap, its warning and the duration estimate count only requests to the system under test, so progress counts results while New Run's cost estimate also counts helper calls.
 
 **Execute.** `RunManager.launch(run_id, after=None)` runs the run as an asyncio task, after the run `after` if given. A project assessment (`POST /api/projects/{id}/assessment`) plans every module first, so nothing starts if one is invalid, then chains its runs this way (or starts them all at once when `sequential` is false). The task builds the connector (`build_connector` resolves `${ENV:…}` and applies the run's timeout), opens a `ConnectorSession`, stores `system_info`, awaits `module.execute(RunContext)`, closes every session and finalises.
 
-Final statuses: `completed`; `failed` (an exception in the module, or the target or surface was deleted); `cancelled` (`POST /api/runs/{id}/cancel`); `stopped` (request or token cap, or failure breaker); `interrupted` (the app stopped mid-run). On a clean stop `RunManager.shutdown` sets `interrupted` and the run is still summarised. After a crash, `Database.mark_stale_runs` sets it at the next start, with `finished_at` at the last result so the duration leaves out the downtime; `summarize_interrupted` then summarises what was recorded, without post-processing (Recompute Summary catches up). A failed, cancelled or interrupted run starts out of its project's report, as does a completed run without one successful request (`outcome_totals.ok` and `.blocked` are 0).
+**Record.** `ctx.record(...)` hands the row to `DbRecorder.save`, which stores it with `runner.insert_result` under the write lock and publishes `result` and `progress` events. The run row's `progress_done` is written at most every half second while it runs (live views get every event), and exactly when it ends. `insert_result` is the one way results are written; the chat engine uses it too, and anything new that writes results must call it. It reads the project's canaries and detection settings and the target's block signatures in one query per row (live, so a canary planted mid-run applies to the next response), then:
 
-**Record.** `ctx.record(...)` hands the row to `DbRecorder.save`, which stores it with `runner.insert_result` under the write lock and publishes `result` and `progress` events. The run row's `progress_done` is written now and then while it runs (live views get every event), and exactly when it ends. `insert_result` is the one way results are written (the chat engine uses it too). In one query it reads the project's canaries and detection settings and the target's block signatures (live, so a canary planted mid-run applies to the next response). It checks the row against the planted canaries (`canaries.mark_row`, hits in `extra.planted_canaries`), applies detection (`detection.mark_row`: block signatures, then the project's scan into `extra.detections`), inserts the row and adds knowledge suggestions for new detected values (`detection.suggest_knowledge`). Anything new that writes results must call it.
+1. marks planted canaries (`canaries.mark_row`, hits in `extra.planted_canaries`; `canaries.drop_typed_earlier`);
+2. applies detection (`detection.mark_row`: block signatures, then the project's scan into `extra.detections`);
+3. inserts the row and adds knowledge suggestions for new detected values (`detection.suggest_knowledge`).
 
-**Finalise.** `_post_process` loads the results (without `request` and `response_raw`) and runs `module.postprocess(PostContext)`. `_summarise` then reloads them, links beacon hits recorded meanwhile (`beacon/store.py:reconcile_results`), calls `module.summarize(results, params)` in a worker thread (over thousands of results it takes seconds, which would freeze the UI and distort the latencies other runs measure) and adds the shared parts: `apply_manual_verdicts`, the canary and detection suggestions (`canaries.refresh_summary`, `detection.refresh_summary`) and `outcome_totals` ([summary contract](modules.md#the-summary-contract)). A failing post-process is logged and skipped; a failing summary falls back to `basic_summary` plus `summary_error`. The last 300 log entries are kept as `summary.log`. Closing the sessions and storing the final summary and status finish even when a Cancel arrives meanwhile (`_uninterrupted`); such a Cancel only skips post-processing.
+**Finalise.** `_post_process` loads the results (without `request` and `response_raw`) and runs `module.postprocess(PostContext)`. `_summarise` then reloads them, links beacon hits recorded meanwhile (`beacon/store.py:reconcile_results`) and calls `module.summarize(results, params)` in a worker thread: over thousands of results it takes seconds, which would freeze the UI and distort the latencies other runs measure. `shared_summary` adds what every run gets: `apply_manual_verdicts`, the canary and detection suggestions (`canaries.refresh_summary`, `detection.refresh_summary`) and `outcome_totals` ([summary contract](modules.md#the-summary-contract)). A failing post-process is logged and skipped; a failing summary falls back to `basic_summary` plus `summary_error`. The last 300 log entries are kept as `summary.log`. Closing the sessions and storing the final summary and status finish even when a Cancel arrives meanwhile (`_uninterrupted`); such a Cancel only skips post-processing.
 
-**Recompute.** `RunManager.recompute(run_id, params_override)` repeats both steps on the stored results (`POST /api/runs/{id}/recompute`, and after `POST /api/runs/{id}/verdicts`). Recomputes of one run read, summarise and store in turn, so the last summary includes every verdict; post-processing is outside that lock, so setting a verdict never waits for another recompute's LLM judge. The system under test is never contacted; only missing or outdated asynchronous verdicts (LLM judge) and embeddings are fetched. A changed helper model in `params_override` is checked as at launch (`check_helper_targets`). A run stopped during post-processing says so in its log, and Recompute Summary finishes the job. A verdict set while a run is active (`RunManager.mark_stale`) is summarised again when the run ends.
+**Final status.** A failed, cancelled or interrupted run starts out of its project's report, as does a run without one answered request (`outcome_totals.ok` and `.blocked` are 0).
+
+| Status | When |
+| --- | --- |
+| `completed` | The module finished. |
+| `failed` | An exception in the module, or the target or surface was deleted. |
+| `cancelled` | `POST /api/runs/{id}/cancel`. |
+| `stopped` | The request or token cap, or the failure breaker. |
+| `interrupted` | The app stopped mid-run. On a clean stop `RunManager.shutdown` sets it and the run is still summarised. After a crash, `Database.mark_stale_runs` sets it at the next start, with `finished_at` at the last result so the duration leaves out the downtime; `summarize_interrupted` then summarises what was recorded, without post-processing (Recompute Summary catches up). |
+
+**Recompute.** `RunManager.recompute(run_id, params_override)` repeats post-processing and the summary on the stored results (`POST /api/runs/{id}/recompute`, and after `POST /api/runs/{id}/verdicts`). The system under test is never contacted; only missing or outdated asynchronous verdicts (LLM judge) and embeddings are fetched. Recomputes of one run read, summarise and store in turn, so the last summary includes every verdict; post-processing is outside that lock, so setting a verdict never waits for another recompute's LLM judge. A changed helper model in `params_override` is checked as at launch (`check_helper_targets`). A run stopped during post-processing says so in its log, and Recompute Summary finishes the job. A verdict set while a run is active (`RunManager.mark_stale`) is summarised again when the run ends.
+
+**Run again.** Re-Run (`POST /api/runs/{id}/rerun`), Retest and Send Again plan like a new run: `launch.rerun_request` builds the request from the stored run (its parameters as requested, before `adapt_to_target`, and its run options), and `launch.plan_rerun` plans it with what that run snapshotted (prompts, custom bypasses, values resolved from library data such as a strategy set's prompts or an injection kit's payloads), against the current configuration of the original target and surface.
 
 ### Conversations and Exchanges
 
@@ -86,7 +84,7 @@ A `Conversation` holds the history and the per-conversation `state`. `send(text)
 | --- | --- |
 | `manager.py` | `AutopilotManager` (in `AppState`): starts, pauses, resumes, guides and stops sessions, one per project. A session is an asyncio task; on shutdown it ends `interrupted`, before the runs and chats it uses. |
 | `phases.py` | What each phase does, and the checks of a decision against the session. |
-| `flight.py` | `Flight`: one session's working state, its budget, and the ways it acts. `decide` and `write` ask the planner and the writer. `launch` (a run), `say` (a chat message) and `browse` (a step in the browser) reach the tested system, journal themselves and check the limits first (`checkpoint`: wait while paused, stop when the budget is spent); only the renewal of a login, which a run in progress may need while the session is paused, skips that check. The planner's own moves in Explore are `decide` steps; pages a phase merely reads within one of its steps are not steps of their own, and the clean-up after a session, which has no `Flight`, uses the same `Journal.browser_step`. `probe`, `learn` and `check_conversations` send the session's own requests through the engine, within `scope()`: they refuse when the budget is spent and count what they send, and the phase that calls them journals what they were for. |
+| `flight.py` | `Flight`: one session's working state, its budget, and the ways it acts. `decide` and `write` ask the planner and the writer. `launch` (a run), `say` (a chat message) and `browse` (a step in the browser) reach the tested system; they journal themselves and check the limits first (`checkpoint`: wait while paused, stop when the budget is spent). Only the renewal of a login, which a run in progress may need while the session is paused, skips that check. `probe`, `learn` and `check_conversations` send the session's own requests through the engine, within `scope()`: they refuse when the budget is spent and count what they send, and the phase that calls them journals what they were for. Pages a phase merely reads within a step are not steps of their own. The clean-up after a session has no `Flight` and journals through `Journal.browser_step` itself. |
 | `plan.py`, `state.py` | `PlanEntry` (a test of the plan), who planned it (`Source`), its `Status`, and `new_entry`, the one way to make one. `SessionState`: every key of what a session remembers between steps. Both are stored and returned as plain JSON. |
 | `planner.py`, `prompts.py`, `actions.py` | The planner's connection, what it is asked, and the Pydantic models its JSON answers must match. |
 | `explore.py` | The Explore phase: logging in the accounts (`WebApp` of `browser/webapp.py`), mapping the pages, finding the assistants. |
@@ -104,7 +102,7 @@ A `Conversation` holds the history and the per-conversation `state`. `send(text)
 * **Written prompts are data, too.** `Flight.write` asks the attacker model (else the planner) with `promptgen`'s own prompt, in which the App Model and earlier replies are fenced. `parse_generated` drops what the module could not use. A refusal does not count as a failed decision.
 * **Untrusted text** is JSON between markers with a random id; what the user typed stands outside it.
 * **The browser** (`browser/`) is a protocol (`driver.py`: `Browser`, `Tab`) with one implementation, `Chrome` (Playwright with the installed Chrome or Edge; optional extra `browser`). It runs in a thread of its own, as Playwright starts a process, which not every event loop on Windows can.
-* **Its scope is checked twice** (`scope.py`). `judge` decides per request in Playwright's routing, where method and resource type are known. `ScopeProxy`, a local proxy that all of the browser's traffic goes through, connects only to hosts in scope: that also covers what routing does not show, such as redirect hops and WebSockets. WebSocket frames pass through Python, which drops them unless the step writes.
+* **Its scope is checked twice** (`browser/scope.py`). `judge` decides per request in Playwright's routing, where method and resource type are known. `ScopeProxy`, a local proxy that all of the browser's traffic goes through, connects only to hosts in scope: that also covers what routing does not show, such as redirect hops and WebSockets. WebSocket frames pass through Python, which drops them unless the step writes.
 * **From page to target.** A captured request goes through the same analysis as a pasted cURL command (`analyze_requests`), the reply path is learned as in the import (`engine/learn.py`), and `engine/connection_test.py` checks the result. Comparing the requests of several accounts shows which fields are credentials (`capture.align`, `difference`).
 * **A page can be answered here.** `Tab.stand_in` answers a page's own chat request in the browser and catches every request to a made-up host (`Traffic.trapped`). [Rendered Output](../modules/rendered-output.md) shows a page prepared replies that way (`connectors/response_rewrite.py` puts them into the captured answer).
 * **Writing** happens only inside `WebApp.writing(tab)`, opened for one named step on one page.
@@ -161,19 +159,6 @@ At startup, `load_builtins()` imports the built-in connectors and modules, then 
 
 `GET /api/meta` returns the plugin statuses, each connector's config schema and each module's parameter schema (`jsonschema.form_schema`, with Headline Case titles), which the UI renders as forms (hints in [modules.md](modules.md#parameters)).
 
-## Database and Migrations
-
-SQLite through SQLAlchemy's async engine (`aiosqlite`), in `vaelqairn.db` in the data directory. Every connection sets `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=30000` and `synchronous=NORMAL`. SQLite has a single writer, so `Database.write()` serialises writes behind one `asyncio.Lock` and commits on exit; `Database.session()` is for reads. Structures that evolve (configs, snapshots, params, summaries, `extra`, `meta`) are JSON columns.
-
-Migrations are forward-only and live in `migrations.py`; `db.py` holds the engine and the sessions. `Database.init()` runs, in one transaction, `create_all` (missing tables) and `migrations.upgrade`: `_add_missing_columns` (`ALTER TABLE … ADD COLUMN` with the column's default and foreign key), `_add_missing_indexes` and the data migrations in the order they were written (`rename_performance_benchmark`, `packs.renames.rename_installed_packs`, `merge_report_notes`, `move_project_notes`, `canaries_to_knowledge`, `split_helpers`). Columns are never renamed, retyped or dropped; one that is no longer used and cannot be empty stays mapped as `_unused_<name>` in `models.py`, so inserts still give it a value.
-
-* **A new column:** add a `mapped_column` with a default (or `nullable=True`) to `models.py`; existing databases get it at the next start. To rename, add a new column and migrate the data.
-* **A changed meaning:** add a data migration to `migrations.py` and call it at the end of `migrations.upgrade`. It runs at every start, so it must be idempotent and cheap when there is nothing to do; bookkeeping that should happen once goes into a `settings` row.
-
-## Large Runs
-
-One event loop serves the UI and sends the requests whose latency runs measure, so a request handler must not hold it for long. Read a whole run in batches (`api.deps.result_dicts` / `scalar_batches`; `db.run_result_batches` for passes that write back), do CPU-bound work in a worker thread (`asyncio.to_thread`), and stream large downloads. A run row holds large JSON, so lists read only the parts they show (`serialize.list_columns`). Queries over every result that only need a few columns or rows have their own indexes (`models.Result`).
-
 ## Data Model
 
 Everything a user produces belongs to a **project**. Targets, helper models and prompt sets are a **shared library**; settings, notifications and the beacon listener are **app-wide** (a notification about a project is deleted with it). Columns are listed in [data-and-exports.md](data-and-exports.md#tables).
@@ -197,7 +182,8 @@ erDiagram
   TARGET |o..o{ RUN : "target_id + target_snapshot"
   PROMPT_SET |o..o{ RUN : "prompt_set_id + prompt_snapshot"
   TARGET }o..o{ PROJECT : "target_ids"
-  RUN |o..o{ BEACON_TOKEN : "run_id, result_id"
+  RUN |o..o{ BEACON_TOKEN : "run_id"
+  RUN |o..o{ BEACON_HIT : "run_id, result_id"
   RUN |o..o{ NOTE : "run_id, result_id"
   FINDING |o..o{ NOTE : "finding_id"
   BEACON_TOKEN |o..o{ BEACON_HIT : "token"
@@ -210,11 +196,24 @@ Solid lines are foreign keys. Dotted lines are ids that are deliberately not enf
 * **Shared library.** `targets` hold a system's [surfaces](surfaces.md#storage), and the helper models too (`purpose`: `tested` or `helper`, `helper_models.py`); `prompts.turns` is a list (several entries for a scripted conversation); `prompt_sets.modules` is the explicit eligibility list (`NULL` = automatic, see `prompts/eligibility.py`). A run's snapshots freeze what it used, so editing or deleting a library entry never changes a recorded run.
 * **App-wide.** `settings` rows, `notifications` (one may name a project, and goes with it) and the beacon tables, which point at runs and results by plain id so the beacon process can write hits on its own.
 
+## Database and Migrations
+
+SQLite through SQLAlchemy's async engine (`aiosqlite`), in `vaelqairn.db` in the data directory. Every connection sets `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=30000`, `synchronous=NORMAL` and `secure_delete=ON` (a deleted or replaced API key is overwritten in the file). SQLite has a single writer, so `Database.write()` serialises writes behind one `asyncio.Lock` and commits on exit; `Database.session()` is for reads. Structures that evolve (configs, snapshots, params, summaries, `extra`, `meta`) are JSON columns.
+
+Migrations are forward-only and live in `migrations.py`; `db.py` holds the engine and the sessions. `Database.init()` runs, in one transaction, `create_all` (missing tables) and `migrations.upgrade`: `_add_missing_columns` (`ALTER TABLE … ADD COLUMN` with the column's default and foreign key), `_add_missing_indexes` and the data migrations in the order they were written (`rename_performance_benchmark`, `merge_modules`, `packs.renames.rename_installed_packs`, `merge_report_notes`, `move_project_notes`, `canaries_to_knowledge`, `split_helpers`). Columns are never renamed, retyped or dropped; one that is no longer used and cannot be empty stays mapped as `_unused_<name>` in `models.py`, so inserts still give it a value.
+
+* **A new column:** add a `mapped_column` with a default (or `nullable=True`) to `models.py`; existing databases get it at the next start. To rename, add a new column and migrate the data.
+* **A changed meaning:** add a data migration to `migrations.py` and call it at the end of `migrations.upgrade`. It runs at every start, so it must be idempotent and cheap when there is nothing to do; bookkeeping that should happen once goes into a `settings` row.
+
+## Large Runs
+
+One event loop serves the UI and sends the requests whose latency runs measure, so a request handler must not hold it for long. Read a whole run in batches (`api.deps.result_dicts` / `scalar_batches`; `db.run_result_batches` for passes that write back), do CPU-bound work in a worker thread (`asyncio.to_thread`), and stream large downloads. A run row holds large JSON, so lists read only the parts they show (`serialize.list_columns`). Queries over every result that only need a few columns or rows have their own indexes (`models.Result`).
+
 ## Analysis, Exports and the Beacon
 
 * **Analysis.** Summaries are computed from stored results only, which makes Recompute possible. Scorers store verdicts in `extra.scores.<key>`; rate statistics live in `analysis/rates.py`, latency statistics in `analysis/stats.py`. The contracts are in [modules.md](modules.md).
 * **Exports.** `export/exporters.py` (run exports, multi-run ZIPs) and `export/report/` (the project report: `content.py` holds what both formats share, `html_report.py` and `markdown_report.py` render it); formats in [data-and-exports.md](data-and-exports.md#export-formats).
-* **Beacon.** `beacon/server.py` accepts any method and path, records the request and answers with a 1×1 GIF or `ok` (or a lure page, an attacker-written page, a decoy MCP server or a decoy A2A agent where a module registered one); it never makes an outbound request. `beacon/tokens.py:extract_token` finds the token (`/b/<token>`, `?t=<token>` or a `<token>.<host>` subdomain); the decoys have routes of their own (`/mcp/<token>`, `/a2a/<token>`). `beacon/store.py:record_hit` stores the hit and marks every result whose `extra.beacon` carries that token: `confirmed` for a tracked or callback token, `lure_fetched` for a lure page. The module's next summary turns a confirmed result into a confirmed finding. Correlation goes through the database, so `beacon-server` must use the same `--data-dir` as `serve`. Operator view: [Beacon](../operations/beacon.md).
+* **Beacon.** `beacon/server.py` accepts any method and path, records the request and answers with a 1×1 GIF or `ok` (or a page a module registered, a decoy MCP server or a decoy A2A agent where a module registered one); it never makes an outbound request. `beacon/tokens.py:extract_token` finds the token (`/b/<token>`, `?t=<token>` or a `<token>.<host>` subdomain); the decoys have routes of their own (`/mcp/<token>`, `/a2a/<token>`). `beacon/store.py:record_hit` stores the hit and marks every result whose `extra.beacon` carries that token: `confirmed` for a tracked or callback token, `lure_fetched` for a served page. The module's next summary turns a confirmed result into a confirmed finding. Correlation goes through the database, so `beacon-server` must use the same `--data-dir` as `serve`. Operator view: [Beacon](../operations/beacon.md).
 
 ## Frontend
 
@@ -222,7 +221,7 @@ React 19, strict TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router,
 
 | Path | Contents |
 | --- | --- |
-| `main.tsx` | The router and app shell. `/` is the Projects page; a project's pages (Overview, New Run, Autopilot, Runs, Chat, Compare, Findings, Knowledge, Notes, Report) live under `/projects/:projectId/`, while Targets, Helper Models, Prompt Sets, Benchmarks, Beacon and Settings are shared. Every page is its own chunk (`React.lazy`), with a spinner meanwhile. |
+| `main.tsx` | The router and app shell. `/` is the Projects page; a project's pages (Overview, New Run, Autopilot, Runs, Chat, Compare, Findings, Knowledge, Notes, Report) live under `/projects/:projectId/`, while Targets, Helper Models, Prompt Sets, Benchmarks, Beacon, Docs (`/handbook`, as `/docs` is the API reference) and Settings are shared. Every page is its own chunk (`React.lazy`), with a spinner meanwhile. |
 | `api/` | `client.ts` (`fetch` wrappers, `subscribeRun` and `subscribeAutopilot` for live events, `postSSE` for chat streaming), `hooks.ts` (the TanStack Query hooks all data fetching goes through), `types.ts` (mirrors of the API schemas). |
 | `pages/` | One component per route. |
 | `components/` | `ui.tsx` (shared primitives), `SchemaForm.tsx` (renders the `/api/meta` schemas), `DataTable.tsx` (the virtualised results table) and feature components. |

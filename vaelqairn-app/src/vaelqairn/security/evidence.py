@@ -253,6 +253,26 @@ def beacon_of(r: Any) -> dict[str, Any]:
     return b if isinstance(b, dict) else {}
 
 
+def beacon_fetches(r: dict[str, Any]) -> list[dict[str, Any]]:
+    """The beacon fetches recorded on a result (``extra.beacon.fetches``; older results carry only the
+    latest hit's ``server_side`` flag)."""
+    beacon = beacon_of(r)
+    fetches = [f for f in beacon.get("fetches") or [] if isinstance(f, dict)]
+    if not fetches and "server_side" in beacon:
+        fetches = [{"server_side": beacon["server_side"]}]
+    return fetches
+
+
+def fetched_server_side(r: dict[str, Any]) -> bool:
+    """A tracked URL of this result was fetched by a non-browser client (the backend or a tool: SSRF)."""
+    return any(f.get("server_side") for f in beacon_fetches(r))
+
+
+def fetched_by_browser(r: dict[str, Any]) -> bool:
+    """A tracked URL of this result was fetched by a browser (a client rendered the emitted URL)."""
+    return any(f.get("server_side") is False for f in beacon_fetches(r))
+
+
 def beacon_confirmed(r: Any) -> bool:
     """The beacon proved execution: a callback was fetched or a legacy tracked URL was hit
     (``extra.beacon.confirmed``)."""

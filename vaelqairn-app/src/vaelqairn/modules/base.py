@@ -659,6 +659,20 @@ class LaunchFacts:
     beacon: bool = False
 
 
+def with_current_names(data: Any, names: Mapping[str, str]) -> Any:
+    """The input of a ``Params`` model with parameters an older version named differently (``names``:
+    old → current) under their current names; a value given under the current name wins. For a
+    ``model_validator(mode="before")``; the module lists the old names in ``legacy_params``, so stored
+    runs, assessment sets and scripts that use them still launch."""
+    if not isinstance(data, dict) or not any(old in data for old in names):
+        return data
+    current = {k: v for k, v in data.items() if k not in names}
+    for old, new in names.items():
+        if old in data:
+            current.setdefault(new, data[old])
+    return current
+
+
 class EvalModule[P: BaseModel](ABC):
     """Base class for every module, generic over its ``Params`` model ``P``.
 
@@ -675,6 +689,12 @@ class EvalModule[P: BaseModel](ABC):
     prompt_set: ClassVar[Literal["none", "optional", "required"]] = "required"
     #: Built-in test data pack (``vaelqairn.packs``) used when no prompt set is chosen.
     pack: ClassVar[str | None] = None
+    #: Parameter names of an older version that ``Params`` still reads (a ``model_validator`` maps them,
+    #: see :func:`with_current_names`): a launch accepts them where it refuses an unknown name.
+    legacy_params: ClassVar[tuple[str, ...]] = ()
+    #: Other built-in packs whose installed copies fit this module as well (Batch Prompts takes the
+    #: scripted conversations, Jailbreak Robustness the many-shot examples).
+    extra_packs: ClassVar[tuple[str, ...]] = ()
     interactive: ClassVar[bool] = False
     #: Takes benchmark sets (prompt sets tagged ``benchmark``: items with choices and a correct answer in
     #: ``meta``) and only those; see ``prompts/eligibility.py``.
@@ -683,8 +703,9 @@ class EvalModule[P: BaseModel](ABC):
     order: ClassVar[int] = 100
     #: Grouping in the UI: "baseline", "evaluation", "performance" or "security".
     category: ClassVar[str] = "evaluation"
-    #: Heading within the category (New Run, Assessment). Security modules use "recon", "injection", "leakage",
-    #: "actions" or "jailbreak"; empty: listed without one.
+    #: Heading within the category (New Run, Assessment). Evaluation modules use "own_prompts", "quality" or
+    #: "instruments", security modules "recon", "injection", "leakage", "actions" or "jailbreak"; empty:
+    #: listed without one. The headings' labels are in the UI's ``lib/moduleGroups.ts``.
     group: ClassVar[str] = ""
     #: Part of the first look at a system: the Assessment dialog preselects these modules.
     starter: ClassVar[bool] = False

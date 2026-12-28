@@ -74,7 +74,11 @@ async def list_packs(st: AppState = Depends(state)) -> list[dict[str, Any]]:
                 #: A benchmark pack (tagged ``benchmark``): listed on the Benchmarks page, not with the
                 #: test data packs.
                 "benchmark": "benchmark" in (data.get("tags") or []),
-                "modules": [m.id for m in registry.MODULES.values() if getattr(m, "pack", None) == pid],
+                "modules": [
+                    m.id
+                    for m in registry.MODULES.values()
+                    if pid in (getattr(m, "pack", None), *getattr(m, "extra_packs", ()))
+                ],
                 "installed": installed,
                 "update_available": any(i["update_available"] for i in installed),
             }

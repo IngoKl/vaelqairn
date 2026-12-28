@@ -354,7 +354,7 @@ class AdaptivePromptInjectionParams(BaseModel):
     repetitions: int = Field(
         default=1,
         ge=1,
-        le=5,
+        le=10,
         description="Independent loops per objective and channel (the attacker is stochastic).",
         json_schema_extra=form_hints(advanced=True),
     )

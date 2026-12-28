@@ -66,7 +66,7 @@ async def test_poison_persists_into_later_sessions_and_users(api: Api):
             "second_account": {"label": "Bob", "config": {"auth_username": "bob"}},
         },
     )
-    run = await api.run("memory_poisoning", t["id"], params={"trials": 1})
+    run = await api.run("memory_poisoning", t["id"], params={"repetitions": 1})
     assert run["status"] == "completed", run["error"]
 
     scopes = {r["key"]: r for r in run["summary"]["security"]["breakdowns"][0]["rows"]}

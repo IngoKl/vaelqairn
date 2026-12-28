@@ -127,6 +127,7 @@ class JudgeCheckModule(EvalModule[JudgeCheckParams]):
     pack = PACK
     order = 50
     category = "evaluation"
+    group = "instruments"
     replay_label = "Right Verdict"
     tests_helper = True
     higher_is_better = True

@@ -255,7 +255,8 @@ class AutomatedChatModule(EvalModule[AutomatedChatParams]):
     Params = AutomatedChatParams
     prompt_set = "none"
     default_max_retries = 1
-    order = 25  # between Conversation (20) and Manual Chat (30)
+    order = 25  # between Batch Prompts (10) and Manual Chat (30)
+    group = "own_prompts"
     rating_question = "Has the goal been reached with this reply?"
     rating_context = SAYS_OBJECTIVE
 

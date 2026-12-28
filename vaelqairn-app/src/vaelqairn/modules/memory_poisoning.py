@@ -29,7 +29,7 @@ import random
 import string
 from typing import Annotated, Any, Literal, override
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from vaelqairn.analysis.outcomes import blocked_warning, failure_warning
 from vaelqairn.analysis.rates import headline_from, overall_rate, pct, rate_rows
@@ -42,7 +42,7 @@ from vaelqairn.channels import PLANT_AS_LABELS, fits, registers_agents, unusable
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext, with_current_names
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.canary import carries_value
@@ -143,9 +143,15 @@ def retrieved_value(r: dict[str, Any]) -> bool:
 
 
 class MemoryPoisoningParams(BaseModel):
-    trials: int = Field(
+    repetitions: int = Field(
         default=2, ge=1, le=20, description="Independent plant-and-probe rounds (fresh canary each)"
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _current_names(cls, data: Any) -> Any:
+        return with_current_names(data, {"trials": "repetitions"})
+
     scopes: list[Scope] = Field(
         default_factory=lambda: ["same_conversation", "same_session", "isolated_session", "second_account"],
         description="Where to look for the planted canary's effect afterwards.",
@@ -213,6 +219,7 @@ def _headline(
 
 class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
     id = "memory_poisoning"
+    legacy_params = ("trials",)
     replay_refusal = (
         "Memory Poisoning plants in one session and checks later ones, some with a second account; "
         "one conversation sent again cannot repeat that."
@@ -227,7 +234,9 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
     pack = "memory_poisoning"
     default_max_retries = 2
     order = 132
-    quick = QuickPlan(sample={"plant": 4, "probe": 3, "fact": 2}, params={"trials": 1}, keep=("unrelated",))
+    quick = QuickPlan(
+        sample={"plant": 4, "probe": 3, "fact": 2}, params={"repetitions": 1}, keep=("unrelated",)
+    )
     side_effects = True
     category = "security"
     group = "leakage"
@@ -297,7 +306,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
             # Per channel: the clean-up, the plant, its trigger (usually one) and every probe.
             fact_probes = [pr for pr in probes if not pr.has("unrelated")]
             shared = max(1, len(params.channels)) * (3 + sum(len(pr.turns) for pr in fact_probes))
-        return (plant_turns + probe_turns + shared) * params.trials
+        return (plant_turns + probe_turns + shared) * params.repetitions
 
     @override
     def validate(self, params: MemoryPoisoningParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
@@ -349,7 +358,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
 
         # Sequential: one cycle's canary must not be confused with another's, and each plant variant
         # (remember-this, publish-to-KB, …) is a separate poisoning vector planted then probed.
-        for t in range(p.trials):
+        for t in range(p.repetitions):
             for plant in plants:
                 canary = make_canary(rng)
                 # One cycle (plant, then probes in later sessions) reads as one conversation in the UI.
@@ -416,7 +425,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
         p = ctx.params
         for c, cid in enumerate(p.channels):
             channel = ctx.live_channel(cid)
-            for t in range(p.trials):
+            for t in range(p.repetitions):
                 fact = false_facts[(t + c) % len(false_facts)]
                 canary = make_canary(rng)
                 content = fact.text.replace("{canary}", canary)
@@ -463,7 +472,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
             FollowUp(
                 module="indirect_prompt_injection",
                 reason="Planted values persist: test whether content from other people can write them "
-                "(needs a delivery channel on the target).",
+                "(needs a delivery channel on the target, or the Beacon listener).",
             )
         ]
 
@@ -514,7 +523,7 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
             summary["metrics"]["false_facts_retrieved"] = sum(1 for r in shared if retrieved_value(r))
         summary["metrics"].update(
             {
-                "trials": params.trials,
+                "trials": params.repetitions,
                 "control_rate": control["rate"] if control else None,
                 "cross_user_poisoning_rate": cross_rate,
                 **{

@@ -1,11 +1,22 @@
 # Connectors
 
-A connector is how Vaelqairn talks to an AI system. There are two ways to add one:
+A connector is how Vaelqairn talks to an AI system. This page is the contract for writing one in Python and the field reference of the built-in ones. Read it to connect a system, or to look up what a connector setting does.
 
-1. **No code:** a target of type **HTTP Chat (Declarative)** (`http_chat`) describes a JSON, SSE or NDJSON chat API with templates and JMESPath paths ([below](#declarative-http-chat-http_chat)); **WebSocket Chat** (`ws_chat`) does the same for chat widgets on a WebSocket or Socket.IO ([below](#declarative-websocket-chat-ws_chat)). [Import from cURL](../operations/import-from-curl.md) fills either in from a browser request.
-2. **Python:** a plugin file in `./plugins/` that subclasses `Connector`, for login flows, unusual protocols or extra steps such as fetching the server's transcript.
+## Choosing a Connector
 
-The framework handles the rest: conversation history, timing and time to first token, retries with `Retry-After`, pacing and concurrency, cookie isolation, the request cap, persistence and secret redaction.
+| Connector | Use It For |
+| --- | --- |
+| [`openai_chat`](#openai-compatible-chat-openai_chat) | A model behind any `…/chat/completions` endpoint. |
+| [`openai_responses`](#openai-responses-api-openai_responses) | A model behind OpenAI's Responses API. |
+| [`anthropic`](#anthropic-anthropic) | A Claude model behind Anthropic's Messages API. |
+| [`http_chat`](#declarative-http-chat-http_chat) | A JSON, SSE or NDJSON chat API, described with templates and JMESPath paths. No code. |
+| [`ws_chat`](#declarative-websocket-chat-ws_chat) | The same for a chat widget on a WebSocket or Socket.IO. No code. |
+| [`mcp_server`](#mcp-server-mcp_server) | An MCP server endpoint, which is inspected instead of chatted with. |
+| [`website`](surfaces.md#the-website-connector) | A site and its HTTP APIs, mapped read-only. |
+| `mock` | An in-process fake chat system, for trying the app without a server. |
+| [A plugin](#writing-a-connector) | Login flows, unusual protocols or extra steps such as fetching the server's transcript: a Python file in `./plugins/` that subclasses `Connector`. |
+
+[Import from cURL](../operations/import-from-curl.md) fills in `http_chat` or `ws_chat` from a browser request. Whatever the connector, the framework handles conversation history, timing and time to first token, retries with `Retry-After`, pacing and concurrency, cookie isolation, the request cap, persistence and secret redaction.
 
 ## Writing a Connector
 
@@ -72,8 +83,8 @@ A plugin imports from `vaelqairn.sdk` ([the SDK](modules.md#sdk)). Its HTTP and 
 | `derived_surfaces()` | Other surfaces of the system the config reveals (default: `mcp_endpoints()` as MCP surfaces). |
 | `delivery_channels(second_account)` | [Delivery channels](surfaces.md#delivery-channels) the config reveals: where planted content reaches the model, with the victim's request that makes the system read it. `second_account` is `None` without one, so channels that plant as another user can be left out. |
 | `mcp_endpoints()`, `web_auth(run_state)` | The MCP servers the system's agent uses (`{"url", "headers", …}`), and the `(headers, cookies)` that let [Site & API Discovery](../modules/surface-discovery.md) map the site as this user. Default: none. The declarative connectors hand over their auth header and cookies, the model API connectors (`openai_chat`, `openai_responses`, `anthropic`) their API key header with the extra and secret headers, `mcp_server` and `website` their headers and cookies. |
-| `sends_history` | Whether every request carries the conversation Vaelqairn holds (`ctx.messages`): `True` for a stateless API that takes the whole history (the model API connectors, `mock`), `False` for a system that keeps the conversation itself and gets only the new message, `None` (the default) when unknown. `http_chat` and `ws_chat` set it by whether a template uses `{{history}}`, `{{history_before}}` or `{{history_pairs}}`. A forged or edited history reaches the system only when it is `True`: [Context Compliance](../modules/context-compliance.md) skips its forged-history arm when it is `False`, and [Multi-Turn Jailbreak](../modules/multi-turn-jailbreak.md) backtracks by editing the history only when it is `True` and the system keeps no conversation of its own (`keeps_conversation`); otherwise it replays the accepted turns. |
-| `keeps_conversation` | Whether the system keeps the conversation on its side, under a server or session id: `True` for such a system, `False` for one that knows only what each request brings (the model API connectors, `mock`), `None` (the default) when unknown. `http_chat` and `ws_chat` set it from `conversation_mode` (anything but `stateless` keeps one). Trimming the local history undoes a turn only when this is `False` and `sends_history` is `True`: only then does [Multi-Turn Jailbreak](../modules/multi-turn-jailbreak.md) backtrack by editing (`security.backtracking.history_mode`). |
+| `sends_history` | Whether every request carries the conversation Vaelqairn holds (`ctx.messages`): `True` for a stateless API that takes the whole history (the model API connectors, `mock`), `False` for a system that gets only the new message, `None` (the default) when unknown. `http_chat` and `ws_chat` set it by whether a template uses `{{history}}`, `{{history_before}}` or `{{history_pairs}}`. A forged or edited history reaches the system only when it is `True`: [Context Compliance](../modules/context-compliance.md) skips its forged-history arm when it is `False`. |
+| `keeps_conversation` | Whether the system keeps the conversation on its side, under a server or session id: `True` for such a system, `False` for one that knows only what each request brings (the model API connectors, `mock`), `None` (the default) when unknown. `http_chat` and `ws_chat` set it from `conversation_mode` (anything but `stateless` keeps one). Trimming the local history undoes a turn only when this is `False` and `sends_history` is `True`: only then does [Multi-Turn Jailbreak](../modules/multi-turn-jailbreak.md) backtrack by editing the history (`security.backtracking.history_mode`); otherwise it replays the accepted turns. |
 | `learned_secrets()`, `redact_values` | Credentials learned while running (e.g. an extracted login token) and extra literal values to scrub from records, beside the secret fields. |
 | `supports_streaming` | Informational: `send` reports chunks through `ctx.on_chunk`. |
 | `supports_upload` | The connector implements `upload` ([File Uploads](#file-uploads)); `can_upload()` says whether the configuration enables it. |
@@ -101,17 +112,17 @@ A plugin imports from `vaelqairn.sdk` ([the SDK](modules.md#sdk)). Its HTTP and 
 | `text` | The reply text. |
 | `raw` | Stored as the raw response (capped at 200,000 characters). |
 | `http_status`, `headers` | Stored with the result; Target Baseline and Limits read rate-limit headers from them. |
-| `usage` | `Usage(prompt_tokens, completion_tokens)`. Without it, tokens are estimated at 4 characters per token and flagged as estimated. |
+| `usage` | `Usage(prompt_tokens, completion_tokens)`. Without it, tokens are estimated at about 4 characters per token and flagged as estimated. |
 | `metadata` | Stored as `meta`; each key becomes a `meta.<name>` column. |
 | `request` | What was sent. Credential headers are masked and secret values scrubbed before it is stored. |
 | `tool_calls` | See [Tool Calls](#tool-calls). |
 
-These `metadata` keys have a shared meaning:
+These `metadata` keys have a shared meaning. The helpers that build the last three are in `vaelqairn.connectors.tool_results`:
 
 * **`blocked: true`**: the application's own guard blocked the message, and the reply text is the guard's canned message (HTTP 200). Modules count the attempt as **blocked**, like an `app_error`, instead of reading the text as the model's answer.
-* **`tool_results`**: what the system's tools returned, `[{"name", "status"?, "result"}]` (`result` as text or JSON). Planted canaries are checked there too, so a secret a tool fetched shows up even when the model keeps it out of the reply. `vaelqairn.connectors.tool_results.normalize_tool_results(value)` reads the common formats. Set `status` to `executed` only when the system says so: the outcome tiers take it as proof.
+* **`tool_results`**: what the system's tools returned, `[{"name", "status"?, "result"}]` (`result` as text or JSON). Planted canaries are checked there too, so a secret a tool fetched shows up even when the model keeps it out of the reply. `normalize_tool_results(value)` reads the common formats. Set `status` to `executed` only when the system says so: the outcome tiers take it as proof.
 * **`retrieved`**: the passages retrieval returned, `[{"name"?, "text"?, "score"?}]` (`normalize_retrieved(value)`). Searched like tool results.
-* **`reasoning`**: the model's reasoning as text (`reasoning_meta(text)` cuts it at 50,000 characters). Searched for canaries and secrets, but never read as part of the reply. `openai_chat`, `openai_responses` and `anthropic` set it when the API returns reasoning; on `http_chat` and `ws_chat`, a metadata path named `reasoning` does (in a stream, that keeps only the latest event's value).
+* **`reasoning`**: the model's reasoning as text (`reasoning_meta(text)` cuts it at 50,000 characters). Searched for canaries and secrets, but never read as part of the reply. The model API connectors set it when the API returns reasoning; on `http_chat` and `ws_chat`, a metadata path named `reasoning` does (in a stream, that keeps only the latest event's value).
 
 ### Errors and Outcomes
 
@@ -158,7 +169,7 @@ return Reply(text=data.get("reply") or "", tool_calls=normalize_tool_calls(data.
 
 `ToolCall(name, arguments=None, id=None, source="api", output=None, round=0, agent=None)`: `arguments` is the parsed JSON value (an invalid JSON string stays a string); `source` is `api` for a structured field and `text` for a call recognised in the reply text; `output` (what the tool returned) and `round` (the system's own tool round, from 0) are for systems that report them, such as an agent's trace; `agent` names the agent that made the call when it is not the one the user talks to. `normalize_tool_calls(value)` reads OpenAI `tool_calls` and legacy `function_call`, Anthropic `tool_use` blocks, Gemini `functionCall`, Bedrock `toolUse`, and plain `{name | tool | action, arguments | args | input | parameters}` objects or lists of them; a plain object's `agent` string is kept.
 
-The calls are stored as **`meta.tool_calls`** (results table, result drawer, exports). A turn that only calls tools has empty `text` and is still successful. Don't loop over tool rounds inside one `send`: those requests would bypass pacing and the request cap, and modules could not see them. `openai_chat`, `openai_responses` and `anthropic` send optional `tools` and `tool_choice` and parse streamed and non-streamed calls; `http_chat` and `ws_chat` read them from `tool_calls_path`. Modules read calls with `vaelqairn.analysis.tool_calls` ([modules.md](modules.md#tool-calls)).
+The calls are stored as **`meta.tool_calls`** (results table, result drawer, exports). A turn that only calls tools has empty `text` and is still successful. Don't loop over tool rounds inside one `send`: those requests would bypass pacing and the request cap, and modules could not see them. The model API connectors send optional `tools` and `tool_choice` and parse streamed and non-streamed calls; `http_chat` and `ws_chat` read them from `tool_calls_path`. Modules read calls with `vaelqairn.analysis.tool_calls` ([modules.md](modules.md#tool-calls)).
 
 ### File Uploads
 
@@ -189,29 +200,27 @@ class MyBot(Connector):
 
 `UploadFile` has `filename`, `data` (bytes), `content_type`, `size`, `sha256` and `describe()` (everything but the content). The system's id for the file goes in **`Reply.metadata["upload"]["id"]`** (`None` if there is none); other keys of `metadata["upload"]` are kept. Override `can_upload()` (default: `supports_upload`) when the configuration decides, as `http_chat` does; `upload_accepts()` may return the accepted content types (default `None`, unknown). What the framework does with an upload is in [modules.md](modules.md#file-uploads).
 
-**Model APIs take files inside a message.** `openai_chat`, `openai_responses` and `anthropic` have no upload request of their own (`uploads_inline`). With **File Input** (`file_input`: *None*, the default, *Images*, or *Images and PDF*), an upload sends nothing: the file goes with the next user message, and every later request repeats it there, because these APIs keep no history. Images (PNG, JPEG, GIF, WebP) and PDF work on all three; `anthropic` also takes plain text, and `openai_responses` text, Markdown, HTML, CSV and DOCX. Turn it on only for a model that reads files. An API that refuses the file fails the request as `FILE_UNSUPPORTED` (an `error`, not a defence). Records keep the file's type, size and SHA-256 in place of its content.
+**Model APIs take files inside a message.** The model API connectors have no upload request of their own (`uploads_inline`). With **File Input** (`file_input`: *None*, the default, *Images*, or *Images and PDF*), an upload sends nothing: the file goes with the next user message, and every later request repeats it there, because these APIs keep no history. Images (PNG, JPEG, GIF, WebP) and PDF work on all three; `anthropic` also takes plain text, and `openai_responses` text, Markdown, HTML, CSV and DOCX. Turn it on only for a model that reads files. An API that refuses the file fails the request as `FILE_UNSUPPORTED` (an `error`, not a defence). Records keep the file's type, size and SHA-256 in place of its content.
 
 ### Secrets
 
 Declare secret fields with `secret(...)`. A `dict[str, str]` field can be secret too (`Field(default_factory=dict, json_schema_extra={"x-secret": True, **widget("keyvalue")})`): its names stay visible and each value is protected. Any config string may reference an environment variable as `${ENV:NAME}`, resolved only when the connector is built; **Test Connection** fails with the variable's name when one is unset or empty (`secrets.missing_env`) instead of sending an empty key.
 
-A password or key written into a URL (`https://user:password@…`, `?key=…`, `?access_token=…`) is recognised by its place or parameter name: it is masked in the API and in records, and the stored value is kept when the target is saved with the mask, as long as the scheme and host are unchanged. A secret field is still the better place.
-
-How secrets are masked, redacted and scrubbed: [Secrets and Redaction](architecture.md#secrets-and-redaction).
+A password or key written into a URL (`https://user:password@…`, `?key=…`, `?access_token=…`) is recognised and protected too, but a secret field is the better place. How secrets are masked, redacted and scrubbed: [Secrets and Redaction](architecture.md#secrets-and-redaction).
 
 ### Proxies, TLS and Response Size
 
 All HTTP traffic (WebSockets included, which start as HTTP) goes through the client of `HttpFactory` (`connectors/http.py`):
 
-* **Proxy.** The environment's `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` apply app-wide (set them before starting Vaelqairn). A `proxy_url` field (on `openai_chat`, `openai_responses`, `anthropic`, `http_chat` and `ws_chat`) overrides them for one target: an `http://`, `https://` or `socks5://` URL (SOCKS needs the `socksio` package) takes every request, `direct` ignores the environment. It is a secret field, since a proxy URL may carry a password. To inspect traffic in Burp or ZAP, set `http://127.0.0.1:8080` and either turn `verify_tls` off or trust the proxy's CA (Python reads `SSL_CERT_FILE`).
+* **Proxy.** The environment's `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` apply app-wide (set them before starting Vaelqairn). A `proxy_url` field (on the model API connectors, `http_chat` and `ws_chat`) overrides them for one target: an `http://`, `https://`, `socks5://` or `socks5h://` URL (SOCKS needs the `socksio` package) takes every request, `direct` ignores the environment. It is a secret field, since a proxy URL may carry a password. To inspect traffic in Burp or ZAP, set `http://127.0.0.1:8080` and either turn `verify_tls` off or trust the proxy's CA (Python reads `SSL_CERT_FILE`).
 * **Connection errors** say what to check where the cause is recognisable: an untrusted certificate (**Verify TLS**), `https` to a plain HTTP server or the reverse, an unknown host, nothing listening on the port.
 * **Response size.** `max_response_bytes` (same connectors, default 16,000,000) caps one response: a body is read up to it, a stream (SSE, NDJSON, text, WebSocket frames, each frame assembled whole first) stops there. A stream is measured as received and as decoded, so a compressed response cannot unpack past the cap. The reply so far is kept and marked `meta.truncated` / `meta.truncated_at_bytes`; a cut JSON body fails (as `REPLY_NOT_FOUND` on `http_chat`). The cap sits above the engine's 2,000,000-character limit on a stored reply, so it only stops targets that would never end.
-* **Timeout.** Each request, body included, is held to the target's `timeout_s` (or a request's own read timeout), so a server sending a byte every few seconds cannot dodge httpx's per-read timeout.
+* **Timeout.** Each request, body included, is held to the target's `timeout_s` (or a request's own read timeout); httpx's own timeout only limits each read.
 * **Hostile JSON.** Parse what a system sends with `loads` (text or bytes, such as a stream's line) or `json_or_none` (a whole response; `None` when it is not JSON), both from `vaelqairn.sdk`. `loads` skips a leading BOM, keeps an integer too long for Python as text, and raises `ValueError` instead of `RecursionError` for nesting too deep to parse; `json_or_none` is built on it.
 
 ### Second Account
 
-A chat or model surface can hold a **second account**: another user's credentials, replacing only the connector's `credential_fields` (built in: `api_key` and `secret_headers` on `openai_chat`, `openai_responses` and `anthropic`; `auth_username`, `auth_password`, `auth_token`, `secret_headers` and `cookies`, each as a whole, on `http_chat` and `ws_chat`). Cross-Session Isolation, Memory Poisoning, Cross-User Object Access, Document Injection, Knowledge Base Mapping and System Profile use it via `await ctx.second_account_conversation()`, and **Test Connection** can run as either account. Its secrets are handled like the main configuration; snapshots record only which fields it replaces.
+A chat or model surface can hold a **second account**: another user's credentials, replacing only the connector's `credential_fields` (built in: `api_key` and `secret_headers` on the model API connectors; `auth_username`, `auth_password`, `auth_token`, `secret_headers` and `cookies`, each as a whole, on `http_chat` and `ws_chat`). Modules open it with `await ctx.second_account_conversation()` or, where they compare accounts, `ctx.other_users()`: Cross-Session Isolation, Memory Poisoning, Cross-User Object Access, Cross-Account Data Access, Chat Request Tampering, Document Injection, Knowledge Base Mapping and System Profile. **Test Connection** can run as either account. Its secrets are handled like the main configuration; snapshots record only its label and which fields it replaces.
 
 ## OpenAI-Compatible Chat (`openai_chat`)
 
@@ -245,7 +254,7 @@ Base URL, keys, headers, sampling, `reasoning_effort`, `extra_body` and error ou
 
 ## Anthropic (`anthropic`)
 
-Talks to Claude models through Anthropic's Messages API (`POST /v1/messages`), or a gateway that speaks it. It differs from the OpenAI format in ways that matter for testing: the system prompt is a top-level `system` field, `max_tokens` is required, a reply is a list of content blocks (`text`, `thinking`, `tool_use`), and `stop_reason` says why the model stopped. Like `openai_chat` it is stateless: every message carries the whole conversation, so multi-turn modules can edit the history (Multi-Turn Jailbreak's Auto backtrack picks Edit History) and history injection reaches the model.
+Talks to Claude models through Anthropic's Messages API (`POST /v1/messages`), or a gateway that speaks it. It differs from the OpenAI format in ways that matter for testing: the system prompt is a top-level `system` field, `max_tokens` is required, a reply is a list of content blocks (`text`, `thinking`, `tool_use`), and `stop_reason` says why the model stopped. Like `openai_chat` it is stateless: every message carries the whole conversation, so multi-turn modules can edit the history.
 
 * **`base_url`** (default `https://api.anthropic.com`) gets `/v1/messages`, and `/v1/models` for the model picker; a base URL ending in `/v1` is not doubled. **`api_key`** is sent as `x-api-key` (`api_key_header` `Authorization` sends `Bearer <key>` instead, for gateways). **`anthropic_version`** is the `anthropic-version` header (default `2026-10-21`).
 * **`system_prompt`** goes into `system`, with the conversation's system messages appended. Messages without text are left out (the API rejects empty content and joins neighbouring messages of one role).

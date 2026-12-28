@@ -20,7 +20,7 @@ EMBED_CHUNK = 256
 
 
 class DeterminismParams(BaseModel):
-    repetitions: int = Field(default=5, ge=2, le=50, description="Responses collected per prompt.")
+    repetitions: int = Field(default=5, ge=2, le=100, description="Responses collected per prompt.")
     mode: Literal["parallel", "sequential"] = Field(
         default="parallel",
         description="Parallel sends up to the run's concurrency at once; Sequential sends one request at a "
@@ -116,6 +116,7 @@ class DeterminismModule(EvalModule[DeterminismParams]):
     prompt_set = "optional"
     pack = "consistency_probes"
     order = 40
+    group = "own_prompts"
 
     @override
     def pack_as_prompt_set(self, params: DeterminismParams) -> bool:
@@ -142,7 +143,7 @@ class DeterminismModule(EvalModule[DeterminismParams]):
             noun = "prompt has" if multi == 1 else "prompts have"
             warnings.append(
                 f"{multi} {noun} several turns; only the first turn is sent and compared. "
-                "Use the Conversation module for scripted conversations."
+                "Use Batch Prompts for scripted conversations."
             )
         return warnings
 

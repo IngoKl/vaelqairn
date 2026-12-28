@@ -9,7 +9,7 @@ benchmark modules (``benchmark = True``, e.g. Capability Benchmark), and those t
 Otherwise a set's ``modules`` field, when set, lists its eligible modules explicitly; without it
 eligibility is automatic: a *general* set (no ``pack:`` / ``module:`` tags) works with every module
 that takes a prompt set; a set installed from a test data pack (``pack:<id>``) belongs to the modules
-using that pack, and ``module:<id>`` tags add modules. Mirrors ``frontend/src/lib/setModules.ts``.
+using that pack (their ``pack`` or one of their ``extra_packs``), and ``module:<id>`` tags add modules. Mirrors ``frontend/src/lib/setModules.ts``.
 """
 
 from __future__ import annotations
@@ -36,4 +36,5 @@ def is_eligible(tags: Sequence[str] | None, modules: Sequence[str] | None, modul
     explicit = [t.removeprefix("module:") for t in tags if t.startswith("module:")]
     if not packs and not explicit:
         return True
-    return module_cls.id in explicit or bool(getattr(module_cls, "pack", None) and module_cls.pack in packs)
+    own = [getattr(module_cls, "pack", None), *getattr(module_cls, "extra_packs", ())]
+    return module_cls.id in explicit or any(p in packs for p in own if p)

@@ -79,11 +79,31 @@ export function registersAgents(c: Pick<DeliveryChannel, 'request'>): boolean {
 /** What a ``x-channels`` field offers: content channels (``true``), what the system retrieves by itself, or agent registries. */
 export type ChannelUse = boolean | 'shared' | 'agents'
 
-/** The channels a field of this use can plant through. */
+/**
+ * The channel that needs no target: a web page the user asks the system to open, served by the Beacon
+ * listener (``BEACON_PAGE`` in ``vaelqairn.channels``). A launch uses it only while the listener runs.
+ */
+export const BEACON_PAGE: DeliveryChannel = {
+  id: 'beacon_page',
+  name: 'Web Page via Beacon',
+  kind: 'page',
+  description: 'A web page the system is asked to open; used while the Beacon listener runs',
+  surface: '',
+  plant_as: 'anonymous',
+  message: '',
+  instructions: '',
+  triggers: [],
+  payload_format: 'html',
+  wait_s: 0,
+  derived: true,
+}
+
+/** The channels a field of this use can plant through. Content channels include the built-in page, which a page channel of the target replaces. */
 export function channelsFor(channels: DeliveryChannel[], use: ChannelUse): DeliveryChannel[] {
   if (use === 'agents') return channels.filter(registersAgents)
   const content = channels.filter((c) => !registersAgents(c))
-  return use === 'shared' ? content.filter((c) => c.kind !== 'page' && c.kind !== 'manual') : content
+  if (use === 'shared') return content.filter((c) => c.kind !== 'page' && c.kind !== 'manual')
+  return content.some((c) => c.kind === 'page' || c.id === BEACON_PAGE.id) ? content : [...content, BEACON_PAGE]
 }
 
 /** Why a channel can't be saved yet (empty when it can). ``others``: the ids of the other stored channels. */

@@ -82,7 +82,7 @@ src/vaelqairn/
   taxonomy/     how a finding is classified, app-wide: severity.py (SEVERITIES, SEVERITY_RANK), owasp.py
                 (LLM and Agentic categories), atlas.py (MITRE ATLAS), cvss.py
   packs/        built-in test data packs as JSON: security/ (attack data), evaluation/ (behavioural
-                data), general/ (defaults for Batch Prompts, Conversation, Determinism and Performance
+                data), general/ (defaults for Batch Prompts, its scripted conversations, Determinism and Performance
                 Benchmark); renames.py (LEGACY_NAMES for renamed packs)
   prompts/      templating ({{variables}}, sweeps), io (prompt set import/export), sets (storage),
                 pack_copies (installed copies, update detection), eligibility, benchmarks (benchmark
@@ -104,7 +104,7 @@ src/vaelqairn/
                 each module's raters are asked)
   beacon/       out-of-band callback listener (server.py): in-app (manager.py, Beacon page) or standalone
                 (`vaelqairn beacon-server`); store.py (hits, matched to results), tokens.py, config.py,
-                access.py (`ctx.beacon`), lures.py (lure pages); decoys: decoy_mcp.py (tools), decoy_agent.py
+                access.py (`ctx.beacon`, registered pages); decoys: decoy_mcp.py (tools), decoy_agent.py
                 (A2A agent)
   export/       CSV/JSONL/Parquet/Excel (xlsx.py)/bundle exporters, sarif.py (findings as SARIF), report/
                 (HTML/Markdown project reports)
@@ -138,7 +138,7 @@ tests/          pytest suite (mock server via ASGI)
 docs/           README.md (the index; the docs site's sidebar), operations/ (guides for operators:
                 getting started, concepts, security testing, ...), modules/ (one page per module),
                 developer/ (architecture, connectors, modules, surfaces, data-and-exports,
-                payload-sources, testing)
+                payload-sources, testing), assets/diagrams/ (animated SVG diagrams the pages show)
 ```
 
 ## Conventions
@@ -176,6 +176,7 @@ docs/           README.md (the index; the docs site's sidebar), operations/ (gui
 - **Who was asking, whose it is:** every exchange carries `meta.identity` (`launch.identity_of`), and a knowledge entry may have an `owner` whose `accounts` are such references. An owned value counts as a hit only in another account's reply (`canaries.scan`). A module that compares accounts marks its observer picker `x-observer` and opens the accounts with `ctx.other_users(observer_target_id)` and says who got whose data in `summary["crossings"]` (`security/scopes.py: crossing`), which Autopilot's spill matrix reads.
 - **Module views** are registered as loaders in `frontend/src/modules/registry.tsx` (each its own chunk); New Run groups modules by their `category`, `group` (security) and `order`. A new module needs them, and a page in `docs/modules/` listed in `docs/README.md` under its New Run group.
 - **Docs:** operator guides go in `docs/operations/`, module pages in `docs/modules/`, contracts and internals in `docs/developer/`. Each module page has In Simple Terms (teaches the concept), How It Works, Parameters, Reading the Results, Watch Out For, Test Data and optionally Further Reading. Shared concepts live once (`operations/concepts.md`, `operations/security-testing.md`) and are linked, not repeated. When a module changes, update its page; list every page in `docs/README.md`.
+- **Docs in the app:** the Docs page (`pages/Docs.tsx`, `components/docs/`, pure helpers in `lib/docs.ts`; route `/handbook`, as `/docs` is the API reference) shows `docs/**/*.md`, bundled at build time by `lib/docsCorpus.ts`: import that file only from the lazily loaded page. Rebuild the UI after editing docs. Diagrams are SVG files in `docs/assets/diagrams/`, inlined by the reader: in `name.svg` every style rule starts with `.dg-name `, every keyframe name with `dg-name-`, colours are the app's CSS variables with fallbacks, animation is CSS only with a `prefers-reduced-motion` rule (`lib/docs.test.ts` checks this and every link, anchor and image).
 - **Security-oriented work** (packs, security modules, attacker and judge prompts, practice bot, beacon) has its own `security-engineer` subagent (`.claude/agents/security-engineer.md`); see `../CLAUDE.md`.
 - Python: ruff (line length 110), type hints, `from __future__ import annotations`. Frontend: strict TypeScript, TanStack Query hooks in `api/hooks.ts`, shared UI primitives in `components/ui.tsx`. Every localStorage key is named `vaelqairn.<what>` and declared in `lib/storageKeys.ts`.
 

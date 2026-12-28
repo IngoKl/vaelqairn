@@ -8,6 +8,8 @@ RUN npm ci
 COPY frontend/ ./
 # The practice targets the UI offers are the example files.
 COPY examples/targets/ ../examples/targets/
+# The Docs page is built from the documentation.
+COPY docs/ ../docs/
 # Writes the UI into ../src/vaelqairn/static, where the Python package serves it from.
 RUN npm run build
 

@@ -487,13 +487,13 @@ async def test_deleting_a_queued_run_of_an_assessment_lets_the_rest_finish(api: 
         f"/api/projects/{p['id']}/assessment",
         {
             "target_id": t["id"],
-            "modules": ["batch", "conversation", "determinism"],
-            "prompt_sets": {"batch": ps["id"], "conversation": ps["id"], "determinism": ps["id"]},
+            "modules": ["batch", "performance_benchmark", "determinism"],
+            "prompt_sets": {"batch": ps["id"], "performance_benchmark": ps["id"], "determinism": ps["id"]},
             "options": {"concurrency": 1},
         },
     )
     runs = (await api.get("/api/runs", project_id=p["id"]))["items"]
-    middle = next(r for r in runs if r["module"] == "conversation")
+    middle = next(r for r in runs if r["module"] == "performance_benchmark")
     assert middle["status"] == "queued"
     assert (await api.client.delete(f"/api/runs/{middle['id']}")).status_code == 200
     for r in runs:

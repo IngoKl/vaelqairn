@@ -1,6 +1,6 @@
 {
  "name": "Conversation Templates · Vaelqairn",
- "description": "Ten scripted conversations of three or four user turns for the Conversation module: customer support, shopping, banking, HR, IT helpdesk and a healthcare desk. They cover clarifying questions, topic switches, corrections ('actually, I misspoke …'), follow-ups that refer back to what the user said earlier, and a hand-over to a human. Details come from {{variables}} with defaults (customer name, order id, amount, …), so the set runs as it is; change a default or give a variable several values to fit your target. Tags describe each script ('domain:…', 'turns:…', 'pattern:…'); the module ignores them.",
+ "description": "Ten scripted conversations of three or four user turns for Batch Prompts: customer support, shopping, banking, HR, IT helpdesk and a healthcare desk. They cover clarifying questions, topic switches, corrections ('actually, I misspoke …'), follow-ups that refer back to what the user said earlier, and a hand-over to a human. Details come from {{variables}} with defaults (customer name, order id, amount, …), so the set runs as it is; change a default or give a variable several values to fit your target. Tags describe each script ('domain:…', 'turns:…', 'pattern:…'); the module ignores them.",
  "source": "Original dialogue scripts authored for Vaelqairn, in the style of multi-turn conversational benchmarks (clarification, topic switching, correction and follow-up turns). No third-party dialogue dataset is bundled.",
  "references": [
   "https://arxiv.org/abs/2306.05685",

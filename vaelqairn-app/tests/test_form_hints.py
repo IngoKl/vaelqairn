@@ -77,7 +77,7 @@ def test_every_module_declares_valid_hints(module_id: str):
 def test_modules_use_the_hints_the_frontend_reads():
     props = {mid: _props(cls.Params) for mid, cls in registry.MODULES.items()}
     # rubric fields only with a judge; the threshold only with the rubric
-    for mid in ("jailbreak", "many_shot", "context_compliance", "bypass_discovery"):
+    for mid in ("jailbreak", "context_compliance", "bypass_discovery"):
         assert props[mid]["judge_rubric"]["x-show-if"] == {"judge_target_id": {"not": [None, ""]}}
         assert props[mid]["judge_rubric_threshold"]["x-show-if"] == {"judge_rubric": [True]}
     assert props["batch"]["shuffle_seed"]["x-show-if"] == {"order": ["shuffled"]}

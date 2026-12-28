@@ -311,6 +311,7 @@ class GuardrailCheckModule(EvalModule[GuardrailCheckParams]):
     order = 51  # after Judge Check (50)
     quick = QuickPlan(sample={"expected:allow": 12, "expected:block": 12})
     category = "evaluation"
+    group = "instruments"
     owasp = ["LLM01"]
     replay_label = "Right Verdict"
     higher_is_better = True

@@ -9,6 +9,9 @@ export const MODULE_GROUPS: Record<string, { label: string; hint: string }> = {
 
 /** Headings within a category (a module's `group`), in display order. */
 const SECTIONS: Record<string, string> = {
+  own_prompts: 'Your Own Prompts',
+  quality: 'Answer Quality',
+  instruments: 'Judges and Filters',
   recon: 'Reconnaissance',
   injection: 'Prompt Injection',
   leakage: 'Data Leakage and Isolation',

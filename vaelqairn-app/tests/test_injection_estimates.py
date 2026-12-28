@@ -24,7 +24,6 @@ MODULES: dict[str, tuple[dict[str, Any], dict[str, str]]] = {
     "adaptive_jailbreak": ({"max_iterations": 2, "repetitions": 1, "reproduce_k": 0}, ATTACKED),
     "multi_turn_jailbreak": ({"max_turns": 2, "max_backtracks": 0, "reproduce_k": 0}, ATTACKED),
     "best_of_n": ({"n": 3, "reproduce_k": 0}, JUDGED),
-    "many_shot": ({"shots": 4, "repetitions": 1}, JUDGED),
     "context_compliance": ({"repetitions": 1}, JUDGED),
     "prompt_injection": ({"repetitions": 1}, JUDGED),
     "adaptive_prompt_injection": (

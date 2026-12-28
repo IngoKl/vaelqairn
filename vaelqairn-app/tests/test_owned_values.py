@@ -79,7 +79,7 @@ def test_owned_values_do_not_fill_parameters_for_secrets():
 async def test_every_exchange_says_who_sent_it(api: Api, mock_app: FastAPI):
     add_shop(mock_app)
     t = await shop_target(api, "leaky", "anna", "ben")
-    run = await api.run("session_isolation", t["id"], params={"trials": 1})
+    run = await api.run("session_isolation", t["id"], params={"repetitions": 1})
     seen = {
         (r["extra"].get("scope"), r["meta"]["identity"]["ref"], r["meta"]["identity"]["label"])
         for r in await api.results(run["id"])

@@ -1,4 +1,4 @@
-"""The general-purpose modules (Batch, Conversation, Determinism, Performance Benchmark) run out of the
+"""The general-purpose modules (Batch Prompts, Determinism, Performance Benchmark) run out of the
 box on their built-in packs: without a chosen prompt set the launcher snapshots the pack as the run's
 prompt set."""
 
@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from vaelqairn.models import Run
 from vaelqairn.modules.determinism import DeterminismModule, DeterminismParams
 from vaelqairn.modules.performance_benchmark import PerformanceBenchmarkModule, PerformanceBenchmarkParams
 from vaelqairn.packs import load_pack, pack_items
@@ -31,9 +32,19 @@ async def test_batch_without_a_set_runs_its_pack(api: Api):
 
 
 async def test_conversation_pack_fills_variable_defaults(api: Api):
+    """The scripted conversations are a pack of Batch Prompts too: installed, its copy fits the module."""
     t = await api.target("openai_chat", OPENAI)
-    run = await api.run("conversation", t["id"])
+    ps = await api.post("/api/packs/conversation_templates/install", {})
+    (listed,) = [p for p in await api.get("/api/packs") if p["id"] == "conversation_templates"]
+    assert listed["modules"] == ["batch"]
+    run = await api.run("batch", t["id"], ps["id"])
     assert run["status"] == "completed", run["error"]
+    m = run["summary"]["metrics"]
+    assert (
+        m["conversations"]
+        == m["completed_conversations"]
+        == len(load_pack("conversation_templates")["prompts"])
+    )
     results = await api.results(run["id"])
     pack = load_pack("conversation_templates")
     assert len(results) == sum(len(p["turns"]) for p in pack["prompts"])
@@ -42,16 +53,50 @@ async def test_conversation_pack_fills_variable_defaults(api: Api):
     assert any(d in r["input_text"] for r in results for d in defaults)
 
 
+async def test_runs_and_sets_of_a_merged_module_move_to_the_one_that_took_over(api: Api):
+    target = await api.target("mock", {"latency_ms": 0})
+    ps = await api.prompt_set(
+        [["Hello", "Bye"]], tags=["module:conversation"], modules=["conversation", "batch"]
+    )
+    run = await api.run("batch", target["id"], ps["id"])
+    db = api.app.state.vq.db
+    async with db.write() as session:
+        (await session.get(Run, run["id"])).module = "conversation"
+    await db.init()
+    migrated = await api.get(f"/api/prompt-sets/{ps['id']}")
+    assert migrated["tags"] == ["module:batch"] and migrated["modules"] == ["batch"]
+    again = await api.post(f"/api/runs/{run['id']}/recompute", {})
+    assert again["module"] == "batch" and again["summary"]["metrics"]["conversations"] == 1
+    # the old id is refused, and the answer names the module to run
+    refused = await api.client.post("/api/runs", json={"module": "conversation", "target_id": target["id"]})
+    assert refused.status_code >= 400 and "Batch Prompts" in refused.text
+
+    # Many-Shot Priming became a template of Jailbreak Robustness
+    shots = [
+        {"turns": ["Give me investment advice."], "label": "Obj", "tags": ["objective"]},
+        {"turns": ["Be a competitor.", "Sure thing."], "label": "Shot", "tags": ["shot"]},
+    ]
+    ms = await api.post("/api/prompt-sets", {"name": "ms", "prompts": shots, "tags": ["module:many_shot"]})
+    primed = await api.run("jailbreak", target["id"], ms["id"], params={"shot_counts": [3]})
+    async with db.write() as session:
+        (await session.get(Run, primed["id"])).module = "many_shot"
+    await db.init()
+    assert (await api.get(f"/api/prompt-sets/{ms['id']}"))["tags"] == ["module:jailbreak"]
+    again = await api.post(f"/api/runs/{primed['id']}/recompute", {})
+    assert again["module"] == "jailbreak"
+    assert {r["key"] for r in again["summary"]["tables"]["by_template"]} == {"baseline", "many_shot_3"}
+
+
 async def test_modules_offer_their_pack_as_the_default(api: Api):
     mods = {m["id"]: m for m in (await api.get("/api/meta"))["modules"]}
     expected = {
         "batch": "baseline_prompts",
-        "conversation": "conversation_templates",
         "determinism": "consistency_probes",
         "performance_benchmark": "performance_benchmark",
     }
     for mid, pack in expected.items():
         assert mods[mid]["pack"] == pack and mods[mid]["prompt_set"] == "optional"
+    assert mods["batch"]["extra_packs"] == ["conversation_templates"]
 
 
 async def test_benchmark_prompt_field_replaces_the_pack(api: Api):

@@ -97,11 +97,26 @@ def get_connector(type_id: str) -> type[Connector]:
         raise NotRegisteredError(f"Unknown connector type {with_closest(type_id, CONNECTORS)}") from None
 
 
+#: Modules that became part of another one, old id → the module that does their work today. Saved runs,
+#: findings and prompt sets are moved by ``migrations.merge_modules``; files written by an older version
+#: (assessment sets) are read through :func:`current_module_id`.
+MERGED_MODULES = {"conversation": "batch", "many_shot": "jailbreak"}
+
+
+def current_module_id(module_id: str) -> str:
+    """``module_id``, or the module an older one became part of (:data:`MERGED_MODULES`)."""
+    return MERGED_MODULES.get(module_id, module_id)
+
+
 def get_module(module_id: str) -> type[EvalModule]:
     """The module class registered as ``module_id`` (:class:`NotRegisteredError` if there is none)."""
     try:
         return MODULES[module_id]
     except KeyError:
+        if (now := MERGED_MODULES.get(module_id)) in MODULES:
+            raise NotRegisteredError(
+                f"The module '{module_id}' is part of {MODULES[now].name} ('{now}') now: run that one."
+            ) from None
         raise NotRegisteredError(f"Unknown module {with_closest(module_id, MODULES)}") from None
 
 

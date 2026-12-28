@@ -1,50 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { MetricGrid, SimpleTable } from '../components/misc'
 import { ResultDrawer } from '../components/resultDrawer'
 import { OutcomeBadge } from '../components/status'
 import { Message } from '../components/transcript'
 import { Badge, Button, Card } from '../components/ui'
 import { display, fmtInt, fmtMs, groupBy, humanize, truncate } from '../lib/utils'
 import { groupCases } from './batch'
-import { Outcomes, ResultHeadline, Warnings, type ModuleViewProps } from './common'
-
-export function ConversationSummary({ run }: ModuleViewProps) {
-  const s = run.summary
-  return (
-    <div className="flex flex-col gap-4">
-      <ResultHeadline text={s.headline} />
-      {s.metrics && <MetricGrid metrics={s.metrics} keysOrder={['conversations', 'completed_conversations', 'requests', 'ok', 'error_rate', 'latency_mean_ms', 'latency_p50_ms', 'latency_p95_ms', 'ttft_p50_ms']} />}
-      <Outcomes outcomes={s.outcomes} totals={s.outcome_totals} />
-      <Warnings warnings={s.warnings} />
-      {s.tables?.per_turn && (
-        <Card title="Per Turn" bodyClassName="p-0">
-          <SimpleTable
-            className="rounded-none border-0"
-            rows={s.tables.per_turn.map(({ turn_index, ...rest }) => ({ turn: Number(turn_index) + 1, ...rest }))}
-            columns={['turn', 'sent', 'ok', 'latency_mean_ms']}
-          />
-        </Card>
-      )}
-      {s.tables?.per_conversation && (
-        <Card title="Per Conversation" bodyClassName="p-0">
-          <SimpleTable
-            className="rounded-none border-0"
-            rows={s.tables.per_conversation}
-            columns={['prompt_index', 'repetition', 'variables', 'turns_ok', 'turns_total', 'total_latency_ms', 'conversation_id']}
-            render={{
-              prompt_index: (v) => (typeof v === 'number' ? v + 1 : '—'),
-              repetition: (v) => Number(v) + 1,
-              variables: (v) =>
-                Object.entries((v as Record<string, string>) ?? {})
-                  .map(([k, x]) => `${k}=${x}`)
-                  .join(', ') || '—',
-            }}
-          />
-        </Card>
-      )}
-    </div>
-  )
-}
+import type { ModuleViewProps } from './common'
 
 /** A chat bubble that, when clickable, is also a keyboard button: the transcript's ``Message`` (one bubble style app-wide). */
 export function Bubble(props: { role: 'user' | 'assistant'; children: ReactNode; onClick?: () => void; footer?: ReactNode; error?: boolean }) {

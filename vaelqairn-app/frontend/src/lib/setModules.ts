@@ -3,7 +3,7 @@
  * - A set's ``modules`` list, when set, names its eligible modules explicitly.
  * - Otherwise eligibility is automatic:
  *   - A **general** set (no ``pack:`` or ``module:`` tag) works with every module that takes a prompt set.
- *   - A set installed from a test data pack (``pack:<id>``) belongs to the module(s) using that pack.
+ *   - A set installed from a test data pack (``pack:<id>``) belongs to the module(s) using that pack (``pack`` or ``extra_packs``).
  *   - Tag a set ``module:<id>`` to add a module.
  * - Sets tagged ``bypasses`` define custom bypasses (filter value ``bypasses``): ``{text}`` wrappers the
  *   bypass library applies to other prompts, not test data, so they are eligible for no module, whatever
@@ -15,6 +15,7 @@
 export interface ModuleLike {
   id: string
   pack?: string | null
+  extra_packs?: string[]
   prompt_set: 'none' | 'optional' | 'required'
   benchmark?: boolean
 }
@@ -44,7 +45,7 @@ export function isBenchmarkSet(set: SetLike): boolean {
 export function automaticTarget(set: SetLike, modules: ModuleLike[]): SetTarget {
   const packs = set.tags.filter((t) => t.startsWith('pack:')).map((t) => t.slice(5))
   const explicit = set.tags.filter((t) => t.startsWith('module:')).map((t) => t.slice(7))
-  const fromPacks = modules.filter((m) => m.pack && packs.includes(m.pack)).map((m) => m.id)
+  const fromPacks = modules.filter((m) => [m.pack, ...(m.extra_packs ?? [])].some((p) => p && packs.includes(p))).map((m) => m.id)
   const bypasses = set.tags.includes(BYPASS_FILTER)
   return {
     general: packs.length === 0 && explicit.length === 0 && !bypasses,

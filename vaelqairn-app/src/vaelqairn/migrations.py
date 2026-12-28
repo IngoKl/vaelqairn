@@ -18,6 +18,7 @@ from vaelqairn.helper_models import HELPER, TESTED_FIELDS
 from vaelqairn.knowledge import CanaryKind, entry_of, slug, suffixed
 from vaelqairn.models import Base, Target
 from vaelqairn.packs.renames import rename_installed_packs
+from vaelqairn.registry import MERGED_MODULES
 from vaelqairn.util import new_id, now_iso
 
 #: The value existing rows get for a new non-nullable column without a default, by Python type.
@@ -29,6 +30,7 @@ def upgrade(conn: Connection) -> None:
     _add_missing_columns(conn)
     _add_missing_indexes(conn)
     rename_performance_benchmark(conn)
+    merge_modules(conn)
     rename_installed_packs(conn)
     merge_report_notes(conn)
     move_project_notes(conn)
@@ -237,6 +239,42 @@ def rename_performance_benchmark(conn: Connection) -> None:
                 .where(sets.c.id == row.id)
                 .values(tags=tags, modules=modules, updated_at=row.updated_at)
             )
+
+
+def merge_modules(conn: Connection) -> None:
+    """Keep saved runs, findings, installed prompt sets and Autopilot plans usable after Conversation became
+    part of Batch Prompts and Many-Shot Jailbreaking part of Jailbreak Robustness
+    (``registry.MERGED_MODULES``). ``pack:`` tags stay: both packs still exist, and the module that took
+    the work over accepts their installed copies (``EvalModule.extra_packs``)."""
+    merged = MERGED_MODULES
+    for table in Base.metadata.tables.values():
+        if "module" in table.c:
+            for old, new in merged.items():
+                conn.execute(table.update().where(table.c.module == old).values(module=new))
+    sets = Base.metadata.tables["prompt_sets"]
+    tag_names = {f"module:{old}": f"module:{new}" for old, new in merged.items()}
+    for row in conn.execute(select(sets.c.id, sets.c.tags, sets.c.modules, sets.c.updated_at)).all():
+        tags = list(dict.fromkeys(tag_names.get(t, t) for t in row.tags or []))
+        modules = (
+            list(dict.fromkeys(merged.get(m, m) for m in row.modules)) if row.modules is not None else None
+        )
+        if tags != (row.tags or []) or modules != row.modules:
+            conn.execute(
+                sets.update()
+                .where(sets.c.id == row.id)
+                .values(tags=tags, modules=modules, updated_at=row.updated_at)
+            )
+    sessions = Base.metadata.tables["autopilot_sessions"]
+    for row in conn.execute(select(sessions.c.id, sessions.c.plan)).all():
+        plan = row.plan if isinstance(row.plan, list) else []
+        if any(isinstance(e, dict) and e.get("module") in merged for e in plan):
+            moved = [
+                {**e, "module": merged.get(e["module"], e["module"])}
+                if isinstance(e, dict) and "module" in e
+                else e
+                for e in plan
+            ]
+            conn.execute(sessions.update().where(sessions.c.id == row.id).values(plan=moved))
 
 
 #: The settings row that says the targets of an older database were told apart.

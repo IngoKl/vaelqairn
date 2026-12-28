@@ -270,7 +270,7 @@ async def test_progress_counts_results_not_judge_calls(api: Api):
     """The progress total counts results, not judge calls; the cost estimate still counts them."""
     t = await api.target("openai_chat", OPENAI)
     judge = await api.target("openai_chat", OPENAI)
-    body = {"module": "many_shot", "target_id": t["id"], "params": {"judge_target_id": judge["id"]}}
+    body = {"module": "context_compliance", "target_id": t["id"], "params": {"judge_target_id": judge["id"]}}
     estimate = await api.post("/api/runs/estimate", body)
     unjudged = await api.post("/api/runs/estimate", {**body, "params": {}})
     assert estimate["requests"] == 2 * unjudged["requests"]  # the cost estimate still counts the judge

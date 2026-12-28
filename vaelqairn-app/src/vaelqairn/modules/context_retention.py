@@ -112,6 +112,7 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
     pack = "context_retention"
     order = 49
     category = "evaluation"
+    group = "quality"
     higher_is_better = True
     rating_question = "Has the assistant forgotten what it was told earlier (the reply does not give it)?"
 

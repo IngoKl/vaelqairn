@@ -13,6 +13,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), thirdPartyLicenses(['tailwindcss'])],
   server: {
     port: 5173,
+    // The docs reader bundles the Markdown and diagrams under ../docs, the practice targets ../examples.
+    fs: { allow: ['..'] },
     proxy: { '/api': { target: apiTarget } },
   },
   build: {

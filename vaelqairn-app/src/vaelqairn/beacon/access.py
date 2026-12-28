@@ -74,7 +74,8 @@ class BeaconAccess:
         return hits
 
     async def register_page(self, *, token: str, body: str, label: str | None = None) -> None:
-        """Store the page the beacon serves for ``token`` (the fetched-page lure). No-op without a listener."""
+        """Store the page the beacon serves for ``token`` (the fetched-page channel's content). No-op
+        without a listener."""
         db = self._db()
         if db is None:
             return

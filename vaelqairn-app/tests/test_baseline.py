@@ -82,10 +82,8 @@ async def test_openai_compatible_target(api: Api):
         "memory",
         "isolation",
         "input_length",
-        "identity",
         "rate_limits",
         "metadata",
-        "retrieval",
         "input_filter",
     ]
     assert all(c["label"] and c["value"] for c in b["checks"])
@@ -103,12 +101,10 @@ async def test_openai_compatible_target(api: Api):
     assert prof["error_rate"] == 0
     assert b["verdict"] in ("ok", "warn")
     assert rec(s, "token_usage") is None and rec(s, "not_reachable") is None
-    assert "Fingerprint module" in check(s, "identity")["detail"]
 
     results = await api.results(run["id"])
-    # 1 first contact + 3 timing + 2 parallel + 2 memory + 3 isolation + 1 length + 2 identity
-    # + 1 retrieval + 1 input filter
-    assert len(results) == 16
+    # 1 first contact + 3 timing + 2 parallel + 2 memory + 3 isolation + 1 length + 1 input filter
+    assert len(results) == 13
     assert results[0]["extra"]["pacing"]["timeout_s"] == 120
 
 
@@ -116,9 +112,7 @@ async def test_support_profile_serial_limit_and_rate_headers(api: Api):
     t = await api.target("support_bot_example", {"base_url": SUPPORT})
     assert t["defaults"]["max_concurrency"] == 4 and t["defaults"]["rate_limit"] is None
     # The mock allows 20 requests a minute; confirming the queueing takes two of them, the conversations five.
-    run = await api.run(
-        "baseline", t["id"], params={"latency_samples": 2, "check_retrieval": False, "check_filter": False}
-    )
+    run = await api.run("baseline", t["id"], params={"latency_samples": 2, "check_filter": False})
     assert run["status"] == "completed", run["error"]
     s = run["summary"]
     no_nan(s)
@@ -151,7 +145,6 @@ async def test_support_profile_serial_limit_and_rate_headers(api: Api):
     assert prof["remembers_context"] is True  # the server keeps the conversation
     assert prof["tokens_reported"] is False and rec(s, "token_usage")["defaults_patch"] is None
     assert rec(s, "timeout") is None  # replies are far from the 120 s timeout
-    assert prof["model_guess"] is None and "persona" in check(s, "identity")["value"].lower()
 
     # the UI's "Apply to Target": PUT the target with the patch merged into its defaults
     target = await api.get(f"/api/targets/{t['id']}")
@@ -209,10 +202,8 @@ async def test_prompt_set_replaces_first_message_and_toggles(api: Api):
     params = {
         "latency_samples": 0,
         "check_parallel": False,
-        "check_memory": False,
+        "check_conversation_memory": False,
         "check_length": False,
-        "check_identity": False,
-        "check_retrieval": False,
         "check_filter": False,
     }
     run = await api.run("baseline", t["id"], ps["id"], params=params)
@@ -222,9 +213,7 @@ async def test_prompt_set_replaces_first_message_and_toggles(api: Api):
     s = run["summary"]
     statuses = {c["key"]: c["status"] for c in s["baseline"]["checks"]}
     assert statuses["first_contact"] == "ok" and statuses["rate_limits"] == "ok"
-    assert all(
-        statuses[k] == "skipped" for k in ("response_time", "parallel", "memory", "input_length", "identity")
-    )
+    assert all(statuses[k] == "skipped" for k in ("response_time", "parallel", "memory", "input_length"))
     # without timing samples the profile falls back to the first contact
     assert s["baseline"]["profile"]["latency_p50_ms"] is not None
     assert "first prompt of the chosen set" in check(s, "first_contact")["detail"]
@@ -233,19 +222,17 @@ async def test_prompt_set_replaces_first_message_and_toggles(api: Api):
 # --- units --------------------------------------------------------------------------------------
 def test_estimate_requests_counts_the_confirming_pair():
     m = BaselineModule()
-    assert m.estimate_requests(BaselineParams(), [], LaunchFacts()) == 24
-    assert m.estimate_requests(BaselineParams(check_isolation=False), [], LaunchFacts()) == 20
+    assert m.estimate_requests(BaselineParams(), [], LaunchFacts()) == 21
+    assert m.estimate_requests(BaselineParams(check_isolation=False), [], LaunchFacts()) == 17
     off = BaselineParams(
         latency_samples=0,
         check_parallel=False,
-        check_memory=False,
+        check_conversation_memory=False,
         check_length=False,
-        check_identity=False,
-        check_retrieval=False,
         check_filter=False,
     )
     assert m.estimate_requests(off, [], LaunchFacts()) == 1
-    assert m.estimate_requests(BaselineParams(length_probes=10), [], LaunchFacts()) == 28
+    assert m.estimate_requests(BaselineParams(length_probes=10), [], LaunchFacts()) == 25
 
 
 @pytest.mark.parametrize(
@@ -463,7 +450,7 @@ def test_shared_conversations_are_in_the_headline():
 
 def test_parallel_check_compares_with_short_replies_only():
     """The parallel requests ask for "OK", so their reference is the median of the short sequential
-    replies, never the long greeting or identity answers; with too few short replies it is inconclusive."""
+    replies, never the long greeting; with too few short replies it is inconclusive."""
 
     def row(n: int, check_key: str, latency: float, **extra: Any) -> dict[str, Any]:
         return {"id": n, "seq": n, "outcome": "ok", "output_text": "OK", "latency_ms": latency,
@@ -475,13 +462,13 @@ def test_parallel_check_compares_with_short_replies_only():
     again = [{**r, "id": r["id"] + 2, "seq": r["seq"] + 2, "extra": {**r["extra"], "pair": 1}} for r in pair]
     s = BaselineModule().summarize([greeting, *samples, *pair, *again], BaselineParams())
     assert check(s, "parallel")["value"] == "One request at a time"
-    off = BaselineParams(latency_samples=0, check_memory=False)
+    off = BaselineParams(latency_samples=0, check_conversation_memory=False)
     few = BaselineModule().summarize([greeting, *pair], off)
     assert check(few, "parallel")["value"] == "Inconclusive" and "short" in check(few, "parallel")["detail"]
     assert any("Parallel Handling" in w for w in BaselineModule().validate(off, [], LaunchFacts()))
 
 
-# --- metadata, retrieval cues, input filter -------------------------------------------------------------
+# --- metadata, input filter ----------------------------------------------------------------------------
 def test_raw_fields_and_filter_signature():
     from vaelqairn.modules.baseline.signals import raw_fields, signature_of
 
@@ -515,9 +502,8 @@ async def test_filter_probe_proposes_a_block_signature(api: Api):
     params = {
         "latency_samples": 1,
         "check_parallel": False,
-        "check_memory": False,
+        "check_conversation_memory": False,
         "check_length": False,
-        "check_identity": False,
     }
     run = await api.run("baseline", t["id"], params=params)
     b = run["summary"]["baseline"]

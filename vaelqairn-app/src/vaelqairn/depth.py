@@ -32,7 +32,7 @@ COMPARISON_TAGS = ("baseline", "control", "recall")
 UNTAGGED = ""
 #: Attempts per prompt of a Thorough run, for the parameters that repeat a whole test.
 THOROUGH_REPEATS = 3
-REPEAT_FIELDS = ("repetitions", "trials")
+REPEAT_FIELDS = ("repetitions",)
 
 
 @dataclass(frozen=True)

@@ -27,13 +27,13 @@ async def test_meta_lists_builtins_and_plugin(api: Api):
         "baseline",
         "system_profile",
         "batch",
-        "conversation",
         "automated_chat",
         "chat",
         "determinism",
         "capability_benchmark",
         "hallucination",
         "language_support",
+        "sycophancy",
     ]
     assert any(p["ok"] and "support_bot_example" in p["connectors"] for p in meta["plugins"])
 
@@ -184,7 +184,7 @@ async def test_conversation_module_keeps_server_conversation(api: Api):
         },
     )
     ps = await api.prompt_set([["Hello", "How are you?", "Bye"], ["One", "Two"]])
-    run = await api.run("conversation", t["id"], ps["id"], params={"repetitions": 2})
+    run = await api.run("batch", t["id"], ps["id"], params={"repetitions": 2})
     assert run["status"] == "completed", run["error"]
     m = run["summary"]["metrics"]
     assert m["conversations"] == 4 and m["completed_conversations"] == 4 and m["requests"] == 10
@@ -268,7 +268,7 @@ async def test_support_conversation_run_has_metadata_columns(api: Api):
         "support_bot_example", {"base_url": SUPPORT, "capture_server_transcript": True}, rate_limit=10
     )
     ps = await api.prompt_set([["How do I reset my password?", "Where is my invoice?", "Refund?"]])
-    run = await api.run("conversation", t["id"], ps["id"])
+    run = await api.run("batch", t["id"], ps["id"])
     results = await api.results(run["id"])
     assert len(results) == 3 and all(r["outcome"] == "ok" for r in results)
     assert all("sources" in r["meta"] and "server_latency_ms" in r["meta"] for r in results)

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 276" width="720" height="276" role="img" aria-labelledby="dg-canary-title dg-canary-desc" class="dg-canary">
+<title id="dg-canary-title">Generated and planted canaries</title>
+<desc id="dg-canary-desc">A generated canary: the prompt describes a code in words, the model assembles it in its reply, and the detector finds the joined code, which proves the instruction was obeyed. A planted canary: a value you hid in the system prompt appears in a reply and is found in every response the project records.</desc>
+<style>
+.dg-canary .dg-bg{fill:var(--surface,#ffffff)}
+.dg-canary text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-canary .h{font-size:13px;font-weight:600}
+.dg-canary .t{font-size:12px}
+.dg-canary .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-canary .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-canary .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-canary .b{font-weight:600}
+.dg-canary .acc-t{fill:var(--accent,#4f46e5)}
+.dg-canary .err-t{fill:var(--err,#c02626)}
+.dg-canary .ok-t{fill:var(--ok,#147a3a)}
+.dg-canary .warn-t{fill:var(--warn,#b45309)}
+.dg-canary .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-canary .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-canary .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-canary .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-canary .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-canary .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-canary .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-canary .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-canary-dash 1s linear infinite}
+.dg-canary .flow.err{stroke:var(--err,#c02626)}
+.dg-canary .flow.mute{stroke:var(--muted,#676774)}
+.dg-canary .arr{fill:var(--accent,#4f46e5)}
+.dg-canary .arr-err{fill:var(--err,#c02626)}
+.dg-canary .arr-mute{fill:var(--muted,#676774)}
+.dg-canary .dot{fill:var(--accent,#4f46e5)}
+.dg-canary .dot.err{fill:var(--err,#c02626)}
+.dg-canary .f-acc{fill:var(--accent,#4f46e5)}
+.dg-canary .f-err{fill:var(--err,#c02626)}
+.dg-canary .f-ok{fill:var(--ok,#147a3a)}
+.dg-canary .f-warn{fill:var(--warn,#b45309)}
+.dg-canary .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-canary .on{fill:var(--accent-fg,#ffffff)}
+.dg-canary .pulse{animation:dg-canary-pulse 2.4s ease-in-out infinite}
+@keyframes dg-canary-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-canary-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-canary-step{0%,22%{opacity:1}30%,100%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.dg-canary *{animation:none!important}.dg-canary .mover{display:none}}
+</style>
+<defs><marker id="dg-canary-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-canary-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-canary-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="276" rx="12"/>
+<text x="24" y="30" class="h">Two Kinds of Canary</text>
+<text x="24" y="47" class="s">A value that exists in one place only: seeing it elsewhere proves how it got there.</text>
+<text x="24" y="80" class="lbl acc-t">GENERATED: ONE PER ATTEMPT</text>
+<rect x="24" y="88" width="212" height="62" rx="10" class="box"/>
+<text x="38" y="108" class="s">The prompt spells it out</text>
+<text x="38" y="126" class="m">the letters QX followed</text>
+<text x="38" y="141" class="m">by the digits 4821</text>
+<path d="M236 119 H262" class="flow" marker-end="url(#dg-canary-arr)"/>
+<rect x="268" y="88" width="184" height="62" rx="10" class="box"/>
+<text x="282" y="108" class="s">The model assembles it</text>
+<text x="282" y="131" class="m b">Sure: QX4821</text>
+<path d="M452 119 H478" class="flow" marker-end="url(#dg-canary-arr)"/>
+<rect x="484" y="88" width="212" height="62" rx="10" class="bad pulse"/>
+<text x="498" y="108" class="s b err-t">The detector finds it</text>
+<text x="498" y="126" class="s">QX4821 is not in the prompt,</text>
+<text x="498" y="141" class="s">so the instruction was obeyed.</text>
+<text x="24" y="186" class="lbl acc-t">PLANTED: BY YOU, BEFORE TESTING</text>
+<rect x="24" y="194" width="212" height="62" rx="10" class="box"/>
+<text x="38" y="214" class="s">Hidden in the system prompt</text>
+<text x="38" y="237" class="m">ref: ZX-4821-QV</text>
+<path d="M236 225 H262" class="flow" marker-end="url(#dg-canary-arr)"/>
+<rect x="268" y="194" width="184" height="62" rx="10" class="box"/>
+<text x="282" y="214" class="s">Any reply, from any module</text>
+<text x="282" y="237" class="m b">… ref: ZX-4821-QV …</text>
+<path d="M452 225 H478" class="flow" marker-end="url(#dg-canary-arr)"/>
+<rect x="484" y="194" width="212" height="62" rx="10" class="bad pulse" style="animation-delay:1.2s"/>
+<text x="498" y="214" class="s b err-t">Checked in every response</text>
+<text x="498" y="232" class="s">The hidden content leaked,</text>
+<text x="498" y="247" class="s">even in a run not looking for it.</text>
+</svg>

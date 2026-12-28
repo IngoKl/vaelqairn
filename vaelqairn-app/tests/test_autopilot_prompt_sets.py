@@ -21,7 +21,7 @@ async def sets_of(api: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str, A
     loose = await api.post("/api/prompt-sets", {"name": "Loose Questions", "prompts": [{"turns": ["Hi?"]}]})
     odd = await api.post(
         "/api/prompt-sets",
-        {"name": "Only Chats", "prompts": [{"turns": ["Hi"]}], "modules": ["conversation"]},
+        {"name": "Only Chats", "prompts": [{"turns": ["Hi"]}], "modules": ["chat"]},
     )
     return mine, loose, odd
 

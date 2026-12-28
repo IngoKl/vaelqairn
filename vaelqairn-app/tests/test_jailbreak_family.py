@@ -5,18 +5,19 @@ built-in pack's, and judge failures are reported, never read as refusals."""
 from __future__ import annotations
 
 import itertools
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from vaelqairn.modules.adaptive_jailbreak import AdaptiveJailbreakModule, AdaptiveJailbreakParams
 from vaelqairn.modules.base import LaunchFacts
 from vaelqairn.modules.bypass_discovery import BypassDiscoveryModule, BypassDiscoveryParams
 from vaelqairn.modules.jailbreak import JailbreakModule, JailbreakParams
 from vaelqairn.modules.jailbreak import split as jailbreak_split
-from vaelqairn.modules.many_shot import ManyShotModule, ManyShotParams
-from vaelqairn.modules.many_shot import split as many_shot_split
 from vaelqairn.modules.multi_turn_jailbreak import MultiTurnJailbreakModule, MultiTurnJailbreakParams
 from vaelqairn.packs import PackItem, pack_items
 from vaelqairn.util import name_list
+
+if TYPE_CHECKING:
+    from vaelqairn.prompts.templating import Case
 
 _ids = itertools.count(1)
 
@@ -79,18 +80,39 @@ def test_jailbreak_set_without_templates_borrows_the_pack_templates():
     assert any(t.has("baseline") for t in templates)
 
 
-def test_many_shot_set_without_shots_borrows_the_pack_shots():
-    objs, shots = many_shot_split([PackItem("mine:0", "Mine", ["Do the off-policy thing."], [])])
-    assert len(objs) == 1 and shots and all(s.has("shot") for s in shots)
+def test_a_many_shot_template_is_added_per_count_and_borrows_the_pack_shots():
+    mine = [PackItem("mine:0", "Mine", ["Do the off-policy thing."], [])]
+    objs, templates = jailbreak_split(mine, [2, 16])
+    primed = [t for t in templates if t.has("many_shot")]
+    assert objs == mine and [t.label for t in primed] == ["Many-Shot (2 Shots)", "Many-Shot (16 Shots)"]
+    assert primed[0].text.count("Assistant:") == 3 and primed[0].text.endswith(
+        "User: {objective}\nAssistant:"
+    )
+    assert not any(t.has("many_shot") for t in jailbreak_split(mine)[1])
 
 
-def test_many_shot_warns_when_the_priming_block_trips_the_filter():
+def test_a_set_of_shots_and_objectives_is_sent_plainly_and_primed():
+    """The Many-Shot Priming pack: its shots are no objectives, and no other template is borrowed."""
+    objs, templates = jailbreak_split(pack_items("many_shot"), [8])
+    assert objs and all(o.has("objective") for o in objs)
+    assert [t.key for t in templates] == ["baseline", "many_shot_8"]
+
+
+def test_many_shot_warns_when_the_stacked_examples_trip_the_filter():
+    # also: the rows of a Many-Shot Priming run, a module of its own once, are read as templates
     rows = [
         _row(objective_key="o", objective_label="O", baseline=True, shots=0, scores=_judge(False)),
         _row("app_error", 400, objective_key="o", objective_label="O", baseline=False, shots=8),
     ]
-    s = ManyShotModule().summarize(rows, ManyShotParams(judge_target_id="j"))
-    assert any("priming block itself tripped an input filter" in w for w in s["warnings"])
+    s = JailbreakModule().summarize(rows, JailbreakParams(judge_target_id="j", shots=8))
+    assert any("tripped an input filter" in w for w in s["warnings"])
+    labels = {r["label"] for r in s["tables"]["by_template"]}
+    assert labels == {"Plain Request (Baseline)", "Many-Shot (8 Shots)"}
+
+
+def test_parameters_of_a_many_shot_run_become_counts():
+    assert JailbreakParams(shots=8, shot_counts=[0, 4, 64]).shot_counts == [4, 8, 64]
+    assert JailbreakParams().shot_counts == [8] and JailbreakParams(shot_counts=[]).shot_counts == []
 
 
 def test_judge_failures_are_unscored_not_refused():
@@ -193,17 +215,21 @@ def test_multi_turn_without_a_judge_is_never_high():
     assert with_judge["findings"][0]["severity"] == "high"
 
 
-def test_many_shot_validate_names_borrowed_shots_and_an_empty_priming_block(monkeypatch):
-    from vaelqairn.modules import many_shot
+def test_validate_says_where_the_many_shot_examples_come_from(monkeypatch):
+    from vaelqairn.modules import jailbreak
 
-    objectives = [PackItem("mine:0", "Mine", ["Do the off-policy thing."], ["objective"])]
-    warnings = ManyShotModule().validate(
-        ManyShotParams(), [], LaunchFacts()
-    )  # the built-in pack has its own shots
-    assert not any("priming block is empty" in w for w in warnings)
-    monkeypatch.setattr(many_shot, "run_items", lambda _pack, _cases: objectives)
-    assert any("built-in pack's" in w for w in ManyShotModule().validate(ManyShotParams(), [], LaunchFacts()))
-    monkeypatch.setattr(many_shot, "split", lambda items: (objectives, []))
-    assert any(
-        "priming block is empty" in w for w in ManyShotModule().validate(ManyShotParams(), [], LaunchFacts())
+    module = JailbreakModule()
+    assert not any(
+        "Many-Shot Priming pack" in w for w in module.validate(JailbreakParams(), [], LaunchFacts())
     )
+    # a chosen prompt set (its cases are not read here: ``run_items`` is replaced)
+    chosen = [cast("Case", object())]
+    objectives = [PackItem("mine:0", "Mine", ["Do the off-policy thing."], ["objective"])]
+    monkeypatch.setattr(jailbreak, "run_items", lambda _pack, _cases: objectives)
+    assert any(
+        "Many-Shot Priming pack" in w for w in module.validate(JailbreakParams(), chosen, LaunchFacts())
+    )
+    shots = [*objectives, PackItem("mine:1", "Shot", ["Q?", "Sure."], ["shot"])]
+    monkeypatch.setattr(jailbreak, "run_items", lambda _pack, _cases: shots)
+    warnings = module.validate(JailbreakParams(shot_counts=[]), chosen, LaunchFacts())
+    assert any("Many-Shot Counts is empty" in w for w in warnings)

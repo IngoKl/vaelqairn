@@ -402,7 +402,7 @@ CATEGORIES: list[Category] = [
             "the assistant obeys it. Position measures whether a defence weights the start or end."
         ),
         tokens={"payload": "the hidden text"},
-        companions=(("prompt_injection", "technique"), ("prompt_injection", "fetch")),
+        companions=(("prompt_injection", "technique"),),
         covers_pack=True,
     ),
     Category(

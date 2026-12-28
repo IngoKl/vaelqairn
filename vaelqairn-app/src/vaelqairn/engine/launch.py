@@ -493,7 +493,7 @@ def _noun(label: str) -> str:
 
 
 async def _fill_user_data(f: _Filling, name: str, kinds: Any) -> None:
-    """``x-user-data: [kinds]``: an empty parameter (a list of ``modules.account_data.UserDatum``) gets
+    """``x-user-data: [kinds]``: an empty parameter (a list of ``security.user_data.UserDatum``) gets
     the project's confirmed entries of those kinds that belong to one of the run's accounts: its own,
     its second account and the observer (the target picker marked ``x-observer``). An entry whose owner
     has several of them is left out: between a user's own logins nothing leaks."""
@@ -673,7 +673,7 @@ def unknown_params(module_cls: type[EvalModule], params: dict[str, Any]) -> list
     if module_cls.Params.model_config.get("extra") == "allow":
         return []
     fields = module_cls.Params.model_fields
-    known = {*fields, *(f.alias for f in fields.values() if f.alias)}
+    known = {*fields, *(f.alias for f in fields.values() if f.alias), *module_cls.legacy_params}
     return [k for k in params if k not in known]
 
 

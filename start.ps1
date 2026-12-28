@@ -120,6 +120,8 @@ if (-not (Test-Path -LiteralPath $UiIndex)) {
         @(Get-ChildItem -LiteralPath (Join-Path $front 'public') -Recurse -File -ErrorAction SilentlyContinue) +
         # The practice targets the UI offers are built into the bundle.
         @(Get-ChildItem -LiteralPath (Join-Path $App 'examples\targets') -File -ErrorAction SilentlyContinue) +
+        # So is the documentation, which the Docs page shows.
+        @(Get-ChildItem -LiteralPath (Join-Path $App 'docs') -Recurse -File -ErrorAction SilentlyContinue) +
         @('index.html', 'package.json', 'package-lock.json', 'vite.config.ts', 'third-party-licenses.ts',
             'tsconfig.json', 'tsconfig.node.json' | ForEach-Object { Join-Path $front $_ } |
             Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-Item -LiteralPath $_ })

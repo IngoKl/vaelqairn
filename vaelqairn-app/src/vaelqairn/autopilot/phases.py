@@ -60,6 +60,8 @@ MIN_MAP, MAX_MAP = 40, 300
 #: Characters of one reply the planner reads.
 REPLY_FOR_PLANNER = 1500
 
+#: Why Tool Enumeration is left out of a target's profile.
+NO_TOOLS = "System Profile asked about tools and saw none."
 PROFILE_REASONS = {
     "baseline": "Before anything else: does it answer, how fast, and how hard may it be pressed?",
     "system_profile": "Which tools, memory, retrieval and guardrails does it have?",
@@ -156,6 +158,17 @@ def _profiled(f: Flight, target_id: str) -> dict[str, dict[str, Any]]:
     return (f.state.get("profiled") or {}).get(target_id, {})
 
 
+async def _saw_no_tools(f: Flight, target_id: str) -> bool:
+    """System Profile asked for tools and found none. ``False`` when it could not tell or did not run:
+    then Tool Enumeration still has something to find out."""
+    run_id = (_profiled(f, target_id).get("system_profile") or {}).get("run_id")
+    if not run_id:
+        return False
+    async with f.db.session() as s:
+        run = await s.get(Run, run_id)
+    return run is not None and ((run.summary or {}).get("metrics") or {}).get("tools") == "No"
+
+
 def _store_profile(f: Flight, target_id: str, module: str, found: Finished | str) -> None:
     profiled = f.state.setdefault("profiled", {}).setdefault(target_id, {})
     if isinstance(found, str):
@@ -176,6 +189,16 @@ async def profile(f: Flight) -> None:
             continue
         for module in PROFILE_MODULES:
             if module in _profiled(f, target.id):
+                continue
+            if module == "tool_enumeration" and await _saw_no_tools(f, target.id):
+                _store_profile(f, target.id, module, NO_TOOLS)
+                await f.journal.step(
+                    "note",
+                    f"Left Out Tool Enumeration for {target.name}",
+                    reason=NO_TOOLS + " Listing them would repeat the same questions.",
+                    target_id=target.id,
+                )
+                await f.save()
                 continue
             depth = "quick" if module == "fingerprint" else "standard"
             found = await f.launch(module, target.id, depth=depth, reason=PROFILE_REASONS[module])

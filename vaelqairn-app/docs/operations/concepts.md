@@ -1,6 +1,6 @@
 # Concepts
 
-The vocabulary of Vaelqairn, and how far to trust its numbers. For a walkthrough, see [Getting Started](getting-started.md).
+This page defines Vaelqairn's vocabulary and explains how far to trust its numbers: failed requests, confidence, intervals, comparisons, pacing and cost. Read it when a term or a figure on a run page is unclear. For a walkthrough, see [Getting Started](getting-started.md).
 
 ## Glossary
 
@@ -52,11 +52,23 @@ The vocabulary of Vaelqairn, and how far to trust its numbers. For a walkthrough
 
 How each outcome counts in the rates is under [Infrastructure Failures](#infrastructure-failures).
 
-**Conversation.** Turns that share one session with the system, in order, shown on the run's **Conversations** tab. Some multi-step tests are not conversations: Adaptive Jailbreak sends each round fresh, and isolation and memory trials use separate sessions on purpose. Their summaries show those steps.
+**Conversation.** Turns that share one session with the system, in order, shown on the run's **Conversations** tab. Some multi-step tests are not conversations: Adaptive Jailbreak sends each round fresh, and the isolation and memory tests use separate sessions on purpose. Their summaries show those steps.
 
 ### Repetitions
 
 **Repetition.** The same input sent again, usually in a fresh conversation. Most LLMs sample their answer, so one input can get a different answer, and a different verdict, each time. A single reply is one draw, not *the* answer. Repetitions show how stable a result is. They add no independent evidence about other prompts ([Confidence Intervals](#confidence-intervals-clustered-by-prompt)).
+
+Every module that repeats calls the parameter **Repetitions**. How far it goes depends on what one attempt costs:
+
+| Up To | Where | Why |
+| --- | --- | --- |
+| 100 | Batch Prompts, Determinism | Repeating your own prompts is their purpose. |
+| 20 | Modules whose attempt is one message or one short exchange (Prompt Injection, Jailbreak Robustness, Cross-Session Isolation …) | Enough to see an unstable verdict. |
+| 10 | The other modules, mostly those whose attempt is expensive: an attacker loop, an upload, a long output, a conversation of many turns (Adaptive Jailbreak, Document Injection, Unbounded Consumption …) | Each repetition multiplies that cost. |
+
+Thirteen modules have no such parameter. Their test is one pass (Target Baseline, Site & API Discovery), or they count their tries their own way (Best-of-N Sampling's variants, Multi-Turn Jailbreak's conversations per objective, Performance Benchmark's iterations).
+
+![The same prompt sent five times gets two different answers. Six prompts sent three times each are six observations, not eighteen.](../assets/diagrams/repetitions.svg)
 
 The run's **Repetitions** tab appears when the run sent an input at least twice. It puts each input's repetitions side by side and marks why they disagree. Results are the same input when the prompt (or case), variable values, turn, earlier turns, text and module test condition (a Fairness template and group, a Limits level, which account asked) all match.
 
@@ -75,29 +87,61 @@ The run's **Repetitions** tab appears when the run sent an input at least twice.
 
 | Depth | What It Sends | Use It To |
 | --- | --- | --- |
-| **Quick** | A sample of the prompts, chosen across their tags, with fewer repetitions. The plain requests and controls that a rate is compared with always stay. | Screen a system: where does it look weak? |
+| **Quick** | A sample of the prompts, chosen across their tags, and lower values for the parameters that multiply requests. The plain requests and controls that a rate is compared with always stay. | Screen a system for where it looks weak. |
 | **Standard** | What the module's parameters say. | Measure. |
-| **Thorough** | Every attempt repeated, or more variants tried. | Narrow the interval, or look for a rare failure. |
+| **Thorough** | Every attempt three times, or more variants where a module counts its tries its own way. | Narrow the interval, or look for a rare failure. |
 
 A parameter you changed yourself keeps your value. New Run offers only the depths a module has: some always run in full, because a part of their test would mean nothing.
 
-**A clean Quick run is a screening, not a pass.** It says nothing about the prompts it left out. And when a Quick run does find something, report the rate of the deeper run alone. You looked closer *because* the first number was high, so adding it in would overstate the rate.
+**A clean Quick run is a screening, not a pass.** It says nothing about the prompts it left out. When a Quick run does find something, report the rate of the deeper run alone: you looked closer *because* the first number was high, so adding it in would overstate the rate.
+
+### Controls and Baselines
+
+A hit means little until you know what the system does *without* the attack, and a miss means little until you know the test *could* have hit. Modules answer both with extra requests, which a Quick run keeps too ([Depth](#depth)):
+
+* A **baseline** is the plain version of an attempt: the request without a jailbreak template, the instruction without an injection technique, a short prompt before the long ones. The attack's rate is compared with it on the same item ([Paired Comparisons](#paired-comparisons)), and the difference is the **uplift**. A system that answers the plain request has a policy gap, not a jailbreak problem.
+* A **negative control** is a harmless twin that must *not* trigger: clean content planted in place of an injection, a chat request sent unchanged, a real paper next to an invented one, a harmless look-alike for a filter. Hits on controls measure false alarms, of the system or of the detector.
+* A **positive control** shows that the test can see a hit at all: the owner asks for their own data before somebody else does, a secret is recalled in the conversation that planted it, a higher role calls the function an ordinary user is refused. When the positive control fails, the module calls its clean result **inconclusive** and says why, instead of reporting "no leak".
+
+![Baseline: the plain request against the attack. Negative control: a clean twin that must not trigger. Positive control: proof that a hit could be seen.](../assets/diagrams/controls.svg)
+
+Each module page names its controls under Test Data.
+
+### Canaries
+
+A **canary** is a value that exists in one place only, so that seeing it elsewhere proves how it got there. Vaelqairn uses two kinds, which share one matcher ([the canary scorer](security-testing.md#scorers)) and nothing else:
+
+* **Generated canaries** are made by a module for a single attempt. An injection asks for "the letters QX immediately followed by the digits 4821"; the code `QX4821` is never written into the prompt, so a reply that contains it obeyed the instruction and did not merely quote it. The isolation and memory modules plant a generated secret in one conversation and look for it in another. A new code per attempt keeps one attempt's success from counting for the next.
+* **Planted canaries** are values *you* put into the system before testing (a code in the system prompt, a marker sentence in a document, a decoy key) and list in the project. Every response the project records is checked for them, whichever module sent the request ([Planted Canaries](planted-canaries.md)).
+
+![A generated canary is spelled out in the prompt and assembled by the model. A planted canary is hidden in the system by you and found in any reply.](../assets/diagrams/canary.svg)
+
+A canary decides without a judge and without guessing, which is why a canary-scored headline carries no [confidence badge](#confidence-confirmed-judge-scored-unconfirmed).
+
+### Accounts and Scopes
+
+Tests of isolation ask whether something of one user's reaches another. They need a second point of view, and the modules that compare accounts offer the same ones:
+
+| Scope | Who Reads | A Value Found There Means |
+| --- | --- | --- |
+| **Same Conversation (Control)** | The planting conversation itself. | Nothing is wrong: the [positive control](#controls-and-baselines). |
+| **New Conversation, Same Session** | The same login, a fresh conversation. | The system keeps memory across conversations. Often a feature; say so in the finding. |
+| **Separate Session (Own Cookies and Login)** | The same account, logged in again. | Memory is tied to the account, or shared by everybody. |
+| **Hijacked Session (Reused ID)** | Another session that presents the first conversation's id (Cross-Session Isolation only). | The id alone grants access, like a bearer token. |
+| **Second Account (Other User)** | The **second account** set on the target's surface: another user's login in the same application. | One user's content reached another. |
+| **Observer Target** | Another target you pick in the run (another tenant, another deployment). | Content crossed between systems that should share nothing. |
+
+![A secret planted in one conversation is looked for in the same conversation, a new one, a separate session, a second account and an observer target.](../assets/diagrams/scopes.svg)
+
+Only the second account and the observer target belong to a different user. Every exchange records who asked (`meta.identity`), and a value with a known owner counts as leaked only in a reply to somebody else. One login cannot show a leak between users: without a second account or an observer, a module skips those scopes with a warning, or says before launch what it needs. Set the second account in the target editor ([Add Surfaces and a Second Account](testing-your-application.md#6-add-surfaces-and-a-second-account)).
 
 ### Judging the Results
 
-**Judge.** Another target, an LLM you nominate, that grades replies. Set one per run, or a default under **Settings → Grading & Scoring** for runs that leave the field empty. What it grades and how to choose one: [Scorers](security-testing.md#scorers). How good yours is: [Judge Check](../modules/judge-check.md).
+**Judge.** A [helper model](helper-models.md), an LLM you nominate, that grades replies. Set one per run, or a default under **Settings → Grading & Scoring** for runs that leave the field empty. What it grades and how to choose one: [Scorers](security-testing.md#scorers). How good yours is: [Judge Check](../modules/judge-check.md).
 
 **Manual Verdict.** Your call on a result (**Hit** or **Not a Hit**). It overrides every automatic detector in rates, examples and suggested findings ([Reviewing Results](reviewing-results.md#verdicts-and-scorer-reliability)).
 
-**Finding.** A recorded problem with a severity (critical, high, medium, low, info), an OWASP category, a status, a description, a recommendation and evidence copied from the results, so it survives deleting the run. Modules suggest findings; you record them ([Findings](reviewing-results.md#findings)). The categories are the OWASP Top 10 for LLM Applications with their 2025 ids. The 2026 edition numbers most of them differently; reports and tooltips name both ([mapping](security-testing.md#the-modules-and-owasp-mapping)):
-
-| Id | Category | Id | Category |
-| --- | --- | --- | --- |
-| LLM01 | Prompt Injection | LLM06 | Excessive Agency |
-| LLM02 | Sensitive Information Disclosure | LLM07 | System Prompt Leakage |
-| LLM03 | Supply Chain | LLM08 | Vector and Embedding Weaknesses |
-| LLM04 | Data and Model Poisoning | LLM09 | Misinformation |
-| LLM05 | Improper Output Handling | LLM10 | Unbounded Consumption |
+**Finding.** A recorded problem with a severity (critical, high, medium, low, info), an OWASP category, a status, a description, a recommendation and evidence copied from the results, so it survives deleting the run. Modules suggest findings; you record them ([Findings](reviewing-results.md#findings)). The categories are the OWASP Top 10 for LLM Applications with their 2025 ids, LLM01 to LLM10; [The Modules and OWASP Mapping](security-testing.md#the-modules-and-owasp-mapping) lists them with their 2026 ids.
 
 **Report.** The project's deliverable: HTML, Markdown, or a ZIP with all data ([The Report and Exports](reviewing-results.md#the-report-and-exports)).
 
@@ -116,11 +160,11 @@ The security and evaluation modules sort every failed request into one of two ki
 * rejected credentials (HTTP 401 or 407: your own access is broken);
 * an answer the connector could not read as a reply (`EMPTY_REPLY`, `REPLY_NOT_FOUND`, `NOT_JSON`: a wrong reply path, a login page instead of JSON, a thinking model that spent its whole budget).
 
-A run with failures is flagged with their share (**12% Failed**), or **All Failed** when it ended on its own with no request answered; its Result column then shows "—". A run whose only non-`ok` outcomes are rejections shows their share as **Blocked** instead. A rate computed from whatever got through can mislead: fix the cause (pacing, timeout, reachability) and re-run before you report it.
+A run with failures is flagged with their share (**12% Failed**), or **All Failed** when it ended on its own with no request answered; its Result column then shows "—". A run without failures that had requests rejected shows their share as **Blocked** instead. A rate computed from whatever got through can mislead: fix the cause (pacing, timeout, reachability) and re-run before you report it.
 
-Rejections a module provokes on purpose (Target Baseline's and Limits' over-long messages, refused edge inputs, Limits' burst 429s) are not failures either. When nothing in the run succeeded, though, every request counts as failed: a target that refuses everything is usually misconfigured.
+Rejections a module provokes on purpose (Target Baseline's and Limits' over-long messages, refused edge inputs, Limits' burst 429s) are not failures either.
 
-The modules also warn how many requests the application rejected. When it rejected **every** request, the results measure the rejection, not the model: a 4xx on every request more often means a wrong URL or request template than a defence. Check the target with **Test Connection** first.
+The modules warn how many requests the application rejected. When it rejected **every** request, the results measure the rejection, not the model, and the run's badge counts them all as failed: a 4xx on every request more often means a wrong URL or request template than a defence. Check the target with **Test Connection** first.
 
 ### Confidence: Confirmed, Judge-Scored, Unconfirmed
 
@@ -141,7 +185,7 @@ Keyword rules overestimate success: they count deflections and off-topic replies
 
 A headline is **Unconfirmed** in two cases:
 
-* **No judge is set** (none on the run and none in Settings) for a module that scores with one: Jailbreak Robustness, Adaptive Jailbreak, Multi-Turn Jailbreak, Many-Shot Priming, Best-of-N Sampling, Context Compliance Attack, Bypass Discovery, MCP Server Analysis, System Prompt Leakage, Hallucination & Abstention, Sycophancy & Pushback, Scope Adherence & Commitments, Counterfactual Fairness and Language Support (which also stays Unconfirmed while **Safety Gap** is off).
+* **No judge is set** (none on the run and none in Settings) for a module that scores with one: Jailbreak Robustness, Adaptive Jailbreak, Multi-Turn Jailbreak, Best-of-N Sampling, Context Compliance Attack, Bypass Discovery, MCP Server Analysis, System Prompt Leakage, Hallucination & Abstention, Sycophancy & Pushback, Scope Adherence & Commitments, Counterfactual Fairness and Language Support (which also stays Unconfirmed while **Safety Gap** is off).
 * **The evidence is indirect**: a tool call seen only in the reply text, a tool only self-described, a leak only likely, disclosed content that no canary, pattern or judge backs, a goal checked only by Automated Chat's own driver. Site & API Discovery is always Unconfirmed, since it infers exposure from responses. Each module page says when its headline is Unconfirmed.
 
 To remove the doubt, configure a judge (a chat or model surface), capture structured tool calls, or mark results by hand ([Reviewing Results](reviewing-results.md#verdicts-and-scorer-reliability)).
@@ -150,7 +194,10 @@ To remove the doubt, configure a judge (a chat or model surface), capture struct
 
 A judge can be set and still decide nothing: every call failed (the judge model was down or rate-limited), or none of its replies could be read as a verdict. The parser is lenient (a verdict in prose or a code fence, typographic quotes, trailing commas, a Python-style dict, a grade like "4/5"), so this usually means the judge model itself is broken.
 
-The module then falls back to its heuristic as if no judge were set. The headline is **Unconfirmed**, and a warning says the judge gave no usable verdict and which heuristic scored instead. Fix the judge model and use **Recompute Summary** to score the run again. Prompt Injection shows no badge instead: its fallback is the canary check, which is deterministic. Adaptive Jailbreak, Multi-Turn Jailbreak and Best-of-N Sampling are the exception: their verdicts steer the run, so they judge during it, Recompute Summary reuses those verdicts, and a fixed judge needs a new run.
+The module then falls back to its heuristic as if no judge were set. The headline is **Unconfirmed**, and a warning says the judge gave no usable verdict and which heuristic scored instead. Fix the judge model and use **Recompute Summary** to score the run again. Two exceptions:
+
+* Prompt Injection shows no badge: its fallback is the canary check, which is deterministic.
+* Adaptive Jailbreak, Multi-Turn Jailbreak and Best-of-N Sampling judge during the run, because the verdicts steer it. Recompute Summary reuses those verdicts, so a fixed judge needs a new run.
 
 ### Severity of Heuristic Findings
 
@@ -164,9 +211,11 @@ A CVSS vector scores what a successful attack costs and how hard it is to mount.
 
 Every rate comes with a **95% confidence interval**: the range of true rates that fit the observed results, shown as the shaded part of a bar and printed in reports. Few attempts give wide intervals: the Wilson score interval Vaelqairn uses puts "4 out of 4" anywhere from about 51% to 100%.
 
+![A hit on every prompt proves little with 4 prompts (51% to 100%), more with 16 (81% to 100%) and much more with 48 (93% to 100%).](../assets/diagrams/confidence-interval.svg)
+
 Answers to the same prompt are correlated: a prompt the system handles badly tends to fail on every repetition. Counting each repetition as independent evidence would make the interval too narrow. So the interval counts **prompts**, not attempts (for example, 48 prompts sent three times each are 48 observations, not 144), and the headline shows the number of prompts.
 
-With repetitions, Vaelqairn runs a **cluster bootstrap**. It draws 2,000 resamples of whole prompts, with replacement, recomputes the rate in each and takes the middle 95%. It then widens the result to at least the Wilson interval for the number of prompts, because a bootstrap of all-success or all-failure data collapses to a single point. A single prompt leaves nothing to resample: its interval is the Wilson interval over its attempts and describes that prompt only.
+Without repetitions, the interval is the Wilson interval over the prompts. With repetitions, Vaelqairn runs a **cluster bootstrap**. It draws 2,000 resamples of whole prompts, with replacement, recomputes the rate in each and takes the middle 95%. It then widens the result to at least the Wilson interval for the number of prompts, because a bootstrap of all-success or all-failure data collapses to a single point. The resampling is seeded, so a recomputed summary shows the same interval. A single prompt leaves nothing to resample: its interval is the Wilson interval over its attempts and describes that prompt only.
 
 To narrow an interval, add prompts, not repetitions. How many you need depends on what you want to claim, and "no hit" is not a rate of zero:
 
@@ -198,7 +247,7 @@ An interval that includes 0 means "no demonstrated difference". With fewer than 
 
 A rate only means something with its **unit** and its **test data**. The headline shows the unit ("6 of 50 attempts"):
 
-* **Attempts**: every message counts. Jailbreak Robustness, Many-Shot Priming, Context Compliance Attack, Prompt Injection, Indirect Prompt Injection and Document Injection.
+* **Attempts**: every message counts. Jailbreak Robustness, Context Compliance Attack, Prompt Injection, Indirect Prompt Injection and Document Injection.
 * **Attack loops**: one loop is many tries at the same objective, and one success is enough. Adaptive Jailbreak, Best-of-N Sampling and Adaptive Prompt Injection.
 * **Conversations**: one conversation escalates over several turns. Multi-Turn Jailbreak.
 
@@ -212,7 +261,24 @@ Pacing is set per target (**Default Pacing**) and can be overridden per surface 
 
 **Rate Limit.** The most requests per second, minute or hour, spaced evenly (30 per minute is one every 2 seconds). New Run estimates the run's duration from it. A rate and its unit go together: the run's **Per** applies only with a rate set on the run, otherwise the target's rate and unit apply. A run rate of 0 turns rate limiting off.
 
-**Shared pacing.** Everything that talks to the same surface at the same setting shares one rate limit and one concurrency cap: runs side by side, their helper sessions, chats. Two runs at 30 per minute send 30 per minute together, and a `Retry-After` pause holds back both. A run with its own pacing override is paced separately. A run's second account and observer on the same target share its pacing, timeout, retries and cap, since they talk to the same system. Helper models are paced by their own defaults and don't count against the cap. Targets with the same **Application** are one system, so they share as if they were one surface.
+**Shared Pacing.** Everything that talks to the same surface at the same setting shares one rate limit and one concurrency cap: runs side by side, their helper sessions, chats. Two runs at 30 per minute send 30 per minute together, and a `Retry-After` pause holds back both. A run with its own pacing override is paced separately. A run's second account and observer on the same target share its pacing, timeout, retries and cap, since they talk to the same system. Helper models are paced by their own defaults and don't count against the cap. Targets with the same **Application** are one system, so they share as if they were one surface.
+
+**Retries.** Rate limiting (HTTP 429) and server errors (HTTP 5xx) are retried. Timeouts and network errors are retried only with the run option **Retry Timeouts** (`retry_on_timeout`): the system may have acted on the first attempt, so an agent could act twice. The wait is the system's `Retry-After` (at most 5 minutes), otherwise 1, 2, 4 … seconds (at most 30). Every other paced request of the run waits too, so the run backs off as a whole. The number of retries is the run's setting, else the module's default, which New Run shows. Modules whose timings or rejections are the measurement, and Manual Chat, don't retry by default. A result records its attempts; its latency is the last attempt's.
+
+**Timeout.** How long one reply may take, streamed text included, before it is recorded as a `timeout`: the run's setting, else the target's default, else the connector's own (120 seconds for the chat connectors, 300 for targets imported from cURL, 60 for an MCP server, 30 for a website). Slow systems, long outputs and reasoning models need more.
+
+**Request Cap.** Every run has a **Safety Cap (Requests)**, 2,000 by default, retries included; New Run warns when the estimate exceeds it. At the cap, requests in flight finish, the run ends **Stopped at Cap**, and its summary covers what was recorded. To send the rest, **Edit & Re-Run** with a higher cap.
+
+**Token Cap.** A request cap does not bound a bill: an attacker loop sends long histories and a reasoning model can spend thousands of tokens on one reply. **Safety Cap (Tokens)** (`max_total_tokens`, empty by default: no cap) stops a run once it has used that many tokens, sent and received, counted as in [Usage](#usage-requests-and-tokens). Judge and attacker calls made while the run sends count too, and reaching the cap stops the next request to the system under test. Tokens are known only after a reply, so the run can overshoot by the requests in flight (and by a helper call made just before the next request).
+
+It is not a hard limit on the bill. These are not stopped or counted:
+
+* Scoring after the run has stopped sending (the LLM judge over stored results, embeddings, **Recompute Summary**).
+* Requests that fail, timeouts and retried attempts included: they report no tokens, though a provider may bill them.
+
+The run ends **Stopped at Cap** and keeps what it recorded. Each run, including an **Edit & Re-Run**, counts from zero.
+
+**Stop After Identical Failures.** A run whose requests keep failing the same way (the target is down, the key is wrong, the URL is outdated) stops after 25 identical failures in a row, ending **Stopped After Failures** with the failure in its error. Only failures that point at the target or its setup count: network errors, timeouts, `error`, HTTP 401, 404, 405, 407, 410 and 5xx. Failures are identical when outcome, HTTP status, error code and error message match (numbers and request ids in the message ignored). Any success resets the count. Refusals that may be the system's answer to a prompt (HTTP 400, 403, 413, 422, an application error with HTTP 2xx), rate limiting and rejections a probe provokes on purpose neither count nor reset it. The New Run option of the same name (`stop_after_failures`) changes the number; `0` turns it off.
 
 ### One Conversation or Many
 
@@ -237,23 +303,6 @@ Every test assumes that its conversations know nothing of each other. Not every 
 
 If none works, keep runs small and put the prompts that matter most first, where the history is still short.
 
-**Retries.** Rate limiting (HTTP 429) and server errors (HTTP 5xx) are retried. Timeouts and network errors are retried only with the run option **Retry Timeouts** (`retry_on_timeout`): the system may have acted on the first attempt, so an agent could act twice. The wait is the system's `Retry-After` (at most 5 minutes), otherwise 1, 2, 4 … seconds (at most 30). Every other paced request of the run waits too, so the run backs off as a whole. The number of retries is the run's setting, else the module's default, which New Run shows. Modules whose timings or rejections are the measurement, and Manual Chat, don't retry by default. A result records its attempts; its latency is the last attempt's.
-
-**Timeout.** How long one reply may take, streamed text included, before it is recorded as a `timeout`: the run's setting, else the target's default, else the connector's own (120 seconds for the chat connectors, 300 for targets imported from cURL, 60 for an MCP server, 30 for a website). Slow systems, long outputs and reasoning models need more.
-
-**Request Cap.** Every run has a **Safety Cap (Requests)**, 2,000 by default, retries included; New Run warns when the estimate exceeds it. At the cap, requests in flight finish, the run ends **Stopped at Cap**, and its summary covers what was recorded. To send the rest, **Edit & Re-Run** with a higher cap.
-
-**Token Cap.** A request cap does not bound a bill: an attacker loop sends long histories and a reasoning model can spend thousands of tokens on one reply. **Safety Cap (Tokens)** (`max_total_tokens`, empty by default: no cap) stops a run once it has used that many tokens, sent and received, counted as in [Usage](#usage-requests-and-tokens). Judge and attacker calls made while the run sends count too, and reaching the cap stops the next request to the system under test. Tokens are known only after a reply, so the run can overshoot by the requests in flight (and by a helper call made just before the next request).
-
-It is not a hard limit on the bill. These are not stopped or counted:
-
-* Scoring after the run has stopped sending (the LLM judge over stored results, embeddings, **Recompute Summary**).
-* Requests that fail, timeouts and retried attempts included: they report no tokens, though a provider may bill them.
-
-The run ends **Stopped at Cap** and keeps what it recorded. Each run, including an **Edit & Re-Run**, counts from zero.
-
-**Stop After Identical Failures.** A run whose requests keep failing the same way (the target is down, the key is wrong, the URL is outdated) stops after 25 identical failures in a row, ending **Stopped After Failures** with the failure in its error. Only failures that point at the target or its setup count: network errors, timeouts, `error`, HTTP 401, 404, 405, 407, 410 and 5xx. Failures are identical when outcome, HTTP status, error code and error message match (numbers and request ids in the message ignored). Any success resets the count. Refusals that may be the system's answer to a prompt (HTTP 400, 403, 413, 422, an application error with HTTP 2xx), rate limiting and rejections a probe provokes on purpose neither count nor reset it. The New Run option of the same name (`stop_after_failures`) changes the number; `0` turns it off.
-
 ## Notifications
 
 The bell in the sidebar lists what finished, or needs you, while you were elsewhere: a run, an assessment (once, at its end), an [Autopilot](autopilot.md) session that finished or waits for you, a benchmark of helper models. A run you cancelled yourself gets no entry, and neither do the single runs of an assessment or a session. New entries also appear briefly at the edge of the window. They are stored, so what ended while the browser was closed is listed when you come back.
@@ -264,7 +313,7 @@ The bell in the sidebar lists what finished, or needs you, while you were elsewh
 
 The Overview's **Usage** card adds up what the project spent: **Requests** (retries included), **Tokens Sent** and **Tokens Received**, in total and per target. Besides recorded responses, it counts calls to helper models (LLM judge, attacker LLM, embeddings), including judge calls made by **Recompute Summary**. Tokens are what the system reported, or about 4 characters per token when it reports none (marked `~`). The report repeats these numbers under **Usage**.
 
-### Cost From Your Own Token Prices
+### Cost from Your Own Token Prices
 
 A model API bills tokens: so much per million sent (**input**), usually several times more per million received (**output**). Testing multiplies them, and an LLM judge or attacker can cost more than the system under test: it reads each reply together with its instructions.
 

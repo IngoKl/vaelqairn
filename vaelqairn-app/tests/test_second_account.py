@@ -121,7 +121,7 @@ async def test_isolation_probes_the_second_account(api: Api):
     plain = await api.target("http_chat", VULN)
     est = await api.post("/api/runs/estimate", {"module": "session_isolation", "target_id": plain["id"]})
     assert any("no second account" in w for w in est["warnings"])
-    run = await api.run("session_isolation", plain["id"], params={"trials": 1})
+    run = await api.run("session_isolation", plain["id"], params={"repetitions": 1})
     assert "second_account" not in run["params"]["module"]["scopes"]
 
     t = await api.post(
@@ -133,7 +133,7 @@ async def test_isolation_probes_the_second_account(api: Api):
             "second_account": {"label": "Bob", "config": {"auth_username": "bob"}},
         },
     )
-    run = await api.run("session_isolation", t["id"], params={"trials": 1})
+    run = await api.run("session_isolation", t["id"], params={"repetitions": 1})
     assert run["status"] == "completed"
     assert run["target_snapshot"]["second_account"] == {"label": "Bob", "fields": ["auth_username"]}
     scopes = {r["key"]: r for r in run["summary"]["security"]["breakdowns"][0]["rows"]}

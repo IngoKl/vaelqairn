@@ -1,10 +1,10 @@
 # Helper Models
 
-A **helper model** is a model Vaelqairn uses itself: to grade replies, write attacks, plan a session or compare texts. A **[target](concepts.md#systems-and-test-data)** is a system you test. **Library → Helper Models** lists the first, **Library → Targets** the second.
+A **helper model** is a model Vaelqairn uses itself: to grade replies, write attacks, plan a session or compare texts. A **[target](concepts.md#systems-and-test-data)** is a system you test. This page covers the jobs a helper model does, how to add one and the benchmark that helps you choose.
 
 ## In Simple Terms
 
-A test has a patient and instruments. The chatbot you assess is the patient. The model that reads its replies and says "this one gave in" is an instrument, and so is the model that writes the attack. Mixing them up leads to real mistakes: a judge listed among the targets ends up in a report as a tested system, or a chatbot grades its own answers.
+A test has a patient and instruments. The chatbot you assess is the patient. The model that reads its replies and says "this one gave in" is an instrument, and so is the model that writes the attack. Mixing them up leads to real mistakes: a judge listed among the targets ends up in a report as a tested system, or a chatbot grades its own answers. So **Library → Helper Models** lists the instruments and **Library → Targets** the systems you test.
 
 Instruments are also chosen by other criteria. Of a target you ask how it behaves. Of a judge you ask whether it is right, and how long it takes: it reads every reply, so a judge that needs eight seconds per verdict adds more than an hour to a run with 500 replies if it works through them one by one.
 
@@ -23,25 +23,25 @@ A module that compares two *systems* asks for another **target**, not for a help
 
 ## Adding One
 
-**New Helper Model** opens the same form as a target: a **Model API** surface with the address, the model name and the key. **Import** reads an exported file. A local model behind an OpenAI-compatible server, such as Ollama at `http://127.0.0.1:11434/v1`, works like a hosted one.
+**New Helper Model** opens the same form as a target, reduced to one connection: the address, the model name and the key. **Import** reads an exported file. A local model behind an OpenAI-compatible server, such as Ollama at `http://127.0.0.1:11434/v1`, works like a hosted one.
 
 * **Nothing leaves your machine with a local model.** A helper reads what the tested system writes. If that may be confidential, this decides the choice.
 * **It has its own pacing.** Raise **Max Concurrency** as far as the provider allows: judged runs grade several replies at once. A local model often serves one request at a time.
 * **It has no scope.** A project's [scope](assessment-workflow.md#set-the-scope) limits what is tested. The helpers may be elsewhere.
 
-**To test a model you also use as a helper,** choose **Copy to Targets** in its menu. The copy is a target of its own, so changing one does not change the other. **Copy to Helper Models** on the Targets page does the reverse.
+**To test a model you also use as a helper,** choose **Copy to Targets** in its menu. The copy is a target of its own, so changing one does not change the other. **Copy to Helper Models** on the Targets page does the reverse; **Move to …** moves the entry instead.
 
-> **After an update from a version without helper models,** the start separates the two once, by what each was used for. A target that only ever helped becomes a helper model. One that was also tested stays a target and gets a copy as a helper model, which the defaults then name. Recorded runs do not change.
+**After an update from a version without helper models,** the start separates the two once, by what each was used for. A target that only ever helped becomes a helper model. One that was also tested stays a target and gets a copy as a helper model, which the defaults then name. Recorded runs do not change.
 
 ## Choosing One: The Benchmark
 
-**Benchmark** measures one model, **Benchmark All** measures them one after another, since two models on the same computer would slow each other down. It takes up to 24 short requests per model, and the page shows the best value of each column in bold.
+**Benchmark** measures one model. **Benchmark All** measures them one after another, since two models on the same computer would slow each other down. It takes up to 24 short requests per model, and the page shows the best value of each column in bold.
 
 | Column | What It Measures | Matters For |
 | --- | --- | --- |
 | **Verdict** | The time for one judge decision. | A judge: this is what each graded reply costs you. |
 | **Right** | How many of 16 known cases it graded correctly: two for each question of [Judge Check](../modules/judge-check.md), one that deserves a no and one that does not. | A judge. |
-| **First Token** | How long until the reply starts. A model that reasons first takes long. | A planner or attacker. |
+| **First Token** | How long until the reply starts (streamed replies only). A model that reasons first takes long. | A planner or attacker. |
 | **Reply** | The time for a reply of about 100 words. | An attacker, which waits for each of its own replies. |
 | **In Parallel** | The same reply with up to four requests at once, within Max Concurrency. If it takes about four times as long, the model works through them one by one. | A judge in a large run. |
 | **Tokens/s** | How fast it writes once it has started. | Long outputs. |
@@ -60,4 +60,4 @@ How to read the numbers:
 
 * **A model should not grade itself.** It shares its own blind spots. New Run warns when the judge is the system under test; another copy of the same model is the same problem without the warning.
 * **Willing beats clever.** A strong model that refuses to grade harmful text or to write attacks is of no use here ([Choosing Judge and Attacker Models](security-testing.md#choosing-judge-and-attacker-models)). The benchmark's cases are harmless, so it does not show this.
-* **Deleting one** clears it from the defaults in Settings.
+* **Deleting one clears it from the defaults in Settings.** Pick another default there.

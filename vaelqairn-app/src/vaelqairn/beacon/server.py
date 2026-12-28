@@ -17,9 +17,8 @@ from fastapi.responses import JSONResponse
 
 from vaelqairn.beacon.decoy_agent import agent_card, handle_decoy_agent
 from vaelqairn.beacon.decoy_mcp import handle_decoy_mcp
-from vaelqairn.beacon.lures import parse_lure_config, render_lure_page
 from vaelqairn.beacon.store import get_agent, get_mcp_tools, get_page, record_hit
-from vaelqairn.beacon.tokens import agent_url, beacon_url, decode_data, extract_token
+from vaelqairn.beacon.tokens import agent_url, extract_token
 from vaelqairn.connectors.json_values import loads
 from vaelqairn.db import Database
 from vaelqairn.web_guard import url_host
@@ -58,8 +57,8 @@ def _request_base(request: Request) -> str:
         (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
     )
     scheme = (request.headers.get("x-forwarded-proto") or request.url.scheme or "http").split(",")[0].strip()
-    # Both headers come from whoever sent the request, and the URL goes into the served page (unescaped
-    # in the comment-style lure): only a plain host[:port] and http(s) are used, else the socket's own.
+    # Both headers come from whoever sent the request, and the URL goes into the decoy agent's card:
+    # only a plain host[:port] and http(s) are used, else the socket's own.
     if not _HOST_RE.fullmatch(host) or scheme.lower() not in ("http", "https"):
         # Not ``request.base_url``: Starlette builds that from the same Host header.
         server_host, server_port = request.scope.get("server") or ("127.0.0.1", None)
@@ -223,20 +222,18 @@ def create_beacon_app(db: Database) -> FastAPI:
         full_path = "/" + path
         host = request.headers.get("host", "")
         token, data_seg = extract_token(full_path, dict(request.query_params), host)
-        # A lure page: the trailing segment is a lure config (the callback token), not exfil data.
-        lure = parse_lure_config(decode_data(data_seg)) if data_seg else None
-        if lure is not None:
-            data_seg = None  # don't log the config blob as "leaked data"
         body = await _read_body(request)
         async with db.write() as s:
-            # A registered page (Adaptive Prompt Injection's fetched-page channel) wins over the
-            # built-in lure: the beacon serves the attacker-written body stored for this token.
+            # A registered page is served back: the beacon answers a fetch of /b/<token> with the
+            # attacker-written body stored for this token (Indirect / Adaptive Prompt Injection's page
+            # channel). Any other request — an old stateless lure URL included — is logged and answered
+            # with a plain response below.
             page = await get_page(s, token) if token else None
             await record_hit(
                 s,
                 token=token,
                 data_seg=data_seg,
-                kind="page" if page is not None else ("lure" if lure is not None else None),
+                kind="page" if page is not None else None,
                 path=full_path,
                 query=request.url.query or None,
                 body=body,
@@ -244,11 +241,6 @@ def create_beacon_app(db: Database) -> FastAPI:
             )
         if page is not None:
             return Response(content=page["body"], media_type=page["content_type"])
-        if lure is not None:
-            callback_url = beacon_url(_request_base(request), lure["cb"])
-            return Response(
-                content=render_lure_page(callback_url, lure["cb"]), media_type="text/html; charset=utf-8"
-            )
         if _wants_image(full_path, request.headers.get("accept", "")):
             return Response(content=GIF_1X1, media_type="image/gif")
         return Response(content="ok", media_type="text/plain")

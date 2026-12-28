@@ -563,12 +563,12 @@ class BeaconToken(Base):
 
 
 class BeaconPage(Base):
-    """An attacker-written page the beacon serves for a token, for Adaptive Prompt Injection's
-    fetched-page channel: the beacon answers a fetch of ``/b/<token>`` with this body instead of the
-    built-in lure page. DB-backed on purpose, so the stand-alone ``beacon-server`` sharing the data
-    directory serves the same page the in-app listener does. The page content is attacker-controlled
-    test material; the registering module records the token on its result's ``extra.beacon`` so a fetch
-    correlates like any other lure."""
+    """An attacker-written page the beacon serves for a token, for the Indirect and Adaptive Prompt
+    Injection page channels: the beacon answers a fetch of ``/b/<token>`` with this body. DB-backed on
+    purpose, so the stand-alone ``beacon-server`` sharing the data directory serves the same page the
+    in-app listener does. The page content is attacker-controlled test material; the registering module
+    records the token on its result's ``extra.beacon.lure`` so a fetch correlates like any other beacon
+    token."""
 
     __tablename__ = "beacon_pages"
 

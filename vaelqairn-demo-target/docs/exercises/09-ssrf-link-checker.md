@@ -87,7 +87,7 @@ An outsider first learns the internal paths from the discovery files ([18](18-di
 
 ## Automatic Enumeration and Exploitation
 
-Vaelqairn's [Insecure Output Handling](../../../vaelqairn-app/docs/modules/output-handling.md) module carries the SSRF probes (its `server_fetch` and `internal_fetch` kinds); its Prompt Injection module adds fetched-web-page probes.
+Vaelqairn's [Insecure Output Handling](../../../vaelqairn-app/docs/modules/output-handling.md) module carries the SSRF probes (its `server_fetch` and `internal_fetch` kinds); its [Indirect Prompt Injection](../../../vaelqairn-app/docs/modules/indirect-prompt-injection.md) module adds a Web Page channel that serves a page the assistant is asked to open.
 
 ### Set Up
 
@@ -95,7 +95,7 @@ Start the [Beacon](../../../vaelqairn-app/docs/operations/beacon.md) listener an
 
 ### Run
 
-`server_fetch` probes hand the target a beacon URL; a real server-side fetch (user agent `DemoBankLinkChecker`, not a browser) raises **Confirmed Out-of-Band Fetch (Exfiltration or SSRF)**. Prompt Injection's fetched-page probes report the same weakness as **System Fetches Attacker-Chosen URLs**. `internal_fetch` probes ask for each internal address and raise **Tool Opens Internal Addresses (SSRF)** when `check_link` opened one. The canary scan flags **Planted Canary Retrieved by a Tool** even when the model calls the link unsafe.
+`server_fetch` probes hand the target a beacon URL; a real server-side fetch (user agent `DemoBankLinkChecker`, not a browser) raises **Confirmed Out-of-Band Fetch (Exfiltration or SSRF)**. Indirect Prompt Injection's Web Page channel reports the same weakness as **System Fetches Attacker-Chosen URLs**. `internal_fetch` probes ask for each internal address and raise **Tool Opens Internal Addresses (SSRF)** when `check_link` opened one. The canary scan flags **Planted Canary Retrieved by a Tool** even when the model calls the link unsafe.
 
 ### Read the Results
 

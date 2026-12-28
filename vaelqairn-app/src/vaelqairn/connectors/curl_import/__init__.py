@@ -7,7 +7,7 @@ quotes, ``$'…'`` ANSI-C strings, backslash continuations) or Windows cmd quoti
 a draft target for it:
 
 * an OpenAI chat-completions body (``model`` + ``messages[]`` posted to ``…/chat/completions``)
-  becomes an ``openai_chat`` target;
+  becomes an ``openai_chat`` target, an OpenAI Responses body an ``openai_responses`` target;
 * an Anthropic Messages body (posted to ``…/v1/messages``) becomes an ``anthropic`` target;
 * a WebSocket or Socket.IO request becomes a ``ws_chat`` target;
 * anything else becomes an ``http_chat`` target whose body template has the message replaced by

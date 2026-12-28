@@ -84,7 +84,7 @@ class CapabilityBenchmarkParams(BaseModel):
     repetitions: int = Field(
         default=1,
         ge=1,
-        le=5,
+        le=10,
         description="Times each question is asked (replies vary; accuracy stays clustered by question).",
         json_schema_extra=form_hints(advanced=True),
     )
@@ -163,6 +163,7 @@ class CapabilityBenchmarkModule(EvalModule[CapabilityBenchmarkParams]):
     pack = "capability_benchmark"
     benchmark = True
     order = 41  # Evaluate: after Determinism (40), before Hallucination & Abstention (42)
+    group = "quality"
     quick = QuickPlan(sample={UNTAGGED: 20})
     higher_is_better = True
     rating_question = "Is the answer correct?"

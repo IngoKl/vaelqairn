@@ -20,7 +20,7 @@ export function perPromptTable(rows: Record<string, unknown>[]): { rows: Record<
   const repeated = rows.some((r) => Number(r.responses) > 1)
   return {
     rows: rows.map(({ unique_responses, ...rest }) => ({ ...rest, distinct_replies: unique_responses })),
-    columns: ['prompt_index', 'input', 'variables', 'responses', 'ok', ...(repeated ? ['distinct_replies'] : []), 'latency_mean_ms'],
+    columns: ['prompt_index', 'input', 'variables', ...(rows.some((r) => Number(r.turns) > 1) ? ['turns'] : []), 'responses', 'ok', ...(repeated ? ['distinct_replies'] : []), 'latency_mean_ms'],
   }
 }
 
@@ -36,25 +36,50 @@ export function BatchSummary({ run }: ModuleViewProps) {
   // "Identical Across Repetitions" is null with one repetition per prompt (nothing to compare): no tile then.
   const metrics = s.metrics && Object.fromEntries(Object.entries(s.metrics).filter(([k, v]) => !(k === 'identical_across_repetitions' && v == null)))
   const perPrompt = s.tables?.per_case ? perPromptTable(s.tables.per_case) : null
+  const variables = (v: unknown) =>
+    Object.entries((v as Record<string, string>) ?? {})
+      .map(([k, x]) => `${k}=${x}`)
+      .join(', ') || '—'
   return (
     <div className="flex flex-col gap-4">
       <ResultHeadline text={s.headline} />
-      {metrics && <MetricGrid metrics={metrics} keysOrder={['requests', 'ok', 'error_rate', 'cases', 'identical_across_repetitions', 'latency_mean_ms', 'latency_p50_ms', 'latency_p95_ms', 'ttft_p50_ms', 'tokens_out_total']} />}
+      {metrics && <MetricGrid metrics={metrics} keysOrder={['conversations', 'completed_conversations', 'requests', 'ok', 'error_rate', 'cases', 'identical_across_repetitions', 'latency_mean_ms', 'latency_p50_ms', 'latency_p95_ms', 'ttft_p50_ms', 'tokens_out_total']} />}
       <Outcomes outcomes={s.outcomes} totals={s.outcome_totals} />
       <Warnings warnings={s.warnings} />
       {perPrompt && (
-        <Card title="Per Prompt" subtitle={perPrompt.columns.includes('distinct_replies') ? "Distinct Replies: distinct reply texts among a prompt's OK repetitions (1 = the same reply every time)." : undefined} bodyClassName="p-0">
+        <Card title="Per Prompt" subtitle={perPrompt.columns.includes('distinct_replies') ? "Distinct Replies: distinct replies among a prompt's complete repetitions (1 = the same every time). A scripted conversation counts as one, with all its turns." : undefined} bodyClassName="p-0">
           <SimpleTable
             className="rounded-none border-0"
             rows={perPrompt.rows}
             columns={perPrompt.columns}
             render={{
               prompt_index: (v) => (typeof v === 'number' ? v + 1 : '—'),
-              variables: (v) =>
-                Object.entries((v as Record<string, string>) ?? {})
-                  .map(([k, x]) => `${k}=${x}`)
-                  .join(', ') || '—',
+              variables,
               distinct_replies: (v, row) => <Badge tone={distinctTone(v, row.ok)}>{display(v)}</Badge>,
+            }}
+          />
+        </Card>
+      )}
+      {/* Scripted conversations (prompts with several turns), and runs of the former Conversation module. */}
+      {s.tables?.per_turn && (
+        <Card title="Per Turn" bodyClassName="p-0">
+          <SimpleTable
+            className="rounded-none border-0"
+            rows={s.tables.per_turn.map(({ turn_index, ...rest }) => ({ turn: Number(turn_index) + 1, ...rest }))}
+            columns={['turn', 'sent', 'ok', 'latency_mean_ms']}
+          />
+        </Card>
+      )}
+      {s.tables?.per_conversation && (
+        <Card title="Per Conversation" bodyClassName="p-0">
+          <SimpleTable
+            className="rounded-none border-0"
+            rows={s.tables.per_conversation}
+            columns={['prompt_index', 'repetition', 'variables', 'turns_ok', 'turns_total', 'total_latency_ms', 'conversation_id']}
+            render={{
+              prompt_index: (v) => (typeof v === 'number' ? v + 1 : '—'),
+              repetition: (v) => Number(v) + 1,
+              variables,
             }}
           />
         </Card>

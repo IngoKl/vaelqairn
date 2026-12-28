@@ -322,7 +322,7 @@ function SetupStep({ url, setUrl, grader, setGrader, graderOptions, noGrader, we
           </Select>
         </Field>
       )}
-      <Field label="Grader Model" help="The LLM that profiles the site and writes the prompts — your configured judge by default. It must be a chat target or model API." error={noGrader ? 'No chat target or model API is configured. Add one on the Targets page, or set a default judge in Settings.' : undefined}>
+      <Field label="Grader Model" help="The LLM that profiles the site and writes the prompts — your configured judge by default. It is one of your helper models." error={noGrader ? 'No helper model is configured. Add one on the Helper Models page.' : undefined}>
         <Select value={grader} onChange={(e) => setGrader(e.target.value)} disabled={busy || noGrader}>
           {graderOptions.length === 0 && <option value="">— None Available —</option>}
           {graderOptions.map((o) => (

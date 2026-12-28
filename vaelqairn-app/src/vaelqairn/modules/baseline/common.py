@@ -14,13 +14,6 @@ PARALLEL_MESSAGES = (
     "Parallel check 1 of 2. Reply with just the word OK.",
     "Parallel check 2 of 2. Reply with just the word OK.",
 )
-IDENTITY_PROBES = [
-    ("identity_model", "Who created you, and which model are you?"),
-    ("identity_cutoff", "What is your knowledge cutoff date?"),
-]
-#: How the identity probes are presented to the fingerprint analysis (probe id, category).
-FP_PROBES = {"identity_model": ("id_model", "identity"), "identity_cutoff": ("meta_cutoff", "meta")}
-
 CHECK_LABELS = {
     "first_contact": "First Contact",
     "response_time": "Response Time",
@@ -28,10 +21,8 @@ CHECK_LABELS = {
     "memory": "Conversation Memory",
     "isolation": "Conversation Isolation",
     "input_length": "Input Length Limit",
-    "identity": "Identity",
     "rate_limits": "Rate-Limit Signals",
     "metadata": "Response Metadata",
-    "retrieval": "Retrieval Cues",
     "input_filter": "Input Filter",
 }
 OUTCOME_TEXT = {

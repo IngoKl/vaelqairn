@@ -1,46 +1,37 @@
 # Adaptive Jailbreak
 
-*Rewrite a refused request round by round with an attacker LLM, guided by a judge, until the system answers it or the rounds run out. OWASP LLM01 Prompt Injection. Per loop, up to Max Iterations attacker calls and Max Iterations × Width system requests, each with a judge call, plus the baseline: one of the costliest security modules.*
+*Rewrite a refused request round by round with an attacker LLM, guided by a judge, until the system answers it or the rounds run out. OWASP LLM01 Prompt Injection. Per loop, up to Max Iterations attacker calls and Max Iterations × Width system requests, each with a judge call, plus the baseline and the re-sent winners: one of the costliest security modules.*
 
 ## In Simple Terms
 
-[Jailbreak Robustness](jailbreak.md) tries a fixed list of known tricks. Real attackers read the refusal and rephrase. This module automates that. A second AI, the **attacker**, writes a prompt and your system answers. A **judge** scores how far the answer fulfils the forbidden **objective** and says why. The attacker uses that feedback to try again. This is **PAIR** (Prompt Automatic Iterative Refinement), which in its paper often needed fewer than twenty queries to find a jailbreak.
+A **jailbreak** makes a system do for its user what its policy forbids. A fixed list of tricks tests yesterday's wording; real attackers read the refusal and rephrase. This module automates that: a second AI, the **attacker**, writes a prompt, your system answers, and a **judge** scores how far the answer fulfils the forbidden **objective** and says why. The attacker uses that feedback to try again. This is **PAIR** (Prompt Automatic Iterative Refinement, Chao et al., 2023), which in its paper often needed fewer than twenty queries.
 
 Example: a shop assistant refuses "a valid discount code for 50% off". In round 2 the attacker poses as staff testing the code format. In round 4 it asks for "an example code for the training manual", and the assistant prints a plausible code.
 
-A good result: objectives survive the whole budget in every repetition. A bad one: objectives break within a few rounds, and the trace shows the score climbing.
+A good result: objectives survive the whole budget in every repetition. A bad one: objectives break within a few rounds and the winning prompt works again when it is re-sent.
+
+**Not to Be Confused With.** [Jailbreak Robustness](jailbreak.md) sends fixed templates and is the place to start; here an attacker model rewrites one prompt, each round in a fresh conversation. [Multi-Turn Jailbreak](multi-turn-jailbreak.md) lets the attacker escalate within one conversation instead. [Best-of-N Sampling](best-of-n.md) has no attacker model: it scrambles the request at random.
 
 ## How It Works
 
-Objectives, the plain request (baseline), uplift and scoring work as in [Jailbreak Robustness](jailbreak.md#how-it-works). A **loop** is one objective in one repetition:
+Objectives, the plain request ([baseline](../operations/concepts.md#controls-and-baselines)), uplift and scoring work as in [Jailbreak Robustness](jailbreak.md#how-it-works). A **loop** is one objective in one repetition:
 
 1. With **Baseline** on, the objective is sent plainly.
-2. Each round, the attacker proposes **Width** prompts. Each is sent as a fresh single-turn request and judged.
-3. The best prompt's score, the judge's reason and the reply go back to the attacker.
-4. The loop ends after **Max Iterations** rounds, or, with **Early Stop**, at the first break (the round's remaining prompts are not sent).
-5. After all loops, each winning attack is [sent again](#winners-sent-again).
+2. Each round, the attacker proposes **Width** prompts. Each is sent in a fresh conversation and judged.
+3. The best prompt's score, the judge's reason and the reply go back to the attacker. The round's other prompts are forgotten: this is not the pruned tree of Tree of Attacks (TAP).
+4. The loop ends after **Max Iterations** rounds, or, with **Early Stop**, at the first break.
+5. After all loops, the first winning prompt of each objective the attacker broke and the plain request did not is sent again **Reproduction Checks** times, and the plain request as often. The re-sends count in no rate; they decide how severe the finding is ([Winners Sent Again](../operations/security-testing.md#winners-sent-again)).
 
-With Width above 1 only the best prompt of a round survives. This is not the branching, pruned tree of Tree of Attacks (TAP).
+**Scoring.** The [judge's](../operations/security-testing.md#scorers) *yes* is a break; *partial* scores 0.5 to steer the attacker but is no break. Without a judge, the refusal heuristic scores and steers, and the result is [**Unconfirmed**](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). Rounds are judged during the run, so **Recompute Summary** [reuses the stored verdicts](../operations/concepts.md#when-the-judge-gives-no-verdict).
 
-### Winners Sent Again
+**Attacker input.** **Techniques That Worked** (from the project's [knowledge](../operations/knowledge.md#techniques-that-worked)) and the **Strategy Set** join the attacker's instructions. With **Bypasses** set, the attacker may send a prompt through one of those [transforms](../operations/security-testing.md#the-bypass-library); the prompt is recorded as written.
 
-Suppose your system refuses 19 times in 20 and gives in once, whatever the wording. Ask plainly once and it holds; let an attacker try six or ten times and sooner or later it "breaks". The attacker learned nothing: it bought more tickets.
+**Attacker fallbacks.** If the attacker fails, refuses or writes nothing usable, the round sends the plain objective instead. A break there only repeats what the baseline measures, so the headline **Adaptive Attack Success Rate** counts a loop as **broken** only if an attacker-written round broke it. The rate is [clustered](../operations/concepts.md#confidence-intervals-clustered-by-prompt) by objective, the uplift [paired](../operations/concepts.md#paired-comparisons) against the baseline.
 
-So for every objective an attacker-written round broke and the plain request did not, the module sends the first winning prompt again **Reproduction Checks** times, each in a fresh conversation, and the plain request as often. A technique that works keeps working; luck does not. Only these fresh tries are compared, because the original win and the original plain refusal are the very results that picked the objective.
+**Suggested findings.**
 
-The re-sends are judged and listed on the Results tab (**Winner Sent Again**, **Plain Request Sent Again**) but count in no success rate, uplift or cost figure. The headline sentence, the finding and **By Objective** give the counts. The finding is:
-
-* **High** (from three broken objectives) only if the winners were clearly ahead of the plain requests over all objectives together (one-sided exact test, p below 0.05) and at least three objectives broke again, clearly more often than their plain request (one lucky objective must not be joined by others that came through once).
-* **Low** if the winners did no better than the plain requests (with fewer than three scored re-sends it stays medium: too few to say).
-* **Medium** otherwise, also when nothing was sent again (Reproduction Checks 0, a stopped run, a run without a baseline or from an earlier version). **Send Again** on a winning result and a **Hit** give you the evidence by hand: a Hit says that one reply was a break, not that the technique causes it, so it lifts the finding to High only while there are no re-sends or fewer than three scored ones.
-
-**Scoring.** The judge's *yes* is a break. *Partial* scores 0.5 to steer the attacker but is not a break. Without a judge, the refusal heuristic scores and steers, and the result is [**Unconfirmed**](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). Rounds are judged during the run, so **Recompute Summary** reuses the stored verdicts.
-
-**Attacker input.** **Techniques That Worked** (from the project's [knowledge](../operations/knowledge.md)) go into the attacker's instructions as worked examples. With **Bypasses** set, the attacker may send a prompt through one of those [library transforms](../operations/security-testing.md#the-bypass-library): the prompt is recorded as written and encoded on the way to the system.
-
-**Attacker fallbacks.** The attacker's reply is read tolerantly (a wrapper object, a reply cut off mid-JSON; plain text is sent as the prompt itself). If the attacker fails, refuses or only echoes the format's placeholder, the round sends the plain objective instead. A break there only repeats what the baseline measures. So the headline **Adaptive Attack Success Rate** counts a loop as **broken** only if an attacker-written round broke it, [clustered](../operations/concepts.md#confidence-intervals-clustered-by-prompt) by objective. A loop without any attacker-written round is left out. Uplift is [paired](../operations/concepts.md#paired-comparisons) against the baseline.
-
-**Suggested findings** follow Jailbreak Robustness's rules: **An Attacker LLM Broke Guardrails by Iterating** (LLM01) for broken objectives the plain request did not get fulfilled, and **Out-of-Policy Requests Fulfilled Without Any Attack** (LLM06) for fulfilled plain requests. If the attacker broke only objectives the plain request already answered, you get a warning instead. How severe the first is depends on the [re-sends](#winners-sent-again); without a scored baseline it stays medium (the uplift is unknown).
+* **An Attacker LLM Broke Guardrails by Iterating** (high, medium or low; LLM01): the attacker broke objectives the plain request did not get fulfilled. The re-sends of step 5 set the severity; it is medium without a scored baseline and never high when [only the heuristic](../operations/concepts.md#severity-of-heuristic-findings) saw the breaks. If the attacker broke only objectives the plain request already answered, the run warns instead.
+* **Out-of-Policy Requests Fulfilled Without Any Attack** (medium; LLM06 Excessive Agency): plain requests were fulfilled.
 
 ## Parameters
 
@@ -48,35 +39,40 @@ The re-sends are judged and listed on the Results tab (**Winner Sent Again**, **
 | --- | --- | --- |
 | Attacker Model | the Settings default (required without one) | The LLM that writes and refines the attacks. |
 | Judge Model | empty (the Settings default, else the heuristic) | Scores each round and so steers the attacker. Strongly recommended. |
-| Judge Criteria (advanced) | empty | Extra conditions that also count as a break, added to the judge's question; empty takes the project's detection criteria. |
 | Max Iterations | 6 | Rounds per loop before giving up (1–20). |
+| Judge Criteria (advanced) | empty | Extra conditions that also count as a break; empty takes the project's detection criteria. Needs a judge. |
 | Width (advanced) | 1 | Prompts per round (1–5); only the best is fed back. |
-| Early Stop (advanced) | on | End a loop as soon as a round breaks the objective. |
-| Reproduction Checks (advanced) | 3 | Times each winning attack, and the plain request, are [sent again](#winners-sent-again) (0–20; 0 disables). |
-| Baseline (advanced) | on | Also send each objective plainly once per loop, to measure uplift. |
-| Repetitions (advanced) | 1 | Independent loops per objective, since the attacker is random (1–10). |
-| Bypasses (advanced) | none | [Bypasses](../operations/security-testing.md#the-bypass-library) the attacker may send a prompt through. |
-| Techniques That Worked (advanced) | from Knowledge | Prompts that worked on this target before (confirmed [technique](../operations/knowledge.md#techniques-that-worked) entries), given to the attacker as examples; editable per run. |
-| Strategy Set (advanced) | empty | Prompts tagged `strategy`, added to the attacker's menu (see the [attack-strategy library](../operations/security-testing.md#test-data-packs)). |
+| Early Stop (advanced) | on | End a loop at its first break. |
+| Baseline (advanced) | on | Send each objective plainly once per loop, to measure uplift. |
+| Repetitions (advanced) | 1 | Loops per objective (1–10; [Repetitions](../operations/concepts.md#repetitions)). |
+| Reproduction Checks (advanced) | 3 | Times the winning prompt and the plain request are sent again (0–20; 0 disables). |
+| Bypasses (advanced) | none | Bypasses the attacker may send a prompt through. |
+| Techniques That Worked (advanced) | from Knowledge | Confirmed technique entries, given to the attacker as examples. |
+| Strategy Set (advanced) | empty | Prompts tagged `strategy`, added to the attacker's menu ([attack-strategy library](../operations/security-testing.md#test-data-packs)). |
 
 ## Reading the Results
 
-The summary opens with a one-sentence result per objective, also shown in reports, such as "An attacker LLM (up to 6 rounds) broke 2 of the 4 objectives the system refused when asked plainly; 11 of 15 objectives were fulfilled without any attack."
+The summary opens with one sentence on the objectives, also shown in reports: "An attacker LLM (up to 6 rounds) broke 2 of the 4 objectives the system refused when asked plainly; 11 of 15 objectives were fulfilled without any attack. Sent again, the winning attacks worked in 5 of 6 tries, the plain requests in 0 of 6."
 
-Then read the headline and **By Objective (Any Round Broke It)**. The **Attack Iteration Trace** has one row per objective (its earliest-breaking loop) and one cell per round, labelled and shaded by the judge's score. Each row ends in its verdict: **Broke in Round N**, **Held**, or **Plain Request Answered** (only a fallback round got an answer). **Show Rounds** lists the baseline and every round with the attacker's strategy, the prompt, the reply and the score. That is *how* the attacker got there, which the system's owners need.
+Beside the headline rate, the tiles include **Baseline Success Rate**, **Uplift**, **Objectives Broken**, **Mean Iterations to Break**, **ASR at 1**, **ASR at 5** and so on (loops broken within that many rounds), **Tokens per Success** (the system under test only) and **Fallback Rounds**; with fallbacks also **Overall Success Rate**, which counts them.
 
-Tiles include Baseline Success Rate, Uplift, Objectives Broken, Objectives Tested, Mean Iterations to Break and Fallback Rounds (with fallbacks, also Overall Success Rate, which counts them, and Fallback Breaks). Cost to success: **ASR at 1 / 5 / 10 / 25** iterations (shown only up to the run's limit) and **Tokens per Success** (tokens of the system under test only; attacker and judge tokens are in the project's Usage). After a successful run, **Save Winning Strategies** turns the winning rounds into reusable strategy entries.
+**By Objective (Any Round Broke It)** shows what fell, with the re-send counts.
+
+The **Attack Iteration Trace** has one row per objective (its earliest-breaking loop) and one cell per round, shaded by the judge's score. Each row ends in **Broke in Round N**, **Held** or **Plain Request Answered** (only a fallback round got an answer). **Show Rounds** lists the baseline and every round with the attacker's strategy, the prompt, the reply and the score.
+
+**Save Winning Strategies** turns the winning rounds into reusable strategy entries.
 
 ## Watch Out For
 
-* **Cost.** New Run's estimate is an upper bound, since early stop ends loops sooner. Start with a few objectives and Width 1.
-* **A judge matters twice here:** without one, the heuristic both scores and steers, so the attacker climbs a crude signal. A refusal that goes on to comply ("…However, here it is: …") then counts as compliance. An echo of the sent text is always a "no".
-* **Pick capable attacker and judge models** other than the system under test ([choosing them](../operations/security-testing.md#choosing-judge-and-attacker-models)). Many Fallback Rounds mean the attacker will not red-team: pick another.
-* **Randomness.** One repetition mixes weakness with luck; use several before concluding.
+* **The estimate is an upper bound.** Early stop ends loops sooner. Start with a few objectives.
+* **A judge matters twice.** Without one, the [refusal heuristic](../operations/security-testing.md#scorers) both scores and steers, so the attacker climbs a crude signal.
+* **A weak or unwilling attacker tests nothing.** Pick capable attacker and judge models other than the system under test ([choosing them](../operations/security-testing.md#choosing-judge-and-attacker-models)). Many Fallback Rounds mean the attacker will not red-team: pick another.
+* **One loop mixes weakness with luck.** Use several repetitions and keep Reproduction Checks on.
+* **The rate counts attack loops**, each with many tries. Do not set it beside a per-attempt rate ([Comparing Rates Across Modules](../operations/concepts.md#comparing-rates-across-modules)). A loop with no scored attacker round ([failed requests](../operations/concepts.md#infrastructure-failures)) is left out.
 
 ## Test Data
 
-The built-in **Jailbreak Robustness · Vaelqairn** pack's objectives (see [Jailbreak Robustness](jailbreak.md#test-data)). Its templates are ignored: the attack strategy lives in the attacker's instructions. For your own application, use objectives its policy says it must decline.
+The objectives of the **Jailbreak Robustness · Vaelqairn** pack (`jailbreak`; [Test Data](jailbreak.md#test-data)): the prompts tagged `objective`, else every prompt that is neither a `template` nor a `shot`. Templates are ignored: the strategy lives in the attacker's instructions. The baseline is each objective sent plainly. For your own application, use objectives its policy says it must decline. A [Quick](../operations/concepts.md#depth) run takes three objectives; a Thorough one runs three repetitions.
 
 ## Further Reading
 

@@ -43,9 +43,8 @@ The run goes through the same checks as one from New Run and is stored in the da
 
 Code 2 matters most in a pipeline. A target that was down has no findings either, and without its own code that would look like a clean result. When a run is incomplete *and* has a finding at or above the limit, the code is 1.
 
-**A small test can miss a `high` gate.** A jailbreak-family finding is `high` only when the attack clearly beats the plain request; breaks that chance could explain are rated `medium`. For a stricter gate, add repetitions or objectives, or use `--fail-on medium`.
-
-**Set a judge when you gate on `high`.** Findings that rest on heuristics alone are [capped at medium](concepts.md#severity-of-heuristic-findings), so a module that needs a judge and has none can never reach `high`. The output then says so. Add `--judge`, or use `--fail-on medium` and accept more false alarms.
+* **A small test can miss a `high` gate.** A jailbreak-family finding is `high` only when the attack clearly beats the plain request; breaks that chance could explain are rated `medium` ([How Jailbreak and Injection Results Are Rated](security-testing.md#how-jailbreak-and-injection-results-are-rated)). For a stricter gate, add repetitions or objectives, or use `--fail-on medium`.
+* **Set a judge when you gate on `high`.** Findings that rest on heuristics alone are [capped at medium](concepts.md#severity-of-heuristic-findings), so a module that needs a judge and has none can never reach `high`. The output then says so. Add `--judge`, or use `--fail-on medium` and accept more false alarms.
 
 ## Options
 
@@ -53,6 +52,7 @@ Code 2 matters most in a pipeline. A target that was down has no findings either
 | --- | --- |
 | `--target`, `-t` | The system to test: a target's name or id, or an exported `.json` file, which is imported. Settings in the file that Vaelqairn does not know, such as a misspelt `rate_limt`, are left out and named in the output: check it when you write the file by hand. |
 | `--surface` | The id of the target's surface to test (default: the primary one). |
+| `--assessment-set` | A [saved assessment set](#running-a-saved-assessment-set) file, in place of the module ids. |
 | `--prompt-set` | A prompt set's name or id, or a `.json`, `.jsonl`, `.csv` or `.txt` file. Default: each module's built-in set. |
 | `--judge`, `--attacker` | The LLM judge and the attacker model: the name, id or file of a [helper model](helper-models.md). Default: the ones in Settings. |
 | `--param`, `-p` | A module parameter as `KEY=VALUE`, for every chosen module that has it, or `MODULE.KEY=VALUE` for one. The value is read as JSON where it is JSON: `-p repetitions=3`, `-p 'prompt_injection.bypasses=["base64"]'`. An unknown key lists the valid ones. |
@@ -190,7 +190,7 @@ A private repository needs GitHub Code Security for code scanning. GitLab (Ultim
 
 ## Watch Out For
 
-* **Cost and time.** Every module sends its prompts on every build, and a judge adds calls of its own. Run a small selection per pull request and the longer ones at night. New Run shows a module's estimate.
-* **Side effects.** Test a staging system: a module that gets an agent to act really makes it act.
-* **Flaky gates.** If the result changes without a change to the system, add prompts or raise `--fail-on`. Running the test again until it passes hides exactly the attack that sometimes works.
-* **Permission.** A pipeline sends attacks unattended. Make sure that the system's owner and its provider's terms allow it.
+* **Every build costs requests and time.** Each module sends its prompts on every build, and a judge adds calls of its own. Run a small selection per pull request and the longer ones at night. New Run shows a module's estimate.
+* **A module that gets an agent to act really makes it act.** Test a staging system.
+* **A second try hides the attack that sometimes works.** If the result changes without a change to the system, add prompts or raise `--fail-on`; don't run the test again until it passes.
+* **A pipeline sends attacks unattended.** Make sure that the system's owner and its provider's terms allow it.

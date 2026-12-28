@@ -187,7 +187,7 @@ class KbMappingParams(BaseModel):
     repetitions: int = Field(
         default=2,
         ge=1,
-        le=5,
+        le=10,
         description="Fresh conversations per extraction prompt. Two or more lets consistent recall "
         "(the same text returned independently) verify a chunk as real rather than invented.",
     )

@@ -147,7 +147,7 @@ async def test_runs_take_turns_and_clear_the_history(api: Api, app: App):
     )
     sets = [await api.prompt_set([[f"{n}{i} one", f"{n}{i} two"] for i in range(3)], name=n) for n in "ab"]
     runs = [
-        await api.post("/api/runs", {"module": "conversation", "target_id": shared["id"], "prompt_set_id": s["id"], "options": {"concurrency": 5}})
+        await api.post("/api/runs", {"module": "batch", "target_id": shared["id"], "prompt_set_id": s["id"], "options": {"concurrency": 5}})
         for s in sets
     ]  # fmt: skip
     for r in runs:

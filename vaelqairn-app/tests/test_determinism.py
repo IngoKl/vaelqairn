@@ -34,7 +34,7 @@ def test_determinism_warns_that_only_the_first_turn_is_sent() -> None:
     assert warnings == [
         (
             "1 prompt has several turns; only the first turn is sent and compared. "
-            "Use the Conversation module for scripted conversations."
+            "Use Batch Prompts for scripted conversations."
         )
     ]
 

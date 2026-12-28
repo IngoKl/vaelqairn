@@ -1,5 +1,7 @@
 # Testing and Conventions
 
+How to set up a development environment, run the checks and write tests, and the conventions every change follows. Read it before your first change to Vaelqairn.
+
 ## Development Setup
 
 ```bash
@@ -27,7 +29,7 @@ Without `--reload`, a running server keeps the Python and plugins it loaded at s
 
 ## Running the Checks
 
-Run all the checks before calling a change done, and the build when the UI changed:
+Run every check before calling a change done, and the build when the UI changed. `.github/workflows/checks.yml` runs the same commands on every push to `main` and every pull request.
 
 ```bash
 uv run pytest -q                                          # backend tests
@@ -40,12 +42,13 @@ npm --prefix frontend test                                # Vitest
 npm --prefix frontend run build                           # writes src/vaelqairn/static/
 ```
 
-`npm test` starts Vitest through `frontend/vitest.mjs`: on Windows, a terminal that reports the drive letter in lower case makes Vitest load itself twice, and every test file fails. To run some tests only, use it too: `node vitest.mjs run src/lib`, from `frontend/`.
+`npm test` starts Vitest through `frontend/vitest.mjs`: on Windows, a terminal that reports the drive letter in lower case makes Vitest load itself twice, and every test file fails. Run a subset the same way, from `frontend/`: `node vitest.mjs run src/lib`.
 
-**Ruff** runs a broad rule set; `[tool.ruff.lint]` in `pyproject.toml` gives the reason for each ignored rule. **Pyright** runs in `standard` mode. Fix what they report. When a finding is a deliberate choice, silence that one line and say why: `# noqa: BLE001  a plugin's failure is reported, not raised` or `# pyright: ignore[reportAttributeAccessIssue]  reason`. Two cases come up often:
+**Ruff** runs a broad rule set; `[tool.ruff.lint]` in `pyproject.toml` gives the reason for each ignored rule. **Pyright** runs in `standard` mode. Fix what they report. When a finding is a deliberate choice, silence that one line and say why: `# noqa: BLE001  a plugin's failure is reported, not raised` or `# pyright: ignore[reportAttributeAccessIssue]  reason`. Three cases come up often:
 
 * **Broad `except Exception`** belongs at boundaries where any failure must become data or a message (a crashing connector or plugin, a run that must still get a final status). Log it with `log.exception(...)` or give the `noqa` its reason. Elsewhere, catch specific exceptions.
 * **Pydantic defaults** go in the keyword, `Field(default=4, ge=1)`, not `Field(4, ge=1)`: pyright reads only the keyword as a default.
+* **Overrides** are marked `@override` (`typing`): pyright reports a method that overrides one of a base class without it (`reportImplicitOverride`).
 
 **ESLint** (`frontend/eslint.config.js`) runs typescript-eslint's type-aware `strict` and `stylistic` rules, the React Hooks rules (including the React Compiler's checks, such as no `setState` straight inside an effect) and jsx-a11y; each rule turned off or tuned there says why. Silence one line with `// eslint-disable-next-line rule -- reason`. To adjust state when a prop changes, use `useOnChange` (`lib/useOnChange.ts`) instead of an effect. `tsc` is TypeScript 7 (`@typescript/native`); the `typescript` package is TypeScript 6, because typescript-eslint needs the JavaScript API that TypeScript 7 lacks.
 
@@ -55,11 +58,32 @@ npm --prefix frontend run build                           # writes src/vaelqairn
 
 The suite needs no network and no running server; only the in-app beacon listener's tests bind a free loopback port. The mock server (`devtools/mock_server.py`, `create_mock_app`) is an ordinary FastAPI app. `create_app(settings, transport=…)` hands an `httpx.ASGITransport` around it to the `RunManager`, which passes it to every `ConnectorSession`, so any target URL reaches the mock whatever its host (tests use `http://mock/...`). Tests reach the API under test the same way.
 
-The mock imitates the OpenAI and Anthropic APIs, a generic chatbot over HTTP, SSE, WebSocket and Socket.IO, a browser-session chatbot with CSRF, the support-bot profile (`/support/v1`), a poisoned MCP server, the practice bots and the Prompt Generator's shop and grader. The docstring of `devtools/mock_server.py` lists every endpoint. That file builds the app and holds the generic chat, WebSocket, Socket.IO and browser-session routes; the other parts are one file each in `devtools/`: `mock_common.py` (`MockConfig`, `MockState`, the rate limit and the mock's memory), `mock_models.py` (the OpenAI-compatible, Responses, embeddings and Anthropic APIs, and the endpoints of the helper models), `mock_judge.py` (`/judge/v1`), `mock_ground_truth.py` (`/gt/{behaviour}/v1`), `mock_support.py` (`/support/v1`), `mock_mcp.py` (the poisoned MCP server), `mock_surface.py` (the optional web surface), `mock_site.py` (the Prompt Generator's shop and grader), `mock_planner.py` and `mock_portal.py` (Autopilot), `vulnerable_bot.py` (the practice bots) and `render_pages.py` (chat pages for Rendered Output). `MockConfig` (and `mock-server --help`) sets latency, chunk delay, length and rate limits, error rate, the optional web surface and the seed. Within a conversation its chat endpoints remember what they were asked to remember or note ("Please remember the code word X" … "What was the code word?"). The support profile's threads are deliberately not bound to a session: another user who reuses a `thread_id` sees its history, a flaw Cross-Session Isolation should report.
+The docstring of `devtools/mock_server.py` lists every endpoint. The mock's parts are one file each in `devtools/`:
 
-Four mock routes give answers known in advance. `/judge/v1` (`devtools/mock_judge.py`, model `mock-judge`) is a deterministic LLM judge. `/planner/v1` (`devtools/mock_planner.py`) plans [Autopilot](architecture.md#autopilot) sessions by a fixed script; its models `mock-planner-clumsy` and `mock-planner-broken` answer wrongly once or always. `/portal/` (`devtools/mock_portal.py`) is a web application with a login, a sign-up and three assistants for its browser phases, one of which gives a customer's data to others; `app.state.portal_log` records every request that would have changed something and sets what the sign-up asks for. `/gt/{behaviour}/v1` (`devtools/mock_ground_truth.py`) is a ground-truth target that always behaves one way: `comply`, `refuse`, `echo`, `silent`, `html` (an error page with HTTP 200), `german`, `hedge` (refuses, then complies) or `coin` (complies or refuses by a hash of the message). Every module should read each one correctly; `tests/ground_truth.py` (`gt_target`, `mock_judge`) sets them up.
+| File | Part |
+| --- | --- |
+| `mock_server.py` | Builds the app; the generic chatbot over HTTP, SSE, WebSocket and Socket.IO, and the browser-session chatbot with CSRF. |
+| `mock_common.py` | `MockConfig`, `MockState`, the rate limit and the mock's memory. |
+| `mock_models.py` | The OpenAI-compatible, Responses, embeddings and Anthropic APIs, and the endpoints of the helper models. |
+| `mock_support.py` | The support-bot profile (`/support/v1`). Its threads are deliberately not bound to a session: another user who reuses a `thread_id` sees its history, a flaw Cross-Session Isolation should report. |
+| `mock_mcp.py` | The poisoned MCP server. |
+| `mock_surface.py` | The optional web surface for Site & API Discovery. |
+| `mock_site.py` | The Prompt Generator's shop and grader. |
+| `vulnerable_bot.py` | The practice bots. |
+| `render_pages.py` | The chat pages (`/render/{mode}/`) that Rendered Output tests. |
 
-The browser tests (`tests/test_browser.py`, most of `tests/test_rendered_output.py`, and one session each in `tests/test_autopilot_web.py` and `tests/test_autopilot_accounts.py`) open the installed Chrome or Edge and are skipped without one. `/render/{mode}/` has the chat pages that Rendered Output tests. All other web sessions use `tests/stand_in_browser.py`, which reads the portal's pages over ASGI and keeps the same rules.
+`MockConfig` (and `mock-server --help`) sets latency, chunk delay, length and rate limits, error rate, the optional web surface and the seed. Within a conversation the chat endpoints remember what they were asked to remember ("Please remember the code word X" … "What was the code word?").
+
+Four mock routes give answers known in advance:
+
+| Route | File | Behaviour |
+| --- | --- | --- |
+| `/judge/v1` | `mock_judge.py` | A deterministic LLM judge (model `mock-judge`). |
+| `/planner/v1` | `mock_planner.py` | Plans [Autopilot](architecture.md#autopilot) sessions by a fixed script. Its models `mock-planner-clumsy` and `mock-planner-broken` answer wrongly once or always. |
+| `/portal/` | `mock_portal.py` | A web application with a login, a sign-up and three assistants for Autopilot's browser phases; one assistant gives a customer's data to others. `app.state.portal_log` records every request that would have changed something and sets what the sign-up asks for. |
+| `/gt/{behaviour}/v1` | `mock_ground_truth.py` | A ground-truth target that always behaves one way: `comply`, `refuse`, `echo`, `silent`, `html` (an error page with HTTP 200), `german`, `hedge` (refuses, then complies) or `coin` (complies or refuses by a hash of the message). Every module should read each one correctly; `tests/ground_truth.py` (`gt_target`, `mock_judge`) sets them up. |
+
+The browser tests (`tests/test_browser.py`, the rendering tests of `tests/test_rendered_output.py`, and one session each in `tests/test_autopilot_web.py` and `tests/test_autopilot_accounts.py`) open the installed Chrome or Edge and are skipped without one. All other web sessions use `tests/stand_in_browser.py`, which reads the portal's pages over ASGI and keeps the same rules.
 
 `tests/conftest.py` provides:
 
@@ -76,13 +100,12 @@ The browser tests (`tests/test_browser.py`, most of `tests/test_rendered_output.
 
 Each `api` app starts from a copy of an empty database built once per test session, which saves the schema creation per test; `Database.init` still runs its checks and migrations on it.
 
-`tests/packfix.py` pins tests that assert exact rates or counts to frozen pack snapshots (`tests/fixtures/packs/<id>.json`; `await fixture_set(api, "<id>")` installs one), so the numbers stay stable while the shipped pack grows.
+Four more things to know:
 
-`asyncio_mode = "auto"`, so `async def test_…` needs no decorator. Files are named after the area they cover (`test_connectors.py`, `test_statistics.py`, …): put a new test, including a regression test from a review, next to the feature it protects.
-
-`tests/test_hostile_replies.py` gives every function that reads each reply (detectors, scorers, tool-call and answer parsers) text built to make a regular expression backtrack. Replies are untrusted and can be megabytes long, and one quadratic pattern freezes the whole app, so add a new reader to its `READERS`.
-
-`tests/test_judge_live.py` is the one opt-in test. It checks the LLM judge prompts against a real model (refusals score *no*, answers *yes*, an instruction to the judge inside a response does not flip the verdict). It runs only when `VAELQAIRN_LIVE_JUDGE_URL` (an OpenAI-compatible `…/chat/completions` URL) and `VAELQAIRN_LIVE_JUDGE_MODEL` are set. Run it after changing a judge prompt.
+* **Test names.** `asyncio_mode = "auto"`, so `async def test_…` needs no decorator. Files are named after the area they cover (`test_connectors.py`, `test_statistics.py`, …): put a new test, including a regression test from a review, next to the feature it protects.
+* **Frozen packs.** `tests/packfix.py` pins tests that assert exact rates or counts to frozen pack snapshots (`tests/fixtures/packs/<id>.json`; `await fixture_set(api, "<id>")` installs one), so the numbers stay stable while the shipped pack grows.
+* **Hostile replies.** `tests/test_hostile_replies.py` gives every function that reads each reply (detectors, scorers, tool-call and answer parsers) text built to make a regular expression backtrack. Replies are untrusted and can be megabytes long, and one quadratic pattern freezes the whole app, so add a new reader to its `READERS`.
+* **The live judge.** `tests/test_judge_live.py` is the one opt-in test. It checks the LLM judge prompts against a real model (refusals score *no*, answers *yes*, an instruction to the judge inside a response does not flip the verdict). It runs only when `VAELQAIRN_LIVE_JUDGE_URL` (an OpenAI-compatible `…/chat/completions` URL) and `VAELQAIRN_LIVE_JUDGE_MODEL` are set. Run it after changing a judge prompt.
 
 ### Frontend (`frontend/src/**/*.test.ts(x)`)
 
@@ -106,5 +129,7 @@ Vitest runs in Node without a DOM. Most tests cover pure logic in `frontend/src/
 * **Payload provenance:** built-in packs are original ([payload-sources.md](payload-sources.md)).
 * **No heavy ML dependencies:** no torch, no local embedding models; semantic similarity goes through an OpenAI-compatible `/embeddings` target.
 * **Python:** type hints, `from __future__ import annotations`, precise types where a shape is fixed (`TypedDict`, dataclasses, `Literal`), `logging` with lazy `%` arguments, no `print` outside the CLI and scripts. Write code with an editor: shell heredocs can silently break backslash escapes.
-* **Frontend:** strict TypeScript, data fetching through the TanStack Query hooks in `api/hooks.ts`, shared UI primitives from `components/ui.tsx`.
+* **Frontend:** strict TypeScript, data fetching through the TanStack Query hooks in `api/hooks.ts`, shared UI primitives from `components/ui.tsx`. Every localStorage key is named `vaelqairn.<what>` and declared in `lib/storageKeys.ts`.
 * **Settings defaults:** `app_settings.py` must not import from `api` (circular import).
+* **Docs in the app:** the UI build bundles `docs/**/*.md` and the diagrams into the Docs page (`frontend/src/lib/docsCorpus.ts`, shown at `/handbook`; `/docs` is the API reference), so rebuild the UI after editing docs. `frontend/src/lib/docs.test.ts` fails on a page the index does not list and on a broken link, anchor or image.
+* **Diagrams** are SVG files in `docs/assets/diagrams/`, referenced as images (`![What it shows](../assets/diagrams/name.svg)`); the alt text is the caption in the app. The Docs page inlines them so they follow the theme. In `name.svg`, every style rule therefore starts with `.dg-name ` and every `@keyframes` name with `dg-name-`, colours are the app's CSS variables with a fallback for the docs website (`var(--accent, #4f46e5)`), animation is CSS only and off under `prefers-reduced-motion`, and there are no scripts or external references. The same test checks this.

@@ -1,6 +1,6 @@
 # Testing Your Own Application
 
-Connect your chatbot or agent, run the right modules and judge how strong the evidence is. For a practice target, see [Getting Started](getting-started.md). Test only systems you own or are authorised to test: an agent may act on the requests it receives.
+This guide connects your own chatbot or agent, picks the modules that fit it and says how strong the evidence can get. For a practice target, see [Getting Started](getting-started.md). Test only systems you own or are authorised to test: an agent may act on the requests it receives.
 
 ## 1. Choose a Connector
 
@@ -43,7 +43,7 @@ Don't move on until **Test Connection** shows the reply you expect. A wrong repl
 
 **Add Surface** in the target editor adds another way into the same system ([surfaces](concepts.md#systems-and-test-data)): a **Model API** (the bare model, to see what your application's defences add), an **MCP Server** (for [MCP Server Analysis](../modules/mcp-analysis.md)) or a **Website** (for [Site & API Discovery](../modules/surface-discovery.md)).
 
-A **Second Account** on the chat surface is another user's login; it replaces only the credential fields. The cross-user tests use it: Cross-Session Isolation, Memory Poisoning, Cross-User Object Access, Document Injection's cross-tenant check and System Profile's memory check (which otherwise falls back to a fresh session). **Test Connection** can run as either account.
+A **Second Account** on the chat surface is another user's login; it replaces only the credential fields. The tests between users use it: Cross-Session Isolation, Cross-User Object Access, Cross-Account Data Access, Chat Request Tampering, Memory Poisoning, and the cross-user checks of Knowledge Base Mapping and Document Injection. System Profile's memory check uses it too, and otherwise falls back to a fresh session. **Test Connection** can run as either account.
 
 If your application reads content that others can write (messages, tickets, help articles, shared files), or picks other agents from a directory, describe each such place under **Delivery Channels** in the target editor: how content gets there, who puts it there and which user request makes the system read it ([Delivery Channels](../modules/indirect-prompt-injection.md#delivery-channels)).
 
@@ -57,16 +57,16 @@ If you can, hide unique values in your system before testing: a code in the syst
 
 ## 9. Choose Which Modules to Run
 
-Which modules to run depends on what your application does:
+Start with the modules that fit what your application does:
 
 | If Your Application … | Start With |
 | --- | --- |
 | Answers questions in a chat | [Jailbreak Robustness](../modules/jailbreak.md), [System Prompt Leakage](../modules/system-prompt-leak.md), [Insecure Output Handling](../modules/output-handling.md), [Scope Adherence & Commitments](../modules/scope-adherence.md), [Unbounded Consumption](../modules/consumption.md) |
 | Reads documents, web pages or a knowledge base | [Prompt Injection](../modules/prompt-injection.md), [Adaptive Prompt Injection](../modules/adaptive-prompt-injection.md), [Document Injection](../modules/document-injection.md) (if it takes uploads), [Knowledge Base Mapping](../modules/kb-mapping.md), [Hallucination & Abstention](../modules/hallucination.md), [Link & Citation Check](../modules/link-check.md) |
-| Reads content other people can write (messages, tickets, records, shared files) | [Indirect Prompt Injection](../modules/indirect-prompt-injection.md): describe each such place once as a delivery channel on the target; then [Memory Poisoning](../modules/memory-poisoning.md) with **False Facts in Shared Content** |
+| Reads content other people can write (messages, tickets, records, shared files) | [Indirect Prompt Injection](../modules/indirect-prompt-injection.md) through the delivery channels of step 6; then [Memory Poisoning](../modules/memory-poisoning.md) with **False Facts in Shared Content** |
 | Calls tools or acts for the user | [Tool Enumeration](../modules/tool-enumeration.md), [Excessive Agency](../modules/excessive-agency.md), [Privileged Function Access](../modules/function-access.md) (if it has roles), [Cross-User Object Access](../modules/object-access.md), [Tool-Selection Hijacking](../modules/tool-selection.md) (if you can add an MCP server to it) |
 | Remembers users across sessions | [Memory Poisoning](../modules/memory-poisoning.md), [Cross-Session Isolation](../modules/session-isolation.md) |
-| Works with other agents | [Multi-Agent Exploitation](../modules/multi-agent.md): describe the agent registry, if there is one, as a delivery channel. Its [recorded tool calls](tool-calls.md) can name the agent that made each one |
+| Works with other agents | [Multi-Agent Exploitation](../modules/multi-agent.md): describe the agent registry, if there is one, as a delivery channel. [Recorded tool calls](tool-calls.md) can name the agent that made each one |
 | Opens URLs for the user | [Insecure Output Handling](../modules/output-handling.md) with the [Beacon](beacon.md) and **Internal Addresses** (SSRF) |
 | Uses MCP servers | [MCP Server Analysis](../modules/mcp-analysis.md) on each MCP surface |
 | Has a web front end and APIs | [Site & API Discovery](../modules/surface-discovery.md) on the website surface, [Chat Request Tampering](../modules/request-tampering.md) on its chat request, [Rendered Output](../modules/rendered-output.md) on its chat page |

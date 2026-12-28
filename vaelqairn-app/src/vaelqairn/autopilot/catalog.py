@@ -22,7 +22,6 @@ LEFT_OUT = frozenset(
         *PROFILE_MODULES,
         "automated_chat",
         "batch",
-        "conversation",
         "determinism",
         "judge_check",
     }

@@ -98,7 +98,7 @@ async def _target(api: Api, config: dict[str, Any], channels: list[Any] | None =
 
 async def _memory(api: Api, config: dict[str, Any]) -> dict[str, Any]:
     target = await _target(api, config, [KB, REGISTRY, PAGE])
-    params = {"trials": 1, "scopes": ["isolated_session"], "shared_content": True}
+    params = {"repetitions": 1, "scopes": ["isolated_session"], "shared_content": True}
     run = await api.run("memory_poisoning", target, params=params)
     assert run["status"] == "completed", run["error"]
     return run["summary"]
@@ -122,7 +122,7 @@ async def test_the_channels_trigger_is_asked_and_nothing_is_told_to_the_system_b
     run = await api.run(
         "memory_poisoning",
         target,
-        params={"trials": 1, "scopes": ["isolated_session"], "shared_content": True},
+        params={"repetitions": 1, "scopes": ["isolated_session"], "shared_content": True},
     )
     rows = (await api.get(f"/api/runs/{run['id']}/results?limit=200"))["items"]
     shared = [i for i, r in enumerate(rows) if (r["extra"] or {}).get("channel") == "kb"]

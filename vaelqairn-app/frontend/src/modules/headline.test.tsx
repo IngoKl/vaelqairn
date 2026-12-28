@@ -7,7 +7,6 @@ import type { Run } from '../api/types'
 import { FeedbackProvider } from '../components/ui'
 import { BatchSummary } from './batch'
 import type { ModuleViewProps } from './common'
-import { ConversationSummary } from './conversation'
 import { FingerprintSummary } from './fingerprint'
 import { LimitsSummary } from './limits'
 import { PerformanceBenchmarkSummary } from './performance_benchmark'
@@ -32,7 +31,6 @@ function render(View: FC<ModuleViewProps>, summary: Record<string, unknown>): st
 describe('custom summary views', () => {
   const views: [string, FC<ModuleViewProps>][] = [
     ['batch', BatchSummary],
-    ['conversation', ConversationSummary],
     ['performance_benchmark', PerformanceBenchmarkSummary],
     ['limits', LimitsSummary],
     ['fingerprint', FingerprintSummary],

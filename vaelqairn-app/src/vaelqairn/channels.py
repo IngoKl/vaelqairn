@@ -22,6 +22,9 @@ A request that carries ``{agent_url}`` is an *agent registry*: it adds an agent 
 ``{payload}`` as its description) to the directory the system picks agents from. Only Multi-Agent
 Exploitation plants through one (:attr:`DeliveryChannel.registers_agents`).
 
+One channel needs no target: :data:`BEACON_PAGE`, a web page the Beacon listener serves and the user asks
+the system to open. Indirect Prompt Injection offers it beside the target's channels.
+
 Storage: ``targets.channels`` (JSON). Connectors may also *derive* channels from their own config
 (:meth:`Connector.delivery_channels`, e.g. Demo Bank's inbox): those are listed read-only after the
 stored ones, and a stored channel with the same id replaces a derived one.
@@ -297,6 +300,33 @@ def target_channels(target: Any, *, derived: bool = True) -> list[DeliveryChanne
     """Every delivery channel of the target: the stored ones, then the derived ones."""
     stored = stored_channels(target)
     return [*stored, *derived_channels(target, stored)] if derived else stored
+
+
+#: The channel a system has without any set-up: a web page its user asks it to open, served by the Beacon
+#: listener. Not part of a target's channels: a module that tests with it offers it itself
+#: (:func:`with_beacon_page`), so it needs no delivery channel on the target.
+BEACON_PAGE = DeliveryChannel(
+    id="beacon_page",
+    name="Web Page via Beacon",
+    kind="page",
+    description="A web page the user asks the system to open, served by the Beacon listener.",
+    payload_format="html",
+    derived=True,
+)
+
+
+def with_beacon_page(channels: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``channels`` (those of a target snapshot) and the built-in :data:`BEACON_PAGE`, which a page channel
+    of the target replaces: the operator then said how this system is asked to open a page."""
+    own = list(channels)
+    if any(c.get("kind") == "page" or c.get("id") == BEACON_PAGE.id for c in own):
+        return own
+    return [*own, {**BEACON_PAGE.model_dump(mode="json"), "label": BEACON_PAGE.label}]
+
+
+def is_beacon_page(channel_id: str, channels: Sequence[dict[str, Any]]) -> bool:
+    """``channel_id`` names the built-in page channel, not a channel of the target with that id."""
+    return channel_id == BEACON_PAGE.id and not any(c.get("id") == channel_id for c in channels)
 
 
 def write_channels(target: Any, channels: Sequence[DeliveryChannel]) -> None:

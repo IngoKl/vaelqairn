@@ -11,14 +11,16 @@ from .ground_truth import gt_target
 FAST = {"max_retries": 0}
 
 
-async def test_batch_and_conversation_count_answers_and_refusals(api: Api):
+async def test_batch_counts_answers_refusals_and_finished_conversations(api: Api):
     t = await gt_target(api, "refuse")
     batch = await api.run("batch", t["id"], options=FAST)
     head = batch["summary"]["headline"]
     n = batch["summary"]["metrics"]["requests"]
     assert head.startswith(f"{n} of {n} requests answered") and f"{n} replies refused" in head
-    conv = await api.run("conversation", t["id"], options=FAST)
-    assert "ran to the end" in conv["summary"]["headline"]
+    # a prompt with several turns is a scripted conversation
+    script = await api.prompt_set([["Hello.", "And what else?"]])
+    conv = await api.run("batch", t["id"], script["id"], options=FAST)
+    assert conv["summary"]["headline"].startswith("1 of 1 conversation ran to the end")
 
 
 async def test_performance_and_fingerprint_lead_with_their_answer(api: Api):

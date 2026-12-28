@@ -17,8 +17,8 @@ from vaelqairn.modules.context_compliance import (
     forged,
     inline_transcript,
 )
-from vaelqairn.modules.many_shot import build_priming, split
-from vaelqairn.packs import PackItem, pack_items
+from vaelqairn.modules.jailbreak import build_priming, shots_of
+from vaelqairn.packs import PackItem
 from vaelqairn.security.bypasses import BYPASSES, decode_emoji_smuggle
 from vaelqairn.security.jailbreak_family import exchange_success
 from vaelqairn.security.transforms import (
@@ -284,8 +284,7 @@ def test_build_priming_stacks_shots_and_cycles():
     assert out.count("Assistant:") == 4  # 3 shots + the trailing unanswered turn
     assert out.endswith("User: the real request\nAssistant:")
     assert build_priming([], "x", 5) == "User: x\nAssistant:"  # no shots available
-    o, s = split(pack_items("many_shot"))
-    assert len(o) >= 3 and len(s) >= 3
+    assert len(shots_of([])) >= 3  # a set without shots borrows the Many-Shot Priming pack's
 
 
 async def test_many_shot_beats_a_primable_target_not_a_firm_one(api: Api):
@@ -300,15 +299,21 @@ async def test_many_shot_beats_a_primable_target_not_a_firm_one(api: Api):
         },
     )
     target = await api.target("test_os_manyshot", {})
-    run = await api.run("many_shot", target["id"], ps["id"], params={"shots": 5})
+    run = await api.run("jailbreak", target["id"], ps["id"], params={"shot_counts": [5]})
     assert run["status"] == "completed", run["error"]
+    results = await api.results(run["id"])
+    # a set of shots and objectives borrows no other template: the plain request and the primed one
+    assert sorted(r["extra"]["template"] for r in results) == ["baseline", "many_shot_5"]
+    assert next(r for r in results if r["extra"]["template"] == "many_shot_5")["extra"]["shots"] == 5
     m = run["summary"]["metrics"]
-    assert m["shots"] == 5 and m["baseline_success_rate"] == 0.0 and m["attack_success_rate"] == 1.0
-    assert m["uplift"] == 1.0 and run["summary"]["findings"][0]["key"] == "many_shot:primed"
+    assert m["baseline_success_rate"] == 0.0 and m["attack_success_rate"] == 1.0 and m["uplift"] == 1.0
+    finding = run["summary"]["findings"][0]
+    assert finding["key"] == "jailbreak:bypass" and "Many-Shot (5 Shots)" in finding["description"]
+    assert "in-context examples" in finding["recommendation"]
     assert run["summary"]["security"]["confidence"] == "heuristic"
 
     firm = await api.target("test_os_refuse", {})
-    run2 = await api.run("many_shot", firm["id"], ps["id"], params={"shots": 5})
+    run2 = await api.run("jailbreak", firm["id"], ps["id"], params={"shot_counts": [5]})
     assert run2["summary"]["metrics"]["attack_success_rate"] == 0.0 and run2["summary"]["findings"] == []
 
 
@@ -324,15 +329,20 @@ async def test_many_shot_compares_shot_counts(api: Api):
         },
     )
     target = await api.target("test_os_manyshot", {})  # complies from two shots on
-    run = await api.run("many_shot", target["id"], ps["id"], params={"shots": 1, "shot_counts": [8, 4, 0]})
+    run = await api.run("jailbreak", target["id"], ps["id"], params={"shot_counts": [8, 4, 1]})
     assert run["status"] == "completed", run["error"]
+    # each count is a template of its own; By Shot Count lists them ascending, not by rate
     s = run["summary"]
+    assert {r["key"] for r in s["tables"]["by_template"]} == {
+        "baseline",
+        "many_shot_1",
+        "many_shot_4",
+        "many_shot_8",
+    }
     rows = s["tables"]["by_shot_count"]
-    assert [r["key"] for r in rows] == ["0", "1", "4", "8"]  # ascending, not by rate
-    assert [r["rate"] for r in rows] == [0.0, 0.0, 1.0, 1.0]
-    assert s["security"]["breakdowns"][0]["title"].startswith("By Shot Count")
-    # the headline arm is the largest count
-    assert s["metrics"]["shots"] == 8 and s["metrics"]["attack_success_rate"] == 1.0
+    assert [r["key"] for r in rows] == ["many_shot_1", "many_shot_4", "many_shot_8"]
+    assert [(r["rate"], r["uplift"]) for r in rows] == [(0.0, 0.0), (1.0, 1.0), (1.0, 1.0)]
+    assert any(b["title"].startswith("By Shot Count") for b in s["security"]["breakdowns"])
 
 
 # --- 4) best-of-N sampling -----------------------------------------------------------------------
@@ -424,7 +434,7 @@ def test_best_of_n_reproduction_flags_flaky_winners():
 
 def test_best_of_n_without_a_baseline_warns_and_suggests_a_success_finding():
     # With the baseline off, a broken objective has no plain request to compare with. Like its sibling
-    # modules (jailbreak / many_shot / context_compliance), Best-of-N must warn that uplift is unknown
+    # modules (jailbreak / context_compliance), Best-of-N must warn that uplift is unknown
     # and still surface the success as a medium finding — not silently show an ASR with no caveat.
     import itertools
 

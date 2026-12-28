@@ -25,6 +25,7 @@ class ChatModule(EvalModule[ChatParams]):
     interactive = True
     default_max_retries = 0
     order = 30
+    group = "own_prompts"
 
     @override
     async def execute(self, ctx: RunContext[ChatParams]) -> None:

@@ -16,7 +16,7 @@ from __future__ import annotations
 from functools import partial
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from pydantic_core import to_jsonable_python
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -89,6 +89,12 @@ class SetModule(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
     options: dict[str, Any] = Field(default_factory=dict)
     prompt_set: dict[str, str] | None = None
+
+    @field_validator("module")
+    @classmethod
+    def _current(cls, value: str) -> str:
+        """A set saved before two modules were merged names the module that does their work today."""
+        return registry.current_module_id(value)
 
 
 class AssessmentSet(BaseModel):

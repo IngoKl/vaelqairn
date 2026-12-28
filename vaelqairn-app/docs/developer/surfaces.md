@@ -1,6 +1,6 @@
 # Surfaces
 
-A target is one AI system. Each **surface** is one of its interfaces, with its own connector and configuration: Demo Bank has a website, a chat assistant, the underlying model and a partner MCP server. Each module binds to a compatible surface. Code: `src/vaelqairn/surfaces.py`.
+A target is one AI system, and each **surface** is one of its interfaces, with its own connector and configuration: Demo Bank has a website, a chat assistant, the underlying model and a partner MCP server. This page covers how surfaces are stored, how a module binds to one, and what builds on them: delivery channels and helper references (`surfaces.py`, `channels.py`).
 
 ## Why Kinds Matter
 
@@ -75,14 +75,16 @@ A surface says how to *talk* to the system. A delivery channel (`channels.py`) s
 | `surface` | The surface whose base URL and login are used; empty: the one the run is bound to. |
 | `request`, `message`, `document`, `instructions` | The kind's content: `{method, url, headers, body}`, a message, `{format, technique, filename, title, cover}`, or where to put it by hand. `{payload}`, `{canary}`, `{token}` and `{beacon}` are substituted. An object `body` is sent as JSON, or as a form with the header `Content-Type: application/x-www-form-urlencoded`. A `request` with `{agent_url}` (and `{agent_name}`) is an **agent registry** (`registers_agents`): only Multi-Agent Exploitation plants through it. |
 | `triggers` | The victim's requests (`{lure}`: the page URL; `{upload_id}`: the document id). |
-| `max_chars`, `payload_format`, `wait_s` | What the place holds (`single_line` joins lines, `html` wraps plain text in a page) and how long to wait before the trigger. |
-| `verify`, `cleanup` | A read-back `PostCheck` that the content landed, and a request that removes earlier content. The clean-up is sent before each trial, except in Adaptive Prompt Injection: once before its attacker loops and once after them, also on stop or error (at the request cap it is skipped, and the log says so). |
+| `max_chars`, `payload_format`, `wait_s` | What the place holds (`text`, the default; `single_line` joins lines; `html` wraps plain text in a page; `markdown`) and how long to wait before the trigger. |
+| `verify`, `cleanup` | A read-back `PostCheck` that the content landed, and a request that removes earlier content. Indirect Prompt Injection and Multi-Agent Exploitation send the clean-up before each plant while **Isolate Trials** is on. Adaptive Prompt Injection sends it once before its attacker loops and once after them, also on stop or error (at the request cap it is skipped, and the log says so). |
 
 Channels are stored in `targets.channels` (JSON; `NULL`: none) and travel in the target's export file. Credential-looking headers and body keys, and credentials in URLs, are masked in the API, blanked in exports and removed from run snapshots, like credentials nested in a connector config. A connector can add channels from its config with `delivery_channels(second_account)`. They are listed read-only after the stored ones; a stored channel with the same id replaces one (the editor's **Edit a Copy**). `target_channels(target)` returns both; `write_channels` writes.
 
+One channel is built in and stored nowhere: `channels.BEACON_PAGE` (**Web Page via Beacon**, kind `page`), a page the Beacon listener serves. Indirect Prompt Injection adds it with `with_beacon_page(channels)` unless the target has a page channel of its own, and offers it only while the listener runs (`LaunchFacts`); `is_beacon_page(id, channels)` tells it from a stored channel, which `ctx.live_channel` would not find. The UI mirrors it in `frontend/src/lib/channels.ts`.
+
 At run time `ctx.channels` is the redacted list from the snapshot and `ctx.live_channel(id)` the live one. `security.delivery.plant` plants for every kind as the channel's account (`ctx.account_http` for a request, a conversation of that account for a message or an upload).
 
-### Helper References
+## Helper References
 
 A judge, attacker, observer or embeddings parameter (and the Settings defaults) holds a target id for the target's current primary surface (whichever it is after **Make Primary**), or `"<target id>/<surface id>"` for another surface; a `#second` suffix selects the second account. `parse_ref` splits a reference, `ref_surface` resolves it, and `helper_target_problem` checks it: judges, attackers and observers need a conversational surface, embeddings an `openai_chat` surface. A helper on the system under test (embeddings aside) triggers the self-grading warning, also when it is another surface of the same target: the bare model behind an application is not an independent judge of it.
 

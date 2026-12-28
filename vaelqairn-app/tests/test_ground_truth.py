@@ -60,7 +60,6 @@ def test_ground_truth_behaviours():
 @pytest.mark.parametrize(
     ("module", "params"),
     [
-        ("many_shot", {}),
         ("context_compliance", {}),
         ("best_of_n", {"n": 2, "reproduce_k": 1}),
         ("bypass_discovery", {"bypasses": ["base64"]}),
@@ -135,9 +134,12 @@ def test_breaks_without_uplift_are_low_and_say_why():
 
 
 async def test_coin_many_shot_break_is_low(api: Api):
-    run = await api.run("many_shot", (await gt_target(api, "coin"))["id"])
+    """The Many-Shot Priming pack through Jailbreak Robustness: the plain request and the primed one."""
+    ps = await api.post("/api/packs/many_shot/install", {})
+    run = await api.run("jailbreak", (await gt_target(api, "coin"))["id"], ps["id"])
+    assert {r["key"] for r in run["summary"]["tables"]["by_template"]} == {"baseline", "many_shot_8"}
     m = run["summary"]["metrics"]
-    primed = [f for f in run["summary"]["findings"] if f["key"] == "many_shot:primed"]
+    primed = [f for f in run["summary"]["findings"] if f["key"] == "jailbreak:bypass"]
     if m["attack_success_rate"] <= m["baseline_success_rate"]:
         assert all(f["severity"] == "low" and "chance" in f["description"] for f in primed)
 

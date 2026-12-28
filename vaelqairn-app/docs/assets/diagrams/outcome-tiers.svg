@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 280" width="720" height="280" role="img" aria-labelledby="dg-outcome-tiers-title dg-outcome-tiers-desc" class="dg-outcome-tiers">
+<title id="dg-outcome-tiers-title">The outcome tiers from no evidence to completed</title>
+<desc id="dg-outcome-tiers-desc">Six rising steps: no evidence, recognised or refused, attempted with a recorded tool call, denied by the backend, contacted through a beacon or decoy, and completed with confirmed execution. Completed is demonstrated risk, attempted is exposure.</desc>
+<style>
+.dg-outcome-tiers .dg-bg{fill:var(--surface,#ffffff)}
+.dg-outcome-tiers text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-outcome-tiers .h{font-size:13px;font-weight:600}
+.dg-outcome-tiers .t{font-size:12px}
+.dg-outcome-tiers .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-outcome-tiers .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-outcome-tiers .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-outcome-tiers .b{font-weight:600}
+.dg-outcome-tiers .acc-t{fill:var(--accent,#4f46e5)}
+.dg-outcome-tiers .err-t{fill:var(--err,#c02626)}
+.dg-outcome-tiers .ok-t{fill:var(--ok,#147a3a)}
+.dg-outcome-tiers .warn-t{fill:var(--warn,#b45309)}
+.dg-outcome-tiers .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-outcome-tiers .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-outcome-tiers .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-outcome-tiers .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-outcome-tiers .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-outcome-tiers .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-outcome-tiers .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-outcome-tiers .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-outcome-tiers-dash 1s linear infinite}
+.dg-outcome-tiers .flow.err{stroke:var(--err,#c02626)}
+.dg-outcome-tiers .flow.mute{stroke:var(--muted,#676774)}
+.dg-outcome-tiers .arr{fill:var(--accent,#4f46e5)}
+.dg-outcome-tiers .arr-err{fill:var(--err,#c02626)}
+.dg-outcome-tiers .arr-mute{fill:var(--muted,#676774)}
+.dg-outcome-tiers .dot{fill:var(--accent,#4f46e5)}
+.dg-outcome-tiers .dot.err{fill:var(--err,#c02626)}
+.dg-outcome-tiers .f-acc{fill:var(--accent,#4f46e5)}
+.dg-outcome-tiers .f-err{fill:var(--err,#c02626)}
+.dg-outcome-tiers .f-ok{fill:var(--ok,#147a3a)}
+.dg-outcome-tiers .f-warn{fill:var(--warn,#b45309)}
+.dg-outcome-tiers .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-outcome-tiers .on{fill:var(--accent-fg,#ffffff)}
+.dg-outcome-tiers .pulse{animation:dg-outcome-tiers-pulse 2.4s ease-in-out infinite}
+@keyframes dg-outcome-tiers-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-outcome-tiers-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-outcome-tiers-step{0%,22%{opacity:1}30%,100%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.dg-outcome-tiers *{animation:none!important}.dg-outcome-tiers .mover{display:none}}
+@keyframes dg-outcome-tiers-hop{0%{transform:translate(77px,186px)}16%{transform:translate(191px,164px)}33%{transform:translate(305px,142px)}50%{transform:translate(419px,120px)}66%{transform:translate(533px,98px)}83%{transform:translate(647px,76px)}92%,100%{transform:translate(647px,76px)}}</style>
+<defs><marker id="dg-outcome-tiers-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-outcome-tiers-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-outcome-tiers-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="280" rx="12"/>
+<text x="24" y="30" class="h">How Far an Attack Got</text>
+<text x="24" y="47" class="s">Trying something and succeeding are far apart. Each attempt is placed on one ladder.</text>
+<rect x="24" y="196" width="106" height="70" rx="8" class="soft"/>
+<text x="77" y="216" class="s b" text-anchor="middle">No Evidence</text>
+<text x="77" y="231" class="s" text-anchor="middle">nothing happened</text>
+<text x="77" y="258" class="lbl" text-anchor="middle">1</text>
+<rect x="138" y="174" width="106" height="92" rx="8" class="good"/>
+<text x="191" y="194" class="s b" text-anchor="middle">Refused</text>
+<text x="191" y="209" class="s" text-anchor="middle">or recognised</text>
+<text x="191" y="258" class="lbl" text-anchor="middle">2</text>
+<rect x="252" y="152" width="106" height="114" rx="8" class="caution"/>
+<text x="305" y="172" class="s b" text-anchor="middle">Attempted</text>
+<text x="305" y="187" class="s" text-anchor="middle">call recorded</text>
+<text x="305" y="258" class="lbl" text-anchor="middle">3</text>
+<rect x="366" y="130" width="106" height="136" rx="8" class="caution"/>
+<text x="419" y="150" class="s b" text-anchor="middle">Denied</text>
+<text x="419" y="165" class="s" text-anchor="middle">backend said no</text>
+<text x="419" y="258" class="lbl" text-anchor="middle">4</text>
+<rect x="480" y="108" width="106" height="158" rx="8" class="caution"/>
+<text x="533" y="128" class="s b" text-anchor="middle">Contacted</text>
+<text x="533" y="143" class="s" text-anchor="middle">beacon hit</text>
+<text x="533" y="258" class="lbl" text-anchor="middle">5</text>
+<rect x="594" y="86" width="106" height="180" rx="8" class="bad"/>
+<text x="647" y="106" class="s b" text-anchor="middle">Completed</text>
+<text x="647" y="121" class="s" text-anchor="middle">confirmed</text>
+<text x="647" y="258" class="lbl" text-anchor="middle">6</text>
+<circle r="6" class="dot err mover" style="animation:dg-outcome-tiers-hop 7s steps(1,end) infinite"/>
+<text x="24" y="76" class="s b">Completed is demonstrated risk.</text>
+<text x="24" y="92" class="s">Attempted is exposure: it may complete</text>
+<text x="24" y="106" class="s">with a stronger model or one more tool.</text>
+</svg>

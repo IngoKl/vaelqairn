@@ -15,6 +15,7 @@ const BenchmarksPage = lazy(() => import('./pages/Benchmarks').then((m) => ({ de
 const BenchmarkEditorPage = lazy(() => import('./pages/Benchmarks').then((m) => ({ default: m.BenchmarkEditorPage })))
 const BeaconPage = lazy(() => import('./pages/Beacon').then((m) => ({ default: m.BeaconPage })))
 const ChatPage = lazy(() => import('./pages/Chat').then((m) => ({ default: m.ChatPage })))
+const DocsPage = lazy(() => import('./pages/Docs').then((m) => ({ default: m.DocsPage })))
 const ComparePage = lazy(() => import('./pages/Compare').then((m) => ({ default: m.ComparePage })))
 const FindingsPage = lazy(() => import('./pages/Findings').then((m) => ({ default: m.FindingsPage })))
 const NewRunPage = lazy(() => import('./pages/NewRun').then((m) => ({ default: m.NewRunPage })))
@@ -80,6 +81,7 @@ const router = createBrowserRouter([
           { path: 'benchmarks', element: <BenchmarksPage /> },
           { path: 'benchmarks/:id', element: <BenchmarkEditorPage /> },
           { path: 'beacon', element: <BeaconPage /> },
+          { path: 'handbook/*', element: <DocsPage /> },
           { path: 'settings', element: <SettingsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],

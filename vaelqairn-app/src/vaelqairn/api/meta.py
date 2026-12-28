@@ -61,6 +61,7 @@ async def meta(st: AppState = Depends(state)) -> MetaOut:
             starter=cls.starter,
             owasp=list(cls.owasp),
             pack=cls.pack,
+            extra_packs=list(cls.extra_packs),
             benchmark=cls.benchmark,
             surface_kinds=list(cls.surface_kinds),
             preferred_kinds=list(cls.preferred_kinds),

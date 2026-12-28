@@ -1,10 +1,11 @@
-import { BookOpen, Bot, BrainCircuit, Check, ChevronsUpDown, FileText, FolderKanban, GitCompare, GraduationCap, Layers, LayoutDashboard, ListChecks, MessageSquare, Moon, NotebookPen, Play, Plus, Radio, RotateCcw, Search, Settings, ShieldAlert, Sun, Target, TriangleExclamationPoint, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bot, BrainCircuit, Check, ChevronsUpDown, FileText, FolderKanban, GitCompare, GraduationCap, Layers, LayoutDashboard, LibraryBig, ListChecks, MessageSquare, Moon, NotebookPen, Play, Plus, Radio, RotateCcw, Search, Settings, ShieldAlert, Sun, Target, TriangleExclamationPoint, type LucideIcon } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isRouteErrorResponse, Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType, useRouteError } from 'react-router'
 import { ApiError } from '../api/client'
 import { useBeaconStatus, useMeta, useProjects } from '../api/hooks'
 import type { Project } from '../api/types'
+import { DOCS_ROUTE } from '../lib/docs'
 import { useLastProject } from '../lib/lastProject'
 import { parseProjectPath, PROJECT_PAGES, projectPath, switchProjectPath, type ProjectSection } from '../lib/paths'
 import { STORAGE_KEYS } from '../lib/storageKeys'
@@ -36,6 +37,7 @@ const LIBRARY: NavItem[] = [
 const APP: NavItem[] = [
   { to: '/beacon', label: 'Beacon', icon: Radio },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: DOCS_ROUTE, label: 'Docs', icon: LibraryBig },
 ]
 
 /** The app's mark (same as the favicon). */

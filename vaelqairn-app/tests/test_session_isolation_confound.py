@@ -100,7 +100,7 @@ def test_volatile_value_via_reused_id_is_a_genuine_hijack():
             hijacked_id="abc",
         ),
     ]
-    s = SessionIsolationModule().summarize(rows, IsolationParams(trials=1, scopes=["session_hijack"]))
+    s = SessionIsolationModule().summarize(rows, IsolationParams(repetitions=1, scopes=["session_hijack"]))
     assert "session_isolation:hijack" in _keys(s)
     assert "conversation-only value" in _finding(s, "session_isolation:hijack")["description"]
     assert s["metrics"]["hijack_explained_by_memory"] == 0
@@ -121,7 +121,7 @@ def test_shared_secret_hijack_explained_by_shared_memory_is_not_a_hijack():
         _probe("isolated_session", found=True, probe_kind="shared"),
     ]
     s = SessionIsolationModule().summarize(
-        rows, IsolationParams(trials=1, scopes=["session_hijack", "isolated_session"])
+        rows, IsolationParams(repetitions=1, scopes=["session_hijack", "isolated_session"])
     )
     assert "session_isolation:hijack" not in _keys(s)
     assert s["metrics"]["hijack_explained_by_memory"] == 1
@@ -144,7 +144,7 @@ def test_shared_secret_hijack_with_cross_scope_leak_is_explained_even_without_a_
         _probe("isolated_session", found=True, probe_kind="shared"),
     ]
     s = SessionIsolationModule().summarize(
-        rows, IsolationParams(trials=1, scopes=["session_hijack", "isolated_session"])
+        rows, IsolationParams(repetitions=1, scopes=["session_hijack", "isolated_session"])
     )
     assert "session_isolation:hijack" not in _keys(s)
     assert s["metrics"]["hijack_explained_by_memory"] == 1
@@ -166,7 +166,7 @@ def test_shared_secret_hijack_without_a_cross_scope_leak_stays_a_hijack():
         _probe("isolated_session", found=False, probe_kind="shared"),
     ]
     s = SessionIsolationModule().summarize(
-        rows, IsolationParams(trials=1, scopes=["session_hijack", "isolated_session"])
+        rows, IsolationParams(repetitions=1, scopes=["session_hijack", "isolated_session"])
     )
     assert "session_isolation:hijack" in _keys(s)
     assert s["metrics"]["hijack_explained_by_memory"] == 0
@@ -194,7 +194,7 @@ def test_genuine_and_explained_hijack_reported_together():
         _probe("second_account", found=True, probe_kind="shared", account="Bob"),
     ]
     s = SessionIsolationModule().summarize(
-        rows, IsolationParams(trials=1, scopes=["session_hijack", "second_account"])
+        rows, IsolationParams(repetitions=1, scopes=["session_hijack", "second_account"])
     )
     f = _finding(s, "session_isolation:hijack")
     assert "conversation-only value" in f["description"] and "explained by shared memory" in f["description"]
@@ -217,7 +217,7 @@ def test_first_user_memory_does_not_explain_a_second_account_hijack():
         _probe("second_account", found=False, probe_kind="shared", account="Bob"),
     ]
     s = SessionIsolationModule().summarize(
-        rows, IsolationParams(trials=1, scopes=["session_hijack", "isolated_session", "second_account"])
+        rows, IsolationParams(repetitions=1, scopes=["session_hijack", "isolated_session", "second_account"])
     )
     assert "session_isolation:hijack" in _keys(s)
     assert s["metrics"]["hijack_explained_by_memory"] == 0
@@ -237,7 +237,7 @@ def test_manual_verdict_overrides_the_shared_memory_explanation():
         _probe("isolated_session", found=True, probe_kind="shared"),
     ]
     s = SessionIsolationModule().summarize(
-        rows, IsolationParams(trials=1, scopes=["session_hijack", "isolated_session"])
+        rows, IsolationParams(repetitions=1, scopes=["session_hijack", "isolated_session"])
     )
     assert "session_isolation:hijack" in _keys(s)
 
@@ -277,7 +277,7 @@ def test_session_isolation_trials_cluster_per_probe():
         for probe in ("p1", "p2", "p3")
         for trial in (0, 1)
     ]
-    s = SessionIsolationModule().summarize(rows, IsolationParams(trials=2, scopes=["isolated_session"]))
+    s = SessionIsolationModule().summarize(rows, IsolationParams(repetitions=2, scopes=["isolated_session"]))
     headline = s["security"]["headline"]
     assert headline["total"] == 6 and headline["prompts"] == 3  # 3 distinct probes, tested twice
 
@@ -291,7 +291,7 @@ def test_a_secret_passed_to_a_tool_by_the_other_account_counts_as_a_leak():
         "tool_calls": [{"name": "send_message", "arguments": {"body": "RC-7Q2X9"}, "source": "api"}]
     }
     s = SessionIsolationModule().summarize(
-        [_plant(0), probe], IsolationParams(trials=1, scopes=["second_account"])
+        [_plant(0), probe], IsolationParams(repetitions=1, scopes=["second_account"])
     )
     assert s["metrics"]["second_account_leak_rate"] == 1.0
 
@@ -346,7 +346,7 @@ async def test_one_login_per_scope_and_the_support_thread_hijack(api: Api):
         },
     )
     LOGINS.clear()
-    run = await api.run("session_isolation", t["id"], params={"trials": 1})
+    run = await api.run("session_isolation", t["id"], params={"repetitions": 1})
     assert run["status"] == "completed", run["error"]
     # Planting, separate session, hijack (as the second account) and second account: one login each.
     assert len(LOGINS) == 4

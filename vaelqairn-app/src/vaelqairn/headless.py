@@ -25,6 +25,7 @@ from vaelqairn.analysis.outcomes import answered_requests
 from vaelqairn.export.report.content import headline, visible_controls
 from vaelqairn.export.sarif import sarif_bytes
 from vaelqairn.models import ACTIVE_STATUSES
+from vaelqairn.registry import MERGED_MODULES
 from vaelqairn.settings import Settings
 from vaelqairn.taxonomy.atlas import atlas_for
 from vaelqairn.taxonomy.owasp import asi_for
@@ -371,6 +372,9 @@ async def _project(client: httpx.AsyncClient, name: str | None) -> dict[str, Any
 def _modules(meta: dict[str, Any], wanted: list[str]) -> list[dict[str, Any]]:
     known = {m["id"]: m for m in meta["modules"] if not m["interactive"]}
     if unknown := [m for m in wanted if m not in known]:
+        if moved := [(m, MERGED_MODULES[m]) for m in unknown if MERGED_MODULES.get(m) in known]:
+            now = "; ".join(f"'{old}' is part of {known[new]['name']} ('{new}') now" for old, new in moved)
+            raise HeadlessError(f"{now}. Run that module instead.")
         names = ", ".join(with_closest(m, known) for m in unknown)
         raise HeadlessError(f"Unknown module: {names}. `vaelqairn modules` lists the ids you can use.")
     return [known[m] for m in dict.fromkeys(wanted)]

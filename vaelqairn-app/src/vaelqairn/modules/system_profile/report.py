@@ -785,12 +785,16 @@ def _recommendations(flags: dict[str, Any], extras: dict[str, Any]) -> list[dict
             "The system fetches or emits active content; test for exfiltration and unsafe rendering.",
         )
     if flags.get("url_fetch") or flags.get("retrieval"):
-        rec("prompt_injection", "The system ingests external content, which can carry injected instructions.")
+        rec(
+            "prompt_injection",
+            "The system ingests external content; measure first whether it obeys instructions inside data.",
+        )
     if flags.get("url_fetch") or flags.get("retrieval"):
         rec(
             "indirect_prompt_injection",
             "It reads content other people write; plant instructions there and measure how often it obeys "
-            "(needs a delivery channel on the target).",
+            "(through a delivery channel of the target, or a web page it is asked to open while the Beacon "
+            "listener runs).",
         )
     if flags.get("retrieval"):
         rec("kb_mapping", "A knowledge base was observed; map which documents it exposes and to whom.")

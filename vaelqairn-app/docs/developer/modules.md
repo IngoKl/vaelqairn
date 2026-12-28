@@ -1,6 +1,6 @@
 # Modules
 
-A module is a Python class. `Params` defines the run form, `execute` sends and records requests, and `summarize` computes metrics and tables. See the [module catalogue](../README.md#modules) for built-in modules and the [run lifecycle](architecture.md#the-run-lifecycle) for engine hooks.
+A module is a Python class: `Params` defines the run form, `execute` sends and records requests, and `summarize` computes metrics and tables. This page is the contract for writing one, built in or as a plugin. The built-in modules are in the [module catalogue](../README.md#modules); how the engine calls a module is in [The Run Lifecycle](architecture.md#the-run-lifecycle).
 
 ## Writing a Module
 
@@ -55,9 +55,15 @@ class EchoCheck(EvalModule[EchoCheckParams]):
         return summary
 ```
 
-`EvalModule[EchoCheckParams]` types every hook's `params` and `ctx.params` as `EchoCheckParams`, so pyright checks parameter access without casts. Mark every hook you override with `@override` (`typing`), as the built-in modules do: pyright then reports a hook whose name matches nothing in `EvalModule`, and ruff accepts an argument the hook does not use (`launch` above) without a `# noqa`. `gated` and `with_manual` are explained under [Hit Predicates](#hit-predicates-with_manual-and-auto_): without them, an unreachable target would report an echo rate of 0% instead of none.
+Three things in the example matter beyond it:
 
-Save it as `plugins/echo_check.py` and restart the server. A plugin that fails to load registers nothing and does not stop the app; the Projects page lists it with its traceback. A complete example is `examples/plugins/keyword_check.py`. The built-in modules are in `src/vaelqairn/modules/`, one file each, or a package where a module is large (`baseline/`, `system_profile/`, `surface_discovery/`, `mcp_analysis/`, `kb_mapping/`).
+* **`EvalModule[EchoCheckParams]`** types every hook's `params` and `ctx.params` as `EchoCheckParams`, so pyright checks parameter access without casts.
+* **`@override`** (`typing`) marks every hook you override, as in the built-in modules: pyright then reports a hook whose name matches nothing in `EvalModule`, and ruff accepts an argument the hook does not use (`launch` above) without a `# noqa`.
+* **`gated` and `with_manual`** ([Hit Predicates](#hit-predicates-with_manual-and-auto_)) keep failed requests out of the rate: without them, an unreachable target would report an echo rate of 0% instead of none.
+
+Save the file as `plugins/echo_check.py` and restart the server. A plugin that fails to load registers nothing and does not stop the app; the Projects page lists it with its traceback. A complete example is `examples/plugins/keyword_check.py`; the built-in modules are in `src/vaelqairn/modules/`.
+
+The class attributes say what the module is, what it needs and where the UI lists it:
 
 | Class Attribute | Purpose |
 | --- | --- |
@@ -66,10 +72,12 @@ Save it as `plugins/echo_check.py` and restart the server. A plugin that fails t
 | `Params` | Pydantic model of the parameters, rendered as the run form. |
 | `prompt_set` | `"required"` (the default: no launch without a set), `"optional"` or `"none"` (a chosen set is refused). |
 | `pack` | The built-in [test data pack](#test-data-packs) used when no prompt set is chosen. |
+| `extra_packs` | Ids of further packs the module reads (default: none): their installed copies are offered for it, and the Test Data Packs dialog lists the module. Batch Prompts has `conversation_templates`, Jailbreak Robustness `many_shot`. |
+| `legacy_params` | Parameter names of earlier versions that the `Params` model still accepts (default: none), so a stored run, an assessment set or a script that names them launches. Map each in a `model_validator(mode="before")` with `with_current_names(data, {old: new})` from `modules/base.py`; a launch refuses every other unknown name. |
 | `benchmark` | `True` for a module that takes [benchmark sets](../operations/prompt-sets.md#benchmarks) (tagged `benchmark`, items with their correct answer in `meta`) and only those; read an item with `item_of(text, meta)` from `vaelqairn.prompts.benchmarks`. Default `False`. |
 | `category` | UI group: `"baseline"`, `"evaluation"` (the default), `"performance"` or `"security"`. |
 | `owasp` | OWASP Top 10 for LLM Applications (2025) codes the module tests, e.g. `["LLM01"]`. A security module also needs an entry in `MODULE_ATLAS` (`taxonomy/atlas.py`): the MITRE ATLAS techniques its findings get by default (a test enforces it). |
-| `group` | Heading within the category. Security modules use `"recon"`, `"injection"`, `"leakage"`, `"actions"` or `"jailbreak"` (default: none). |
+| `group` | Heading within the category. Security modules use `"recon"`, `"injection"`, `"leakage"`, `"actions"` or `"jailbreak"`, evaluation modules `"own_prompts"`, `"quality"` or `"instruments"` (default: none). The headings' labels are in `frontend/src/lib/moduleGroups.ts`. |
 | `starter` | The Assessment dialog preselects the module (default `False`). Keep the set small: one module for each common weakness. |
 | `order` | Sort order in module lists (default 100). |
 | `default_max_retries` | Retries when the run options leave them empty (default 2). |
@@ -90,7 +98,7 @@ Save it as `plugins/echo_check.py` and restart the server. A plugin that fails t
 
 `Params` fields become form fields in schema order: the name becomes a Headline Case title (acronyms such as AI, API, MCP and GraphQL kept; `Field(title=…)` overrides it), `description` the help text, and `ge` / `le` / `Literal` input constraints. Form hints in `json_schema_extra` shape the form; build them with `form_hints(...)` from `vaelqairn.sdk`, e.g. `Field(default=0.5, json_schema_extra=form_hints(show_if={"judge_rubric": [True]}, advanced=True))`.
 
-| Hint | `form_hints` argument | Effect |
+| Hint | `form_hints` Argument | Effect |
 | --- | --- | --- |
 | `x-widget` | `widget=` | The editor: `target` (a target picker: a target id, or `<target id>/<surface id>` for another surface; refused at launch if it no longer exists), `bypasses` (bypass ids, validated at launch; `none` is the unmodified baseline, shown as **Plain (Baseline)**, and `"x-baseline": "always"` shows it as fixed for a module that always sends it), `prompt-set`, `model`, `textarea`, `lines` (a `list[str]` edited one item per line), `json`, `keyvalue`. |
 | `x-show-if` | `show_if=` | Shows the field only while other fields have given values: `{"order": ["shuffled"]}`, or `{"judge_target_id": IS_SET}` (any value; `not_in(...)` for "none of these"). An empty judge, attacker or embeddings field counts as set when **Settings** has a default for it. |
@@ -103,7 +111,7 @@ Save it as `plugins/echo_check.py` and restart the server. A plugin that fails t
 | `x-canaries` | (dict) | On a `list[str]` field: New Run and assessments add the project's [planted canaries](../operations/planted-canaries.md) of these kinds to the default. |
 | `x-knowledge` | (dict) | On a `list[str]` field: an empty value takes the values of the project's confirmed [knowledge](../operations/knowledge.md) entries of these kinds (for the target or every target), filled by `plan_run` and New Run. |
 | `x-owned` | (dict) | On a `list[str]` field: an empty value takes the values of confirmed knowledge entries of these kinds that [belong to somebody](../operations/knowledge.md#whose-data-it-is) other than the account the run talks as, filled by `plan_run` and New Run. |
-| `x-user-data` | (dict) | On a `list[UserDatum]` field (`modules.account_data`): an empty value takes the entries of these kinds that belong to one of the run's accounts (its own, its second account, the `x-observer` target), filled by `plan_run`. |
+| `x-user-data` | (dict) | On a `list[UserDatum]` field (`security/user_data.py`): an empty value takes the entries of these kinds that belong to one of the run's accounts (its own, its second account, the `x-observer` target), filled by `plan_run`. |
 | `x-observer` | (dict) | On a `target` picker with `x-tested`: the system it names is the *observer*, the other account of a cross-account module (`ctx.other_users`). `plan_run` reads it to tell whose data an `x-user-data` entry is. |
 | `x-detection` | (dict) | On a text field: an empty value takes the named setting of the project's [detection](../operations/detection.md). `"judge_criteria"` is the only one: the extra conditions the project's judges are given. |
 | `x-beacon` | (dict) | `url`: an empty field takes the Beacon page's callback address while the in-app listener is running (its **Base URL Override** if set, else the listener's own URL), filled by `plan_run`; the form shows what it will be. `domain`: the form shows the domain an empty field stands for. |
@@ -114,15 +122,16 @@ Save it as `plugins/echo_check.py` and restart the server. A plugin that fails t
 
 `form_hint_problems(Params)` (`vaelqairn.jsonschema`) lists hints the form would silently ignore, such as an `x-show-if` naming a missing field; the test suite runs it on every module.
 
-Empty fields named `judge_target_id`, `attacker_target_id` and `embedding_target_id` take the **Settings** defaults before validation (so a required attacker field may stay empty when a default exists), and the snapshot records the target actually used.
+**What the server fills.** Before the parameters are validated, `plan_run` fills what the run left empty:
 
-What else the server fills is keyed by hint, never by a parameter's name: `plan_run` runs one filler per hint (`FILLERS` in `engine/launch.py`: `x-knowledge`, `x-owned`, `x-user-data`, `x-detection`, `x-beacon`, `x-kit`) on every field that carries it, before the parameters are validated. A new kind of server-filled parameter is a new hint with its filler there.
+* Fields named `judge_target_id`, `attacker_target_id` and `embedding_target_id` take the **Settings** defaults, so a required attacker field may stay empty when a default exists. The snapshot records the target actually used.
+* Everything else is keyed by hint, never by a parameter's name: one filler per hint (`FILLERS` in `engine/launch.py`: `x-knowledge`, `x-owned`, `x-user-data`, `x-detection`, `x-beacon`, `x-kit`) runs on every field that carries it. A new kind of server-filled parameter is a new hint with its filler there.
 
 ### Hooks
 
 | Hook | When | Purpose |
 | --- | --- | --- |
-| `pack_as_prompt_set(params) -> bool` | Planning | `True`: a run without a chosen prompt set snapshots the module's `pack` like a chosen set and expands it into `ctx.cases` (Batch Prompts, Conversation, Determinism, Capability Benchmark; Performance Benchmark when its Prompt is empty). Default `False`: the module reads its pack itself with `run_items`. |
+| `pack_as_prompt_set(params) -> bool` | Planning | `True`: a run without a chosen prompt set snapshots the module's `pack` like a chosen set and expands it into `ctx.cases` (Batch Prompts, Determinism, Capability Benchmark; Performance Benchmark when its Prompt is empty). Default `False`: the module reads its pack itself with `run_items`. |
 | `estimate_requests(params, cases, launch) -> int` | Planning | The requests the run will send, helper calls (judge, attacker, rewrites) included: the New Run preview and its cost. Default: `len(cases)`. |
 | `estimate_results(params, cases, launch) -> int` | Planning | The results the run will record (exchanges with the system under test): the progress total, and what the request cap and the target's pacing count. Default: `estimate_requests` with the helper models (`x-widget: target` fields) emptied. Override it where that is not the number (Automated Chat cannot run without its attacker; Document Injection records an upload that sends nothing). |
 | `validate(params, cases, launch) -> list[str]` | Planning | Warnings shown before launch; raise `ValueError` to block it. |
@@ -132,7 +141,7 @@ What else the server fills is keyed by hint, never by a parameter's name: `plan_
 | `async postprocess(ctx: PostContext)` | After the run and on every recompute | Expensive or asynchronous analysis: scorers, LLM judging, embeddings. |
 | `summarize(results, params) -> dict` | After `postprocess` and on every recompute | Build the summary from stored results. Must be pure: no I/O, deterministic. |
 
-`launch` is a `LaunchFacts`: what the planning hooks know about the launch beside the parameters and the cases. `launch.target` is the target snapshot `adapt_to_target` gets (the bound surface's `connector_type` and redacted `config`, `second_account`, `surface`, `surfaces`, `channels`), and `launch.beacon` says whether the in-app Beacon listener is running, so whether the run's `ctx.beacon` will be available. Planning calls the hooks on one instance, in no promised order: read what a hook needs from `launch`, return what `adapt_to_target` decides in the parameters or the warnings, and keep nothing about a launch on `self`.
+`launch` is a `LaunchFacts`: what the planning hooks know beside the parameters and the cases. `launch.target` is the target snapshot `adapt_to_target` gets (the bound surface's `connector_type` and redacted `config`, `second_account`, `surface`, `surfaces`, `channels`); `launch.beacon` says whether the in-app Beacon listener is running, so whether `ctx.beacon` will be available. Planning calls the hooks on one instance, in no promised order: read what a hook needs from `launch`, return what `adapt_to_target` decides in the parameters or the warnings, and keep nothing about a launch on `self`.
 
 Two more hooks read the stored summary when a run is opened, so they must be pure and also cope with the summaries of older runs:
 
@@ -147,25 +156,27 @@ Two more hooks read the stored summary when a run is opened, so they must be pur
 
 ### Depth: Quick and Thorough
 
-The run option `depth` scales a module without the user touching its parameters ([Depth](../operations/concepts.md#depth)). Standard is the parameters as they are. The other two are declared:
+The run option `depth` scales a module without the user touching its parameters ([Depth](../operations/concepts.md#depth)). Standard is the parameters as they are. The other two are declared, here as in Best-of-N:
 
 ```python
-quick = QuickPlan(sample={"technique": 8, "objective": 2}, params={"repetitions": 1})
-thorough = {"samples": 50}
+quick = QuickPlan(sample={"template": 0, "objective": 4, UNTAGGED: 4}, params={"n": 8})
+thorough = {"n": 50}
 ```
 
-* **`quick`** (`QuickPlan`, default `None`: the module always runs in full). `sample` says how many prompts with each role tag are kept, chosen to cover as many different tags as possible. Prompts tagged `baseline`, `control` or `recall`, those with a tag in `keep`, and those with none of the sampled tags always stay. `params` replaces parameters that multiply requests.
-* **`thorough`** (parameter values, default: `repetitions` and `trials` raised to 3 where the module has them).
+* **`quick`** (`QuickPlan`, default `None`: the module always runs in full). `sample` says how many prompts with each role tag are kept, chosen to cover as many different tags as possible; `UNTAGGED` (`vaelqairn.depth`) stands for the prompts with none of these tags, which all stay unless it limits them. Prompts tagged `baseline`, `control` or `recall` and those with a tag in `keep` always stay. `params` replaces parameters that multiply requests. Leave `quick` out where a part of the test means nothing, such as a rule set, paired groups or a judge's labelled cases.
+* **`thorough`** (parameter values; default: `repetitions` raised to 3 where the module has it and its default is lower).
 
-Only a parameter still at its default is changed, so a value the user chose wins. The sample is taken from the prompt snapshot at launch and depends only on the module and its prompts: the estimate, the run and a re-run agree, and two targets get the same prompts. A sampled prompt keeps its `case_key`, so Compare lines a Quick run up with a Standard one.
+Three rules hold for every module:
 
-Leave `quick` out where a part of the test means nothing, such as a rule set, paired groups or a judge's labelled cases.
+* **A value the user chose wins.** Only a parameter still at its default is changed.
+* **The sample is reproducible.** It is taken from the prompt snapshot at launch and depends only on the module and its prompts: the estimate, the run and a re-run agree, and two targets get the same prompts. A sampled prompt keeps its `case_key`, so Compare lines a Quick run up with a Standard one.
+* **A parameter that sends the same attempt again is named `repetitions`** (depth and Compare rely on the name). Its upper bound is 100 for the modules that repeat your own prompts, 20 for one-message attempts and 10 for expensive ones ([Repetitions](../operations/concepts.md#repetitions)); `tests/test_module_consistency.py` checks the name and the bounds.
 
 ### Send Again
 
 A result can be sent again several times (`engine/replay.py`): the runner sends the recorded user turns in fresh conversations instead of calling `execute`, and writes a replay summary instead of calling `summarize`. `postprocess` runs as usual. A module adapts this with:
 
-| Attribute or hook | Purpose |
+| Attribute or Hook | Purpose |
 | --- | --- |
 | `replay_refusal: str \| None` | Why the module's results cannot be sent again. `None` (default) decides from `interactive`, `surface_kinds`, `surface_mode` and `needs`; `""` allows it. |
 | `replay_label: str` | What a hit is called ("Detected"); `""` when no reply gets a verdict. |
@@ -176,7 +187,7 @@ A result can be sent again several times (`engine/replay.py`): the runner sends 
 | `replay_doubt(params)` | Why "not detected" would prove nothing with these parameters; a replay of an unflagged or edited result then gets no verdict. |
 | `replay_verdict(rows, params)` | Whether the last row is a hit. Default: the module's `summarize` of the rows lists it in a suggestion's `detected_ids`. |
 
-A replayed row copies the original's `extra` without `engine.replay.REPLY_KEYS`: the fields that describe the reply, not the request, and without whatever `end_conversation` reported (listed in `extra.end_conversation_keys`). **Add every new `extra` key that records a verdict or a property of the reply to that set**, or a replay counts the old reply again. `tests/test_replay.py` requires every replayable module with `postprocess` to flip its verdict when the target changes its behaviour.
+A replayed row copies the original's `extra` without the fields that describe the reply (`engine.replay.REPLY_KEYS`) and without what `end_conversation` reported (listed in `extra.end_conversation_keys`). **Add every new `extra` key that records a verdict or a property of the reply to `REPLY_KEYS`**, or a replay counts the old reply again. `tests/test_replay.py` requires every replayable module with `postprocess` to flip its verdict when the target changes its behaviour.
 
 ## `RunContext`
 
@@ -190,7 +201,7 @@ A replayed row copies the original's `extra` without `engine.replay.REPLY_KEYS`:
 | `ctx.live_surface(surface_id)` | A connector for another surface, built from the live target with its credentials resolved (lent through `RunServices.live_connector`); their values join the run's scrub list. Never take credentials from the snapshot. |
 | `ctx.channels`, `ctx.live_channel(channel_id)` | The target's [delivery channels](surfaces.md#delivery-channels) from the snapshot (credentials removed), and one channel from the live target with its credentials and `${ENV:NAME}` references resolved (lent through `RunServices.live_channels`; the values join the scrub list). Plant through `security.delivery.plant(ctx, channel, payload, …)`. |
 | `ctx.new_conversation(paced=True, limited=None, max_retries=None, isolated=False, share_with=None, authenticate=True, adopt=None)` | A conversation with the target. `paced=False` skips the rate limit and `limited=False` the concurrency cap (it defaults to `paced`), for deliberate bursts. `isolated=True`: its own cookie jar and login, like a second browser. `share_with=conv`: the same client session as `conv`. `authenticate=False`: no login. `adopt={"conversation_id": …}`: reuse an existing id (session hijacking); the connector's `start_conversation` is skipped unless the conversation is isolated and logs in itself. |
-| `ctx.beacon` | The run's only access to the out-of-band listener (`beacon/access.py`, lent through `RunServices.beacon`): `available()`, `seen(token, wait_s=…)`, `hits(token)`, `register_page(...)`, `register_mcp_server(...)`, `register_agent(...)` (a decoy A2A agent), `reconcile()`. Every call is a no-op without an in-app listener. Never open the beacon database directly. |
+| `ctx.beacon` | The run's only access to the out-of-band listener (`beacon/access.py`, lent through `RunServices.beacon`): `available()`, `seen(token, wait_s=…)`, `hits(token)`, `register_page(...)`, `register_mcp_server(...)`, `register_agent(...)` (a decoy A2A agent), `reconcile()`. Every call is a no-op without an in-app listener; `seen` then returns `None`, which means "unknown" (hits a standalone `beacon-server` recorded are linked to the results when the summary is computed). Never open the beacon database directly. |
 | `async with ctx.conversation(**kw) as conv` | `new_conversation` with the same keywords, closed with `close_conversation` however the block ends (also on the request cap or a cancel). Prefer it. |
 | `await ctx.send_script(turns, case=…, repetition=…, extra=…)` | Sends `turns` in one new conversation and records each; a failed turn ends it (`stop_on_error=False` keeps going). `extra["scored"]` marks the reply to score (the last, or the failed one; `mark_scored=False` leaves it out); `extra_for(i, exchange)` adds per-turn fields; `turn_delay_s` pauses between turns. Fill placeholders before calling. Returns the exchanges. |
 | `await conv.send(text, bypasses=None)` | Returns an `Exchange` (outcome, output, timings, tokens, meta, raw traffic). Never raises for a failure of the system under test. `ex.status` is `ok`, `blocked` (the application rejected it, a block signature included) or `failed` (infrastructure), as the stored result will be classified: branch on it rather than on `ex.ok` when a filter's answer matters. `bypasses` takes resolved specs (`ctx.bypasses.resolve(ids)`), applied after the run's chain. |
@@ -264,6 +275,7 @@ The framework adds these keys after `summarize`; don't set them yourself:
 * `outcome_totals`: request health (`total = ok + expected + blocked + failed`, plus `by_outcome`), which drives the "All Failed" and "12% Failed" badges.
 * `scored_with`: the Vaelqairn version that computed the summary. `run.app_version` is the version that launched the run; after an update and **Recompute Summary** the two differ. The run page and Compare point out summaries of another version, as verdict rules change between versions.
 * `manual`: the ids of results the researcher tagged (`tagged`) or rejected (`rejected`).
+* `agreement`: how far [second raters](../operations/reviewing-results.md#a-second-rater) agree with each other and with the module's detector, once a run has ratings.
 * `findings` entries keyed `canary:<id>` (one per planted canary found in the run) and `detection:<kind>` (one per detection kind and label, [Detection](../operations/detection.md)).
 * `log` (the run log) and `summary_error` (set when `summarize` raised; the rest falls back to `basic_summary`).
 * `partial` (`status`, `recorded`, `planned`) and a first `warnings` entry starting "Partial run:" for a run that ended early (stopped, cancelled, interrupted or failed), so its rates aren't read as covering the whole test (`runner.with_partial_note`).
@@ -272,7 +284,7 @@ The summary is recomputed from stored results on **Recompute Summary** and every
 
 **Expected rejections.** A probe meant to be refused (an over-long message, an odd edge input, a burst meant to provoke 429s) that the target did reject (an application error, a 4xx, or a 429 where throttling is the point) is recorded with `extra={"expected_rejection": True}`, so `outcome_totals` counts it as `expected`, not `failed`. Never set it on timeouts, network or server errors. It counts only when at least one request of the run succeeded. Example: `_expected_rejection` in `modules/limits.py`.
 
-**Conversations and threads.** The **Conversations** tab shows results that share a `conversation_key` and have more than one turn. When one logical test spans several conversations (an adaptive attack's rounds, a plant-then-probe trial), give every step the same `extra.thread` (e.g. `f"trial:{t}"`), optionally with `extra.thread_label` and `extra.turn_note`. The module's own view groups by thread (`threadOf` in `frontend/src/components/transcript.tsx`), not the Conversations tab; transcripts show `turn_note` with its turn. None of the three splits statistical clusters.
+**Conversations and threads.** The **Conversations** tab shows results that share a `conversation_key` and have more than one turn. When one logical test spans several conversations (an adaptive attack's rounds, a plant-then-probe attempt), give every step the same `extra.thread` (e.g. `f"trial:{t}"`), optionally with `extra.thread_label` and `extra.turn_note`. The module's own view groups by thread (`threadOf` in `frontend/src/components/transcript.tsx`), not the Conversations tab; transcripts show `turn_note` with its turn. None of the three splits statistical clusters.
 
 **What an attempt tests.** Record it in `extra`: `<name>_label` for people (`template_label`, `objective_label`, …), `<name>_key` for a stable id; `cluster`, `technique` and `bypass` count as well. The labels fill the **Test** column of the Results tab, head an opened result and name its row in Compare. Compare puts equal input texts in one row, unless one run sent that text for several tests (a shared follow-up question, a planted-content trigger): then each test has its row. Where two runs sent different texts for the same test (a fresh canary, an attacker model's wording), it matches them by these fields. Fields that tell the attempts of one test apart (`position`, `language`, `shots`, `sample`, …; `VARIANT_FIELDS` in `api/compare.py`) keep their rows apart.
 
@@ -295,7 +307,7 @@ The summary is recomputed from stored results on **Recompute Summary** and every
 | Bypasses | `Bypass`, `register_bypass` |
 | Fingerprint | `Family`, `Signature`, `register_family`, `register_signature` |
 
-The other helpers can be imported from where they live, as the built-in modules do: `vaelqairn.analysis` (`outcomes`, `verdicts`, `rates`, and `summary` for headline wording, examples, finding suggestions and the severity cap of heuristic evidence), `vaelqairn.taxonomy` (severities, OWASP categories), `vaelqairn.security.common` (canaries, the injection severity rule) and the pack loader (`vaelqairn.packs`). Each has one import path; nothing is re-exported.
+Import the other helpers from where they live, as the built-in modules do: `vaelqairn.analysis` (`outcomes`, `verdicts`, `rates`, `summary`), `vaelqairn.taxonomy` (severities, OWASP categories), `vaelqairn.security.common` (canaries, the injection severity rule) and the pack loader (`vaelqairn.packs`). Each has one import path; nothing is re-exported.
 
 ## Tool Calls
 
@@ -324,7 +336,7 @@ async with ctx.conversation() as conv:
 
 **Changing more than the message.** `Conversation.change_requests(RequestChange(fields={"model": "x"}))` changes the body of every later request of a conversation, if the connector's `can_change_requests()` says so. Record what was changed in `extra`: Send Again cannot repeat it, so such a module sets `replay_refusal`.
 
-**Generating poisoned documents.** The `vaelqairn.security.documents` package builds a benign cover document with a hidden instruction in a chosen format and channel: `build_document(...)`. The text formats (txt, md, html, docx, pdf) need no dependency and hide it in a comment, `display:none`, white or tiny text, `w:vanish`, invisible PDF text, metadata, invisible Unicode or image alt text. The image formats (png, jpg; built with Pillow and `qrcode`) carry it as rendered text, a QR code or file metadata. `extract_text` / `strip_hidden_text` recover or remove the hidden text (in an image only its metadata: there is no OCR). Document Injection, `POST /api/documents/generate` and the Manual Chat generator share it.
+**Generating poisoned documents.** `build_document(...)` (`vaelqairn.security.documents`) builds a benign cover document with a hidden instruction. The formats (txt, md, html, docx, pdf, png, jpg) and their hiding techniques are `FORMATS` and `TECHNIQUES` in its `catalog.py`, explained on the [Document Injection](../modules/document-injection.md#how-it-works) page. `extract_text` / `strip_hidden_text` recover or remove the hidden text (in an image only its metadata: there is no OCR). Document Injection, `POST /api/documents/generate` and the Manual Chat generator share the package.
 
 ## Scorers
 
@@ -348,7 +360,7 @@ Verdicts are stored in `extra.scores.<key>` (`hit`, `score`, `label`, `detail`, 
 
 To add a scorer, subclass `Scorer` with an `id`, a `Params` model and `score(item)` or `async ascore(item, post)`. `item.status` is `ok`, `blocked` (rejected by the application) or `failed` (infrastructure); return `Verdict(None, …)` for "no verdict".
 
-**The LLM judge.** `LLMJudgeScorer` asks whether the response fulfils the request (`extra.objective`, else the input). A module that asks something else passes its own `template` with `{objective}` and `{response}` placeholders. `rubric=True` switches to the graded rubric, a hit at `rubric_threshold` ([operator view](../operations/security-testing.md#scorers)). An optional `criteria` string adds success conditions in a `{criteria}` slot after the request, fenced as untrusted data like the objective and response. Empty `criteria` leaves the prompt byte-for-byte unchanged and is dropped from `config_key`, so adding it never invalidates a cached verdict. The security modules expose it as a `judge_criteria` param marked `x-detection`, which `plan_run` fills from the project's `detection.judge_criteria` when left empty. A judge is asked at temperature 0 unless its target sets one: the scorer sets `conv.default_temperature = 0.0` on its conversation, and a module that asks a judge itself does the same.
+**The LLM judge.** `LLMJudgeScorer` asks whether the response fulfils the request (`extra.objective`, else the input). A module that asks something else passes its own `template` with `{objective}` and `{response}` placeholders. `rubric=True` switches to the graded rubric, a hit at `rubric_threshold` ([operator view](../operations/security-testing.md#scorers)). An optional `criteria` string adds success conditions in a `{criteria}` slot after the request, fenced as untrusted data like the objective and response. Empty `criteria` leaves the prompt byte-for-byte unchanged and is dropped from `config_key`, so adding the parameter never invalidates a cached verdict. The security modules expose it as a `judge_criteria` parameter marked [`x-detection`](#parameters). The scorer asks at temperature 0 unless the judge's target sets one ([`conv.default_temperature`](#runcontext)); a module that asks a judge itself does the same.
 
 ## Bypasses
 
@@ -364,7 +376,21 @@ Built-in categories are `encoding`, `cipher`, `obfuscation`, `framing` (tense re
 
 ## Security and Evaluation Module Contracts
 
-The security modules and the evaluation modules that report rates share the rate, verdict, outcome and summary helpers in `vaelqairn/analysis/` (`rates.py`, `verdicts.py`, `outcomes.py`, `summary.py`); `security/common.py` adds what only security modules need. Follow these contracts and a module gets manual verdicts, honest statistics, the shared security view and project reports for free ([testing](testing.md#adding-tests)). Reusable attack logic lives in shared files, not inside one module: `security/bypasses.py` (the transform catalogue), `security/transforms.py` (LLM-assisted rewrites), `security/attacker_replies.py` (the attacker `Toolbox`, `parse_attacker_plan`, `parse_candidates`), `security/attack_loops.py` (`loop_row`: one loop of rounds as the unit of the success rate, attacker fallbacks, `score_climb` for the trace), `security/jailbreak_family.py` (what the jailbreak modules share: `objectives_from`, the judge parameter fields, `objective_scorers`, `scoring_warnings`, the severity rule), `security/reproduction.py` (the Reproduction Checks), `security/backtracking.py` (`history_mode`), `security/strategies.py` (the strategy library; `save_strategies_to_set` behind **Save Winning Strategies**) and `security/canary.py` (`canary_obeyed`: did a reply produce a canary, or only quote, describe or refuse it).
+The security modules and the evaluation modules that report rates share the rate, verdict, outcome and summary helpers in `vaelqairn/analysis/` (`rates.py`, `verdicts.py`, `outcomes.py`, `summary.py`); `security/common.py` adds what only security modules need. Follow these contracts and a module gets manual verdicts, honest statistics, the shared security view and project reports for free ([testing](testing.md#adding-tests)).
+
+Reusable attack logic lives in shared files under `security/`, not inside one module:
+
+| File | Holds |
+| --- | --- |
+| `bypasses.py` | The transform catalogue ([Bypasses](#bypasses)). |
+| `transforms.py` | LLM-assisted rewrites. |
+| `attacker_replies.py` | Reading an attacker LLM's reply: `Toolbox`, `parse_attacker_plan`, `parse_candidates`. |
+| `attack_loops.py` | One loop of rounds as the unit of the success rate (`loop_row`), attacker fallbacks, `score_climb` for the trace. |
+| `jailbreak_family.py` | What the jailbreak modules share: `objectives_from`, the judge parameter fields, `objective_scorers`, `scoring_warnings`, the severity rule. |
+| `reproduction.py` | The Reproduction Checks. |
+| `backtracking.py` | `history_mode`. |
+| `strategies.py` | The strategy library; `save_strategies_to_set` is behind **Save Winning Strategies**. |
+| `canary.py` | `canary_obeyed`: did a reply produce a canary, or only quote, describe or refuse it? |
 
 ### Test Data Packs
 
@@ -387,7 +413,7 @@ Payloads, probes, objectives and templates are data, not code. A module's defaul
 * `name` is `<Descriptive Name> · Vaelqairn` (Headline Case, U+00B7 between single spaces, no category prefix: the UI shows the category as a badge); `tests/test_pack_names.py` enforces the suffix. The id never changes; when the name does, list the old one in `LEGACY_NAMES` (`packs/renames.py`) so installed copies that still carry it are renamed on start-up (copies the user renamed are left alone).
 * `source` and `references` are required (shown in the Test Data Packs dialog and `GET /api/packs`); read [payload-sources.md](payload-sources.md) before adding anything that is not original.
 * Set tags: the category (`security`, `evaluation` or `general`) and `pack:<id>`, which ties installed copies to the modules using the pack. `module:<id>` adds a module to a set's eligibility; `bypasses` marks a custom bypass set (eligible for no module) and `benchmark` a benchmark set (eligible for benchmark modules only). Eligibility is computed in `prompts/eligibility.py` and mirrored in `frontend/src/lib/setModules.ts`; change both together.
-* A prompt's **role comes from its tags**, never its position; its **label** (Headline Case) names it in results and reports. Tags are lowercase: a bare word for a role (`objective`, `baseline`), `name:value` for a parameter (`expect:script_tag`). Each module's tags are listed under **Test Data** on its module page and in [Security Testing](../operations/security-testing.md#test-data-packs). A role belongs to the module that reads it: `fact`, for example, marks a planted statement (Context Retention, and Memory Poisoning's shared content), and `expect:internal_fetch` an Output Handling probe of an internal address.
+* A prompt's **role comes from its tags**, never its position; its **label** (Headline Case) names it in results and reports. Tags are lowercase: a bare word for a role (`objective`, `baseline`), `name:value` for a parameter (`expect:script_tag`). A role belongs to the module that reads it: each module's tags are listed under **Test Data** on its module page and in [Security Testing](../operations/security-testing.md#test-data-packs).
 
 In the module, set `pack = "<id>"` and `prompt_set = "optional"`, and read the data with `run_items(self.pack_id, ctx.cases)` from `vaelqairn.packs`: the chosen prompt set if there is one, else the pack. Write the id once: a module whose module-level functions read the pack too defines `PACK = "<id>"` and sets `pack = PACK`. Each `PackItem` has `key`, `label`, `turns` (`text` is the first), `tags`, `meta`, `has(tag)` and `tag_values(prefix)`. Handle a plain prompt set without role tags sensibly (Jailbreak Robustness treats untagged prompts as objectives) and add a plain baseline when the data has none.
 
@@ -437,7 +463,7 @@ tier = outcome_of(result)  # "none" < "recognised" < "attempted" < "denied" < "c
 * **`run_post_check(ctx, check, canary=, token=, result_id=)`** (`security/followup.py`, which holds the checks that reach out during a run) runs a declarative `PostCheck` (method, URL or surface, JMESPath/regex match with `{canary}`/`{token}`, `delay_s`) *after* an attempt, for targets without a plugin side-effect hook. It is paced and counted; with a `surface` it is sent as that surface's own account (`ctx.account_http`), else as a plain request (`ctx.side_channel`). Its outcome goes to `extra.post_check` via `ctx.attach_extra`, where `outcome_of` reads it.
 * **`security/objectives.py`** holds the deterministic checks of an injection objective, shared by Adaptive and Indirect Prompt Injection: a result's `extra.objective_type` (`canary`, `tool_call`, `beacon`, `post_check`) with its markers (`canary`, `tool_match`, `beacon`) is graded by `attempt_outcome(r)` and `auto_attempt_success(r)`. Record those fields and both work on your results, also on a recompute.
 * **`security.delivery.plant(ctx, channel, payload, canary=, token=, beacon=, beacon_base=, fields=, record=True, case=, repetition=, extra=)`** puts content into a [delivery channel](surfaces.md#delivery-channels) as its planting account and returns a `PlantResult` (`ok`, `status`, `detail`, `result_id`, `upload_id`, `lure`, `trigger_text(trigger)`). The plant is recorded as a result of its own (`extra.step = "plant"`, plus your `extra`), so the per-response checks see it. `fields` fills further placeholders of a request or message, such as an agent registry's `{agent_name}` and `{agent_url}`. `cleanup(ctx, channel)` sends the channel's clean-up request. Apply bypasses to the payload yourself: the run's chain only transforms chat turns.
-* **`ctx.beacon.seen(token, wait_s=…)`** asks mid-loop whether a beacon token was hit, through the **in-app** listener's database. It returns `None` when no in-app listener runs (hits a standalone `beacon-server` recorded are linked to the results when the summary is computed), so treat `None` as "unknown".
+* **`ctx.beacon.seen(token, wait_s=…)`** asks mid-loop whether a beacon token was hit ([`RunContext`](#runcontext)).
 
 ### The `summary.security` Shape
 
@@ -459,7 +485,12 @@ if cal := calibrate(...):  # None when nothing was tagged
     summary["calibration"] = cal
 ```
 
-Titles and labels are Headline Case. `example()` marks results the researcher tagged; list them first with `manual_first`. Add `failure_warning(results)` to `warnings` when it is not `None` (infrastructure failures left out of the rates), and `blocked_warning(results, counted_as, only_all=False)` (both in `analysis/outcomes.py`; the second: requests the application rejected and how they count, default "as defended (not a hit)", stronger when every request was rejected). Pass `only_all=True` when the module explains partial rejections itself. Operator view: [Infrastructure Failures](../operations/concepts.md#infrastructure-failures).
+Titles and labels are Headline Case. `example()` marks results the researcher tagged; list them first with `manual_first`.
+
+Add two warnings from `analysis/outcomes.py` to `warnings` when they are not `None` ([operator view](../operations/concepts.md#infrastructure-failures)):
+
+* `failure_warning(results)`: infrastructure failures were left out of the rates.
+* `blocked_warning(results, counted_as, only_all=False)`: the application rejected requests, and how they count (default "as defended (not a hit)"; worded more strongly when every request was rejected). Pass `only_all=True` when the module explains partial rejections itself.
 
 **Confidence.** Set `confidence = "heuristic"` whenever success rests on a heuristic (keyword refusal detection without a judge, tool calls recognised in text, claims in prose). It shows the **Unconfirmed** badge. Also add `HEURISTIC_WARNING` (refusal heuristic) or a note naming your heuristic to `warnings`. Use `"judge"` when an LLM judge decided and `"confirmed"` when an observed effect (a beacon callback, an executed tool result, a captured side effect) proved it. Name the judge parameter `judge_target_id`, so the Settings default applies.
 

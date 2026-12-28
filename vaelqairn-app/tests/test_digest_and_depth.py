@@ -115,9 +115,9 @@ def test_the_sample_covers_different_tags():
 
 def test_a_value_the_user_chose_wins_over_the_depth():
     cls = MODULES["memory_poisoning"]
-    chosen = _params(cls).model_copy(update={"trials": 5})
-    assert depth.apply_params(cls, chosen, "quick")[0].trials == 5
-    assert depth.apply_params(cls, _params(cls), "quick")[0].trials == 1
+    chosen = _params(cls).model_copy(update={"repetitions": 5})
+    assert depth.apply_params(cls, chosen, "quick")[0].repetitions == 5
+    assert depth.apply_params(cls, _params(cls), "quick")[0].repetitions == 1
 
 
 async def test_a_quick_run_records_its_sample_and_repeats_it(api: Api):

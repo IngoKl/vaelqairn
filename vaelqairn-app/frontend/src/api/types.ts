@@ -399,6 +399,8 @@ export interface ModuleInfo {
   starter?: boolean
   owasp: string[]
   pack: string | null
+  /** Other packs whose installed copies fit the module as well. */
+  extra_packs?: string[]
   /** Takes benchmark sets (tagged `benchmark`) and only those. */
   benchmark?: boolean
   /** Surface kinds the module can run against (`chat`, `model_api`, `mcp`, `website`). */

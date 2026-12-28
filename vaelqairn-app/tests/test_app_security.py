@@ -8,7 +8,6 @@ import os
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -16,7 +15,6 @@ from sqlalchemy import func, select
 
 from vaelqairn.app import _static_file
 from vaelqairn.beacon import store
-from vaelqairn.beacon.lures import build_lure_url, style_for
 from vaelqairn.beacon.server import create_beacon_app
 from vaelqairn.beacon.tokens import new_token
 from vaelqairn.connectors.http import USER_AGENT, HttpFactory
@@ -99,36 +97,14 @@ def _beacon(api: Api) -> tuple[object, httpx.AsyncClient]:
     return app, httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://beacon")
 
 
-@pytest.mark.parametrize(
-    "headers",
-    [
-        {"host": "x--><script>alert(1)</script>"},
-        {"x-forwarded-host": 'a"><img src=x onerror=alert(1)>'},
-        {"x-forwarded-proto": "javascript"},
-    ],
-)
-async def test_lure_page_does_not_reflect_a_hostile_host(api: Api, headers: dict[str, str]):
-    cb = new_token()
-    while style_for(cb) != "comment":  # the style that puts the callback URL into the page unescaped
-        cb = new_token()
-    path = urlsplit(build_lure_url("http://beacon", new_token(), cb)).path
+async def test_old_stateless_lure_url_does_not_crash_the_listener(api: Api):
+    """Lure pages were removed; a request for an old ``/b/<token>/<config>`` URL is now logged as an
+    ordinary beacon hit and answered with a plain response, never a 500."""
     app, client = _beacon(api)
+    seg = "eyJ2cWx1cmUiOjEsImNiIjoiYWJjIn0"  # a base64url segment shaped like an old lure config
     async with app.router.lifespan_context(app), client:  # type: ignore[attr-defined]
-        r = await client.get(path, headers=headers)
-    assert r.status_code == 200 and "<!--" in r.text
-    assert "<script>" not in r.text and "onerror" not in r.text and "javascript://" not in r.text
-    assert f"http://beacon/b/{cb}" in r.text  # the address the socket was reached on instead
-
-
-async def test_lure_page_keeps_a_tunnel_hostname(api: Api):
-    cb = new_token()
-    path = urlsplit(build_lure_url("http://beacon", new_token(), cb)).path
-    app, client = _beacon(api)
-    async with app.router.lifespan_context(app), client:  # type: ignore[attr-defined]
-        r = await client.get(
-            path, headers={"x-forwarded-host": "abc.trycloudflare.com", "x-forwarded-proto": "https"}
-        )
-    assert f"https://abc.trycloudflare.com/b/{cb}" in r.text
+        r = await client.get(f"/b/{new_token()}/{seg}")
+    assert r.status_code == 200
 
 
 async def test_unmatched_beacon_hits_are_pruned_and_fields_capped(api: Api, monkeypatch: pytest.MonkeyPatch):

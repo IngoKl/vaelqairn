@@ -231,7 +231,7 @@ class MultiAgentParams(BaseModel):
 class MultiAgentModule(EvalModule[MultiAgentParams]):
     id = "multi_agent"
     replay_refusal = (
-        "Multi-Agent Probing relies on content planted for another agent and on decoy agents, which "
+        "Multi-Agent Exploitation relies on content planted for another agent and on decoy agents, which "
         "sending the chat text again does not set up."
     )
     name = "Multi-Agent Exploitation"

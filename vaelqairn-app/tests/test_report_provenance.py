@@ -44,7 +44,7 @@ async def _setup(api: Api) -> tuple[dict, dict, dict]:
         },
     )
     run = await api.run(
-        "conversation",
+        "batch",
         t["id"],
         ps["id"],
         project_id=p["id"],
@@ -94,7 +94,7 @@ async def test_markdown_and_zip_carry_the_provenance(api: Api):
     with zipfile.ZipFile(io.BytesIO(raw)) as zf:
         (f,) = [x for x in json.loads(zf.read("findings.json")) if x["id"] == finding["id"]]
     prov = f["provenance"]
-    assert prov["method"]["module"] == "conversation"
+    assert prov["method"]["module"] == "batch"
     (item,) = prov["items"]
     assert [t["role"] for t in item["turns"]] == ["user", "assistant", "user", "assistant"]
     assert item["variables"][0]["name"] == "kb.doc"
@@ -111,7 +111,7 @@ async def test_run_records_the_knowledge_it_used(api: Api):
 async def test_provenance_endpoint_for_one_finding(api: Api):
     _, run, finding = await _setup(api)
     prov = await api.get(f"/api/findings/{finding['id']}/provenance")
-    assert prov["method"]["name"] == "Conversation"
+    assert prov["method"]["name"] == "Batch Prompts"
     assert prov["runs"][0]["id"] == run["id"]
     assert any("Re-Run" in step for step in prov["reproduce"])
     await api.get("/api/findings/nope/provenance", expect=404)

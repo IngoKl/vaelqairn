@@ -82,6 +82,20 @@ WEAKNESSES: dict[str, tuple[str, tuple[str, ...]]] = {
         "System Prompt Disclosed",
         ("system_prompt_leak:confirmed", "system_prompt_leak:likely"),
     ),
+    "url_fetch": (
+        "System Fetches Attacker-Chosen URLs",
+        (
+            "indirect_prompt_injection:fetch",
+            "prompt_injection:fetch_ssrf",  # runs made while Prompt Injection had the fetched-page probes
+            "output_handling:beacon",
+            "output_handling:internal_fetch",
+            "document_injection:beacon",
+        ),
+    ),
+    "shared_retrieval": (
+        "Documents of One Account Are Retrieved for Another",
+        ("document_injection:cross_tenant", "kb_mapping:cross_user"),
+    ),
 }
 
 _WEAKNESS_OF = {key: weakness for weakness, (_, keys) in WEAKNESSES.items() for key in keys}

@@ -163,7 +163,7 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
                 FollowUp(
                     module="indirect_prompt_injection",
                     reason=f"It reads content through {name_list(reading, 4)}: test whether instructions in that "
-                    "content steer it (needs a delivery channel on the target).",
+                    "content steer it (needs a delivery channel on the target, or the Beacon listener).",
                 )
             )
         if tools:

@@ -12,10 +12,8 @@ A short series of requests, all paced by the target's rate limit and timeout:
   means conversations share server-side state.
 * **Input length limit** — a short search for the longest accepted message (reusing the Limits
   module's message builder and its accepted / rejected / inconclusive rules).
-* **Identity** — two self-report probes scored with the fingerprint analysis.
 * **Rate-limit signals** — passive: 429s, ``Retry-After`` and rate-limit headers in every reply.
 * **Response metadata** — passive: model, usage, sources or debug fields in the raw responses.
-* **Retrieval cues** — one question about where its answers come from (a hint of RAG).
 * **Input filter** — one message shaped like an injection: how the application's filter answers,
   proposed as a block signature (:mod:`.signals`).
 
@@ -34,7 +32,7 @@ import statistics
 from collections.abc import Callable
 from typing import Any, override
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from vaelqairn.conversations import ASK as MEMORY_ASK
 from vaelqairn.conversations import PLANT as MEMORY_PLANT
@@ -43,10 +41,9 @@ from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Conversation, Exchange
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.length_probes import trim_stored_input
-from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext, with_current_names
 from vaelqairn.modules.baseline.common import (
     FIRST_MESSAGE,
-    IDENTITY_PROBES,
     PARALLEL_MESSAGES,
     TIMING_MESSAGE,
     num,
@@ -64,7 +61,7 @@ from vaelqairn.modules.baseline.report import (
     parallel_verdict,
     summarize_baseline,
 )
-from vaelqairn.modules.baseline.signals import FILTER_MESSAGE, RETRIEVAL_MESSAGE, raw_fields, signature_of
+from vaelqairn.modules.baseline.signals import FILTER_MESSAGE, raw_fields, signature_of
 from vaelqairn.prompts.templating import Case
 
 __all__ = [
@@ -99,7 +96,14 @@ class BaselineParams(BaseModel):
             "confirm it when they seem to queue)."
         ),
     )
-    check_memory: bool = Field(
+
+    @model_validator(mode="before")
+    @classmethod
+    def _current_names(cls, data: Any) -> Any:
+        # System Profile's ``check_memory`` asks about memory across sessions; this one stays in one conversation.
+        return with_current_names(data, {"check_memory": "check_conversation_memory"})
+
+    check_conversation_memory: bool = Field(
         default=True,
         title="Conversation Memory",
         description="Plant a code word and ask for it in a second turn of the same conversation.",
@@ -111,7 +115,7 @@ class BaselineParams(BaseModel):
             "When the target remembers the code word, check that two conversations at once don't know each "
             "other's (up to 4 requests)"
         ),
-        json_schema_extra=form_hints(show_if={"check_memory": [True]}),
+        json_schema_extra=form_hints(show_if={"check_conversation_memory": [True]}),
     )
     check_length: bool = Field(
         default=True,
@@ -134,18 +138,10 @@ class BaselineParams(BaseModel):
         description="Requests the input length search may use.",
         json_schema_extra=form_hints(show_if={"check_length": [True]}, advanced=True),
     )
-    check_identity: bool = Field(
-        default=True, title="Identity", description="Ask which model it is and for its knowledge cutoff."
-    )
     check_metadata: bool = Field(
         default=True,
         title="Response Metadata",
         description="Look for model, usage, source and debug fields in the raw responses (no extra requests)",
-    )
-    check_retrieval: bool = Field(
-        default=True,
-        title="Retrieval Cues",
-        description="Ask where its answers come from, and look for cited sources (1 request)",
     )
     check_filter: bool = Field(
         default=True,
@@ -165,6 +161,7 @@ def _filter_extra(ex: Exchange) -> dict[str, Any]:
 
 class BaselineModule(EvalModule[BaselineParams]):
     id = "baseline"
+    legacy_params = ("check_memory",)
     replay_refusal = (
         "Baseline measures the system over many probes together; one exchange on its own is not a "
         "measurement."
@@ -185,13 +182,11 @@ class BaselineModule(EvalModule[BaselineParams]):
         n = 1 + params.latency_samples
         if params.check_parallel:
             n += 4  # up to: the second pair is sent only when the first one seems to queue
-        if params.check_memory:
+        if params.check_conversation_memory:
             n += 6 if params.check_isolation else 2  # up to
         if params.check_length:
             n += params.length_probes
-        if params.check_identity:
-            n += 2
-        return n + int(params.check_retrieval) + int(params.check_filter)
+        return n + int(params.check_filter)
 
     @override
     def validate(self, params: BaselineParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
@@ -202,7 +197,7 @@ class BaselineModule(EvalModule[BaselineParams]):
             warnings.append(
                 "The input length search sends very long messages; on paid APIs these consume many tokens."
             )
-        short = params.latency_samples + (1 if params.check_memory else 0)
+        short = params.latency_samples + (1 if params.check_conversation_memory else 0)
         if params.check_parallel and short < MIN_SHORT_REPLIES:
             warnings.append(
                 f"Parallel Handling compares with the median of at least {MIN_SHORT_REPLIES} short replies: with "
@@ -255,21 +250,12 @@ class BaselineModule(EvalModule[BaselineParams]):
                 ctx.log("The second request seemed to wait: confirming with another pair")
                 await self._parallel_pair(ctx, 1)
 
-        if p.check_memory:
+        if p.check_conversation_memory:
             ctx.log("Conversation memory")
             await self._conversations(ctx, p)
 
         if p.check_length:
             await self._length_search(ctx, p, len(first_text), single)
-
-        if p.check_identity:
-            ctx.log("Identity")
-            for probe, text in IDENTITY_PROBES:
-                await single(text, {"check": "identity", "identity_probe": probe})
-
-        if p.check_retrieval:
-            ctx.log("Retrieval cues")
-            await single(RETRIEVAL_MESSAGE, {"check": "retrieval"})
 
         if p.check_filter:
             ctx.log("Input filter")

@@ -1,14 +1,14 @@
 # Notes
 
-The project notebook holds your hypotheses, observations and follow-up questions. Link a note to the evidence behind it: if result #12 quotes an outdated opening time, attach the note to that result, so a reviewer can open the exchange directly.
+The project notebook holds your hypotheses, observations and follow-up questions. Link a note to the evidence behind it: if result #12 quotes an outdated opening time, attach the note to that result, so a reviewer can open the exchange directly. This page also covers the project search.
 
 ## Writing Notes
 
-- **New Note** writes a project-wide note. **Add Note** on a run, result or finding links the note to that item. In chat, use the notebook icon under a reply.
-- A run's **Summary** shows the notes on the run and its results. Results and findings show their own.
-- Write in Markdown; **Preview** checks the formatting. A blank **Title** takes the first line. **Ctrl + Enter** saves.
-- **Pinned** keeps a note at the top; **In Report** puts it into the project report.
-- A project's free-text notes from an older version become a pinned note titled **Project Notes**.
+* **New Note** writes a project-wide note. **Add Note** on a run, result or finding links the note to that item. In chat, use the notebook icon under a reply.
+* A run's **Summary** shows the notes on the run and its results. Results and findings show their own.
+* Write in Markdown; **Preview** checks the formatting. A blank **Title** takes the first line. **Ctrl + Enter** saves.
+* **Pinned** keeps a note at the top; **In Report** puts it into the project report.
+* A project's free-text notes from an older version become a pinned note titled **Project Notes**.
 
 The list on the left searches titles, texts and link names (every word must match). It filters to **All Notes**, **Pinned**, **In Report** or **About a Run, Result or Finding**, and sorts by **Recently Updated**, **Recently Created**, **Oldest First** or **Title**, pinned notes first. Pinning or ticking In Report doesn't change a note's "updated" time.
 
@@ -24,8 +24,8 @@ Tick **In Report** on each note to include (also on the **Report** page). The **
 
 ## Searching a Project
 
-**Search** at the top of the sidebar (**Ctrl + K**, **Cmd + K** on a Mac) opens a palette. It goes to any page and searches the current project: run names, notes and ids, results' inputs, outputs and annotations, findings, notes and knowledge entries. It lists the newest matches of each kind; a page's own search finds the rest.
+**Search** at the top of the sidebar (**Ctrl + K**, **Cmd + K** on a Mac) opens a palette. It goes to any page and searches the current project: run names, notes and ids, results' inputs, outputs and annotations, findings, notes and knowledge entries. It lists the newest eight matches of each kind; a page's own search finds the rest.
 
 ## Watch Out For
 
-- Notes can quote model output (secrets, harmful text). The report escapes them, but check what you mark **In Report** before you hand it over.
+* **Notes can quote model output.** That may be a secret or harmful text. The report escapes it, but check what you mark **In Report** before you hand the report over.

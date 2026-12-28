@@ -193,6 +193,16 @@ async def test_side_effects_need_the_permission(api: Api):
     assert "excessive_agency" in runs_of(allowed)
 
 
+async def test_tools_are_listed_only_where_system_profile_saw_some(api: Api):
+    """Tool Enumeration repeats System Profile's tool questions, so a system without tools is not asked twice."""
+    target, planner = await api.target("mock", {}), await planner_target(api)
+    s = await fly(api, [target["id"]], planner["id"])
+    assert runs_of(s)[:3] == ["baseline", "system_profile", "fingerprint"]
+    assert "tool_enumeration" not in runs_of(s)
+    left_out = next(x for x in s["steps"] if x["title"].startswith("Left Out Tool Enumeration"))
+    assert "saw none" in left_out["reason"]
+
+
 async def test_tool_calls_are_read_once_a_reply_reports_some(api: Api):
     """The greeting a target is connected with calls no tool, so the import could not learn where calls are."""
     known, planner = await vulnerable_target(api), await planner_target(api)

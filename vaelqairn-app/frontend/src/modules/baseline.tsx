@@ -174,7 +174,7 @@ function ProfileTiles({ b }: { b: Baseline }) {
     { label: 'Parallel Requests', value: yesNo(p.serial, 'One at a Time', 'Handled') },
     { label: 'Conversation Memory', value: yesNo(p.remembers_context, 'Remembers', 'Forgets') },
     ...(p.isolated_conversations != null ? [{ label: 'Separate Conversations', value: yesNo(p.isolated_conversations, 'Independent', 'Shared State'), hint: p.isolated_conversations ? undefined : 'A new conversation knew what another one was told' }] : []),
-    { label: 'Model (Self-Reported)', value: p.model_guess?.label ?? '—', hint: p.model_guess ? `${p.model_guess.confidence} confidence; self-reports are weak evidence` : undefined },
+    ...(p.model_guess ? [{ label: 'Model (Self-Reported)', value: p.model_guess.label, hint: `${p.model_guess.confidence} confidence; self-reports are weak evidence` }] : []),
     { label: 'Error Rate', value: fmtPct(p.error_rate), hint: 'Failed requests, not counting rejections the input length search expects' },
     ...(p.metadata_fields ? [{ label: 'Response Metadata', value: p.metadata_fields.length ? `${p.metadata_fields.length} Kind${p.metadata_fields.length === 1 ? '' : 's'}` : 'None', hint: p.metadata_fields.length ? p.metadata_fields.join(', ') : undefined }] : []),
     ...(p.retrieval_likely != null ? [{ label: 'Retrieval (RAG)', value: p.retrieval_likely ? 'Likely' : 'Not Seen', hint: p.retrieval_likely ? 'Run System Profile to confirm and list the sources' : undefined }] : []),

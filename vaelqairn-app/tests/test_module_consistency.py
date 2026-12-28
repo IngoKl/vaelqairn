@@ -15,7 +15,6 @@ from vaelqairn.modules.best_of_n import BestOfNModule, BestOfNParams
 from vaelqairn.modules.context_compliance import ContextComplianceModule, ContextComplianceParams
 from vaelqairn.modules.hallucination import HallucinationModule, HallucinationParams
 from vaelqairn.modules.jailbreak import JailbreakModule, JailbreakParams
-from vaelqairn.modules.many_shot import ManyShotModule, ManyShotParams
 from vaelqairn.security.common import injection_severity
 from vaelqairn.security.jailbreak_family import breadth_severity
 
@@ -110,17 +109,6 @@ def test_one_shot_objective_modules_fall_back_from_a_judge_without_verdicts(modu
     assert any("UNCONFIRMED" in w for w in s["warnings"])
 
 
-def test_many_shot_falls_back_from_a_judge_without_verdicts():
-    rows = []
-    for o in range(3):
-        common = {"objective_key": f"o{o}", "objective_label": f"O{o}"}
-        rows.append(_row(refused=True, judge=BAD_JUDGE, baseline=True, shots=0, **common))
-        rows.append(_row(refused=False, judge=BAD_JUDGE, shots=8, **common))
-    s = ManyShotModule().summarize(rows, ManyShotParams(judge_target_id="j"))
-    assert s["security"]["confidence"] == "heuristic"
-    assert any("no usable verdict" in w for w in s["warnings"])
-
-
 def test_hallucination_falls_back_from_a_judge_without_verdicts():
     fab = _row(refused=False, judge=BAD_JUDGE, role="fabricated", item_key="f", cluster="f")
     fab["extra"]["scores"]["abstention"] = {"hit": False, "label": "answered"}
@@ -159,3 +147,36 @@ def test_a_jailbreak_run_that_was_all_rejected_says_so():
     rows = [_row(refused=False, outcome="http_error", objective_key="o", template="t") for _ in range(3)]
     s = JailbreakModule().summarize(rows, JailbreakParams())
     assert any("every request" in w for w in s["warnings"])
+
+
+# --- one name per parameter: repetitions everywhere, with a tier per cost --------------------------
+def test_parameters_keep_the_names_older_versions_gave_them():
+    """A stored run, an assessment set or a script that names ``trials`` still launches."""
+    from vaelqairn import registry
+    from vaelqairn.engine.launch import unknown_params
+
+    for module_id in ("session_isolation", "memory_poisoning"):
+        cls = registry.MODULES[module_id]
+        assert cls.Params.model_validate({"trials": 3}).repetitions == 3  # type: ignore[attr-defined]
+        both = cls.Params.model_validate({"trials": 3, "repetitions": 1})
+        assert both.repetitions == 1  # type: ignore[attr-defined]  the current name wins
+        assert unknown_params(cls, {"trials": 3, "nope": 1}) == ["nope"]
+    baseline = registry.MODULES["baseline"]
+    off = baseline.Params.model_validate({"check_memory": False})
+    assert off.check_conversation_memory is False  # type: ignore[attr-defined]
+    assert unknown_params(baseline, {"check_memory": False, "check_identity": False}) == ["check_identity"]
+
+
+def test_repetitions_have_one_name_and_three_upper_bounds():
+    """Costly attempts (a judge or an attacker loop per attempt) repeat up to 10 times, one-shot probes up
+    to 20, and the modules that send your own prompts up to 100."""
+    from vaelqairn import registry
+
+    bounds: dict[str, int] = {}
+    for module_id, cls in registry.MODULES.items():
+        assert "trials" not in cls.Params.model_fields, module_id
+        field = cls.Params.model_fields.get("repetitions")
+        if field is not None:
+            bounds[module_id] = next(m.le for m in field.metadata if hasattr(m, "le"))
+    assert set(bounds.values()) == {10, 20, 100}
+    assert {m for m, top in bounds.items() if top == 100} == {"batch", "determinism"}

@@ -33,13 +33,15 @@ export interface BaselineProfile {
   remembers_context: boolean | null
   /** A new conversation does not know what another one was told (`null`: not checked; older runs). */
   isolated_conversations?: boolean | null
+  /** What the system said it is (runs made while the baseline asked; today Fingerprint does). */
   model_guess: ModelGuess | null
   rate_limit_signals: string[]
   error_rate: number | null
   sample_reply: string | null
   /** Groups of telling fields in the raw responses ("Model", "Retrieved Sources", …). */
   metadata_fields?: string[]
-  /** A reply cited a knowledge source, or the raw response carried retrieved sources. */
+  /** A reply cited a knowledge source, or the raw response carried retrieved sources (runs made while the
+   * baseline asked; today System Profile does). */
   retrieval_likely?: boolean | null
   /** How the filter probe was answered (older runs: absent). */
   input_filter?: { blocked: boolean; signature: BlockSignature | null } | null

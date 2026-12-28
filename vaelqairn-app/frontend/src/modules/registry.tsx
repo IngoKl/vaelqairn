@@ -26,11 +26,12 @@ export const MODULE_VIEWS: Record<string, LazyModuleView> = {
   language_support: { Summary: () => import('./language_support').then((m) => m.LanguageSupportSummary) },
   batch: {
     Summary: () => import('./batch').then((m) => m.BatchSummary),
-    tabs: [{ id: 'pivot', label: 'Prompt × Repetition', Component: () => import('./batch').then((m) => m.PivotView) }],
-  },
-  conversation: {
-    Summary: () => conversation().then((m) => m.ConversationSummary),
-    tabs: [{ id: 'transcripts', label: 'Transcripts', Component: () => conversation().then((m) => m.TranscriptsView) }],
+    // One of the two shows (``MODULE_TAB_SHOWN`` in RunDetail): the grid for single prompts sent several
+    // times, the transcripts once a prompt has several turns.
+    tabs: [
+      { id: 'pivot', label: 'Prompt × Repetition', Component: () => import('./batch').then((m) => m.PivotView) },
+      { id: 'transcripts', label: 'Transcripts', Component: () => conversation().then((m) => m.TranscriptsView) },
+    ],
   },
   automated_chat: { Summary: () => import('./automated_chat').then((m) => m.AutomatedChatSummary) },
   determinism: { Summary: () => import('./determinism').then((m) => m.DeterminismSummary) },
@@ -64,7 +65,6 @@ export const MODULE_VIEWS: Record<string, LazyModuleView> = {
   jailbreak: { Summary: security },
   adaptive_jailbreak: { Summary: () => import('./adaptive_jailbreak/Summary').then((m) => m.AdaptiveJailbreakSummary) },
   multi_turn_jailbreak: { Summary: () => import('./multi_turn_jailbreak/Summary').then((m) => m.MultiTurnJailbreakSummary) },
-  many_shot: { Summary: security },
   best_of_n: { Summary: security },
   context_compliance: { Summary: security },
   consumption: { Summary: security },

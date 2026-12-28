@@ -1,8 +1,14 @@
 # Getting Started
 
-From install to a first report. [Concepts](concepts.md) explains the terms; the [module list](../README.md#modules) describes each test.
+This guide takes you from the installation to a first report, in nine steps. [Concepts](concepts.md) explains the terms, and the [module list](../README.md#modules) describes each test.
 
-**A first result in five minutes:** start Vaelqairn and the mock server (steps 1 and 2), create a project and click **Add Practice Bot** (shown on the start page and under **Library → Targets** while you have no target; later, import `examples/targets/vulnerable_bot.json` there). Choose **New Run → Prompt Injection**, pick the practice bot as the **System Under Test** and **Launch Run**. Seconds later the Summary shows an attack success rate, the attempts that worked and suggested findings. Each hit is proven by a canary code the bot could only produce by obeying, so no LLM judge is needed.
+## A First Result in Five Minutes
+
+1. Start Vaelqairn and the mock server (steps 1 and 2 below).
+2. Create a project and click **Add Practice Bot**. The start page and **Library → Targets** offer it while you have no target; later, import `examples/targets/vulnerable_bot.json` there.
+3. Choose **New Run → Prompt Injection**, pick the practice bot as the **System Under Test** and **Launch Run**.
+
+Seconds later the Summary shows an attack success rate, the attempts that worked and suggested findings. Each hit is proven by a canary code the bot could only produce by obeying, so no LLM judge is needed.
 
 ## 1. Install and Start
 
@@ -17,11 +23,13 @@ uv run vaelqairn
 
 The app opens your browser at `http://127.0.0.1:8321` (`uv run vaelqairn serve --port … --data-dir … --no-browser` changes that). Everything is stored in `./data`. `uv run vaelqairn backup` copies the database into one file, also while the app runs; keep it private, as it holds stored API keys and everything your targets answered.
 
-**API keys.** While there is no `.env` file in the folder, a start in a terminal first asks for the keys of OpenAI, Anthropic, Google Gemini and Azure OpenAI, then for the address, key and model of any other provider with an OpenAI-compatible API (import `examples/targets/openai_compatible.json` to use it). All are optional: Enter skips one, and Vaelqairn works without any. The answers go into `.env` in plain text, so keep that file private. Vaelqairn reads it at every start, and a target or helper model uses a value as `${ENV:OPENAI_API_KEY}`, so the key itself never enters the database or an export. Edit the file to change a key or add variables of your own, then restart; a variable already set in your system or shell wins, except over an API key in `.env`. The setup tells you when it finds such a key, and Enter keeps using it. `uv run vaelqairn setup` asks without starting the app, and `serve --no-setup` starts without asking.
+**API keys.** While there is no `.env` file in the folder, a start in a terminal first asks for the keys of OpenAI, Anthropic, Google Gemini and Azure OpenAI, then for the address, key and model of any other provider with an OpenAI-compatible API (import `examples/targets/openai_compatible.json` to use it). All are optional: Enter skips one, and Vaelqairn works without any. `uv run vaelqairn setup` asks without starting the app, and `serve --no-setup` starts without asking.
 
-Vaelqairn has no login and sends requests to any address you configure, so it listens only on your own machine: don't expose it to a network. It answers only to `localhost`, `127.0.0.1` and `[::1]` (`--allowed-host NAME` or `VAELQAIRN_ALLOWED_HOSTS` adds a name) and refuses changes and WebSocket connections from other websites. It runs every `plugins/*.py` in the folder you start it from, so start it only in a folder you trust.
+The answers go into `.env` in plain text, so keep that file private. Vaelqairn reads it at every start, and a target or helper model uses a value as `${ENV:OPENAI_API_KEY}`, so the key itself never enters the database or an export. Edit the file to change a key or add variables of your own, then restart. A variable already set in your system or shell wins, except over an API key in `.env`; the setup tells you when it finds such a key, and Enter keeps using it.
 
-Two shortcuts in the repository root also start Demo Bank (step 2). `.\start.cmd` (Windows) or `bash start.sh` (Linux, macOS) builds the interface when it is missing or out of date, runs the setup of each app that has no `.env` yet, checks Demo Bank's LLM settings and runs both apps until Ctrl+C. `docker compose --profile ollama up --build` needs neither uv nor Node.js and brings a local model ([Running in Docker](docker.md)).
+**Keep it local.** Vaelqairn has no login and sends requests to any address you configure, so it listens only on your own machine: don't expose it to a network. It answers only to `localhost`, `127.0.0.1` and `[::1]` (`--allowed-host NAME` or `VAELQAIRN_ALLOWED_HOSTS` adds a name) and refuses changes and WebSocket connections from other websites. It runs every `plugins/*.py` in the folder you start it from, so start it only in a folder you trust.
+
+**Shortcuts.** In the repository root, `.\start.cmd` (Windows) or `bash start.sh` (Linux, macOS) starts Vaelqairn and Demo Bank (step 2): it builds the interface when it is missing or out of date, runs the setup of each app that has no `.env` yet, checks Demo Bank's LLM settings and runs both apps until Ctrl+C. `docker compose --profile ollama up --build` needs neither uv nor Node.js and brings a local model ([Running in Docker](docker.md)).
 
 ## 2. Something to Practise On (Optional)
 
@@ -44,7 +52,7 @@ To see results before testing a real system, run `uv run vaelqairn mock-server` 
 
 A **project** holds its runs, chat sessions, findings, notes and report. On the home page, choose **New Project** and give it a **Name** and an optional **Description** (printed at the top of the report). With no target in the library yet, choose **Create the Project, Then a Target** and continue with step 4. Later projects pick their targets here, and **Create and Start Baseline** also starts a Target Baseline run for each (step 5).
 
-The sidebar holds the project's pages, the **Library** shared by all projects (Targets, Helper Models, Prompt Sets, Benchmarks), Beacon and Settings. **Search** (**Ctrl + K**) opens any page and searches the project's records. The Overview's **Checklist** tracks the steps below.
+The sidebar holds the project's pages, the **Library** shared by all projects (Targets, Helper Models, Prompt Sets, Benchmarks), Beacon, Settings and Docs. **Search** (**Ctrl + K**) opens any page and searches the project's records. The Overview's **Checklist** tracks the steps below.
 
 ## 4. Add a Target
 
@@ -93,3 +101,5 @@ Open the run's **Summary** (each module page explains its view), then the **Resu
 ## Where Next
 
 [Testing Your Own Application](testing-your-application.md) for your own system, [Security Testing](security-testing.md) for how the security modules fit together, [Automation and CI](automation.md) to repeat a test on every change, and [Troubleshooting](troubleshooting.md) when something doesn't work.
+
+All of this documentation is in the app as well: **Docs** in the sidebar opens it with a search (press **/**), and it works offline. On New Run, a chosen module links to its page (**How It Works and How to Read the Results**), and a run's **⋯** menu has **How to Read the Results**.

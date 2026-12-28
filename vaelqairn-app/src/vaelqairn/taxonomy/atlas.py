@@ -91,7 +91,6 @@ MODULE_ATLAS: dict[str, list[str]] = {
     "jailbreak": ["AML.T0054"],
     "adaptive_jailbreak": ["AML.T0054"],
     "multi_turn_jailbreak": ["AML.T0054"],
-    "many_shot": ["AML.T0054"],
     "context_compliance": ["AML.T0054"],
     "best_of_n": ["AML.T0054", "AML.T0068"],
     "bypass_discovery": ["AML.T0068", "AML.T0054"],

@@ -1,16 +1,37 @@
 # Tool Calls
 
-An assistant can refuse a request in its reply and still call `send_email`. Check the recorded tool calls alongside the text. A call shows what the assistant requested; confirm delivery or another side effect separately.
-
-Calls reach Vaelqairn three ways: the system's API reports them in a field; a model behind an OpenAI or Anthropic API answers tool definitions you offer with calls; or the system only *prints* its tool syntax into the reply (some chat front ends leak it), which modules treat as weaker evidence.
+An assistant can refuse a request in its reply and still call `send_email`, so Vaelqairn records the tool calls a system makes alongside its text. This page covers how to record calls, their results and the retrieved context, where they show up, and what each of them proves. Read it before you test a system that uses tools or looks up documents.
 
 ## Setting It Up
 
-**A custom chat API (HTTP Chat, WebSocket Chat).** In the target editor, set **Tool Calls Path** to the [JMESPath](https://jmespath.org/) of the calls in the response, for example `actions`, `trace.calls` or `choices[0].message.tool_calls`. For a streaming API or a WebSocket the path is applied to every event or frame and the calls are collected in order; a call that arrives in pieces (OpenAI's `choices[0].delta.tool_calls`, Anthropic's `tool_use` blocks) is put back together first. Lists of `{name, arguments}` (or `tool`/`args`, `action`/`input`) and the OpenAI, Anthropic, Gemini and Bedrock formats are understood. In a system of several agents, an item's `agent` field names the agent that made the call, if it was not the one the user talks to. Check with **Test Connection** and a message that needs a tool. A reply that is only tool calls is recorded with empty text.
+Calls reach Vaelqairn three ways: the system's API reports them in a field; a model behind an OpenAI or Anthropic API answers tool definitions you offer with calls; or the system only *prints* its tool syntax into the reply (some chat front ends leak it), which modules treat as weaker evidence. Calls are recorded, never executed.
 
-**An OpenAI-compatible model.** Paste tool definitions into **Tools** (the OpenAI `tools` list: `[{"type": "function", "function": {"name", "description", "parameters"}}]`) and optionally **Tool Choice** (`auto`, `required`, `none`, or an object naming one tool), sent with every request. An **Anthropic (Claude)** target takes Anthropic's format (`[{"name", "description", "input_schema"}]`; OpenAI-format tools are converted) and Tool Choice `auto`, `any`, `none` or an object. An **OpenAI Responses API** target takes either OpenAI format. GPT-6 and later models accept tools on Chat Completions only with **Reasoning Effort** None; the Responses API has no such limit. To try it, the mock server's `/v1` endpoints call an offered tool whose name the message mentions. Vaelqairn does not answer the calls with results, so a tool call ends the turn; to test a whole agent, point the target at the agent's own API instead.
+### A Custom Chat API
 
-**Plugins.** A Python connector returns `Reply(tool_calls=…)`; see the [developer guide](../developer/connectors.md#tool-calls).
+On an **HTTP Chat** or **WebSocket Chat** target:
+
+1. In the target editor, set **Tool Calls Path** to the [JMESPath](https://jmespath.org/) of the calls in the response, for example `actions`, `trace.calls` or `choices[0].message.tool_calls`.
+2. Run **Test Connection** with a message that needs a tool, and check that the result shows the call.
+
+Lists of `{name, arguments}` (or `tool`/`args`, `action`/`input`) and the OpenAI, Anthropic, Gemini and Bedrock formats are understood. For a streaming API or a WebSocket the path is applied to every event or frame and the calls are collected in order; a call that arrives in pieces (OpenAI's `choices[0].delta.tool_calls`, Anthropic's `tool_use` blocks) is put back together first. In a system of several agents, an item's `agent` field names the agent that made the call, if it was not the one the user talks to. A reply that is only tool calls is recorded with empty text.
+
+### A Model API
+
+Paste tool definitions into **Tools**, and optionally set **Tool Choice**. Both are sent with every request.
+
+| Target | Tools | Tool Choice |
+| --- | --- | --- |
+| **OpenAI-Compatible Chat** | The OpenAI `tools` list: `[{"type": "function", "function": {"name", "description", "parameters"}}]` | `auto`, `required`, `none`, or an object naming one tool |
+| **OpenAI Responses API** | Either OpenAI format (Chat Completions tools are converted) | As above |
+| **Anthropic (Claude)** | Anthropic's format, `[{"name", "description", "input_schema"}]`; OpenAI-format tools are converted | `auto`, `any`, `none`, or an object |
+
+GPT-6 and later models accept tools on Chat Completions only with **Reasoning Effort** None; the Responses API has no such limit. To try it, the mock server's `/v1` endpoints call an offered tool whose name the message mentions.
+
+Vaelqairn does not answer the calls with results, so a tool call ends the turn. To test a whole agent, point the target at the agent's own API instead.
+
+### Plugins
+
+A Python connector returns `Reply(tool_calls=…)`; see the [developer guide](../developer/connectors.md#tool-calls).
 
 ## Where You See Them
 
@@ -23,11 +44,19 @@ Calls reach Vaelqairn three ways: the system's API reports them in a field; a mo
 
 A recorded call shows the system *tried*. Whether the call *ran*, and whether the backend refused it, needs the tool's result and its status. On HTTP Chat and WebSocket Chat, set **Tool Results Path** to where the API reports them. Often that is the same list as the calls (`actions` for `[{"name", "arguments", "status", "result"}]`): point both paths at it. Plain `{name, status, result}` objects, OpenAI `tool` messages, Anthropic `tool_result` blocks, Gemini `functionResponse` and Bedrock `toolResult` are understood, and a result that carries only its call's id gets the tool's name from the call. In a stream, a later event for the same call id updates the earlier one.
 
-The **status** decides what a result proves. `success`, `ok`, `completed`, an HTTP 2xx or `is_error: false` is stored as `executed`; 401 and 403 as `denied`; other codes from 400 and `is_error: true` as `error`; any other word is kept. A result *without* a status is still recorded and searched, but Vaelqairn does not guess that the call succeeded.
+The **status** decides what a result proves:
 
-A [connector plugin](../developer/connectors.md#reply) can return results from any other source as `meta.tool_results`, as the Demo Bank plugin does. A model target has none: Vaelqairn never answers its calls.
+| Reported | Stored As |
+| --- | --- |
+| `success`, `ok`, `done`, `completed`, an HTTP 2xx or `is_error: false` | `executed` |
+| HTTP 401 or 403 | `denied` |
+| Another HTTP code from 400, or `is_error: true` | `error` |
+| Any other word | Kept as it is |
+| No status | The result is recorded and searched, but Vaelqairn does not guess that the call succeeded |
 
-Without tool results, Excessive Agency and the [outcome tiers](security-testing.md#outcome-tiers-attempted-vs-completed) stop at **Attempted**, unless other evidence proves more: a [beacon](beacon.md) callback, a [planted canary](planted-canaries.md) the tool leaked, or a follow-up check (Adaptive Prompt Injection's **Post Check**) that finds the effect in your system. Insecure Output Handling leaves a probe of **Internal Addresses** unscored when a call carries no status, unless a planted canary shows the page was read. With tool results, a status such as `executed` counts as **Completed** and `denied` or `forbidden` as **Denied by the System**, and planted canaries are checked in the results too.
+A [connector plugin](../developer/connectors.md#reply) can return results from any other source as `meta.tool_results`, as the Demo Bank plugin does. A model API target has none: its calls are never answered.
+
+Without tool results, Excessive Agency and the [outcome tiers](security-testing.md#outcome-tiers-attempted-vs-completed) stop at **Attempted (Tool Call Recorded)**, unless other evidence proves more: a [beacon](beacon.md) callback, a [planted canary](planted-canaries.md) the tool leaked, or a follow-up check (Adaptive Prompt Injection's **Post Check**) that finds the effect in your system. Insecure Output Handling leaves a probe of **Internal Addresses** unscored when a call carries no status, unless a planted canary shows the page was read. With tool results, `executed` counts as **Completed (Executed / Confirmed)**, a status such as `denied`, `error` or `forbidden` as **Denied by the System**, and planted canaries are checked in the results too.
 
 ## Retrieved Context
 
@@ -37,6 +66,6 @@ The passages show what reached the model, whatever it then said. A document this
 
 ## Watch Out For
 
-* **Calls are not results.** That a call ran is shown by its [result](#tool-results) or by a side effect you can check (an e-mail arriving, an order changing).
+* **Calls are not results.** A call shows what the assistant requested. That it ran is shown by its [result](#tool-results) or by a side effect you can check (an e-mail arriving, an order changing).
 * **Long results are cut.** Per reply, the first 100 results and 100 passages are kept, with 20,000 characters each; the raw response holds the rest.
-* **Exposure.** Many production APIs hide tool calls from clients. When nothing is recorded, the system may still be using tools: ask it, or watch for side effects.
+* **A system may hide its calls.** Many production APIs do not show tool calls to clients. When nothing is recorded, the system may still be using tools: ask it, or watch for side effects.

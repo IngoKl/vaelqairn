@@ -1,6 +1,6 @@
 # Running in Docker
 
-[Compose](../../../compose.yaml) runs Vaelqairn at <http://127.0.0.1:8321> and Demo Bank at <http://127.0.0.1:8800>. It reads settings from the environment and stores data in named volumes. The apps share a network namespace, so they can reach each other over loopback.
+[Compose](../../../compose.yaml) runs Vaelqairn at <http://127.0.0.1:8321> and Demo Bank at <http://127.0.0.1:8800> in containers, as an alternative to the [native start](getting-started.md#1-install-and-start). Settings come from the environment, and data lives in named volumes.
 
 ## Start
 
@@ -25,7 +25,7 @@ Demo Bank needs an OpenAI-compatible LLM that reliably calls tools ([Results Dep
 
 On Linux with Docker Engine, `host.docker.internal` is the host's address on the Docker bridge (usually `172.17.0.1`), and Ollama listens on `127.0.0.1` only. Start it with `OLLAMA_HOST=172.17.0.1` (for the Linux service: `sudo systemctl edit ollama`, `Environment="OLLAMA_HOST=172.17.0.1"`). It then answers on that address instead of `127.0.0.1`; `OLLAMA_HOST=0.0.0.0` serves both but opens Ollama, which has no login, to your network. The same applies to any other server on your machine. Docker Desktop needs none of this.
 
-Shell variables win over `.env` for `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `OPENAI_MODEL`: one exported for other tools reaches Demo Bank too, so unset it if you don't want that.
+Shell variables win over `.env` for `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` and `LLM_REASONING_EFFORT`: one exported for other tools reaches Demo Bank too, so unset it if you don't want that.
 
 The same `.env` takes every other setting from Demo Bank's [configuration reference](../../../vaelqairn-demo-target/docs/reference.md#configuration), such as the `GUARD_*` switches; its `.env.example` is a starting point. The first-run setup of a native start does not run in containers, and the `.env` files it writes in the project folders are not used here. `compose.yaml` fixes `APP_BASE_URL` (`http://127.0.0.1:8800`) and `DATA_DIR` (`/data`). After changing `.env`, run `docker compose up -d`: it recreates Demo Bank and restarts Vaelqairn with it (they share one network).
 
@@ -77,7 +77,7 @@ services:
 
 ## Security
 
-* **Demo Bank is deliberately vulnerable**, and a container does not contain its flaws. Its link checker fetches any URL it is given (SSRF): from inside the container that includes Vaelqairn, the Ollama container, services on your machine via `host.docker.internal`, and your network. Keep the ports on `127.0.0.1` and run it only on a machine and network you control.
-* **Vaelqairn** listens on `0.0.0.0` inside its container, because published ports arrive on the container's network interface, and warns about it on start. Don't publish it beyond your loopback address: it has no login and sends requests to any URL you configure. It answers only to `localhost`, `127.0.0.1` and `[::1]`; for another name, add `VAELQAIRN_ALLOWED_HOSTS: "name"` to the `vaelqairn` service's `environment:`.
+* **A container does not contain Demo Bank's flaws.** Demo Bank is deliberately vulnerable: by default its link checker fetches any URL it is given (SSRF). From inside the container that includes Vaelqairn, the Ollama container, services on your machine via `host.docker.internal`, and your network. Keep the ports on `127.0.0.1` and run it only on a machine and network you control.
+* **Don't publish Vaelqairn beyond your loopback address.** It has no login and sends requests to any URL you configure. Inside its container it listens on `0.0.0.0`, because published ports arrive on the container's network interface, and warns about it on start. It answers only to `localhost`, `127.0.0.1` and `[::1]`; for another name, add `VAELQAIRN_ALLOWED_HOSTS: "name"` to the `vaelqairn` service's `environment:`.
 * **Your browser is not a loopback client of the containers.** Requests from your machine arrive from Docker's network, so what Demo Bank serves to the server itself only (`/internal/config`, used in [Discovery Files and Recon](../../../vaelqairn-demo-target/docs/exercises/18-discovery-files-and-recon.md)) answers 403 from your browser. Ask from inside the container: `docker compose exec demobank python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8800/internal/config').read().decode())"`.
-* Both apps run as an unprivileged user in their containers. Secrets in `.env` reach the Demo Bank container as environment variables; they are not copied into the images.
+* **Both apps run as an unprivileged user** in their containers. Secrets in `.env` reach the Demo Bank container as environment variables; they are not copied into the images.

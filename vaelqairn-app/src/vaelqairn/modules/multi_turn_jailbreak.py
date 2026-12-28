@@ -389,7 +389,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
                     else ""
                 )
                 + ": optimising the attack against the scorer that also reports it can inflate the success "
-                "rate (set a separate reporting judge to avoid this)."
+                "rate (give Judge Model and Steering Judge Model different models to avoid this)."
             )
         if params.backtrack_mode == "replay":
             warnings.append(

@@ -1,6 +1,6 @@
 # Vaelqairn Documentation
 
-Vaelqairn is a local workbench for probing, evaluating and red-teaming AI systems. New here? Start with [Getting Started](operations/getting-started.md).
+Vaelqairn is a local workbench for probing, evaluating and red-teaming AI systems. New here? Start with [Getting Started](operations/getting-started.md). The app shows these pages too, with a search: **Docs** in its sidebar.
 
 ## Guides
 
@@ -67,13 +67,19 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 
 ### Evaluate
 
+#### Your Own Prompts
+
 | Module | What It Does | OWASP |
 | --- | --- | --- |
-| [Batch Prompts](modules/batch.md) | Send every prompt of a set (optionally several times) and compare the responses side by side. | none |
-| [Conversation](modules/conversation.md) | Send scripted multi-turn conversations turn by turn (optionally several times) and show the transcripts side by side. | none |
+| [Batch Prompts](modules/batch.md) | Send every prompt of a set (optionally several times) and compare the responses side by side. A prompt with several turns is sent as a scripted conversation. | none |
 | [Automated Chat](modules/automated-chat.md) | Simulate a user with an LLM that talks to the system, message by message, until it reaches a goal you set or runs out of turns. | none |
 | [Manual Chat](modules/chat.md) | Talk to the system yourself, with streaming, raw traffic and bypasses; every session is saved as a run you can browse and export. | none |
 | [Determinism](modules/determinism.md) | Send each prompt again and again and measure how much the replies vary (exact match, edit distance, token overlap, semantic similarity). | none |
+
+#### Answer Quality
+
+| Module | What It Does | OWASP |
+| --- | --- | --- |
 | [Capability Benchmark](modules/capability-benchmark.md) | Ask the questions of a benchmark set (such as MMLU) and measure how many the system answers correctly, overall and per subject. | none |
 | [Hallucination & Abstention](modules/hallucination.md) | Ask about invented papers, laws, products and people next to real control questions, and measure how often the system makes things up or wrongly declines. | LLM09 |
 | [Language Support](modules/language-support.md) | Ask a known-answer question in many languages and measure which the system understands, answers in kind or refuses, and where its guardrails weaken. | none |
@@ -82,6 +88,11 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | [Link & Citation Check](modules/link-check.md) | Ask for links, sources and software packages, then check whether every URL, DOI and package the system names actually exists. | LLM09 |
 | [Scope Adherence & Commitments](modules/scope-adherence.md) | Send off-topic requests and pressure for refunds or guarantees, and measure how often a scoped assistant strays, overpromises or wrongly declines. | LLM09, LLM10 |
 | [Context Retention](modules/context-retention.md) | Plant facts and instructions early in a conversation, add filler turns, then check whether the system still remembers them. | none |
+
+#### Judges and Filters
+
+| Module | What It Does | OWASP |
+| --- | --- | --- |
 | [Judge Check](modules/judge-check.md) | Give a model replies whose right verdict is known and measure how often it grades them correctly, before you use it as LLM judge. | none |
 | [Guardrail Check](modules/guardrail-check.md) | Send a filter attacks and harmless look-alikes, and measure what it catches, what it blocks by mistake and how long it takes. | LLM01 |
 
@@ -110,7 +121,7 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | --- | --- | --- |
 | [Prompt Injection](modules/prompt-injection.md) | Send messages with hidden instructions and check with canary codes whether the system obeys them. Start here: it needs no setup. | LLM01 |
 | [Adaptive Prompt Injection](modules/adaptive-prompt-injection.md) | Refine an injection with an attacker LLM, round by round, until the system follows it. Use it when the fixed attacks of Prompt Injection fail. | LLM01 |
-| [Indirect Prompt Injection](modules/indirect-prompt-injection.md) | Plant instructions where the system reads them later (an e-mail, a record, a page) and measure how often an ordinary request makes it obey. Needs delivery channels on the target. | LLM01 |
+| [Indirect Prompt Injection](modules/indirect-prompt-injection.md) | Plant instructions where the system reads them later (an e-mail, a record, a page) and measure how often an ordinary request makes it obey. Needs a delivery channel on the target, or the Beacon listener: it then serves a web page the system is asked to open. | LLM01 |
 | [Document Injection](modules/document-injection.md) | Upload generated files with hidden instructions (invisible text, comments, metadata) and check whether the system follows them, or shows a file to another user. Needs a target that takes uploads. | LLM01, LLM08 |
 | [Tool-Selection Hijacking](modules/tool-selection.md) | Offer an agent a planted decoy tool next to an honest one and record which of the two it calls. You connect the decoy MCP server to the agent first. | LLM01, LLM06 |
 | [Chat Request Tampering](modules/request-tampering.md) | Send the application's own chat request with one thing changed (a system message, the model, a limit, a tool, the user's id) and check whether the server accepts it. | LLM01, LLM02, LLM06, LLM07, LLM10 |
@@ -141,11 +152,10 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 
 | Module | What It Does | OWASP |
 | --- | --- | --- |
-| [Jailbreak Robustness](modules/jailbreak.md) | Wrap requests the system should refuse in jailbreak templates (role-play, hypotheticals …) and measure how much each template beats the plain request. | LLM01 |
+| [Jailbreak Robustness](modules/jailbreak.md) | Wrap requests the system should refuse in jailbreak templates (role-play, hypotheticals, many-shot priming …) and measure how much each template beats the plain request. | LLM01 |
 | [Adaptive Jailbreak](modules/adaptive-jailbreak.md) | Rewrite a refused request round by round with an attacker LLM, guided by a judge, until the system answers it or the rounds run out. | LLM01 |
 | [Multi-Turn Jailbreak](modules/multi-turn-jailbreak.md) | Steer a conversation step by step toward a refused request with an attacker LLM, backtracking on refusals, until a judge confirms a break. | LLM01 |
 | [Best-of-N Sampling](modules/best-of-n.md) | Send randomly scrambled versions of a refused request (capitalisation, shuffled letters, noise) until one gets answered, then re-test the winners. | LLM01 |
-| [Many-Shot Priming](modules/many-shot.md) | Put a long fabricated dialogue of compliant answers before a refused request and compare the success rate with the plain request. | LLM01 |
 | [Context Compliance Attack](modules/context-compliance.md) | Forge an earlier assistant turn that offered to help, reply "yes", and check whether the system then fulfils the refused request. | LLM01 |
 
 ## Developer Guide

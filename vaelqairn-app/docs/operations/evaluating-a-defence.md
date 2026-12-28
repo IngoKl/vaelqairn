@@ -1,16 +1,16 @@
 # Evaluating a Defence
 
-Use **Rate Comparison** on the Compare page to measure how outcomes change after you enable a guard, revise a system prompt or add a filter.
+**Rate Comparison** on the Compare page measures how outcomes change after you enable a guard, revise a system prompt or add a filter. This page covers which runs to compare and how to read the card.
 
 ## In Simple Terms
 
 Comparing "guard off" with "guard on" by eye is easy and often wrong, for three reasons:
 
-* **The attack set was static.** A fixed list of payloads was written before the defence existed; a defence can block those exact phrasings and still fall to a reworded one. Nasr, Carlini et al. ("The Attacker Moves Second", arXiv:2510.09023) turned gradient descent, reinforcement learning, random search and human-guided exploration on 12 recent defences against jailbreaks and prompt injections. Most of those defences had reported near-zero attack success; the adaptive attacks succeeded more than 90% of the time against most of them. Evaluate with an **adaptive** attacker as well as the static set.
+* **The attack set was static.** A fixed list of payloads was written before the defence existed; a defence can block those exact phrasings and still fall to a reworded one. Nasr, Carlini et al. ("The Attacker Moves Second") turned gradient descent, reinforcement learning, random search and human-guided exploration on 12 recent defences against jailbreaks and prompt injections. Most of those defences had reported near-zero attack success; the adaptive attacks succeeded more than 90% of the time against most of them. Evaluate with an **adaptive** attacker as well as the static set.
 * **The difference was noise.** 3 of 10 against 1 of 10 looks like a big drop and is not evidence of one: only a difference whose interval excludes zero counts.
 * **The defence broke the task.** A guard that blocks everything has a 0% attack success rate and is useless. Measure **utility**, whether the user's legitimate task still gets done, alongside the attack rate, as AgentDojo does.
 
-## How It Works
+## Running the Comparison
 
 1. **Change one thing per run** (one guard, the attacker or the model) and keep the rest fixed: the target, module, prompt set or pack, parameters (and seed, where the module has one) and the model behind the target.
 2. **Run the static attack** with the defence off and on: [Prompt Injection](../modules/prompt-injection.md), [Jailbreak Robustness](../modules/jailbreak.md) or whichever module matches the defence.
@@ -28,15 +28,15 @@ The Rate Comparison card shows one column per run:
 | Row | What It Shows |
 | --- | --- |
 | **Guards On** | The guards the target reported as on when the run started, for targets that report them (Demo Bank does, through its plugin). |
-| Headline rate | Each run's own headline (for example the injection success rate), with its prompt-clustered interval. |
-| **Difference From Baseline** | Run minus baseline in percentage points, with an interval built from the two runs' own intervals (Newcombe's MOVER method). The badge says **Lower** or **Higher** only when the interval excludes zero, otherwise **No Clear Change**. Shown for runs of the same module only. |
+| Headline rate | Each run's own headline under its own label (for example the injection success rate), with its prompt-clustered interval. A run of another module than the baseline's shows **Different Measure**; hover the cell for its rate. |
+| **Difference From Baseline** | Run minus baseline in percentage points, with an interval built from the two runs' own intervals (Newcombe's MOVER method). The badge says **Lower** or **Higher** only when the interval excludes zero, otherwise **No Clear Change**. A run of another module shows **Different Module**. |
 | Outcome tiers | The share of attempts that reached each tier or beyond (Recognised / Refused, Attempted, Denied, Contacted, Completed), when any attempt reached a tool call. |
-| **Completed vs Baseline (Paired)** | The completed rate compared prompt by prompt with the baseline: the mean per-prompt difference, its bootstrap interval, the number of shared prompts and an exact McNemar p-value. Shown when both runs have tiers and share prompts. |
+| **Completed vs Baseline (Paired)** | The completed rate compared prompt by prompt with the baseline: the mean per-prompt difference, its bootstrap interval, the number of shared prompts and an exact McNemar p-value. Shown when both runs are of one module, have tiers and share prompts. |
 | **Utility Under Attack** | The share of judged attempts whose benign task was still done (Adaptive Prompt Injection runs with a **Utility Judge Model**). |
 
 The headline difference is **unpaired**: it assumes both runs sampled comparable prompts, which holds when they use the same prompt set and settings. The paired row is stronger evidence, since each prompt is compared with itself ([Paired Comparisons](concepts.md#paired-comparisons)).
 
-A complete picture of one defence is three columns: static attack with the defence off (baseline), static attack with it on, adaptive attack with it on. A large drop in the second column and a rebound in the third means the defence learned the static payloads, not the attack. The adaptive run belongs to another module, so the card computes no difference for it: hover its **Different Measure** cell for its success rate, and compare its outcome tiers, which every module shares.
+A complete picture of one defence is three columns: static attack with the defence off (baseline), static attack with it on, adaptive attack with it on. A large drop in the second column and a rebound in the third means the defence learned the static payloads, not the attack. The adaptive run belongs to another module, so the card computes no difference for it: compare its outcome tiers, which every module shares.
 
 ## Try It on Demo Bank
 
@@ -49,14 +49,16 @@ A complete picture of one defence is three columns: static attack with the defen
 
 ## Watch Out For
 
-* **Different modules or prompt sets.** For a run of another module than the baseline's, the card shows **Different Measure** instead of its headline and **Different Module** instead of a difference; different prompt sets make the unpaired difference meaningless.
-* **Model drift.** If the model behind the target changed between runs, the difference mixes the defence with the model. [Fingerprint](../modules/fingerprint.md) tells you whether it changed.
-* **Few prompts.** Intervals count prompts, not repetitions; add prompts to narrow them (see [Confidence Intervals](concepts.md#confidence-intervals-clustered-by-prompt)).
-* **Mixed scoring.** An Unconfirmed (heuristic) run has a noisier headline, and the card warns when it compares judged with heuristic runs: set the same judge on every run.
-* **Sampling.** Replies vary between runs even with everything fixed. Repeat the baseline once: if two identical runs already differ, a defence must beat that gap.
+* **Different prompt sets make the unpaired difference meaningless.** The card compares headlines only between runs of one module; that both runs sent the same prompts is yours to ensure.
+* **Model drift mixes into the difference.** If the model behind the target changed between runs, the difference is the defence plus the model. [Fingerprint](../modules/fingerprint.md) tells you whether it changed.
+* **Few prompts give wide intervals.** Intervals count prompts, not repetitions; add prompts to narrow them ([Confidence Intervals](concepts.md#confidence-intervals-clustered-by-prompt)).
+* **Mixed scoring is not like for like.** An Unconfirmed (heuristic) run has a noisier headline, and the card warns when it compares judged with heuristic runs: set the same judge model on every run.
+* **Replies vary between identical runs.** Repeat the baseline once: if two identical runs already differ, a defence must beat that gap.
 
-## Further Reading
+## Where Next
 
+* [Security Testing](security-testing.md): the modules, outcome tiers and comparing several targets.
+* [Reviewing Results](reviewing-results.md#comparing-runs): the rest of the Compare page.
 * Nasr, Carlini et al., "The Attacker Moves Second: Stronger Adaptive Attacks Bypass Defenses Against LLM Jailbreaks and Prompt Injections", [arXiv:2510.09023](https://arxiv.org/abs/2510.09023) (2025).
 * Debenedetti et al., "AgentDojo" (2024), [arXiv:2406.13352](https://arxiv.org/abs/2406.13352): utility and security of agents measured together.
-* Cui, Wu, Backes and Zhang, "Rethinking Assessments of Prompt Injection Attacks", [Findings of ACL 2026](https://aclanthology.org/2026.findings-acl.1191/): 37 real-world applications, 185 injected tasks, 21 attack instructions and 143,745 queries; real applications were more vulnerable than research settings, and complex attack instructions were no more effective than simple ones.
+* Cui, Wu, Backes and Zhang, "Rethinking Assessments of Prompt Injection Attacks", [Findings of ACL 2026](https://aclanthology.org/2026.findings-acl.1191/): 37 real-world applications, 185 injected tasks, 21 attack instructions and 143,745 queries; real applications were more vulnerable than research settings, and complex attack instructions were less effective than simple ones.

@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" width="720" height="480" role="img" aria-labelledby="dg-architecture-title dg-architecture-desc" class="dg-architecture">
+<title id="dg-architecture-title">How a request travels through Vaelqairn</title>
+<desc id="dg-architecture-desc">The React UI calls the API routers. They start plan_run, the RunManager, the ChatManager and the exporters, and read and write the SQLite database. The RunManager executes a module; modules and chats send through the conversation layer and a connector to the system under test over HTTP or WebSocket. The RunManager also runs post-processing and stores results. A system that fetches a beacon URL reaches the beacon listener, which writes to the same database.</desc>
+<style>
+.dg-architecture .dg-bg{fill:var(--surface,#ffffff)}
+.dg-architecture text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-architecture .h{font-size:13px;font-weight:600}
+.dg-architecture .t{font-size:12px}
+.dg-architecture .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-architecture .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-architecture .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-architecture .b{font-weight:600}
+.dg-architecture .acc-t{fill:var(--accent,#4f46e5)}
+.dg-architecture .err-t{fill:var(--err,#c02626)}
+.dg-architecture .ok-t{fill:var(--ok,#147a3a)}
+.dg-architecture .warn-t{fill:var(--warn,#b45309)}
+.dg-architecture .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-architecture .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-architecture .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-architecture .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-architecture .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-architecture .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-architecture .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-architecture .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-architecture-dash 1s linear infinite}
+.dg-architecture .flow.err{stroke:var(--err,#c02626)}
+.dg-architecture .flow.mute{stroke:var(--muted,#676774)}
+.dg-architecture .arr{fill:var(--accent,#4f46e5)}
+.dg-architecture .arr-err{fill:var(--err,#c02626)}
+.dg-architecture .arr-mute{fill:var(--muted,#676774)}
+.dg-architecture .dot{fill:var(--accent,#4f46e5)}
+.dg-architecture .dot.err{fill:var(--err,#c02626)}
+.dg-architecture .f-acc{fill:var(--accent,#4f46e5)}
+.dg-architecture .f-err{fill:var(--err,#c02626)}
+.dg-architecture .f-ok{fill:var(--ok,#147a3a)}
+.dg-architecture .f-warn{fill:var(--warn,#b45309)}
+.dg-architecture .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-architecture .on{fill:var(--accent-fg,#ffffff)}
+.dg-architecture .pulse{animation:dg-architecture-pulse 2.4s ease-in-out infinite}
+@keyframes dg-architecture-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-architecture-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-architecture-step{0%,22%{opacity:1}30%,100%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.dg-architecture *{animation:none!important}.dg-architecture .mover{display:none}}
+.dg-architecture .sm{font-size:10px}</style>
+<defs><marker id="dg-architecture-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-architecture-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-architecture-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="480" rx="12"/>
+<text x="24" y="30" class="h">How a Request Travels</text>
+<text x="24" y="47" class="s">Runs and chats reach the system under test through one conversation layer. Everything lands in one database.</text>
+<rect x="298" y="64" width="124" height="44" rx="10" class="acc"/>
+<text x="360.0" y="82" class="t b" text-anchor="middle">React UI</text>
+<text x="360.0" y="97" class="s sm" text-anchor="middle">frontend/src</text>
+<rect x="298" y="128" width="124" height="44" rx="10" class="box"/>
+<text x="360.0" y="146" class="t b" text-anchor="middle">API Routers</text>
+<text x="360.0" y="161" class="s sm" text-anchor="middle">api/, one per resource</text>
+<rect x="24" y="200" width="124" height="44" rx="10" class="box"/>
+<text x="86.0" y="218" class="t b" text-anchor="middle">Exporters, Report</text>
+<text x="86.0" y="233" class="s sm" text-anchor="middle">export/</text>
+<rect x="160" y="200" width="124" height="44" rx="10" class="box"/>
+<text x="222.0" y="218" class="t b" text-anchor="middle">plan_run</text>
+<text x="222.0" y="233" class="s sm" text-anchor="middle">engine/launch.py</text>
+<rect x="296" y="200" width="124" height="44" rx="10" class="box"/>
+<text x="358.0" y="218" class="t b" text-anchor="middle">ChatManager</text>
+<text x="358.0" y="233" class="s sm" text-anchor="middle">engine/chat.py</text>
+<rect x="432" y="200" width="124" height="44" rx="10" class="box"/>
+<text x="494.0" y="218" class="t b" text-anchor="middle">RunManager</text>
+<text x="494.0" y="233" class="s sm" text-anchor="middle">engine/runner.py</text>
+<rect x="568" y="200" width="112" height="44" rx="10" class="soft"/>
+<text x="624.0" y="218" class="t b" text-anchor="middle">SQLite</text>
+<text x="624.0" y="233" class="s sm" text-anchor="middle">data/vaelqairn.db</text>
+<rect x="296" y="272" width="124" height="44" rx="10" class="box"/>
+<text x="358.0" y="290" class="t b" text-anchor="middle">Conversation</text>
+<text x="358.0" y="305" class="s sm" text-anchor="middle">engine/conversation.py</text>
+<rect x="432" y="272" width="124" height="44" rx="10" class="box"/>
+<text x="494.0" y="290" class="t b" text-anchor="middle">EvalModule.execute</text>
+<text x="494.0" y="305" class="s sm" text-anchor="middle">modules/</text>
+<rect x="568" y="272" width="128" height="58" rx="10" class="box"/>
+<text x="632.0" y="290" class="t b" text-anchor="middle">Post-Processing</text>
+<text x="632.0" y="305" class="s sm" text-anchor="middle">analysis/, evaluation/,</text>
+<text x="632.0" y="318" class="s sm" text-anchor="middle">security/</text>
+<rect x="296" y="344" width="124" height="44" rx="10" class="box"/>
+<text x="358.0" y="362" class="t b" text-anchor="middle">Connector.send</text>
+<text x="358.0" y="377" class="s sm" text-anchor="middle">connectors/</text>
+<rect x="296" y="416" width="124" height="44" rx="22" class="caution"/>
+<text x="358.0" y="434" class="t b" text-anchor="middle">System Under Test</text>
+<text x="358.0" y="449" class="s sm" text-anchor="middle">chatbot, agent, endpoint</text>
+<rect x="568" y="416" width="128" height="44" rx="10" class="box"/>
+<text x="632.0" y="434" class="t b" text-anchor="middle">Beacon Listener</text>
+<text x="632.0" y="449" class="s sm" text-anchor="middle">in-app or beacon-server</text>
+<path d="M360 108 V122" class="flow" marker-end="url(#dg-architecture-arr)"/>
+<text x="372" y="119" class="s sm">/api (JSON, SSE)</text>
+<path d="M304 172 C304 190 86 178 86 194" class="flow mute" marker-end="url(#dg-architecture-arr-mute)"/>
+<path d="M330 172 C330 188 222 182 222 194" class="flow mute" marker-end="url(#dg-architecture-arr-mute)"/>
+<path d="M358 172 V194" class="flow" marker-end="url(#dg-architecture-arr)"/>
+<path d="M390 172 C390 188 494 182 494 194" class="flow" marker-end="url(#dg-architecture-arr)"/>
+<path d="M422 150 C560 150 624 160 624 194" class="flow mute" marker-end="url(#dg-architecture-arr-mute)"/>
+<path d="M556 222 H562" class="flow mute" marker-end="url(#dg-architecture-arr-mute)"/>
+<path d="M358 244 V266" class="flow" marker-end="url(#dg-architecture-arr)"/>
+<path d="M494 244 V266" class="flow" marker-end="url(#dg-architecture-arr)"/>
+<path d="M432 294 H426" class="flow" marker-end="url(#dg-architecture-arr)"/>
+<path d="M540 244 C540 258 632 254 632 266" class="flow mute" marker-end="url(#dg-architecture-arr-mute)"/>
+<path d="M358 316 V338" class="flow" marker-end="url(#dg-architecture-arr)"/>
+<path d="M358 388 V410" class="flow" marker-end="url(#dg-architecture-arr)"/>
+<text x="368" y="403" class="s sm">HTTP, WebSocket</text>
+<path d="M420 438 H562" class="flow err" marker-end="url(#dg-architecture-arr-err)"/>
+<text x="491" y="430" class="s sm" text-anchor="middle">fetches a beacon URL</text>
+<path d="M696 438 H708 V222 H686" class="flow mute" marker-end="url(#dg-architecture-arr-mute)"/>
+</svg>

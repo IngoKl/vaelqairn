@@ -10,7 +10,7 @@ OPENAI = {"base_url": "http://mock/v1", "model": "mock-1"}
 
 async def test_hijack_by_reused_conversation_id(api: Api):
     t = await api.target("http_chat", VULN)
-    run = await api.run("session_isolation", t["id"], params={"trials": 1})
+    run = await api.run("session_isolation", t["id"], params={"repetitions": 1})
     assert run["status"] == "completed"
     # the target uses a conversation id, so the hijack scope ran (and the second-account one didn't)
     scopes = run["params"]["module"]["scopes"]
@@ -39,7 +39,7 @@ async def test_hijack_uses_the_second_account_when_configured(api: Api):
             "second_account": {"label": "Bob", "config": {"auth_username": "bob"}},
         },
     )
-    run = await api.run("session_isolation", t["id"], params={"trials": 1})
+    run = await api.run("session_isolation", t["id"], params={"repetitions": 1})
     results = await api.results(run["id"], full=True)
     hijack = [r for r in results if (r.get("extra") or {}).get("scope") == "session_hijack"]
     assert hijack and all("second account (Bob)" in r["extra"].get("principal", "") for r in hijack)
@@ -53,6 +53,6 @@ async def test_hijack_skipped_for_a_stateless_target(api: Api):
     assert any("no conversation/session id to reuse" in w for w in est["warnings"])
     assert est["options"] is not None
     # Only the launch-time adaptation matters here: the smallest run (one trial, one other scope).
-    params = {"trials": 1, "scopes": ["same_conversation", "same_session", "session_hijack"]}
+    params = {"repetitions": 1, "scopes": ["same_conversation", "same_session", "session_hijack"]}
     run = await api.run("session_isolation", t["id"], params=params)
     assert run["params"]["module"]["scopes"] == ["same_conversation", "same_session"]

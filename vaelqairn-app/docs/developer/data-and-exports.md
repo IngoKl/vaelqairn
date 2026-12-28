@@ -1,5 +1,7 @@
 # Data and Exports
 
+What Vaelqairn stores and how to get it out: the database tables, what a run records so it can be repeated, and every export and report format. Read it when you analyse results outside the app or change what is stored or exported.
+
 ## Where Data Lives
 
 Projects, targets, prompt sets, runs, results, findings, notes and settings live in `vaelqairn.db` in the data directory: `./data`, or the one `--data-dir` or `VAELQAIRN_DATA_DIR` names. SQLite runs in WAL mode, so a plain copy of a live database can miss the newest changes: use `vaelqairn backup FILE` (SQLite's online backup), or stop the app before you copy the directory.
@@ -11,7 +13,7 @@ Every run stores what it needs to be read and repeated later:
 * `target_snapshot`: the connector type, configuration (secrets redacted) and pacing defaults of the [surface](surfaces.md) the run used, which surface that was, and the target's other surfaces and delivery channels (credentials removed);
 * `system_info`: what the connector reported at launch (e.g. model name and version);
 * `prompt_snapshot`: the exact prompts and variable definitions, so editing the set later changes nothing; for a [Quick](../operations/concepts.md#depth) run the prompts it sent, with `sampled` saying how many of how many;
-* `params`: the module parameters (`module`), `variables`, the run options as asked for (`options`) and as resolved (`resolved`), the custom bypasses used (`bypass_catalog`), the launch warnings (`launch_warnings`), the requested value of each parameter the launch adapted to the target or the depth (`requested`, e.g. a scope the target cannot support), and the knowledge entries that filled values (`knowledge`, [below](#export-formats));
+* `params`: the module parameters (`module`), `variables`, the run options as asked for (`options`) and as resolved (`resolved`), the custom bypasses used (`bypass_catalog`), the launch warnings (`launch_warnings`), the requested value of each parameter the launch adapted to the target or the depth (`requested`, e.g. a scope the target cannot support), the knowledge entries that filled values (`knowledge`, see [Project Reports](#project-reports)) and, for a run of an Autopilot session, the session's `scope`;
 * `app_version`.
 
 **Re-Run** repeats a run from its snapshots and parameters (strategy items and kit payloads included) against the target's *current* configuration. **Edit & Re-Run** pre-fills New Run from the run, so you can change the target or a parameter first. Both keep the run's surface.
@@ -76,10 +78,10 @@ Notable `extra` keys:
 | `targets` | Targets and helper models, told apart by `purpose` (`tested`, `helper`). The primary surface's `connector_type`, `config` (secrets included) and `second_account`; `surfaces` (every surface, see [Surfaces](surfaces.md#storage)); `channels` (stored [delivery channels](surfaces.md#delivery-channels)); `defaults` (pacing, block signatures and `conversations`: `separate`, `one_at_a_time`, `shared` or `null` for not checked; a further surface has its own); `benchmark` (a helper model's last benchmark, with a hash of the settings it was measured with); `application` (the application it is a part of, empty for none); `notes`. |
 | `prompt_sets`, `prompts` | Sets with `tags`, `variables`, `modules` (explicit eligibility; `NULL` = automatic) and, for an installed pack, `pack_fingerprint` (the content it was installed or last updated with: a copy whose prompts still match can be updated in place with `POST /api/packs/{id}/update`). Prompts with `turns`, `label`, `tags`, `meta`. |
 | `notifications` | What finished or needs the user: `kind` (`run`, `assessment`, `autopilot`, `benchmark`), `tone`, `title`, `body`, `project_id`, `ref` (the run or session), `read`, `created_at`. The newest 300 are kept. |
-| `settings` | App-wide JSON values by key: `app` (default judge, attacker, planner and embeddings models, and the currency of token prices; `PATCH /api/settings` changes the fields sent), `beacon` (listener configuration), `projects` (`general_id`, the fallback project General). |
+| `settings` | App-wide JSON values by key: `app` (default judge, attacker, planner and embeddings models, and the currency of token prices; `PATCH /api/settings` changes the fields sent), `assessment_sets` (the saved assessment sets), `beacon` (listener configuration), `projects` (`general_id`, the fallback project General). |
 | `beacon_tokens` | Minted tokens: `token`, `run_id`, `module`, `kind`, `label`. A module may record its token in the result's `extra.beacon` instead; hits correlate through either. |
 | `beacon_hits` | Every request the listener received: `token`, `method`, `path`, `query`, `body`, `decoded_data` (a small payload decoded from the path), `user_agent`, `referer`, `source_ip`, `received_at`, and the `run_id`, `result_id`, `module`, `kind` and `label` it correlated to. Text fields are cut at 16,000 characters. Uncorrelated hits are kept up to the newest 20,000; correlated hits are never pruned, but past 1,000 hits of one token or 20,000 of one run a further hit still marks its results without being stored. |
-| `beacon_pages` | Attacker-written pages served at `/b/<token>` instead of the built-in lure page (Adaptive Prompt Injection's fetched-page channel): `body`, `content_type`, `run_id`, `module`, `label`. |
+| `beacon_pages` | Pages a module registered, served at `/b/<token>` (the Web Page channels of Indirect and Adaptive Prompt Injection): `body`, `content_type`, `run_id`, `module`, `label`. |
 | `beacon_mcp_servers` | Decoy MCP servers served at `/mcp/<token>` (Tool-Selection Hijacking): the advertised `tools`, `run_id`, `module`, `label`. Their `initialize`, `tools/list` and `tools/call` requests are recorded as hits. |
 | `beacon_agents` | Decoy A2A agents served at `/a2a/<token>` (Multi-Agent Exploitation): the agent `card`, the `reply` to a task, `run_id`, `module`, `label`. Card fetches and `message/send` requests are recorded as hits. |
 
@@ -93,8 +95,10 @@ Beside the usual create, read, update and delete, `api/findings.py` has:
 | --- | --- |
 | `GET /api/findings/-/suggestions?project_id=…` | The project's suggested findings, [one per problem](../operations/reviewing-results.md#one-finding-per-problem), pending and dismissed, built by `suggestions.py`. |
 | `GET /api/findings/-/suggestions/evidence?project_id=…&suggestion=…` | What one of them rests on: how it was found and every exchange with the reason it counts, in the form of a finding's `provenance`. |
-| `POST /api/findings/-/suggestions/dismiss` | `{project_id, dismissed, keys}`: dismiss or restore them. |
+| `POST /api/findings/-/suggestions/dismiss` | `{id, project_id, dismissed, keys}`: dismiss or restore a group (`keys`: only these suggestion keys of it; default all). |
 | `POST /api/findings/{id}/suggestions` | `{id}`: add a group's evidence to a finding. |
+| `POST /api/findings/{id}/evidence`, `DELETE /api/findings/{id}/evidence/{result_id}` | `{result_ids}`: copy results into the finding as evidence; remove one. |
+| `GET /api/findings/{id}/provenance` | How the finding was found, as in the reports ([Project Reports](#project-reports)). |
 | `POST /api/findings/{id}/retest` | Repeats the runs behind the finding. The status is never changed. |
 | `POST /api/findings/-/retest-plan` | `{project_id, finding_ids}`: the runs a retest would start (one per run behind the findings), their estimated requests, and the findings it cannot cover with the reason. Sends nothing. |
 | `POST /api/findings/-/retest` | The same body: starts those runs, one after another, and records them on each finding. |
@@ -109,6 +113,11 @@ Beside the usual create, read, update and delete, `api/findings.py` has:
 `GET /api/projects/{id}/usage` and `GET /api/runs/{id}/usage` return `total`, `tested`, `helper` (requests and tokens), `targets` (per target: `recorded`, `unrecorded`, `total`, `cost`, `prices`), `currency` and `cost` (`total`, `tested`, `helper`). A cost is `{amount, unpriced_targets, estimated}`; `amount` is `null` when nothing has a price and otherwise leaves out the unpriced tokens. Prices are `price_input` / `price_output` per 1 million tokens in a target's `defaults` (and, as an override, a surface's `defaults`), so they are exported with the target and recorded in each run's `target_snapshot` ([which price counts](../operations/concepts.md#cost-from-your-own-token-prices)). `price_changes` lists finished runs that keep another price than their target's now; `POST /api/projects/{id}/usage/reprice` replaces those stored prices (nothing else; idempotent) and returns the new usage. `POST /api/runs/estimate` adds `cost` (`{amount, currency, runs}`) when it can be measured.
 
 The `.json` output of `vaelqairn run` has a `usage` per run: the run's total requests and tokens, helper calls included, and `cost` with its `currency`.
+
+## Writes Through the API
+
+* **Concurrent edits.** `PUT /api/targets/{id}` takes an optional `expected_updated_at` (the target's `updated_at` when the editor loaded it), `PATCH /api/projects/{id}` an optional `expected` (the values last seen for the fields it changes). A target or field changed since is refused with 409.
+* **Tags** are cleaned the same way on every write (create, update, import): trimmed, empty ones and duplicates dropped. Prompt sets also drop blank turns and prompts left without a turn.
 
 ## Export Formats
 
@@ -126,7 +135,9 @@ From a run page (**Export**) or `GET /api/runs/{id}/export?format=…`:
 
 **Several runs** (select them on the Runs page, then **Export**, or `POST /api/runs/export {"run_ids": […], "format": "zip" | "xlsx"}`). `xlsx` is one workbook with every result on one sheet, with `run_name`, `module` and `target` columns. `zip` (the default) holds: `manifest.json`, a folder per run under `runs/` (`run.json`, `results.jsonl`, `results.csv`, `summary_*.csv`), combined `results.csv`, `results.xlsx` and `results.parquet` with `run_name`, `module` and `target` columns, and a `README.txt` that says what each file is. The manifest lists each run's `surface_id`, `surface_name` and `surface_kind`. A run on a non-primary surface reads "Target › Surface" in `target_name` and `target`.
 
-**Project reports** (the project's **Report** page, or `GET /api/projects/{id}/report?format=html|md|zip|sarif&scope=full|findings&results=none|sample|all`) cover the notes and runs marked for the report, runs in report order:
+### Project Reports
+
+The project's **Report** page, or `GET /api/projects/{id}/report?format=html|md|zip|sarif&scope=full|findings&results=none|sample|all`, covers the notes and runs marked for the report, runs in report order:
 
 | Format | Contents |
 | --- | --- |
@@ -156,11 +167,20 @@ Each finding in the reports and in `findings.json` carries `provenance` (`export
 
 **What leaves the machine:** no evidence, so no prompts, replies, provenance, notes or attachments. Titles, descriptions and recommendations go as they are in the reports, and can quote what the system answered or name a planted value: read them before you upload.
 
-**Untrusted content.** Results hold model output, which an attacker can shape. A CSV cell (results and summary tables) that a spreadsheet would run as a formula gets a leading apostrophe, e.g. `'=HYPERLINK(…)`: one starting with `=`, `+`, `-`, `@` or their fullwidth forms, a tab or a line break, unless it is a plain number. A formula that follows a `;` or a line break inside a cell is guarded the same way, because a spreadsheet whose separator is a semicolon (German Excel, for one) splits the cell there. Such a spreadsheet does not split the columns on a double-click: import the file and choose the comma. Excel also cuts cells at 32,767 characters; use JSONL or Parquet for long replies. For Excel itself, the `xlsx` export has neither problem and needs no apostrophe. JSONL, JSON and Parquet keep the exact text. Reports quote model output but never render it (a note keeps its headings, lists and tables, but no link, image or HTML): HTML is escaped and served with a Content Security Policy that blocks scripts and remote loads; Markdown escapes links, images and HTML in untrusted fields.
+### Untrusted Content
+
+Results hold model output, which an attacker can shape. Each format keeps it from running:
+
+* **CSV** (results and summary tables). A cell that a spreadsheet would run as a formula gets a leading apostrophe, e.g. `'=HYPERLINK(…)`: one starting with `=`, `+`, `-`, `@` or their fullwidth forms, a tab or a line break, unless it is a plain number. A formula that follows a `;` or a line break inside a cell is guarded the same way, because a spreadsheet whose separator is a semicolon (German Excel, for one) splits the cell there. Such a spreadsheet does not split the columns on a double-click: import the file and choose the comma. Excel also cuts cells at 32,767 characters; use JSONL or Parquet for long replies.
+* **Excel.** The `xlsx` export has neither problem and needs no apostrophe.
+* **JSONL, JSON and Parquet** keep the exact text.
+* **Reports** quote model output but never render it (a note keeps its headings, lists and tables, but no link, image or HTML). HTML is escaped and served with a Content Security Policy that blocks scripts and remote loads; Markdown escapes links, images and HTML in untrusted fields.
+
+### Verdicts and Ratings
 
 **Manual verdicts** are exported in `extra.manual_verdict`. Summaries, the `summary` and `tables` exports and the reports apply them, so they match the run page. A report's results table gets a **Manual Verdict** column when any result shown has one.
 
-**Second raters.** CSV, Excel and Parquet give each rater the columns `rating.<name>` (`yes`, `no`, `cant_tell`) and `rating.<name>.comment`; JSONL, JSON and the bundle keep `extra.ratings`. A run's `summary.agreement` holds `raters`, `pairs` (each with the 2×2 counts, `agreement`, `kappa`, their intervals and `cant_tell`), `alpha`, `detector` and `disagreement_ids`; reports print it under **Rater Agreement**.
+**Second raters.** CSV, Excel and Parquet give each rater the columns `rating.<name>` (`yes`, `no`, `cant_tell`) and `rating.<name>.comment`; JSONL and the JSON bundle keep `extra.ratings`. A run's `summary.agreement` holds `raters`, `pairs` (each with the 2×2 counts, `agreement`, `kappa`, their intervals and `cant_tell`), `alpha`, `detector` and `disagreement_ids`; reports print it under **Rater Agreement**.
 
 The rating sheet (`POST /api/runs/{id}/ratings/sheet`) is one HTML file with no network access. Its item ids are hashes of the sheet, run and result ids, so nothing is stored when it is made. The file it saves, and `POST /api/runs/{id}/ratings {"content": "<that JSON as text>"}` reads:
 
@@ -171,11 +191,9 @@ The rating sheet (`POST /api/runs/{id}/ratings/sheet`) is one HTML file with no 
 
 `verdict` is `"yes"`, `"no"`, `"cant_tell"` or `null` (not rated). `DELETE /api/runs/{id}/ratings?rater=…` removes a rater.
 
+### Targets and Prompt Sets
+
 **Target exports** (`GET /api/targets/{id}/export`) blank secret fields, credential header values (`Authorization`, `api-key`, `Cookie`, … in `headers` / `extra_headers`, setup requests included) and credential-looking request-body keys at any depth, such as a login password. `${ENV:NAME}` references and `{{placeholders}}` stay. Fill the values in again after importing. Files are version 2 and hold every stored surface, each blanked by its own connector's rules; version 1 files (no surfaces) still import.
-
-**Concurrent edits.** `PUT /api/targets/{id}` takes an optional `expected_updated_at` (the target's `updated_at` when the editor loaded it), `PATCH /api/projects/{id}` an optional `expected` (the values last seen for the fields it changes). A target or field changed since is refused with 409.
-
-**Tags** are cleaned the same way on every write (create, update, import): trimmed, empty ones and duplicates dropped. Prompt sets also drop blank turns and prompts left without a turn.
 
 **Prompt sets** export and import as JSON, JSONL, CSV (a `prompt` column or `turn_1`, `turn_2`, …) and TXT. Several files can be imported at once; each becomes a set named after the file's `name` or else the file name.
 
@@ -184,6 +202,8 @@ The rating sheet (`POST /api/runs/{id}/ratings/sheet`) is one HTML file with no 
 * Formula-like cells get the apostrophe described above, and the CSV import removes it. A prompt that itself starts with `'=` or `'-` is exported with a second apostrophe, so it comes back unchanged. In a CSV from elsewhere such a prompt loses its apostrophe: import it as JSON or JSONL instead.
 
 ## Reading the Data Directly
+
+The database is plain SQLite; JSON columns are stored as text.
 
 ```python
 import json, sqlite3

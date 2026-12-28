@@ -1281,6 +1281,8 @@ class ModuleInfo(BaseModel):
     starter: bool = False
     owasp: list[str] = Field(default_factory=list)
     pack: str | None = None
+    #: Other packs whose installed copies fit the module as well.
+    extra_packs: list[str] = Field(default_factory=list)
     #: Takes benchmark sets (tagged ``benchmark``) and only those.
     benchmark: bool = False
     #: Surface kinds the module can run against (``chat``, ``model_api``, ``mcp``, ``website``).

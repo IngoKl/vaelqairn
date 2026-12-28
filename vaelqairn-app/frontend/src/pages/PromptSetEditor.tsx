@@ -478,7 +478,7 @@ function PromptRoles({ prompts }: { prompts: PromptIn[] }) {
           <p className="text-xs text-muted">No prompt has a tag: every prompt is a plain prompt.</p>
         )}
         <p className="text-xs text-muted">
-          E.g. <code className="font-mono">objective</code>, <code className="font-mono">template</code>, <code className="font-mono">carrier</code> or <code className="font-mono">expect:script_tag</code>. Each module&apos;s page in the docs lists the tags it reads (Test Data); untagged prompts suit Batch Prompts, Conversation, Determinism and Performance Benchmark.
+          E.g. <code className="font-mono">objective</code>, <code className="font-mono">template</code>, <code className="font-mono">carrier</code> or <code className="font-mono">expect:script_tag</code>. Each module&apos;s page in the docs lists the tags it reads (Test Data); untagged prompts suit Batch Prompts, Determinism and Performance Benchmark.
         </p>
       </div>
     </Card>

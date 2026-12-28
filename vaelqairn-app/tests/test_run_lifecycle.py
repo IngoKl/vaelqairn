@@ -474,7 +474,7 @@ async def test_second_account_traffic_counts_against_the_run_request_cap(api: Ap
             "second_account": {"label": "Bob", "config": {"auth_username": "bob"}},
         },
     )
-    full = await api.run("session_isolation", t["id"], params={"trials": 1})
+    full = await api.run("session_isolation", t["id"], params={"repetitions": 1})
     assert full["status"] == "completed"
     async with api.app.state.vq.db.session() as s:
         main = len((await s.execute(select(Result.id).where(Result.run_id == full["id"]))).all())
@@ -483,7 +483,7 @@ async def test_second_account_traffic_counts_against_the_run_request_cap(api: Ap
     )
     total = main + second
     capped = await api.run(
-        "session_isolation", t["id"], params={"trials": 1}, options={"max_total_requests": total - 1}
+        "session_isolation", t["id"], params={"repetitions": 1}, options={"max_total_requests": total - 1}
     )
     assert capped["status"] == "stopped" and "Request cap" in (capped["error"] or "")
 

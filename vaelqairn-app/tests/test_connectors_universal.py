@@ -699,7 +699,7 @@ async def test_baseline_reports_an_empty_first_reply(api: Api):
 async def test_baseline_flags_conversations_that_share_a_session(api: Api):
     # The app keeps the chat in a session cookie. With one client session for the run (the default),
     # a new conversation knows the other's code word; with a session per conversation it doesn't.
-    params = {"latency_samples": 0, "check_parallel": False, "check_length": False, "check_identity": False}
+    params = {"latency_samples": 0, "check_parallel": False, "check_length": False}
     shared = await api.target("http_chat", {"url": "http://app/session-chat"})
     run = await api.run("baseline", shared["id"], params=params)
     base = run["summary"]["baseline"]

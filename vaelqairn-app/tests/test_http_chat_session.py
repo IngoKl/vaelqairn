@@ -244,7 +244,7 @@ async def test_cookie_and_secret_header_values_are_never_recorded(api: Api, tran
     assert saved.status_code == 200, saved.text
 
     ps = await api.prompt_set([["Hello there", "And again"], ["Single question"]])
-    run = await api.run("conversation", t["id"], ps["id"])
+    run = await api.run("batch", t["id"], ps["id"])
     assert run["status"] == "completed", run["error"]
     results = await api.results(run["id"], full=True)
     assert len(results) == 3 and all(r["outcome"] == "ok" for r in results), [r["error"] for r in results]

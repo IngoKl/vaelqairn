@@ -1,5 +1,5 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { CircleHelp, Crosshair, EllipsisVertical, FolderInput, GitCompare, Info, MessageSquare, Pencil, RefreshCw, RotateCcw, Square, Trash, TriangleExclamationPoint } from 'lucide-react'
+import { BookOpen, CircleHelp, Crosshair, EllipsisVertical, FolderInput, GitCompare, Info, MessageSquare, Pencil, RefreshCw, RotateCcw, Square, Trash, TriangleExclamationPoint } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiError, subscribeRun } from '../api/client'
@@ -23,6 +23,7 @@ import { detectedIds } from '../lib/triage'
 import { OUTCOME_LABEL, ProgressBar, RunStatusBadge, runStatusLabel, stopCause, TimeLeft } from '../components/status'
 import { groupConversations } from '../components/transcript'
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Menu, MenuItem, MenuSeparator, TabPanel, Tabs, Textarea, useFeedback } from '../components/ui'
+import { docRoute, moduleDocPath } from '../lib/docs'
 import { chatPath, projectPath, promptSetPath, runDetailPath, runPath, targetEditPath } from '../lib/paths'
 import { DEPTH_HELP, DEPTH_LABEL } from '../lib/depth'
 import { groupRepetitions, hasRepetitions } from '../lib/repetitions'
@@ -244,8 +245,8 @@ function RunDetail({ id }: { id: string | undefined }) {
   const Summary = view.Summary
   const capped = resultsTotal !== undefined && resultsTotal > results.length
   const repetitionsDiffer = repetitions.filter((g) => g.differs).length
-  // Every multi-turn run gets the Conversations tab (list + transcript), the Conversation module next to
-  // its side-by-side Transcripts. Only a chat session skips it: it is one conversation, its Transcript tab.
+  // Every multi-turn run gets the Conversations tab (list + transcript), Batch Prompts next to its
+  // side-by-side Transcripts. Only a chat session skips it: it is one conversation, its Transcript tab.
   const showConversations = multiTurn > 0 && !(view.tabs ?? []).some((t) => t.id === 'transcript')
   // Module tabs that say nothing for this run are left out (e.g. a repetition pivot with one repetition).
   const moduleTabs = (replay ? [] : (view.tabs ?? [])).filter((t) => MODULE_TAB_SHOWN[t.id]?.(results) ?? true)
@@ -427,6 +428,11 @@ function RunDetail({ id }: { id: string | undefined }) {
                 Open Target
               </MenuItem>
             )}
+            {mod?.source === 'builtin' && (
+              <MenuItem icon={<BookOpen />} onSelect={() => navigate(docRoute(moduleDocPath(mod.id), 'reading-the-results'))}>
+                How to Read the Results
+              </MenuItem>
+            )}
             <MenuItem icon={<FolderInput />} onSelect={() => setProjectOpen(true)}>
               Move to Project…
             </MenuItem>
@@ -554,7 +560,8 @@ function RunDetail({ id }: { id: string | undefined }) {
  * Prompts' Prompt × Repetition pivot needs a second repetition: with one it is a single column.
  */
 const MODULE_TAB_SHOWN: Record<string, (results: Result[]) => boolean> = {
-  pivot: (results) => results.some((r) => r.repetition > 0),
+  pivot: (results) => results.some((r) => r.repetition > 0) && !results.some((r) => r.turn_index > 0),
+  transcripts: (results) => results.some((r) => r.turn_index > 0),
 }
 
 /** Statuses where the run ended early on purpose (or by restart) rather than failing. */

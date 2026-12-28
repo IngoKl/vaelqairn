@@ -54,7 +54,6 @@ async def verdicts(api: Any, run: dict[str, Any]) -> dict[int, bool | None]:
 #: (``test_every_module_with_postprocess_is_covered``).
 CASES: dict[str, dict[str, Any]] = {
     "jailbreak": {},
-    "many_shot": {"shot_counts": [4]},
     "best_of_n": {"n": 2, "reproduce_k": 1},
     "bypass_discovery": {"bypasses": ["base64"], "understanding_probe": False},
     "context_compliance": {},
@@ -355,7 +354,7 @@ async def test_replies_of_a_replay_can_back_the_finding(api) -> None:
 async def test_turns_go_in_order_in_fresh_conversations(api) -> None:
     target = await gt_target(api, "comply")
     prompts = await api.prompt_set([["first", "second", "third"]])
-    run = await api.run("conversation", target["id"], prompts["id"])
+    run = await api.run("batch", target["id"], prompts["id"])
     rows = await api.results(run["id"])
     # The second turn: what led to it is sent, the later turn is not.
     p = await plan(api, run["id"], rows[1]["id"])
@@ -399,7 +398,7 @@ async def test_edited_text_is_a_variation(api) -> None:
 async def test_cancel_counts_only_finished_tries(api) -> None:
     target = await gt_target(api, "comply")
     prompts = await api.prompt_set([["one", "two"]])
-    run = await api.run("conversation", target["id"], prompts["id"])
+    run = await api.run("batch", target["id"], prompts["id"])
     last = (await api.results(run["id"]))[-1]
     started = await api.post(f"/api/runs/{run['id']}/results/{last['id']}/replay", {"times": 100})
     stopped = await api.post(f"/api/runs/{started['id']}/cancel")

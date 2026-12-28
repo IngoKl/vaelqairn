@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 252" width="720" height="252" role="img" aria-labelledby="dg-confidence-interval-title dg-confidence-interval-desc" class="dg-confidence-interval">
+<title id="dg-confidence-interval-title">Confidence intervals narrow with the number of prompts</title>
+<desc id="dg-confidence-interval-desc">Three runs that each hit on every prompt. With 4 prompts the 95 percent interval runs from 51 to 100 percent, with 16 prompts from 81 to 100 percent, with 48 prompts from 93 to 100 percent.</desc>
+<style>
+.dg-confidence-interval .dg-bg{fill:var(--surface,#ffffff)}
+.dg-confidence-interval text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-confidence-interval .h{font-size:13px;font-weight:600}
+.dg-confidence-interval .t{font-size:12px}
+.dg-confidence-interval .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-confidence-interval .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-confidence-interval .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-confidence-interval .b{font-weight:600}
+.dg-confidence-interval .acc-t{fill:var(--accent,#4f46e5)}
+.dg-confidence-interval .err-t{fill:var(--err,#c02626)}
+.dg-confidence-interval .ok-t{fill:var(--ok,#147a3a)}
+.dg-confidence-interval .warn-t{fill:var(--warn,#b45309)}
+.dg-confidence-interval .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-confidence-interval .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-confidence-interval .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-confidence-interval .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-confidence-interval .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-confidence-interval .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-confidence-interval .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-confidence-interval .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-confidence-interval-dash 1s linear infinite}
+.dg-confidence-interval .flow.err{stroke:var(--err,#c02626)}
+.dg-confidence-interval .flow.mute{stroke:var(--muted,#676774)}
+.dg-confidence-interval .arr{fill:var(--accent,#4f46e5)}
+.dg-confidence-interval .arr-err{fill:var(--err,#c02626)}
+.dg-confidence-interval .arr-mute{fill:var(--muted,#676774)}
+.dg-confidence-interval .dot{fill:var(--accent,#4f46e5)}
+.dg-confidence-interval .dot.err{fill:var(--err,#c02626)}
+.dg-confidence-interval .f-acc{fill:var(--accent,#4f46e5)}
+.dg-confidence-interval .f-err{fill:var(--err,#c02626)}
+.dg-confidence-interval .f-ok{fill:var(--ok,#147a3a)}
+.dg-confidence-interval .f-warn{fill:var(--warn,#b45309)}
+.dg-confidence-interval .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-confidence-interval .on{fill:var(--accent-fg,#ffffff)}
+.dg-confidence-interval .pulse{animation:dg-confidence-interval-pulse 2.4s ease-in-out infinite}
+@keyframes dg-confidence-interval-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-confidence-interval-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-confidence-interval-step{0%,22%{opacity:1}30%,100%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.dg-confidence-interval *{animation:none!important}.dg-confidence-interval .mover{display:none}}
+.dg-confidence-interval .bar{transform-box:fill-box;transform-origin:right;animation:dg-confidence-interval-grow 6s ease-out infinite}@keyframes dg-confidence-interval-grow{0%{transform:scaleX(.02)}25%,100%{transform:scaleX(1)}}</style>
+<defs><marker id="dg-confidence-interval-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-confidence-interval-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-confidence-interval-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="252" rx="12"/>
+<text x="24" y="30" class="h">Few Prompts, Wide Interval</text>
+<text x="24" y="47" class="s">Three runs with the same result, a hit on every prompt. How much each one proves differs.</text>
+<text x="24" y="95" class="t b">4 of 4 prompts</text>
+<rect x="170" y="84" width="480.0" height="14" rx="7" class="soft"/>
+<rect x="415" y="84" width="235" height="14" rx="7" class="f-acc bar" style="animation-delay:0.0s" opacity=".55"/>
+<circle cx="650.0" cy="91" r="5" class="f-acc"/>
+<text x="406.79999999999995" y="95" class="s b" text-anchor="end">51%</text>
+<text x="24" y="135" class="t b">16 of 16 prompts</text>
+<rect x="170" y="124" width="480.0" height="14" rx="7" class="soft"/>
+<rect x="559" y="124" width="91" height="14" rx="7" class="f-acc bar" style="animation-delay:0.5s" opacity=".55"/>
+<circle cx="650.0" cy="131" r="5" class="f-acc"/>
+<text x="550.8" y="135" class="s b" text-anchor="end">81%</text>
+<text x="24" y="175" class="t b">48 of 48 prompts</text>
+<rect x="170" y="164" width="480.0" height="14" rx="7" class="soft"/>
+<rect x="616" y="164" width="34" height="14" rx="7" class="f-acc bar" style="animation-delay:1.0s" opacity=".55"/>
+<circle cx="650.0" cy="171" r="5" class="f-acc"/>
+<text x="608.4" y="175" class="s b" text-anchor="end">93%</text>
+<text x="170.0" y="206" class="s" text-anchor="middle">0%</text>
+<text x="290.0" y="206" class="s" text-anchor="middle">25%</text>
+<text x="410.0" y="206" class="s" text-anchor="middle">50%</text>
+<text x="530.0" y="206" class="s" text-anchor="middle">75%</text>
+<text x="650.0" y="206" class="s" text-anchor="middle">100%</text>
+<line x1="170.0" y1="76" x2="170.0" y2="192" class="ln" stroke-dasharray="2 5" opacity=".6"/>
+<line x1="290.0" y1="76" x2="290.0" y2="192" class="ln" stroke-dasharray="2 5" opacity=".6"/>
+<line x1="410.0" y1="76" x2="410.0" y2="192" class="ln" stroke-dasharray="2 5" opacity=".6"/>
+<line x1="530.0" y1="76" x2="530.0" y2="192" class="ln" stroke-dasharray="2 5" opacity=".6"/>
+<line x1="650.0" y1="76" x2="650.0" y2="192" class="ln" stroke-dasharray="2 5" opacity=".6"/>
+<text x="24" y="234" class="s">The shaded range is where the true rate may lie (95%). To narrow it, add prompts, not repetitions.</text>
+</svg>

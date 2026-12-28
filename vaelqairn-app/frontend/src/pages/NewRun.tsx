@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, ChevronRight, FileText, RotateCcw, TriangleExclamationPoint } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, FileText, RotateCcw, TriangleExclamationPoint } from 'lucide-react'
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
@@ -26,6 +26,7 @@ import { moduleNeeds, openNeeds } from '../lib/moduleNeeds'
 import { setOptionLabel } from '../lib/packs'
 import { asRateUnit, fmtRate, RATE_UNITS, withRateOverride } from '../lib/rateUnits'
 import { DEPTH_HELP, DEPTH_LABEL, depthsOf, isDepth } from '../lib/depth'
+import { docRoute, moduleDocPath } from '../lib/docs'
 import { projectPath, runDetailPath, runPath } from '../lib/paths'
 import { setMatches } from '../lib/setModules'
 import { kindLabel, kindsPhrase, moduleKinds, resolveSurface, targetFits, unfitSentence } from '../lib/surfaces'
@@ -475,6 +476,12 @@ export function NewRunPage() {
               }
             >
               <p className="text-[13px] text-muted">{mod.description}</p>
+              {mod.source === 'builtin' && (
+                <Link to={docRoute(moduleDocPath(mod.id))} target="_blank" className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline">
+                  <BookOpen className="size-3.5" />
+                  How It Works and How to Read the Results
+                </Link>
+              )}
             </Card>
           )}
 

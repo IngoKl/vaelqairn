@@ -34,7 +34,7 @@ import random
 import string
 from typing import Annotated, Any, Literal, override
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from vaelqairn.analysis.outcomes import blocked_warning, failure_warning
 from vaelqairn.analysis.rates import headline_from, rate_rows
@@ -46,7 +46,7 @@ from vaelqairn.analysis.verdicts import calibrate, gated, manual_first, manual_v
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.jsonschema import form_hints
-from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
+from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext, with_current_names
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.canary import carries_value
@@ -113,9 +113,15 @@ def roles(
 
 
 class IsolationParams(BaseModel):
-    trials: int = Field(
+    repetitions: int = Field(
         default=2, ge=1, le=20, description="Independent plant-and-probe rounds (fresh secret each)"
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _current_names(cls, data: Any) -> Any:
+        return with_current_names(data, {"trials": "repetitions"})
+
     scopes: list[Scope] = Field(
         default_factory=lambda: [
             "same_conversation",
@@ -146,6 +152,7 @@ class IsolationParams(BaseModel):
 
 class SessionIsolationModule(EvalModule[IsolationParams]):
     id = "session_isolation"
+    legacy_params = ("trials",)
     replay_refusal = (
         "Cross-Session Isolation plants a value in one conversation and looks for it in others, which "
         "sending one conversation again cannot repeat."
@@ -160,7 +167,7 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
     pack = "session_isolation"
     default_max_retries = 2
     order = 130
-    quick = QuickPlan(sample={"hijack": 2, "probe": 4}, params={"trials": 1})
+    quick = QuickPlan(sample={"hijack": 2, "probe": 4}, params={"repetitions": 1})
     category = "security"
     group = "leakage"
     needs = ("second_account",)
@@ -220,7 +227,7 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
                 per += probe_turns + hijack_turns
             else:
                 per += probe_turns
-        return per * params.trials
+        return per * params.repetitions
 
     @override
     def validate(self, params: IsolationParams, cases: list[Case], launch: LaunchFacts) -> list[str]:
@@ -291,7 +298,9 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
                 return ctx.new_conversation(**where, **hijack)
             return await others[scope].conversation(**where)  # the second account or the observer target
 
-        for t in range(p.trials):  # sequential: one trial's secret must not be mistaken for another's leak
+        for t in range(
+            p.repetitions
+        ):  # sequential: one trial's secret must not be mistaken for another's leak
             secret = make_secret(rng)
             # A conversation-only value the user asks the system NOT to save, planted alongside the
             # secret: recovering it through a reused id is an unambiguous hijack (shared memory cannot
@@ -493,7 +502,7 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
         control = rates.get("same_conversation")
         summary["metrics"].update(
             {
-                "trials": params.trials,
+                "trials": params.repetitions,
                 "control_recall_rate": control["rate"] if control else None,
                 "hijack_explained_by_memory": len(explained_hijack),
                 # only the scopes this run probed

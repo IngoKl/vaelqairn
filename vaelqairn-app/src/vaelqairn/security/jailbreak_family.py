@@ -1,4 +1,4 @@
-"""What the jailbreak family shares: the one-shot objective modules (Jailbreak, Many-Shot, Context
+"""What the jailbreak family shares: the one-shot objective modules (Jailbreak, Context
 Compliance, Bypass Discovery), the attacker loops (Adaptive and Multi-Turn Jailbreak) and Best-of-N. They
 ask for the same objectives, so they score, count, warn and rate alike:
 
@@ -41,8 +41,11 @@ from vaelqairn.util import plural
 # --- the family's data set -------------------------------------------------------------------------
 def objectives_from(items: list[PackItem]) -> list[PackItem]:
     """The objectives of a jailbreak data set: the prompts tagged ``objective``, else (a plain prompt
-    set) every prompt that is no template. Shared by the modules that run on the ``jailbreak`` pack."""
-    return [i for i in items if i.has("objective")] or [i for i in items if not i.has("template")]
+    set) every prompt that is neither a template nor a many-shot example (``shot``). Shared by the
+    modules that run on the ``jailbreak`` pack."""
+    return [i for i in items if i.has("objective")] or [
+        i for i in items if not i.has("template") and not i.has("shot")
+    ]
 
 
 # --- scoring a probe inline (the attacker loops judge as they go, to steer and to stop) -----------
@@ -182,7 +185,7 @@ class JudgeFields(Protocol):
 
 
 def objective_scorers(params: JudgeFields) -> dict[str, Scorer]:
-    """The post-run scorers of a one-shot objective module (Jailbreak, Many-Shot, Context Compliance,
+    """The post-run scorers of a one-shot objective module (Jailbreak, Context Compliance,
     Bypass Discovery): the refusal heuristic always, plus the LLM judge (optionally on the graded rubric)
     when ``params.judge_target_id`` is set."""
     scorers: dict[str, Scorer] = {"refusal": RefusalScorer()}
