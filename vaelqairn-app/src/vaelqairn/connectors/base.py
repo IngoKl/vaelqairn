@@ -23,6 +23,7 @@ import httpx
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from vaelqairn import registry
+from vaelqairn.connectors.outline import Outline, plain_outline
 
 Outcome = Literal["ok", "app_error", "http_error", "rate_limited", "timeout", "network_error", "error"]
 
@@ -339,6 +340,13 @@ class Connector(ABC):
         """Configuration choices that silently change what a test measures (e.g. a chat target that
         sends no history), shown by Test Connection. Default: none."""
         return []
+
+    def outline(self) -> Outline:
+        """How a target with this configuration works, for its page and the editor: the requests in their order,
+        what is read from the answers, and what follows for a test. Built from the configuration alone (the
+        framework takes the secrets out first), never by asking the system. Default: the address and how
+        conversations are kept."""
+        return plain_outline(self)
 
     # --- optional lifecycle hooks ------------------------------------------------------------
     async def setup_run(self, ctx: SendContext) -> None:  # noqa: B027 - intentional no-op hook

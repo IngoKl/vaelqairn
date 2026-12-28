@@ -13,7 +13,7 @@ import re
 import ssl
 import time
 import urllib.request
-from collections.abc import AsyncIterator, Callable, Iterable
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 from datetime import UTC
 from functools import lru_cache
 from typing import Annotated, Any, override
@@ -660,6 +660,13 @@ async def iter_sse(resp: httpx.Response, limit: int | None = None) -> AsyncItera
             yield event
     if (event := decoder.flush()) is not None:
         yield event
+
+
+def merged_headers(headers: Mapping[str, str], own: Mapping[str, str]) -> dict[str, str]:
+    """A target's headers with a request's own in place of the same-named ones; an empty one is left out."""
+    replaced = {k.lower() for k in own}
+    kept = {k: v for k, v in headers.items() if k.lower() not in replaced}
+    return {**kept, **{k: v for k, v in own.items() if v}}
 
 
 def request_info(

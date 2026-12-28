@@ -12,13 +12,14 @@ import pytest
 from tests.conftest import ROOT
 from tests.test_connectors_universal import chat, sse
 from vaelqairn.connectors.anthropic_messages import AnthropicMessages
-from vaelqairn.connectors.curl_import import analyze_curl
 from vaelqairn.connectors.http import connection_hint, error_from_response
 from vaelqairn.connectors.json_paths import jget
 from vaelqairn.connectors.mcp import MCPClient, inspect_server, list_all
 from vaelqairn.connectors.openai_chat import OpenAIChat
-from vaelqairn.connectors.response_learn import learn_http_chat, learn_ws_chat
 from vaelqairn.connectors.tool_calls import normalize_tool_calls
+from vaelqairn.importers.learning.response import learn_http_chat, learn_ws_chat
+
+from .curl import analyze_curl
 
 
 def example(name: str) -> dict[str, Any]:

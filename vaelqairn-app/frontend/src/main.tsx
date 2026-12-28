@@ -30,6 +30,9 @@ const RunDetailPage = lazy(() => import('./pages/RunDetail').then((m) => ({ defa
 const RunsPage = lazy(() => import('./pages/Runs').then((m) => ({ default: m.RunsPage })))
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
 const HelperModelsPage = lazy(() => import('./pages/HelperModels').then((m) => ({ default: m.HelperModelsPage })))
+const TargetDetailPage = lazy(() => import('./pages/TargetDetail').then((m) => ({ default: m.TargetDetailPage })))
+const TargetEditPage = lazy(() => import('./pages/TargetDetail').then((m) => ({ default: m.TargetEditPage })))
+const TargetNewPage = lazy(() => import('./pages/TargetNew').then((m) => ({ default: m.TargetNewPage })))
 const TargetsPage = lazy(() => import('./pages/Targets').then((m) => ({ default: m.TargetsPage })))
 
 const queryClient = new QueryClient({
@@ -75,6 +78,9 @@ const router = createBrowserRouter([
           },
           // The shared library and app-wide pages.
           { path: 'targets', element: <TargetsPage /> },
+          { path: 'targets/new', element: <TargetNewPage /> },
+          { path: 'targets/:targetId', element: <TargetDetailPage /> },
+          { path: 'targets/:targetId/edit', element: <TargetEditPage /> },
           { path: 'helper-models', element: <HelperModelsPage /> },
           { path: 'prompt-sets', element: <PromptSetsPage /> },
           { path: 'prompt-sets/:id', element: <PromptSetEditorPage /> },

@@ -22,6 +22,7 @@ from vaelqairn.connectors.declarative.config import (
     BodyFormat,
     DeclarativeConfig,
     FollowupRequest,
+    NextMessageRequest,
     SetupRequest,
     UploadRequest,
 )
@@ -46,6 +47,7 @@ __all__ = [
     "DeclarativeConfig",
     "DeclarativeConnector",
     "FollowupRequest",
+    "NextMessageRequest",
     "SetupRequest",
     "StreamText",
     "TemplateContext",

@@ -11,6 +11,7 @@ Templates (URL, headers, query, body) support placeholders:
 * ``{{state.NAME}}`` – a value extracted by a setup request (e.g. a login token)
 * ``{{cookie.NAME}}`` – a cookie's current (URL-decoded) value, e.g. a CSRF cookie the server rotates
 * ``{{job.NAME}}`` – in a ``followup`` request: a value extracted from the first response
+* ``{{remembered.NAME}}`` – a value that ``remember`` read from the answers to the previous message
 * ``{{auth_username}}``, ``{{auth_password}}``, ``{{auth_token}}`` – the auth fields, for login
   setup requests; a target's second account replaces them (values are scrubbed from records)
 * ``{{upload_id}}`` – the id of the conversation's latest upload (``null`` before one),
@@ -23,6 +24,9 @@ offered to later messages.
 A string that consists of exactly one placeholder is replaced by the native value (so
 ``"{{history}}"`` becomes a JSON list). With ``omit_null_fields`` keys whose value resolves to
 null are dropped — e.g. ``conversation_id`` is omitted on the first turn in ``server_id`` mode.
+
+Some systems take the first message of a conversation with one request and the others with another:
+``next_message`` describes the second, ``remember`` what each message must send back of the answers before.
 
 Browser-session targets: ``secret_headers`` are headers whose values are secrets (masked like any
 secret field), and ``cookies`` seed a cookie jar that the connector keeps itself, per conversation
@@ -40,11 +44,13 @@ import asyncio
 from typing import Any, override
 
 import httpx
+from pydantic import BaseModel
 
 from vaelqairn.connectors.base import ConnectorError, Reply, RequestChange, SendContext
 from vaelqairn.connectors.declarative import (
     DeclarativeConnector,
     FollowupRequest,
+    NextMessageRequest,
     TemplateContext,
     encode_body,
     render_headers,
@@ -59,9 +65,16 @@ from vaelqairn.connectors.declarative.http_response import (
     reply_from_response,
     reply_from_stream,
 )
-from vaelqairn.connectors.declarative.mapping import adopt_conversation_id, response_shape
-from vaelqairn.connectors.http import body_preview, json_or_none, response_headers
+from vaelqairn.connectors.declarative.mapping import (
+    REMEMBERED,
+    adopt_conversation_id,
+    remember_values,
+    response_shape,
+)
+from vaelqairn.connectors.declarative.outline import http_outline
+from vaelqairn.connectors.http import body_preview, json_or_none, merged_headers, response_headers
 from vaelqairn.connectors.json_paths import jget
+from vaelqairn.connectors.outline import Outline
 
 __all__ = ["HttpChat", "HttpChatConfig"]
 
@@ -71,6 +84,8 @@ _RELOGIN_SPENT = "__relogin_spent__"
 _RELOGIN_LOCK = "__relogin_lock__"
 #: The parts of the follow-up request recorded with the message request.
 _FOLLOWUP_RECORD = ("method", "url", "headers", "body")
+#: What a message changes in the conversation's state.
+_TURN_STATE = ("conversation_id", REMEMBERED)
 
 
 class HttpChat(DeclarativeConnector[HttpChatConfig]):
@@ -81,10 +96,29 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
     )
     Config = HttpChatConfig
 
+    def __init__(self, config: BaseModel | dict[str, Any]) -> None:
+        super().__init__(config)
+        # A system that takes later messages with a request of their own adds them to the conversation it keeps, and
+        # so does one that wants to know which message the new one answers.
+        self.keeps_conversation = self.keeps_conversation or self._links_messages
+
+    @property
+    def _links_messages(self) -> bool:
+        return self._next is not None or bool(self.config.remember)
+
+    @property
+    def _next(self) -> NextMessageRequest | None:
+        n = self.config.next_message
+        return n if n is not None and n.url else None
+
+    @override
+    def outline(self) -> Outline:
+        return http_outline(self.config)
+
     @override
     def config_warnings(self) -> list[str]:
         c = self.config
-        if c.conversation_mode != "stateless" or self.sends_history:
+        if c.conversation_mode != "stateless" or self.sends_history or self._links_messages:
             return []
         out = [
             (
@@ -111,7 +145,12 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
     @override
     def can_change_requests(self) -> bool:
         c = self.config
-        return c.method != "GET" and isinstance(c.body_template, dict)
+        n = self._next
+        return (
+            c.method != "GET"
+            and isinstance(c.body_template, dict)
+            and (n is None or (n.method != "GET" and isinstance(n.body, dict)))
+        )
 
     # --- send ----------------------------------------------------------------------------------
     @override
@@ -120,14 +159,55 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
             raise ConnectorError("No URL configured", outcome="error", error_code="CONFIG")
         login = self._login_state(ctx)
         generation = login.get(_LOGIN_GEN, 0)
+        before = {k: ctx.state.get(k) for k in _TURN_STATE}
         try:
-            reply = await self._send_once(ctx)
-        except ConnectorError as e:
-            if not await self._relogin(ctx, e, generation):
-                raise
-            reply = await self._send_once(ctx)
+            try:
+                reply = await self._send_once(ctx)
+            except ConnectorError as e:
+                if not await self._relogin(ctx, e, generation):
+                    raise
+                self._restore(ctx, before)
+                reply = await self._send_once(ctx)
+        except BaseException:
+            # The message has no reply, so the next one follows the last that had one.
+            self._restore(ctx, before)
+            raise
+        if self._next is not None:
+            ctx.state.setdefault(REMEMBERED, {})  # from now on the conversation continues
         login.pop(_RELOGIN_SPENT, None)  # the session works: a later expiry may log in again
         return reply
+
+    def _restore(self, ctx: SendContext, before: dict[str, Any]) -> None:
+        """Take back what a failed message left in the conversation's state: without a reply to its first message, a
+        conversation that ``next_message`` would continue starts again."""
+        if self._next is None:
+            return
+        for key, value in before.items():
+            if value is None:
+                ctx.state.pop(key, None)
+            else:
+                ctx.state[key] = value
+
+    def _continues(self, ctx: SendContext) -> bool:
+        """Whether this message goes to a conversation that exists already."""
+        if self._next is None:
+            return False
+        # An adopted id (Cross-Session Isolation) names a conversation this session never started.
+        return ctx.state.get(REMEMBERED) is not None or (
+            self.config.conversation_mode == "server_id" and ctx.state.get("conversation_id") is not None
+        )
+
+    def _check_remembered(self, ctx: SendContext) -> None:
+        known = ctx.state.get(REMEMBERED)
+        if known is None:
+            return  # an adopted conversation: only its id is known
+        if missing := [name for name in self.config.remember if name not in known]:
+            paths = ", ".join(f"'{name}' ({self.config.remember[name]})" for name in missing)
+            raise ConnectorError(
+                f"Remember: {paths} found nothing in the answers so far, and the next message needs it",
+                outcome="app_error",
+                error_code="REMEMBER_EMPTY",
+            )
 
     def _login_state(self, ctx: SendContext) -> dict[str, Any]:
         """Where the setup requests keep their state: the run's, or the conversation's."""
@@ -193,22 +273,28 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
         c = self.config
         tctx = self._template_ctx(ctx)
         headers = {**self._headers(tctx), **self._auth_headers()}
+        later = self._next if self._continues(ctx) else None
+        if later is not None:
+            self._check_remembered(ctx)
+            headers = merged_headers(headers, render_headers(later.headers, tctx))
+        method, followup = (later.method, later.followup) if later else (c.method, c.followup)
         url, kwargs, req = self._request(
             ctx,
             tctx,
-            method=c.method,
-            url=c.url,
-            query=c.query,
+            method=method,
+            url=later.url if later else c.url,
+            query=later.query if later else c.query,
             headers=headers,
-            body_template=c.body_template,
-            body_format=c.body_format,
+            body_template=later.body if later else c.body_template,
+            body_format=later.body_format if later else c.body_format,
+            what="the next message's body" if later else "body_template",
             change=ctx.change,
         )
-        if c.followup is not None and c.followup.url:
-            return await self._send_followup(ctx, c.followup, tctx, url, kwargs, req)
+        if followup is not None and followup.url:
+            return await self._send_followup(ctx, followup, tctx, method, url, kwargs, req)
         if c.response_type in STREAMED:
-            return await self._stream(ctx, c.method, url, kwargs, req)
-        async with self._open(ctx, c.method, url, **kwargs) as resp:
+            return await self._stream(ctx, method, url, kwargs, req)
+        async with self._open(ctx, method, url, **kwargs) as resp:
             pass
         return reply_from_response(c, ctx, resp, req, c.reply_path)
 
@@ -224,6 +310,7 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
         ctx: SendContext,
         f: FollowupRequest,
         tctx: TemplateContext,
+        method: str,
         url: str,
         kwargs: dict[str, Any],
         req: dict[str, Any],
@@ -231,13 +318,17 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
         """The message request, then the ``followup`` request that fetches the reply (polled until
         ``poll_until`` holds). The first request is what the result records; the follow-up is noted."""
         c = self.config
-        async with self._open(ctx, c.method, url, **kwargs) as first:
+        async with self._open(ctx, method, url, **kwargs) as first:
             pass
         data = json_or_none(first)
         raise_for_errors(c, first, data, req)
         adopt_conversation_id(c, ctx.state, data, first)
+        remember_values(c.remember, ctx.state, lambda path: jget(data, path), first)
         fctx: TemplateContext = {**tctx, "job": self._job_values(ctx, f, first, data, req)}
-        headers = {**self._headers(fctx), **render_headers(f.headers, fctx), **self._auth_headers()}
+        headers = {
+            **merged_headers(self._headers(fctx), render_headers(f.headers, fctx)),
+            **self._auth_headers(),
+        }
         furl, fkwargs, freq = self._request(
             ctx,
             fctx,

@@ -6,7 +6,7 @@ import { api, ApiError } from '../api/client'
 import { keys, useMeta, useModule, useProjects, useHelperModels, useTargets, invalidateRuns } from '../api/hooks'
 import type { ModuleInfo, Project, ProjectIn, Run, RunCreate, Target } from '../api/types'
 import { forgetProject, rememberProject } from '../lib/lastProject'
-import { projectPath } from '../lib/paths'
+import { newTargetPath, projectPath } from '../lib/paths'
 import { NO_ROWS, NO_SCOPE, rowsOf, rowsProblem, scopeOf } from '../lib/scope'
 import { moduleKinds, targetFits, unfitReason } from '../lib/surfaces'
 import { useOnChange, useResetOnOpen } from '../lib/useOnChange'
@@ -277,7 +277,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
         onOpenChange(false)
         rememberProject(p.id)
         toast(`Created “${p.name}”. Create its first target here; it joins the project.`, 'ok')
-        navigate(`/targets?join=${encodeURIComponent(p.id)}`)
+        navigate(newTargetPath('', `join=${encodeURIComponent(p.id)}`))
         return
       }
       if (doBaseline && baseline) {

@@ -1,4 +1,6 @@
+import type { TargetOutline } from '../lib/outline'
 import { collectPages } from '../lib/paging'
+import type { TargetProfile } from '../lib/targetMap'
 import { createSSEParser, jsonEvents } from '../lib/sse'
 import { decodeHeaderValue, downloadBlob, filenameFromDisposition, isAbortError } from '../lib/utils'
 import type { AppModel, BenchmarkStatus, ConversationCheck, NotificationList, Purpose, AutopilotEvent, AutopilotIn, AutopilotSession, AutopilotSessionDetail, AutopilotStepDetail, AssessmentSetInfo, ResolvedAssessmentSet, Classification, ManualFields, Severity, AppSettings, GenProfile, BeaconConfig, BeaconHit, BeaconStatus, BypassSpec, Canary, CanaryReport, ChatEvent, CompareFilter, CompareOut, DecodeResult, DetectionSettings, DismissedMatch, DocumentCatalog, Finding, FindingIn, GenerateDocIn, GenPromptItem, InjectionKit, KnowledgeEntry, KnowledgeIn, Meta, Provenance, Note, NoteIn, Pack, Project, ProjectDeleted, ProjectIn, ProjectUsage, PromptGenCategory, PromptGenEvent, PromptIn, PromptSet, PromptSetIn, RateCompareOut, ReplayPlan, ReplayRecord, Result, ResultList, Retest, RetestPlan, Run, RunCreate, RunEstimate, RunEvent, RunList, RunOptions, TargetMatrix, SaveStrategiesResult, SearchHit, SecondAccount, Stale, SuggestionGroup, Target, TargetExport, TargetIn, TargetUsage, TestResult } from './types'
@@ -140,6 +142,10 @@ export const api = {
     checkSaved: (id: string, surface_id: string | null) => post<ConversationCheck>(`/targets/${id}/check-conversations`, { surface_id }),
     models: (connector_type: string, config: Record<string, unknown>, target_id?: string, surface_id?: string | null) =>
       post<{ models: string[] | null; error: string | null }>('/targets/models', { connector_type, config, target_id, surface_id }),
+    /** How a target with these settings works, for people. Sends nothing to the system. */
+    outline: (connector_type: string, config: Record<string, unknown>) => post<TargetOutline>('/targets/outline', { connector_type, config }),
+    /** What runs found out about it, in every project. */
+    profile: (id: string) => get<TargetProfile>(`/targets/${id}/profile`),
     exportUrl: (id: string) => `/api/targets/${id}/export`,
     import: (data: TargetExport) => post<Target>('/targets/import', data),
     /** Runs, chats and projects that use the target; active runs block deleting it. */

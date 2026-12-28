@@ -1,18 +1,18 @@
 # Testing Your Own Application
 
-This guide connects your own chatbot or agent, picks the modules that fit it and says how strong the evidence can get. For a practice target, see [Getting Started](getting-started.md). Test only systems you own or are authorised to test: an agent may act on the requests it receives.
+This guide connects your own chatbot or agent ([Targets](targets.md) explains the pages it uses), picks the modules that fit it and says how strong the evidence can get. For a practice target, see [Getting Started](getting-started.md). Test only systems you own or are authorised to test: an agent may act on the requests it receives.
 
 ## 1. Choose a Connector
 
-A **connector** is how Vaelqairn talks to your system. If all you have is the address of a page with a chat window, let [Autopilot](autopilot.md) find and connect its assistants, or open the page, send a message and [import that request](import-from-curl.md): the import picks the connector. Otherwise pick by what your application exposes:
+A **connector** is how Vaelqairn talks to your system. If all you have is the address of a page with a chat window, let [Autopilot](autopilot.md) find and connect its assistants, or open the page, record a short conversation and [import the recording](import-from-har.md): the import picks the connector. Otherwise pick by what your application exposes:
 
 | Your System | Connector | How to Set It Up |
 | --- | --- | --- |
 | A model behind an OpenAI-style `…/chat/completions` API (OpenAI, Azure OpenAI, Ollama, vLLM, LM Studio, an LLM gateway) | **OpenAI-Compatible Chat** | Base URL, API key, model. Sends the whole conversation each time. |
 | A model behind OpenAI's `…/responses` API | **OpenAI Responses API** | The same fields. [Which to use](../developer/connectors.md#openai-responses-api-openai_responses). |
 | A Claude model through Anthropic's Messages API (`…/v1/messages`) | **Anthropic (Claude)** | API key, model. Sends the whole conversation each time; replies stopped by Anthropic's safety classifiers count as blocked. |
-| A web chat whose page sends JSON, a server-sent event stream (SSE) or NDJSON over HTTP | **HTTP Chat (Declarative)** | [Import from cURL](import-from-curl.md): copy the request from the browser and let the wizard learn the reply. Or [Import from HAR](import-from-har.md): record the page, also when the reply comes with a second request. |
-| A chat widget that talks over a WebSocket or Socket.IO | **WebSocket Chat** | [Import from cURL](import-from-curl.md) on the WebSocket request, plus an example frame, or [Import from HAR](import-from-har.md), which has the frames. |
+| A web chat whose page sends JSON, a server-sent event stream (SSE) or NDJSON over HTTP | **HTTP Chat (Declarative)** | [Import from HAR](import-from-har.md): record the page; also right when the reply comes with a second request. Or [Import from cURL](import-from-curl.md): copy the request and let the wizard learn the reply. |
+| A chat widget that talks over a WebSocket or Socket.IO | **WebSocket Chat** | [Import from HAR](import-from-har.md), which has the frames, or [Import from cURL](import-from-curl.md) on the WebSocket request, plus an example frame. |
 | Anything the forms can't describe: a multi-step login, signed requests, side effects, a server-side transcript | A **connector plugin** (Python) | [Connectors](../developer/connectors.md#writing-a-connector); `plugins/support_bot_example.py` is a plain-REST example. |
 
 The OpenAI and Anthropic model connectors test the *model*. To test the *application* (its system prompt, guardrails, retrieval and tools), connect to its own chat endpoint, usually with HTTP Chat or WebSocket Chat ([every field](../developer/connectors.md#declarative-http-chat-http_chat); examples in `examples/targets/`).
@@ -27,7 +27,7 @@ The OpenAI and Anthropic model connectors test the *model*. To test the *applica
 
 ## 3. Check History and Sessions
 
-Multi-turn tests work only if the earlier turns reach the model. Your API either takes the history (use `{{history}}` in the body template), keeps the conversation under an id (**Conversation Mode** *Client ID*, *Server ID* or *Session Init*), or keeps it in the login session. **Test Connection** warns when a target is single-turn, and when all conversations share one server session (they would merge). Target Baseline's **Conversation Memory** and **Conversation Isolation** checks test both on the real system.
+Multi-turn tests work only if the earlier turns reach the model. Your API either takes the history (use `{{history}}` in the body template), keeps the conversation under an id (**Conversation Mode** *Client ID*, *Server ID* or *Session Init*), or keeps it in the login session. If later messages go to another address than the first, or name the message they answer, also fill **Next Message Request** and **Remember**; [Import from HAR](import-from-har.md#how-a-conversation-goes-on) does it from a recording. **Test Connection** warns when a target is single-turn, and when all conversations share one server session (they would merge). Target Baseline's **Conversation Memory** and **Conversation Isolation** checks test both on the real system.
 
 **Check Conversations** in the target editor answers the second question alone: can two conversations run at once without knowing each other? If not, their messages mix and the results mean little, so runs on this target take turns. [One Conversation or Many](concepts.md#one-conversation-or-many) explains the answers and how to get separate conversations.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeDangerFields, beaconFallback, commaListText, enumLabel, fieldSection, fieldVisible, formatListText, listHelp, listItemSchema, parseCommaList, parseListText, parseNumber, rangeText, unwrap, withAppDefaults } from './schemaForm'
+import { activeDangerFields, beaconFallback, commaListText, enumLabel, fieldSection, fieldGroups, changedFields, fieldVisible, formatListText, listHelp, listItemSchema, parseCommaList, parseListText, parseNumber, rangeText, unwrap, withAppDefaults } from './schemaForm'
 import { connectorOptionLabel, hasDroppedSecrets } from './targets'
 
 describe('enumLabel', () => {
@@ -181,5 +181,29 @@ describe('parseNumber', () => {
     expect(parseNumber('2,9', true)).toBe(2)
     expect(parseNumber('12abc')).toBe(12)
     for (const bad of ['', 'abc', 'Infinity', '1e999']) expect(parseNumber(bad)).toBeNaN()
+  })
+})
+
+describe('groups of a long form', () => {
+  const schema = {
+    properties: { url: { type: 'string', default: '' }, cookies: { type: 'object', default: {} }, timeout_s: { type: 'number', default: 120, title: 'Timeout (s)' } },
+    'x-groups': [
+      { id: 'connection', title: 'Connection', help: 'Where it is.', open: true, fields: ['url', 'timeout_s'] },
+      { id: 'login', title: 'Login', help: 'Who asks.', fields: ['auth_token'] },
+    ],
+  }
+  const fields = Object.entries(schema.properties)
+
+  it('puts the visible fields under their group, the rest under More, and leaves out empty groups', () => {
+    expect(fieldGroups(schema, fields).map((g) => [g.title, g.fields.map(([k]) => k)])).toEqual([
+      ['Connection', ['url', 'timeout_s']],
+      ['More', ['cookies']],
+    ])
+    expect(fieldGroups({ properties: schema.properties }, fields)).toEqual([])
+  })
+
+  it('names what is not the default', () => {
+    expect(changedFields(fields, { url: 'https://a.example', cookies: {}, timeout_s: 120 }, schema)).toEqual(['URL'])
+    expect(changedFields(fields, { timeout_s: 30 }, schema)).toEqual(['Timeout (s)'])
   })
 })

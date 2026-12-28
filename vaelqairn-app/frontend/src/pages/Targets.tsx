@@ -1,22 +1,20 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, BrainCircuit, Copy, Download, EllipsisVertical, Pencil, Play, Plug, Plus, Search, Trash, Upload, Zap } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { ArrowRightLeft, BrainCircuit, Copy, Download, EllipsisVertical, FileJson, Pencil, Play, Plug, Plus, Search, Trash, Zap } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client'
-import { keys, useDownload, useMeta, useHelperModels, useProjects, useTargets } from '../api/hooks'
+import { useDownload, useMeta, useProjects, useTargets } from '../api/hooks'
 import type { Target } from '../api/types'
-import { CurlImportButton } from '../components/curlImportButton'
-import { PracticeTargets } from '../components/practiceTargets'
-import { useTargetActions } from '../components/targetActions'
-import { TargetEditor } from '../components/targetEditor'
+import { PracticeTargets } from '../components/target/PracticeTargets'
+import { useTargetActions } from '../components/target/targetActions'
+import { useJoinProject } from '../components/target/joinProject'
 import { Page } from '../components/Layout'
-import { Badge, Button, EmptyState, ErrorBox, Input, Loading, Menu, MenuItem, MenuSeparator, Select, useFeedback, Th } from '../components/ui'
+import { Badge, Button, buttonLinkClass, EmptyState, ErrorBox, Input, Loading, Menu, MenuItem, MenuSeparator, Select, Th } from '../components/ui'
 import { useOpenInLastProject } from '../components/projectScope'
-import { projectPath } from '../lib/paths'
+import { newTargetPath, projectPath, targetEditPath, targetPath } from '../lib/paths'
 import { kindLabel } from '../lib/surfaces'
 import { byApplication, chatBlockReason, searchTargets } from '../lib/targets'
 import { fmtRate } from '../lib/rateUnits'
-import { asText, errorMessage, fmtRelative, isolate, plural } from '../lib/utils'
+import { asText, fmtRelative, isolate, plural } from '../lib/utils'
 
 function endpointOf(t: Target): string {
   const c = t.config
@@ -30,39 +28,10 @@ function modelOf(t: Target): string {
 
 export function TargetsPage() {
   const { data: targets, isLoading, error } = useTargets()
-  const { data: models = [] } = useHelperModels()
-  const navigate = useNavigate()
   const { data: meta } = useMeta()
-  const qc = useQueryClient()
   const openInProject = useOpenInLastProject()
   const download = useDownload()
-  const { toast } = useFeedback()
-  const [editing, setEditing] = useState<Target | 'new' | null>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
-  // Deep link from a run (``/targets?edit=<id>``): open that target's editor once the list has loaded.
   const [sp, setSp] = useSearchParams()
-  const editParam = sp.get('edit')
-  const openFromLink = useEffectEvent((id: string, list: Target[]) => {
-    const t = list.find((x) => x.id === id)
-    if (t) setEditing(t)
-    else if (models.some((x) => x.id === id)) {
-      void navigate(`/helper-models?edit=${encodeURIComponent(id)}`, { replace: true })
-      return
-    }
-    else toast('That target no longer exists', 'err')
-    setSp(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.delete('edit')
-        return next
-      },
-      { replace: true },
-    )
-  })
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the URL (with a toast and a URL rewrite), once the list has loaded
-    if (editParam && targets) openFromLink(editParam, targets)
-  }, [editParam, targets])
 
   // Project filter (``/targets?project=<id>``): the targets a project covers, in the project's order.
   const { data: projects } = useProjects()
@@ -83,29 +52,9 @@ export function TargetsPage() {
       { replace: true },
     )
 
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: keys.targets })
-    qc.invalidateQueries({ queryKey: keys.chatCapabilities }) // e.g. Upload turned on for a chat's target
-  }
-
-  // Arrived from "Create the Project, Then a Target" (``/targets?join=<project id>``): a target created
-  // here joins that project, as one added on its overview does.
-  const joinId = sp.get('join') ?? ''
-  const joinProject = projects?.find((p) => p.id === joinId)
-  const joinCreated = async (t: Target) => {
-    if (!joinId) return
-    try {
-      const p = await api.projects.get(joinId) // its current targets, not a cached list
-      if (!p.target_ids.includes(t.id)) await api.projects.patch(p.id, { target_ids: [...p.target_ids, t.id], expected: { target_ids: p.target_ids } })
-      qc.invalidateQueries({ queryKey: keys.projects })
-      qc.invalidateQueries({ queryKey: keys.project(p.id) })
-      toast(`Added “${t.name}” to “${p.name}”`, 'ok')
-    } catch (e) {
-      toast(`Could not add “${t.name}” to the project: ${errorMessage(e)}`, 'err')
-    }
-  }
-
-  const actions = useTargetActions('tested', (t) => void joinCreated(t))
+  // Arrived from "Create the Project, Then a Target" (``?join=<project id>``).
+  const { project: joinProject, joined, query: joinQuery } = useJoinProject()
+  const actions = useTargetActions('tested', (t) => void joined(t))
 
   return (
     <Page
@@ -113,31 +62,12 @@ export function TargetsPage() {
       subtitle="The AI systems you evaluate. A target holds its surfaces (a chat assistant, the bare model API, MCP servers, the website), each a connector with its configuration, and default pacing."
       actions={
         <>
-          <input
-            ref={fileRef}
-            type="file"
-            name="target-import"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              e.target.value = '' // allow importing the same file again
-              if (f) void actions.importFile(f)
-            }}
-          />
-          <Button icon={<Upload className="size-3.5" />} onClick={() => fileRef.current?.click()}>
-            Import
-          </Button>
-          <CurlImportButton
-            onCreated={(t) => {
-              refresh()
-              void joinCreated(t)
-              setEditing(t)
-            }}
-          />
-          <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setEditing('new')}>
-            New Target
-          </Button>
+          <Link to={newTargetPath('import', joinQuery)} className={buttonLinkClass()}>
+            <FileJson className="size-3.5" /> Import from the Browser
+          </Link>
+          <Link to={newTargetPath('', joinQuery)} className={buttonLinkClass('primary')}>
+            <Plus className="size-3.5" /> New Target
+          </Link>
         </>
       }
     >
@@ -156,13 +86,13 @@ export function TargetsPage() {
           icon={<Plug className="size-8" />}
           title="No Targets Yet"
           action={
-            <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setEditing('new')}>
-              Create a Target
-            </Button>
+            <Link to={newTargetPath('', joinQuery)} className={buttonLinkClass('primary')}>
+              <Plus className="size-3.5" /> Create a Target
+            </Link>
           }
-          footer={<PracticeTargets onAdded={(t) => void joinCreated(t)} />}
+          footer={<PracticeTargets onAdded={(t) => void joined(t)} />}
         >
-          Connect an OpenAI-compatible endpoint, a chatbot that talks over HTTP or a WebSocket, or a plugin connector. Import from cURL or HAR turns a request copied from the browser, or a recording of the page, into a target.
+          Connect an OpenAI-compatible endpoint, a chatbot that talks over HTTP or a WebSocket, or a plugin connector. A chat you can open in your browser is read from a recording of it.
         </EmptyState>
       )}
       {targets && targets.length > 0 && (
@@ -237,10 +167,9 @@ export function TargetsPage() {
                 return (
                   <tr key={t.id} className="border-t border-line hover:bg-surface-2/60">
                     <td className="px-4 py-2.5">
-                      {/* text-left: a button centres its text, so a name that wraps would look indented. */}
-                      <button className="min-w-32 text-left font-medium [overflow-wrap:anywhere] hover:text-accent" onClick={() => setEditing(t)}>
+                      <Link to={targetPath(t.id)} className="inline-block min-w-32 font-medium [overflow-wrap:anywhere] hover:text-accent">
                         {t.name}
-                      </button>
+                      </Link>
                       {t.notes && <div className="w-0 min-w-full max-w-64 truncate text-xs text-muted">{t.notes}</div>}
                       {/* The Endpoint column is hidden on narrow windows: its address moves under the name. */}
                       {endpointOf(t) && <div className="w-0 min-w-full max-w-64 truncate font-mono text-[11px] text-faint lg:hidden">{endpointOf(t)}</div>}
@@ -284,7 +213,9 @@ export function TargetsPage() {
                         >
                           Run
                         </Button>
-                        <Button size="sm" className="hidden sm:inline-flex" icon={<Pencil className="size-3.5" />} aria-label={`Edit ${isolate(t.name)}`} onClick={() => setEditing(t)} />
+                        <Link to={targetEditPath(t.id)} className={buttonLinkClass('secondary', 'sm', 'hidden sm:inline-flex')} aria-label={`Edit ${isolate(t.name)}`}>
+                          <Pencil className="size-3.5" />
+                        </Link>
                         <Menu trigger={<Button size="sm" variant="ghost" icon={<EllipsisVertical className="size-4" />} aria-label={`More actions for ${isolate(t.name)}`} />}>
                           <MenuItem
                             icon={<Copy />}
@@ -323,31 +254,6 @@ export function TargetsPage() {
             ))}
           </table>
         </div>
-      )}
-      {editing && (
-        <TargetEditor
-          // A reloaded target opens a fresh editor.
-          key={editing === 'new' ? 'new' : `${editing.id}:${editing.updated_at}`}
-          target={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={(t, created) => {
-            refresh()
-            if (created) void joinCreated(t)
-          }}
-          onReload={
-            editing === 'new'
-              ? undefined
-              : () => {
-                  api.targets
-                    .get(editing.id)
-                    .then((t) => {
-                      refresh()
-                      setEditing(t)
-                    })
-                    .catch((e: unknown) => toast(`Could not reload the target: ${errorMessage(e)}`, 'err'))
-                }
-          }
-        />
       )}
     </Page>
   )

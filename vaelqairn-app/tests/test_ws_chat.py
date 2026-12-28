@@ -22,8 +22,8 @@ from vaelqairn.connectors.declarative.ws_reply import assemble
 from vaelqairn.connectors.ws_chat import WsChat
 from vaelqairn.devtools.mock_common import MockConfig
 from vaelqairn.devtools.mock_server import create_mock_app
-from vaelqairn.engine import learn as learning
 from vaelqairn.engine.conversation import ConnectorSession
+from vaelqairn.importers.learning import learn as learning
 from vaelqairn.settings import Settings
 
 WS = {
@@ -439,7 +439,7 @@ async def test_plain_text_frames_that_parse_as_json_scalars_stay_text():
 
 
 def test_curl_detects_websocket_variants():
-    from vaelqairn.connectors.curl_import import analyze_curl
+    from .curl import analyze_curl
 
     polling = analyze_curl(
         "curl 'https://chat.test/socket.io/?EIO=4&transport=polling&t=x&sid=abc' "
@@ -501,7 +501,7 @@ async def test_curl_import_learns_a_websocket_chat(tmp_path: Path):
             "-H 'Origin: http://mock' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Sec-WebSocket-Version: 13'"
         )
         frame = '{"message": "Hi", "conversation_id": null}'
-        r = await api.post("/api/targets/from-curl", {"curl": curl, "ws_frame": frame})
+        r = await api.post("/api/targets/draft", {"content": curl, "ws_frame": frame})
         draft = r["draft"]
         assert draft["connector_type"] == "ws_chat"
         cfg = draft["config"]
@@ -547,9 +547,9 @@ async def test_curl_import_learns_a_websocket_chat(tmp_path: Path):
 async def test_learning_a_socketio_chat(tmp_path: Path):
     async with ws_api(tmp_path) as api:
         r = await api.post(
-            "/api/targets/from-curl",
+            "/api/targets/draft",
             {
-                "curl": "curl 'ws://mock/socket.io/?EIO=4&transport=websocket'",
+                "content": "curl 'ws://mock/socket.io/?EIO=4&transport=websocket'",
                 "ws_frame": '42["message",{"text":"Hi"}]',
             },
         )

@@ -45,13 +45,14 @@ src/vaelqairn/
                 WebSocket, Socket.IO; both build on the declarative/ package), mock; non-chat surfaces
                 mcp_server (client in mcp.py) and website; helpers http.py (shared httpx client
                 factory, reading responses), json_values (loads, as_dict, as_int), json_paths (jget and
-                key paths), curl_import/, response_learn (response_learn_extras: token counts and tool
-                calls), response_rewrite (a prepared reply put into a captured answer), model_api (what the
-                three model API connectors share), inline_files (files inside model API messages),
+                key paths), outline (how a target works, in steps and facts: `Connector.outline()`), model_api
+                (what the three model API connectors share), inline_files (files inside model API messages),
                 tool_calls, tool_results
-  engine/       runner (runs, cancel, caps), launch (plan_run, defaults), learn and connection_test (a new
-                target), har_import and har_reply (a target from a HAR file; the reply that comes with a second
-                request), conversation_check (are conversations separate?), conversation (sessions, send, upload),
+  importers/    learning a target from what a browser sent: base (the contract), formats/ (har, curl/: only read
+                their input), then for every format draft/ (which request, which config), trace/ (what a
+                recording shows: ids, the reply, later messages), learning/ (where the reply is); service
+                (import_target), captured (the same for a page Autopilot has open)
+  engine/       runner (runs, cancel, caps), launch (plan_run, defaults), connection_test, conversation_check (are conversations separate?), conversation (sessions, send, upload),
                 replay (Send Again), strategy_distil (Save Winning Strategies), chat, limiter, errors (what
                 stops a run: the caps, the failure breaker), events (SSE)
   modules/      EvalModule subclasses (contract in base.py), one file each or a package for the large ones
@@ -61,8 +62,7 @@ src/vaelqairn/
                 driver (protocol), chrome (Playwright, optional extra `browser`), scope (hosts, read-only rule,
                 proxy), available; a web application driven through it: application (address and logins),
                 webapp (accounts, tabs, log in, write to an assistant), reading (a page without a model),
-                messages (the request that carried a message), drafts (from it to a target), har (a HAR file as
-                recorded traffic). Imports nothing from autopilot/
+                reply_slot (a prepared reply put into a captured answer). Imports nothing from autopilot/
   autopilot/    the agent that assesses targets by itself: manager, flight (one session's state, budget and
                 acts), plan (PlanEntry, new_entry), state (SessionState), phases, planner + prompts + actions
                 (JSON decisions), catalog, rules (without a planner), payloads (prompts written for the
@@ -118,7 +118,8 @@ src/vaelqairn/
                 directory), db (engine and sessions), migrations (schema and data migrations,
                 `migrations.upgrade`), models, schemas, serialize, settings, app_settings, web_guard
                 (Host/Origin checks), project_scope, surfaces, target_editing (what the API shows of a
-                target, how an editor's values are stored), injection_kits (the shape of a kit), tool_drift
+                target, how an editor's values are stored), target_profile (what is known about a target, for its
+                page's map), traffic (requests and answers as a browser saw them), injection_kits (the shape of a kit), tool_drift
                 (tool inventories of two runs compared), notes (the notebook), canaries, secrets, usage
                 (requests and tokens per target), costs (token prices), length_probes (messages of a chosen
                 length, shared by Limits and the baseline), suggestions (one suggestion per
@@ -164,7 +165,9 @@ docs/           README.md (the index; the docs site's sidebar), operations/ (gui
 - **Knowledge** (`knowledge.py`, `api/knowledge.py`, table `knowledge`) is the project's store of what an assessment learned or planted. Prompts use `{{kb.<name>}}`; `plan_run` fills those from confirmed entries into `payload.variables` (snapshotted, so re-runs repeat them). An entry's kind puts it on one of two sides (`side_of`: knowledge *about* the system, or *of* it, which the system itself holds). Modules suggest what they find through `EvalModule.learned(summary)` (`learned.py`, a pure function of the summary): a module that discovers something implements it. `target_id` is the target an entry applies to, `source.targets` where it was found (`knowledge.found_on`): a module's finds apply to their target, detected values to all. Watched entries are the planted canaries: `projects.canaries` is a copy kept in step by `knowledge.sync_watched` after every knowledge write, followed by a rescan when it changed.
 - **Planted canaries and detection** are checked on every response when it is saved, in `engine.runner.insert_result` (runs and chat alike): `canaries.mark_row` (hits in `extra.planted_canaries`), `canaries.drop_typed_earlier` and `detection.mark_row` (target block signatures → `meta.blocked`/`meta.block_signature`; the project's secret scan, canary pattern and custom patterns → `extra.detections`), then `detection.suggest_knowledge` and `learned.suggest_documents` after the insert. Summaries get `canary:<id>` and `detection:<kind>` suggestions. Any new place that writes results must call the same checks. Modules opt into pre-filling with `json_schema_extra={"x-canaries": [kinds]}` on a `list[str]` field (`x-knowledge: [kinds]` takes confirmed knowledge entries of those kinds, filled by `plan_run` and New Run); a param marked `x-detection: "judge_criteria"` is filled from the project's detection settings. What `plan_run` fills is keyed by such a hint (`FILLERS` in `engine/launch.py`), never by a parameter's name. Both are unrelated to the per-attempt generated canaries inside the security modules.
 - **Secrets** never reach records: secret fields (including dict-valued `secret_headers` and `cookies` on http_chat and ws_chat) are masked in the API, redacted in snapshots and exports, and their values scrubbed from recorded requests, WebSocket frames and errors (`secrets.py`). Credentials nested in requests (setup and `upload` headers, credential-looking body keys) are masked in the API as well and restored by path in `merge_secrets`; still, new credential-like config belongs in a secret field.
-- **Declarative connectors:** what http_chat and ws_chat share (templates, auth, cookie jar, setup and session-init requests, conversation ids, response paths, the `upload` request) lives in `DeclarativeConnector` and the rest of `connectors/declarative/`; protocol specifics stay in `HttpChat` / `WsChat`. A config field both have is declared once in `DeclarativeConfig` (`declarative/config.py`); a connector's config gives it its own help with `with_help` and lists every field in `form_order`. cURL import (`connectors/curl_import/`, learning in `response_learn.py`) produces configs for both; the HAR import (`engine/har_import.py`) builds on it and must stay general: rules follow what a recording shows (where an id first appeared), never one application, and each has a case in `tests/test_har_import.py`.
+- **Declarative connectors:** what http_chat and ws_chat share (templates, auth, cookie jar, setup and session-init requests, conversation ids, response paths, the `upload` request) lives in `DeclarativeConnector` and the rest of `connectors/declarative/`; protocol specifics stay in `HttpChat` / `WsChat`. A config field both have is declared once in `DeclarativeConfig` (`declarative/config.py`); a connector's config gives it its own help with `with_help` and names every field in one group of `form_groups` (the form's sections; a `Fact.group` links to one). What changes how a target works also belongs in its outline (`declarative/outline.py`).
+- **Importers** (`importers/`): a format only reads its input into a `Recording`; everything after that is shared, so a new format is one class in `formats/` or a plugin (`docs/developer/connectors.md#writing-an-importer`). The shared rules must stay general: they follow what a recording shows (where an id first appeared, whether every answer repeats it), never one application, and each has a case in `tests/test_har_import.py`.
+- **Target pages:** a target has a page (`pages/TargetDetail.tsx`: map, How It Works, facts), an editor page and `/targets/new`; link with `targetPath`, `targetEditPath` and `newTargetPath` (`lib/paths.ts`).
 - **Uploads:** a connector opts in with `supports_upload` / `can_upload()` / `upload()` and returns the system's file id as `Reply.metadata["upload"]["id"]`; modules and chat upload through `Conversation.upload` (pacing, request cap, canary check), which sets `state.upload_id` for `{{upload_id}}`. A target that cannot upload yields `UPLOAD_UNSUPPORTED`. Model API connectors have no upload: with `file_input` set, the file travels inside the next user message (`connectors/inline_files.py`).
 - **Changing the chat request:** `Conversation.change_requests` (http_chat and ws_chat, `connectors/declarative/changes.py`) changes fields of the body beside the message. A module that does so refuses Send Again (`replay_refusal`) and records the change in `extra`.
 - **What an attempt tests** goes into `extra` as `*_label` / `*_key` (or `cluster`, `technique`, `bypass`): Compare lines up separately started runs by it, and the Results tab and opened results show it.

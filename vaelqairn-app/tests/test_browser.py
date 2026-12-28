@@ -19,15 +19,7 @@ from vaelqairn.browser import available
 from vaelqairn.browser import chrome as chrome_module
 from vaelqairn.browser.available import availability
 from vaelqairn.browser.chrome import NOT_PUBLIC, Chrome, _Tab
-from vaelqairn.browser.driver import (
-    BrowserError,
-    BrowserOptions,
-    Element,
-    PageView,
-    SeenRequest,
-    Tab,
-    find,
-)
+from vaelqairn.browser.driver import BrowserError, BrowserOptions, Element, PageView, Tab, find
 from vaelqairn.browser.scope import READ_ONLY, PublicNames, ScopeProxy, judge, opens_a_socket
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.scope import (
@@ -39,6 +31,7 @@ from vaelqairn.scope import (
     parse_rule,
     scope_entry,
 )
+from vaelqairn.traffic import SeenRequest
 
 from .conftest import fast_mock_config
 

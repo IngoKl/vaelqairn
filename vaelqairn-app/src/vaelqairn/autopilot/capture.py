@@ -1,6 +1,6 @@
 """The same assistant as several accounts: what of a target's config belongs to an account.
 
-Comparing the requests of several accounts (:mod:`vaelqairn.browser.drafts` turned them into configs) shows which
+Comparing the requests of several accounts (:mod:`vaelqairn.importers.captured` turned them into configs) shows which
 headers and cookies are theirs. No I/O."""
 
 from __future__ import annotations

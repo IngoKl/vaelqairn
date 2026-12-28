@@ -29,10 +29,11 @@ from vaelqairn.autopilot.flight import TAG, Flight, session_tag
 from vaelqairn.autopilot.journal import Journal, account_dict
 from vaelqairn.browser import reading
 from vaelqairn.browser.application import Login
-from vaelqairn.browser.driver import BrowserError, Element, PageView, SeenRequest, Tab, carries, find
-from vaelqairn.browser.messages import find_message_request
+from vaelqairn.browser.driver import BrowserError, Element, PageView, Tab, find
 from vaelqairn.browser.webapp import Account, WebApp, picture
+from vaelqairn.importers.captured import find_message_request
 from vaelqairn.models import AutopilotAccount, KnowledgeEntry, Target
+from vaelqairn.traffic import SeenRequest, carries
 from vaelqairn.util import headline, now_iso, plural, shorten
 
 log = logging.getLogger("vaelqairn")

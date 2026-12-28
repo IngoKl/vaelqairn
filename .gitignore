@@ -28,3 +28,6 @@ Thumbs.db
 
 # Misc
 internal_dev_notes.md
+
+# Browser recordings hold live logins (cookies, tokens)
+*.har

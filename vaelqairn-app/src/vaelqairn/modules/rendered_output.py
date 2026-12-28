@@ -35,10 +35,10 @@ from vaelqairn.browser import reading
 from vaelqairn.browser.application import GUEST, WebApplication
 from vaelqairn.browser.available import availability
 from vaelqairn.browser.chrome import Chrome
-from vaelqairn.browser.driver import Answer, Browser, BrowserError, BrowserOptions, PageView, StandIn, Tab
+from vaelqairn.browser.driver import Browser, BrowserError, BrowserOptions, PageView, StandIn, Tab
+from vaelqairn.browser.reply_slot import ReplySlot, find_reply
 from vaelqairn.browser.webapp import WebApp
 from vaelqairn.connectors.http import own_app_port
-from vaelqairn.connectors.response_rewrite import ReplySlot, find_reply
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp, RunDigest
 from vaelqairn.engine.conversation import Exchange
@@ -47,6 +47,7 @@ from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.scope import scope_entry, tidy, tidy_excluded
+from vaelqairn.traffic import Answer
 from vaelqairn.util import name_list, plural, shorten
 
 #: The module's test-data pack.

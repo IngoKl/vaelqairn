@@ -15,26 +15,12 @@ from urllib.parse import urljoin
 
 from vaelqairn.browser import reading
 from vaelqairn.browser.application import GUEST, Login, WebApplication
-from vaelqairn.browser.driver import (
-    Answer,
-    Browser,
-    BrowserError,
-    BrowserOptions,
-    Element,
-    PageView,
-    Tab,
-    carries,
-    find,
-)
-from vaelqairn.browser.messages import (
-    Captured,
-    find_message_frame,
-    find_message_request,
-    frames_after,
-)
+from vaelqairn.browser.driver import Browser, BrowserError, BrowserOptions, Element, PageView, Tab, find
 from vaelqairn.browser.scope import READ_ONLY
+from vaelqairn.importers.captured import Captured, find_message_frame, find_message_request, frames_after
 from vaelqairn.scope import Scope, SessionScope, scope_entry
 from vaelqairn.secrets import resolve_env, scrub_list
+from vaelqairn.traffic import Answer, carries
 from vaelqairn.util import shorten
 
 OpenBrowser = Callable[[BrowserOptions], Awaitable[Browser]]

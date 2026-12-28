@@ -13,17 +13,9 @@ from urllib.parse import urlencode, urljoin, urlsplit
 
 import httpx
 
-from vaelqairn.browser.driver import (
-    Answer,
-    BrowserError,
-    BrowserOptions,
-    Element,
-    PageView,
-    Refusal,
-    SeenRequest,
-    Traffic,
-)
+from vaelqairn.browser.driver import BrowserError, BrowserOptions, Element, PageView, Refusal, Traffic
 from vaelqairn.browser.scope import judge
+from vaelqairn.traffic import Answer, SeenRequest
 
 JPEG = b"\xff\xd8\xff\xe0 a picture"
 _JSON = {"content-type": "application/json"}

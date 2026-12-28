@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chatPath, findingPath, normalizeSearch, parseProjectPath, projectPath, runDetailPath, runPath, sectionPath, switchProjectPath, targetEditPath } from './paths'
+import { chatPath, findingPath, newTargetPath, normalizeSearch, parseProjectPath, projectPath, runDetailPath, runPath, sectionPath, switchProjectPath, targetEditPath } from './paths'
 
 const run = { id: 'r1', module: 'batch', project_id: 'p1' }
 const chat = { id: 'c1', module: 'chat', project_id: 'p1' }
@@ -22,7 +22,8 @@ describe('project paths', () => {
     // without a project (the server always assigns one): the projects home
     expect(runPath({ ...run, project_id: null })).toBe('/') // never sent: no dead /runs/… URL
     expect(findingPath({ id: 'f1', project_id: null })).toBe('/')
-    expect(targetEditPath('t 1')).toBe('/targets?edit=t%201')
+    expect(targetEditPath('t 1')).toBe('/targets/t%201/edit')
+    expect([newTargetPath(), newTargetPath('import'), newTargetPath('chat', 'join=p1')]).toEqual(['/targets/new', '/targets/new?from=import', '/targets/new?from=chat&join=p1'])
   })
 
   it('normalizes query strings', () => {

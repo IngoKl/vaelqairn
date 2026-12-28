@@ -13,7 +13,7 @@ from vaelqairn.connectors.http_chat import HttpChat
 from vaelqairn.connectors.openai_chat import OpenAIChatConfig
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.engine.launch import build_connector
-from vaelqairn.engine.learn import _secrets_of
+from vaelqairn.importers.learning.learn import _secrets_of
 from vaelqairn.models import Run, Target
 from vaelqairn.secrets import MASK, REDACTED, hide_unknown_secrets, mask_config, redact_config, strip_secrets
 from vaelqairn.target_editing import hide_secrets
@@ -500,8 +500,9 @@ def test_one_rule_says_which_url_parameter_is_a_credential():
 
 
 def test_a_url_credential_the_import_warns_about_is_not_recorded():
-    from vaelqairn.connectors.curl_import import analyze_curl
     from vaelqairn.secrets import connector_secrets, redact_url, scrub
+
+    from .curl import analyze_curl
 
     handshake = (
         "-H 'Upgrade: websocket' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZQ==' -H 'Sec-WebSocket-Version: 13'"

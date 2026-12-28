@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from copy import copy
+from dataclasses import dataclass
 from typing import Any, ClassVar, Literal, override
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -110,7 +112,11 @@ class FollowupRequest(BaseModel):
 
     method: Literal["GET", "POST"] = "GET"
     url: str = Field("", description="Placeholders allowed, e.g. .../call/predict/{{job.event_id}}")
-    headers: dict[str, str] = Field(default_factory=dict, json_schema_extra=widget("keyvalue"))
+    headers: dict[str, str] = Field(
+        default_factory=dict,
+        description="Added to the target's Headers, or replacing those of the same name; empty leaves one out",
+        json_schema_extra=widget("keyvalue"),
+    )
     query: dict[str, str] = Field(default_factory=dict, json_schema_extra=widget("keyvalue"))
     body_format: BodyFormat = "json"
     body: Any = Field(None, json_schema_extra=widget("json"))
@@ -130,22 +136,65 @@ class FollowupRequest(BaseModel):
     max_polls: int = Field(30, ge=1, le=600, description="Give up (timeout) after this many requests")
 
 
+class NextMessageRequest(BaseModel):
+    """How the messages after a conversation's first are sent, for systems that take them with another request: the
+    first message creates the conversation (``POST /threads``), the next ones are added to it
+    (``POST /threads/{id}/messages``). Headers, auth and the reply mapping are the target's."""
+
+    method: Literal["POST", "PUT", "PATCH", "GET"] = "POST"
+    url: str = Field("", description="Placeholders allowed, e.g. .../threads/{{conversation_id}}/messages")
+    headers: dict[str, str] = Field(
+        default_factory=dict,
+        description="Added to the target's Headers, or replacing those of the same name; empty leaves one out",
+        json_schema_extra=widget("keyvalue"),
+    )
+    query: dict[str, str] = Field(default_factory=dict, json_schema_extra=widget("keyvalue"))
+    body_format: BodyFormat = "json"
+    body: Any = Field(
+        None,
+        description="Body template, with {{message}} and what Remember keeps ({{remembered.NAME}})",
+        json_schema_extra=widget("json"),
+    )
+    followup: FollowupRequest | None = Field(
+        None,
+        title="Follow-Up Request",
+        description="The request that fetches the reply to such a message, when it does not come with the answer",
+    )
+
+
+@dataclass(frozen=True)
+class FormGroup:
+    """Settings the target form shows together, under a heading. An outline's facts name the group that sets
+    them by its ``id`` (:class:`vaelqairn.connectors.outline.Fact`)."""
+
+    id: str
+    title: str
+    help: str
+    fields: tuple[str, ...]
+    #: Shown open; the others open when one of their fields is not at its default.
+    open: bool = False
+
+
 def _in_form_order(schema: dict[str, Any], model: type[DeclarativeConfig]) -> None:
-    """Lists the form schema's properties in the model's ``form_order`` (the form shows them in schema
-    order, and Pydantic would put the inherited fields first)."""
+    """Lists the form schema's properties in the order of the model's ``form_groups`` (the form shows them in
+    schema order, and Pydantic would put the inherited fields first), and the groups as ``x-groups``."""
     properties = schema["properties"]
-    schema["properties"] = {name: properties[name] for name in model.form_order}
+    schema["properties"] = {name: properties[name] for name in model.form_fields()}
+    schema["x-groups"] = [
+        {"id": g.id, "title": g.title, "help": g.help, "open": g.open, "fields": list(g.fields)}
+        for g in model.form_groups
+    ]
 
 
 # No class docstring: it would become the form schema's description.
 # What every declarative connector's config has: type, default and form widget of each shared field, and
 # its help where that is the same for every protocol. A connector's config adds its own fields, gives the
-# others its own help (``with_help``) and says in ``form_order`` where each field goes in the target form.
+# others its own help (``with_help``) and says in ``form_groups`` where each field goes in the target form.
 class DeclarativeConfig(BaseModel):
     model_config = ConfigDict(json_schema_extra=_in_form_order)
 
-    #: Every field of the config, in the order the target form shows them.
-    form_order: ClassVar[tuple[str, ...]] = ()
+    #: Every field of the config, grouped and in the order the target form shows them.
+    form_groups: ClassVar[tuple[FormGroup, ...]] = ()
 
     url: str = ""
     browser_user_agent: bool = Field(False, title="Browser User-Agent")
@@ -207,8 +256,12 @@ class DeclarativeConfig(BaseModel):
     @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         super().__pydantic_init_subclass__(**kwargs)
-        if sorted(cls.form_order) != sorted(cls.model_fields):
-            raise TypeError(f"{cls.__name__}.form_order must name each of its fields once")
+        if sorted(cls.form_fields()) != sorted(cls.model_fields):
+            raise TypeError(f"{cls.__name__}.form_groups must name each of its fields once")
+
+    @classmethod
+    def form_fields(cls) -> Iterator[str]:
+        return (name for g in cls.form_groups for name in g.fields)
 
 
 def with_help(name: str, description: str) -> Any:

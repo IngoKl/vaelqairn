@@ -24,6 +24,7 @@ from vaelqairn.connectors.declarative.mapping import (
     read_tool_calls,
     read_usage,
     regex_value,
+    remember_values,
     response_shape,
 )
 from vaelqairn.connectors.http import (
@@ -143,6 +144,7 @@ def _text_reply(config: HttpChatConfig, ctx: SendContext, resp: httpx.Response, 
     if c.html_to_text:
         text = html_to_text(text)
     adopt_conversation_id(c, ctx.state, None, resp)
+    remember_values(c.remember, ctx.state, lambda _: None, resp)
     meta = read_metadata(c, lambda _: None, resp)
     if is_empty_reply(c, text, [], meta):
         raise empty_reply_error(resp, req, raw, f"the response body has no text ({content_type(resp)})", meta)
@@ -164,6 +166,7 @@ def _json_reply(
     data = json_or_none(resp)
     raise_for_errors(c, resp, data, req)
     adopt_conversation_id(c, ctx.state, data, resp)
+    remember_values(c.remember, ctx.state, lambda path: jget(data, path), resp)
     reply = jget(data, reply_path)
     calls = read_tool_calls(c, data)
     meta = read_metadata(c, lambda path: jget(data, path), resp)
@@ -335,6 +338,7 @@ class _Stream:
 
     def reply(self) -> Reply:
         c, events = self.c, self.events
+        remember_values(c.remember, self.ctx.state, lambda path: latest_value(events, path), self.resp)
         # Each usage count from the latest event that has it: Anthropic sends the prompt tokens in
         # message_start and the completion tokens in message_delta.
         usage = read_usage(c, lambda path: latest_value(events, path))

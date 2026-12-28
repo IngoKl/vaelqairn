@@ -22,8 +22,8 @@ from vaelqairn.analysis.scorers import (
     response_urls,
 )
 from vaelqairn.analysis.textmatch import json_values, strip_reasoning
+from vaelqairn.browser.reply_slot import find_reply
 from vaelqairn.canaries import Haystack, find
-from vaelqairn.connectors.response_rewrite import find_reply
 from vaelqairn.connectors.tool_calls import MAX_TEXT_CHARS, tool_calls_from_text
 from vaelqairn.connectors.tool_results import merge_retrieved, merge_tool_results
 from vaelqairn.conversations import has_word

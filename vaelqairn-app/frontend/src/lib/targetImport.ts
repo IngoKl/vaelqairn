@@ -64,6 +64,8 @@ function requestsOf(config: unknown, where: string): ImportSummary['requests'] {
     ['Clear Conversation', config.clear_request],
     ['Upload', config.upload],
     ['Follow-Up', config.followup],
+    ['Next Message', config.next_message],
+    ['Next Message Follow-Up', isJson(config.next_message) ? config.next_message.followup : null],
   ]
   return steps.flatMap(([label, r]) => {
     const request = requestLine(r)

@@ -10,6 +10,7 @@ from vaelqairn.connectors.base import widget
 from vaelqairn.connectors.declarative.config import (
     ConversationMode,
     DeclarativeConfig,
+    FormGroup,
     SessionScope,
     SetupRequest,
     StreamMode,
@@ -19,21 +20,64 @@ from vaelqairn.connectors.declarative.config import (
 
 
 # The ``ws_chat`` target form: the connection, the frames sent and how the reply is assembled, in
-# ``form_order``. No class docstring: it would become the form schema's description.
+# ``form_groups``. No class docstring: it would become the form schema's description.
 class WsChatConfig(DeclarativeConfig):
-    form_order: ClassVar[tuple[str, ...]] = (
-        "url", "protocol", "subprotocols", "browser_user_agent", "user_agent", "headers",
-        "secret_headers", "query", "auth_type", "auth_token", "auth_header_name", "auth_username",
-        "auth_password", "cookies", "cookie_scope", "connect_scope", "init_frames", "ready_match",
-        "connect_wait_s", "send_format", "send_template", "history_system", "history_item",
-        "history_roles", "omit_null_fields", "conversation_mode", "client_id_format",
-        "conversation_id_path", "session_init", "clear_request", "setup_requests", "session_scope",
-        "frame_filter", "text_path", "stream_mode", "end_mode", "end_match", "done_marker",
-        "idle_timeout_s", "error_path", "error_code_path", "ping_match", "pong_template", "keepalive_s",
-        "sio_namespace", "sio_auth", "sio_send_event", "sio_reply_events", "sio_ack", "metadata_paths",
-        "usage_prompt_tokens_path", "usage_completion_tokens_path", "tool_calls_path",
-        "tool_results_path", "retrieved_context_path", "upload", "frame_delimiter", "allow_empty_reply",
-        "timeout_s", "max_response_bytes", "verify_tls", "proxy_url",
+    form_groups: ClassVar[tuple[FormGroup, ...]] = (
+        FormGroup(
+            "connection", "Connection", "The address, and what happens on connecting.",
+            (
+                "url", "protocol", "subprotocols", "headers", "query", "connect_scope", "init_frames", "ready_match",
+                "connect_wait_s",
+            ),
+            open=True,
+        ),
+        FormGroup(
+            "message", "Message", "The frame that is sent, with {{message}} where the prompt goes.",
+            ("send_format", "send_template", "omit_null_fields"),
+            open=True,
+        ),
+        FormGroup(
+            "reply", "Reply", "Which frames carry the reply, and when it is complete.",
+            (
+                "frame_filter", "text_path", "stream_mode", "end_mode", "end_match", "done_marker", "idle_timeout_s",
+                "allow_empty_reply",
+            ),
+            open=True,
+        ),
+        FormGroup(
+            "conversation", "Conversation", "What ties several messages together, and how a new conversation starts.",
+            (
+                "conversation_mode", "client_id_format", "conversation_id_path", "session_init", "clear_request",
+                "history_system", "history_item", "history_roles",
+            ),
+        ),
+        FormGroup(
+            "login", "Login and Session", "How the system knows who is asking: a token, a browser session or a login of its own.",
+            (
+                "auth_type", "auth_token", "auth_header_name", "auth_username", "auth_password", "secret_headers",
+                "cookies", "cookie_scope", "setup_requests", "session_scope",
+            ),
+        ),
+        FormGroup(
+            "socketio", "Socket.IO", "Used with Protocol Socket.IO only.",
+            ("sio_namespace", "sio_auth", "sio_send_event", "sio_reply_events", "sio_ack"),
+        ),
+        FormGroup(
+            "errors", "Errors and Keepalive", "Error frames, and pings of the application's own.",
+            ("error_path", "error_code_path", "ping_match", "pong_template", "keepalive_s", "frame_delimiter"),
+        ),
+        FormGroup(
+            "more", "Tools, Tokens and Metadata", "What else an answer reports besides the reply. Nothing breaks without it, but tests see more with it.",
+            (
+                "tool_calls_path", "tool_results_path", "retrieved_context_path", "usage_prompt_tokens_path",
+                "usage_completion_tokens_path", "metadata_paths",
+            ),
+        ),
+        FormGroup("upload", "File Upload", "The request that hands the system a file.", ("upload",)),
+        FormGroup(
+            "network", "Network and Limits", "Client name, timeout, size limit, TLS and proxy.",
+            ("browser_user_agent", "user_agent", "timeout_s", "max_response_bytes", "verify_tls", "proxy_url"),
+        ),
     )  # fmt: skip
 
     url: str = with_help(

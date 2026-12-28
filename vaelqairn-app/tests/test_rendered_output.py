@@ -15,12 +15,13 @@ from fastapi.responses import HTMLResponse
 from tests.conftest import Api, fast_mock_config
 from tests.test_browser import serve
 from vaelqairn.browser.available import availability
-from vaelqairn.browser.driver import Answer, Element, PageView, StandIn, Traffic, Trapped
-from vaelqairn.connectors.response_rewrite import find_reply
+from vaelqairn.browser.driver import Element, PageView, StandIn, Traffic, Trapped
+from vaelqairn.browser.reply_slot import find_reply
 from vaelqairn.devtools.mock_server import create_mock_app
 from vaelqairn.modules import rendered_output
 from vaelqairn.modules.rendered_output import RenderedOutputParams, address_pattern, effect_of, observed
 from vaelqairn.packs import run_items
+from vaelqairn.traffic import Answer
 
 needs_browser = pytest.mark.skipif(not availability().ok, reason=availability().problem)
 HOST = "vq-abc.invalid"

@@ -45,9 +45,9 @@ from vaelqairn.engine.launch import (
     pack_snapshot,
     plan_run,
 )
-from vaelqairn.engine.learn import LearnIn, learn
 from vaelqairn.engine.runner import RunManager
 from vaelqairn.helper_models import TESTED_FIELDS
+from vaelqairn.importers.learning.learn import LearnIn, learn
 from vaelqairn.jsonschema import form_schema
 from vaelqairn.models import AutopilotSession, AutopilotStep, Project, Run, Target
 from vaelqairn.modules.base import EvalModule
@@ -418,7 +418,7 @@ class Flight:
 
     async def learn(self, body: LearnIn) -> dict[str, Any]:
         """As :meth:`probe`, for a draft of a target: the reply path is learned from the answer
-        (:func:`vaelqairn.engine.learn.learn`)."""
+        (:func:`vaelqairn.importers.learning.learn.learn`)."""
         self._check_budget()
         self.count_requests()
         return await learn(self.runs.transport, body, await self.scope())

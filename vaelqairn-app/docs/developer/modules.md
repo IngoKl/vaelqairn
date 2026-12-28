@@ -299,6 +299,8 @@ The summary is recomputed from stored results on **Recompute Summary** and every
 | Modules | `EvalModule`, `RunContext`, `PostContext`, `LaunchFacts`, `Case`, `Conversation`, `Exchange`, `QuickPlan`, `RequestCapReached` |
 | Digest and next steps | `RunDigest`, `digest_summary`, `FollowUp` |
 | Connectors | `Connector`, `ConnectorError`, `SendContext`, `Reply`, `Message`, `Usage`, `ToolCall`, `UploadFile`, `secret`, `widget` |
+| How a target works | `Outline`, `OutlineStep`, `OutlineRequest`, `Read`, `Fact` |
+| Import formats | `Importer`, `ImportEntry`, `ImportSource`, `ImportRequest`, `Recording`, `TargetImportError`, `SeenRequest`, `SeenSocket`, `Answer` |
 | Tool calls | `normalize_tool_calls`, `tool_calls_from_text`, `tool_calls_of`, `tool_names`, `called` |
 | HTTP and JSON helpers | `error_from_response`, `iter_sse`, `jget`, `json_or_none`, `loads`, `parse_retry_after`, `request_info`, `response_headers` |
 | Pacing | `RateLimiter`, `WindowLimiter` |

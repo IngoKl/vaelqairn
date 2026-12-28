@@ -7,7 +7,7 @@ from __future__ import annotations
 import html
 import logging
 import re
-from collections.abc import Callable, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from html.parser import HTMLParser
 from typing import Any, override
 
@@ -250,6 +250,25 @@ def adopt_conversation_id(
         cid = jget(data, path)
     if cid not in (None, ""):
         state["conversation_id"] = str(cid)
+
+
+#: The conversation state's key for what ``remember`` read.
+REMEMBERED = "remembered"
+
+
+def remember_values(
+    paths: Mapping[str, str], state: MutableMapping[str, Any], read: PathReader, resp: httpx.Response
+) -> None:
+    """``remember``: keep what this answer holds for the next message. A path that finds nothing here keeps the
+    value of an earlier answer."""
+    if not paths:
+        return
+    found = {
+        name: resp.headers.get(header) if (header := header_name(path)) else read(path)
+        for name, path in paths.items()
+    }
+    kept = {name: value for name, value in found.items() if value not in (None, "")}
+    state[REMEMBERED] = {**(state.get(REMEMBERED) or {}), **kept}
 
 
 def is_empty_reply(

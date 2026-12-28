@@ -29,7 +29,7 @@ from vaelqairn.autopilot.flight import BudgetSpentError, Flight
 from vaelqairn.autopilot.state import DIRECT, new_site
 from vaelqairn.browser import reading
 from vaelqairn.browser.application import Login, WebApplication
-from vaelqairn.browser.driver import BrowserError, Element, PageView, SeenRequest
+from vaelqairn.browser.driver import BrowserError, Element, PageView
 from vaelqairn.browser.webapp import WebApp
 from vaelqairn.channels import validated
 from vaelqairn.devtools.mock_portal import PortalLog
@@ -38,6 +38,7 @@ from vaelqairn.models import AutopilotAccount, AutopilotSession, Run
 from vaelqairn.modules import rendered_output
 from vaelqairn.modules.function_access import NOTHING_NAMED
 from vaelqairn.settings import Settings
+from vaelqairn.traffic import SeenRequest
 
 from .conftest import PLUGINS, Api, fast_mock_config
 from .stand_in_browser import StandInBrowser, opener

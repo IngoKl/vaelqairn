@@ -1323,6 +1323,7 @@ class PluginStatus(BaseModel):
     error: str | None = None
     connectors: list[str] = Field(default_factory=list)
     modules: list[str] = Field(default_factory=list)
+    importers: list[str] = Field(default_factory=list)
 
 
 class AppSettings(BaseModel):

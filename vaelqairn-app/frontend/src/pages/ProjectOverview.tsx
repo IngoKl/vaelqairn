@@ -16,7 +16,7 @@ import { ScopeList } from '../components/scope'
 import { ProgressBar, RunFailureBadge, RunStatusBadge } from '../components/status'
 import { Button, buttonLinkClass, Card, EmptyState, Loading, LoadError, Menu, MenuItem, Select, Spinner, useFeedback } from '../components/ui'
 import { checklistSteps, nextStep, runCounts } from '../lib/checklist'
-import { projectPath, runPath } from '../lib/paths'
+import { projectPath, runPath, targetPath } from '../lib/paths'
 import { NO_SCOPE } from '../lib/scope'
 import { article, CONVERSATIONAL, kindLabel, moduleKinds, targetFits, targetKind } from '../lib/surfaces'
 import { cn, errorMessage, fmtInt, fmtRelative } from '../lib/utils'
@@ -421,7 +421,9 @@ function TargetsSection({ project, targets, error, pending }: { project: Project
           return (
             <li key={t.id} className="flex flex-col gap-2.5 px-4 py-3.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate text-[13px] font-semibold">{t.name}</span>
+                <Link to={targetPath(t.id)} className="truncate text-[13px] font-semibold hover:text-accent">
+                  {t.name}
+                </Link>
                 <span className="text-xs text-muted">{meta?.connectors.find((c) => c.type_id === t.connector_type)?.display_name ?? t.connector_type}</span>
                 <div className="ml-auto flex items-center gap-1">
                   {canBaseline && (

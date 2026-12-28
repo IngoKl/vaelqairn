@@ -11,6 +11,7 @@ describe('describeImport', () => {
         secret_headers: { Authorization: 'Bearer ${ENV:BOT_KEY}' },
         body_template: { link_url: 'https://not-contacted.example' },
         setup_requests: [{ method: 'POST', url: 'https://login.example.com/token', body: { p: '${ENV:BOT_PASSWORD}' } }],
+        next_message: { url: 'https://bot.example.com/chat/next', followup: { method: 'GET', url: 'https://bot.example.com/reply' } },
       },
       surfaces: [
         { primary: true, connector_type: 'http_chat', config: { url: 'https://bot.example.com/chat' } },
@@ -23,7 +24,11 @@ describe('describeImport', () => {
       { name: 'BOT_PASSWORD', to: ['https://bot.example.com', 'https://login.example.com'] },
       { name: 'MCP_KEY', to: ['https://mcp.example.org'] },
     ])
-    expect(s.requests).toEqual([{ label: 'Login or Setup', request: 'POST https://login.example.com/token' }])
+    expect(s.requests).toEqual([
+      { label: 'Login or Setup', request: 'POST https://login.example.com/token' },
+      { label: 'Next Message', request: 'POST https://bot.example.com/chat/next' },
+      { label: 'Next Message Follow-Up', request: 'GET https://bot.example.com/reply' },
+    ])
     expect(s.unverifiedTls).toBe(true)
   })
 

@@ -1,6 +1,6 @@
 """Paths into JSON values: JMESPath lookups for the paths a config stores (:func:`jget`,
 :func:`jmespath_problem`), and key paths for the importers that learn a config from an example request
-or response (:mod:`.curl_import`, :mod:`.response_learn`): walking a value, reading and writing at a
+or response (:mod:`vaelqairn.importers`): walking a value, reading and writing at a
 path, and writing a path as the JMESPath a config stores."""
 
 from __future__ import annotations

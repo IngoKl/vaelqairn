@@ -16,7 +16,7 @@ A connector is how Vaelqairn talks to an AI system. This page is the contract fo
 | `mock` | An in-process fake chat system, for trying the app without a server. |
 | [A plugin](#writing-a-connector) | Login flows, unusual protocols or extra steps such as fetching the server's transcript: a Python file in `./plugins/` that subclasses `Connector`. |
 
-[Import from cURL](../operations/import-from-curl.md) and [Import from HAR](../operations/import-from-har.md) fill in `http_chat` or `ws_chat` from a browser request or recording. Whatever the connector, the framework handles conversation history, timing and time to first token, retries with `Retry-After`, pacing and concurrency, cookie isolation, the request cap, persistence and secret redaction.
+[Import from cURL](../operations/import-from-curl.md) and [Import from HAR](../operations/import-from-har.md) fill in `http_chat` or `ws_chat` from a browser request or recording; other formats can be [added](#writing-an-importer). Whatever the connector, the framework handles conversation history, timing and time to first token, retries with `Retry-After`, pacing and concurrency, cookie isolation, the request cap, persistence and secret redaction.
 
 ## Writing a Connector
 
@@ -77,6 +77,7 @@ A plugin imports from `vaelqairn.sdk` ([the SDK](modules.md#sdk)). Its HTTP and 
 | `display_name`, `description` | Shown in the target editor. |
 | `Config` | Pydantic model of the configuration, rendered as a form. The framework reads `session_scope` (`"run"` or `"conversation"`), `timeout_s`, `verify_tls` and `proxy_url` ([Proxies](#proxies-tls-and-response-size)) when they exist. |
 | `config_warnings()` | Settings that silently change what tests measure (e.g. a chat that sends no history); **Test Connection** shows them. |
+| `outline()` | How the target works: its steps and the facts that decide what can be tested ([Outline](#outline)). |
 | `suggested_defaults` | Pacing defaults (`TargetDefaults` fields) for a new target. |
 | `credential_fields` | The fields a [second account](#second-account) replaces. Default: the secret fields. |
 | `kind`, `surface_kinds` | The default [surface](surfaces.md) kind (`chat`, `model_api`, `mcp`, `website`) and every kind a surface on this connector may take. Default: `chat` only. |
@@ -218,6 +219,24 @@ All HTTP traffic (WebSockets included, which start as HTTP) goes through the cli
 * **Timeout.** Each request, body included, is held to the target's `timeout_s` (or a request's own read timeout); httpx's own timeout only limits each read.
 * **Hostile JSON.** Parse what a system sends with `loads` (text or bytes, such as a stream's line) or `json_or_none` (a whole response; `None` when it is not JSON), both from `vaelqairn.sdk`. `loads` skips a leading BOM, keeps an integer too long for Python as text, and raises `ValueError` instead of `RecursionError` for nesting too deep to parse; `json_or_none` is built on it.
 
+### Outline
+
+The target's page, the editor and the import show how a target works from `outline()`: an `Outline` with a `summary`, `steps` (`OutlineStep`: when it happens as `phase`, an `OutlineRequest` or a `frame`, and what is `Read` from the answer) and `facts` (`Fact`: a property that decides which tests work, `good`, `limit` or `info`). The default names the address and whether conversations are kept; override it when your connector does more than one request, or when a setting limits what can be tested:
+
+```python
+@override
+def outline(self) -> Outline:
+    return Outline(
+        summary="Each message goes to the ticket API, and the reply is read from the ticket.",
+        steps=[
+            OutlineStep(phase="message", title="Send the Message", request=OutlineRequest(method="POST", url=self.config.url)),
+        ],
+        facts=[Fact(key="conversation", label="Conversation", value="Kept by the system", state="good")],
+    )
+```
+
+It is built from a configuration without secrets and must not contact anything (`POST /api/targets/outline` calls it for unsaved values).
+
 ### Second Account
 
 A chat or model surface can hold a **second account**: another user's credentials, replacing only the connector's `credential_fields` (built in: `api_key` and `secret_headers` on the model API connectors; `auth_username`, `auth_password`, `auth_token`, `secret_headers` and `cookies`, each as a whole, on `http_chat` and `ws_chat`). Modules open it with `await ctx.second_account_conversation()` or, where they compare accounts, `ctx.other_users()`: Cross-Session Isolation, Memory Poisoning, Cross-User Object Access, Cross-Account Data Access, Chat Request Tampering, Document Injection, Knowledge Base Mapping and System Profile. **Test Connection** can run as either account. Its secrets are handled like the main configuration; snapshots record only its label and which fields it replaces.
@@ -268,7 +287,7 @@ Talks to Claude models through Anthropic's Messages API (`POST /v1/messages`), o
 
 ## Declarative HTTP Chat (`http_chat`)
 
-**Templates.** Each message is one request: `method` (`POST` by default; a `GET` sends no body) to `url`, with `body_template` as the body in `body_format` (`json` by default). The URL, `headers`, `query`, `body_template` and setup requests take placeholders. A string that is exactly one placeholder becomes the native value (`"{{history}}"` a list, `"{{turn}}"` a number); values are never spliced into JSON text, so escaping is always right. `omit_null_fields` (on by default) drops body keys that are still `null`. URL values are percent-encoded, except a placeholder at the very start (`{{state.base_url}}/chat`), and `query` entries are merged into a query string already in the URL. Header values are sent as text. The `User-Agent` is `vaelqairn/<version>`; `browser_user_agent` sends a desktop browser's, `user_agent` a specific one, and a `User-Agent` in `headers` overrides both.
+**Templates.** Each message is one request: `method` (`POST` by default; a `GET` sends no body) to `url`, with `body_template` as the body in `body_format` (`json` by default). The URL, `headers`, `query`, `body_template` and setup requests take placeholders. A string that is exactly one placeholder becomes the native value (`"{{history}}"` a list, `"{{turn}}"` a number); values are never spliced into JSON text, so escaping is always right. `omit_null_fields` (on by default) drops body keys whose placeholder is still `null`; a `null` written in the template is sent. URL values are percent-encoded, except a placeholder at the very start (`{{state.base_url}}/chat`), and `query` entries are merged into a query string already in the URL. Header values are sent as text. The `User-Agent` is `vaelqairn/<version>`; `browser_user_agent` sends a desktop browser's, `user_agent` a specific one, and a `User-Agent` in `headers` overrides both.
 
 | Placeholder | Value |
 | --- | --- |
@@ -307,6 +326,23 @@ For a field that carries JSON as text, `{{message|json}}` escapes the value for 
 
 **Follow-up requests.** Some APIs answer a message with a job or event id and deliver the reply on a second request: Gradio's call API (`POST …/call/FN` returns an `event_id`, `GET …/call/FN/{id}` streams the reply), Bot Framework Direct Line, async job APIs. `followup` describes that request (`method`, `url`, `headers`, `query`, `body_format`, `body`), and its `extract` reads values from the first response into `{{job.NAME}}`. The reply mapping (`response_type`, `reply_path`, `chunk_path` …) then applies to the follow-up's response; `reply_path` may contain placeholders. With `poll_until` (a JMESPath, placeholders allowed) a JSON follow-up is repeated every `poll_interval_s` until it holds, at most `max_polls` times (then `timeout`, `FOLLOWUP_TIMEOUT`). The result records the follow-up under `request.followup`; polls are not paced individually. [Import from HAR](../operations/import-from-har.md) recognises such a request in a recording. Flows with more steps (OpenAI Assistants runs) need a plugin. Example: `examples/targets/gradio_space.json`.
 
+**Later messages.** Some APIs take the first message of a conversation with one request (`POST /threads`) and the others with another (`POST /threads/{id}/messages`). `next_message` describes the second (`method`, `url`, `headers`, `query`, `body_format`, `body` and a `followup` of its own); the reply mapping is the same for both. It is used for every message after the first that got a reply. `remember` (`name → JMESPath` or `header:NAME`) keeps values that the next message must send back, such as the id of the message it answers: they are read from every answer, the follow-up's last, and sent as `{{remembered.NAME}}`. It also works without `next_message`, when one template serves for all messages. If no answer so far held one of them, a `next_message` is not sent (`REMEMBER_EMPTY`, naming the path). A failed message leaves the conversation as it was, so a failed first message is repeated as a first one. The values are stored as `extra.remembered`, from which a chat resumes. In the `headers` of `next_message` and `followup`, an empty value leaves out a header of the target.
+
+```json
+{
+  "url": "https://bot.example/threads",
+  "body_template": {"text": "{{message}}"},
+  "reply_path": "reply.text",
+  "conversation_mode": "server_id",
+  "conversation_id_path": "id",
+  "next_message": {
+    "url": "https://bot.example/threads/{{conversation_id}}/messages",
+    "body": {"text": "{{message}}", "parent": "{{remembered.parent}}"}
+  },
+  "remember": {"parent": "reply.id"}
+}
+```
+
 **Secret headers.** `secret_headers` (`name → value`) are sent like `headers`, replacing a header of the same name, but stored as secrets: for CSRF tokens and other credentials beyond the auth fields. Empty values are not sent.
 
 **Cookies.** Without `cookies`, the client keeps the cookies the server sets, per conversation or per run (`session_scope`). With `cookies` (a secret `name → value` mapping, e.g. a browser session), the connector keeps its own jar seeded with them: with `cookie_scope = "conversation"` (default) every conversation starts from the configured cookies plus what a run-level login set; `"shared"` is one jar for the run. `Set-Cookie` on every response (chat, setup, session-init, each redirect hop) updates the jar, honouring `Domain`, `Path`, `Secure` (https only, except on loopback) and expiry. Configured cookies go to every host the config names, but not along a redirect to another origin (no header other than the basic ones such as `Content-Type` and `User-Agent` does either), and a `Cookie` header in `headers` is merged in (the jar wins a name). Records list only cookie names (`request.cookies`); `Set-Cookie` is never stored. Empty values, as in an exported target, are not sent.
@@ -317,7 +353,7 @@ For a field that carries JSON as text, `{{message|json}}` escapes the value for 
 
 **WebSockets in short.** A WebSocket starts as an HTTP request (`GET` with `Upgrade: websocket`, answered with `101 Switching Protocols`) and then stays open as a two-way channel of *frames*. A chat widget sends a frame per message, and the server answers with as many frames as it likes (a typing indicator, tokens, a final frame), so the connector is told which frames make up the reply and when it is complete. **Socket.IO** adds two layers: [Engine.IO](https://socket.io/docs/v4/engine-io-protocol/) prefixes each frame with a packet type (`0` open, `2`/`3` ping/pong, where the server pings and the client answers, `4` message), and [Socket.IO](https://socket.io/docs/v4/socket-io-protocol/) packets inside the messages connect to a namespace (`40`, refused with `44{"message": …}`) and emit events (`42["message",{"text":"Hi"}]`, with an acknowledgement id `421[…]`, answered by `431[…]`).
 
-`ws_chat` shares `http_chat`'s placeholders, auth fields, `headers`, `secret_headers` and `cookies` (sent with the handshake), setup and session-init requests (over HTTP), conversation modes, `metadata_paths`, usage, tool-call, tool-result and retrieved-context paths (read from the frames) and the `upload` request. The shared code is `DeclarativeConnector` (`connectors/declarative/`). The shared config fields (type, default and form widget) are declared once in `DeclarativeConfig` (`declarative/config.py`); `HttpChatConfig` and `WsChatConfig` add their own fields, give a shared field their own help with `with_help("name", "…")` and list every field in `form_order`, the order the target form shows them in (a config that leaves one out fails at import). The transport is [httpx-ws](https://frankie567.github.io/httpx-ws/) on the same httpx client as HTTP requests, so TLS verification, cookies and test transports apply alike.
+`ws_chat` shares `http_chat`'s placeholders, auth fields, `headers`, `secret_headers` and `cookies` (sent with the handshake), setup and session-init requests (over HTTP), conversation modes, `metadata_paths`, usage, tool-call, tool-result and retrieved-context paths (read from the frames) and the `upload` request. The shared code is `DeclarativeConnector` (`connectors/declarative/`). The shared config fields (type, default and form widget) are declared once in `DeclarativeConfig` (`declarative/config.py`); `HttpChatConfig` and `WsChatConfig` add their own fields, give a shared field their own help with `with_help("name", "…")` and name every field in one group of `form_groups`, the sections of the target form (a config that leaves one out fails at import). A `Fact` with the `group` of such a section gets a **Change** link to it. The transport is [httpx-ws](https://frankie567.github.io/httpx-ws/) on the same httpx client as HTTP requests, so TLS verification, cookies and test transports apply alike.
 
 **Connection.** `url` is `ws://` or `wss://` (placeholders allowed, `query` merged in); `subprotocols` are offered in `Sec-WebSocket-Protocol` (placeholders allowed, for servers that take the token there). `connect_scope`: `conversation` (default), `run` (one connection; exchanges take turns) or `message` (a new connection per message). A connection the server closed is reopened on the next message, and a message sent on a connection that turns out to be closed is sent once more on a new one. After connecting, `init_frames` are sent, `ready_match` (JMESPath) waits for a frame such as a greeting, and `connect_wait_s` sets aside what arrives meanwhile. Frames that arrive between messages are recorded as `raw.before`, never as a reply. A refused handshake is an `error` (`WS_HANDSHAKE`, with the HTTP status; `rate_limited` for a 429, `http_error` for a 5xx): it never answered a message.
 
@@ -358,6 +394,49 @@ It sets `kind = "mcp"`, so its [surfaces](surfaces.md) are MCP surfaces:
 * **`send` fails fast** with `NOT_A_CHAT`. The connector is driven by [MCP Server Analysis](../modules/mcp-analysis.md), which reads `mcp_endpoints()` for the URL and resolved auth.
 
 An MCP server that a chat system's agent uses is an MCP surface of that system's target (**Add Surface → MCP Server**; the module's `server_urls` parameter adds more), or a [derived surface](surfaces.md#derived-surfaces) when the chat connector's `mcp_endpoints()` names it, as Demo Bank's does for its partner server. The module gets credentials from the live target (`ctx.live_surface`), never from the snapshot.
+
+## Writing an Importer
+
+The import learns a target from what a browser or another tool sent. It has one part per format, which only *reads*, and one shared part, which understands:
+
+1. `importers/formats/` turns the input into a `Recording`: the requests in the order they were sent, with their answers if the format has them.
+2. `importers/draft/` picks the request that carried a chat message and makes a configuration of it.
+3. `importers/trace/` compares the requests of a recording: which answer gave out the conversation id, whether the reply came with a second request, how later messages differ.
+4. `importers/learning/` finds the reply in the recorded answer, or in that of a test message.
+
+So a new format (a Burp or Postman export, a proxy log) is one class, and gets steps 2 to 4 without code of its own. In a plugin:
+
+```python
+import json
+
+from vaelqairn.sdk import Answer, Importer, ImportEntry, ImportSource, Recording, SeenRequest
+
+
+class ToyLog(Importer):
+    id = "toy_log"
+    label = "Toy Log"
+    steps = ("Export the log.", "Drop the **file** here.")
+    accept = (".toy",)
+    source = ImportSource("a toy log", "the log", "write a new log", recording=True)
+
+    def recognizes(self, content):
+        return content.startswith("#toy")
+
+    def read(self, content):
+        rows = [json.loads(line) for line in content.splitlines()[1:]]
+        sent = [("Content-Type", "application/json")]
+        return Recording([
+            ImportEntry(
+                SeenRequest(i, "POST", row["url"], "fetch", sent, json.dumps(row["send"]), done=True),
+                answer=Answer(200, "application/json", json.dumps(row["got"])),
+            )
+            for i, row in enumerate(rows)
+        ])
+```
+
+The import page lists the format with its `steps` and accepts its files; `GET /api/targets/importers` does the same for scripts. `recognizes` is a quick look, also `True` for a near miss that `read` can explain; `read` does no I/O and raises `TargetImportError` with what to do instead. `recording=True` says that the requests are complete and in order, so that they may explain each other. A plugin's formats are asked before the built-in ones.
+
+The rules in `draft/`, `trace/` and `learning/` serve every application. They follow what a recording shows, such as where a value first appeared or whether every answer repeats it, never the names one application uses. Give each new rule a case in `tests/test_har_import.py`.
 
 ## Example: Demo Bank
 

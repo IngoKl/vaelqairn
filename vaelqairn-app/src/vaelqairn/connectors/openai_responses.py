@@ -171,6 +171,7 @@ class OpenAIResponses(OpenAIChat):
     description = "A /v1/responses endpoint: OpenAI, Azure and servers that follow it, streamed or not."
     Config = OpenAIResponsesConfig
     path = "/responses"
+    reply_path = "output[].content[].text"
     config: OpenAIResponsesConfig  # pyright: ignore[reportIncompatibleVariableOverride]
 
     #: ``input_file`` also takes these, and reads their text.

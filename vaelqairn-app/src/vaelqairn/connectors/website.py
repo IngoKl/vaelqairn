@@ -11,10 +11,20 @@ not record garbage.
 from __future__ import annotations
 
 from typing import Any, override
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
 from vaelqairn.connectors.base import Connector, ConnectorError, Reply, SendContext, widget
+from vaelqairn.connectors.outline import (
+    Fact,
+    Outline,
+    OutlineRequest,
+    OutlineStep,
+    names,
+    sent_fact,
+    tls_fact,
+)
 
 #: Response headers worth showing in the connection test (they describe the server, not the content).
 _SHOWN_HEADERS = ("server", "x-powered-by", "content-type", "www-authenticate", "location")
@@ -70,6 +80,29 @@ class Website(Connector):
     def web_auth(self, run_state: dict[str, Any] | None = None) -> tuple[dict[str, str], dict[str, str]]:
         """The configured headers and cookies, reused by Site & API Discovery."""
         return self._headers(), {k: v for k, v in self.config.cookies.items() if v}
+
+    @override
+    def outline(self) -> Outline:
+        c = self.config
+        credentials = names({**c.secret_headers, **({"Cookie": "set"} if names(c.cookies) else {})})
+        login = sent_fact(credentials)
+        if c.login_via_primary:
+            login = Fact(
+                key="login", label="Login", state="good",
+                value="The primary surface's" + (f", and {credentials}" if credentials else ""),
+                hint="The site is mapped as the user the chat logs in as.",
+            )  # fmt: skip
+        return Outline(
+            summary=f"The site at {urlsplit(c.base_url).netloc or 'an address still to be set'}. Its pages and APIs are mapped, read-only; no "
+            "chat messages are sent.",
+            steps=[
+                OutlineStep(
+                    phase="inspect", title="Read Pages and APIs", detail="Site & API Discovery starts here and stays on the site.",
+                    request=OutlineRequest(method="GET", url=c.base_url, headers=self._headers()),
+                )
+            ],
+            facts=[login, *tls_fact(c.verify_tls)],
+        )  # fmt: skip
 
     @override
     async def send(self, ctx: SendContext) -> Reply:

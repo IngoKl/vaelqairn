@@ -427,6 +427,7 @@ export interface PluginStatus {
   error: string | null
   connectors: string[]
   modules: string[]
+  importers: string[]
 }
 
 export interface AppSettings {

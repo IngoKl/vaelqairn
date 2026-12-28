@@ -21,7 +21,7 @@ import { uploadOf } from '../lib/chatUpload'
 import { recallMessage } from '../lib/chatHistory'
 import { Button, Checkbox, Dialog, EmptyState, ErrorBox, Field, focusRing, Input, Kbd, LoadError, Menu, MenuCheckbox, MenuItem, Select, Textarea, useFeedback, useToastClearance } from '../components/ui'
 import { Markdown } from '../components/markdown'
-import { chatPath, projectPath, runDetailPath, targetEditPath } from '../lib/paths'
+import { chatPath, projectPath, runDetailPath, targetPath } from '../lib/paths'
 import { useReplyRender } from '../lib/replyRender'
 import { selectedTextIn } from '../lib/knowledge'
 import { connectionAdvice } from '../lib/connectionAdvice'
@@ -497,7 +497,7 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
                     <div className="mt-1.5 text-xs opacity-80">
                       {connectionAdvice(m.outcome, m.http_status)}{' '}
                       {run?.target_id && (
-                        <Link to={targetEditPath(run.target_id)} className="underline">
+                        <Link to={targetPath(run.target_id)} className="underline">
                           Open the target
                         </Link>
                       )}

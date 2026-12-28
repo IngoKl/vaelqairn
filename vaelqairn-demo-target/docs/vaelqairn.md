@@ -4,7 +4,7 @@ Demo Bank is built as a target for Vaelqairn's security modules. The plan: impor
 
 ## 1. Import a Target
 
-Start Demo Bank (`uv run demobank serve`), then in Vaelqairn open **Library → Targets → Import** and pick one of two files:
+Start Demo Bank (`uv run demobank serve`), then in Vaelqairn open **Library → Targets → New Target → Target File** and pick one of two files:
 
 | File | Connector | Adds |
 | --- | --- | --- |

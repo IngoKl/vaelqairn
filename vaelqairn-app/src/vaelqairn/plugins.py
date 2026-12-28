@@ -28,15 +28,18 @@ class PluginLoad(TypedDict):
     error: str | None
     connectors: list[str]
     modules: list[str]
+    importers: list[str]
 
 
 def load_builtins() -> None:
-    """Register the built-in connectors and modules."""
+    """Register the built-in connectors, import formats and modules."""
     from vaelqairn.connectors import load_builtin_connectors
+    from vaelqairn.importers.formats import load_builtin_importers
     from vaelqairn.modules import load_builtin_modules
 
     with registry.registering_as(registry.BUILTIN):
         load_builtin_connectors()
+        load_builtin_importers()
         load_builtin_modules()
 
 
@@ -68,6 +71,7 @@ def _load(source: str, load: Callable[[], object], cleanup: Callable[[], object]
         "error": error,
         "connectors": _registered_by(source, "connector"),
         "modules": _registered_by(source, "module"),
+        "importers": _registered_by(source, "importer"),
     }
 
 
@@ -100,5 +104,7 @@ def load_plugins(plugins_dir: Path | None) -> list[PluginLoad]:
     for path, reason in pack_errors():
         log.warning("Test data pack %s left out: %s", path, reason)
         error = f"Test data pack left out. {reason}"
-        statuses.append({"path": path, "ok": False, "error": error, "connectors": [], "modules": []})
+        statuses.append(
+            {"path": path, "ok": False, "error": error, "connectors": [], "modules": [], "importers": []}
+        )
     return statuses

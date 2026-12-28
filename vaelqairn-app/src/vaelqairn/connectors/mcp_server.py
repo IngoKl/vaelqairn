@@ -14,6 +14,7 @@ Analysis module instead (it also runs against MCP endpoints carried by another t
 from __future__ import annotations
 
 from typing import Any, override
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
@@ -25,6 +26,16 @@ from vaelqairn.connectors.mcp import (
     McpResult,
     inspect_server,
     list_all,
+)
+from vaelqairn.connectors.outline import (
+    Fact,
+    Outline,
+    OutlineRequest,
+    OutlineStep,
+    Read,
+    names,
+    sent_fact,
+    tls_fact,
 )
 
 #: (capability, list method, result key) of what an MCP server can list.
@@ -90,6 +101,26 @@ class McpServer(Connector):
         """The server's request headers (bearer and configured/secret headers), so Site & API Discovery
         maps the host that serves this MCP endpoint with the same auth."""
         return self.auth_headers(), {}
+
+    @override
+    def outline(self) -> Outline:
+        c = self.config
+        return Outline(
+            summary=f"An MCP server at {urlsplit(c.url).netloc or 'an address still to be set'}. Its tools, resources and prompts are listed and "
+            "examined; no chat messages are sent.",
+            steps=[
+                OutlineStep(
+                    phase="inspect", title="Connect and List", detail="JSON-RPC over HTTP: the handshake, then what the server offers.",
+                    request=OutlineRequest(method="POST", url=c.url, headers=self.auth_headers()),
+                    reads=[Read(name=n) for n in ("tools", "resources", "prompts")],
+                )
+            ],
+            facts=[
+                sent_fact(names({"Authorization": c.bearer_token, **c.secret_headers})),
+                Fact(key="protocol", label="Protocol Version", value=c.protocol_version, hint="Offered to older servers; newer ones are detected first."),
+                *tls_fact(c.verify_tls),
+            ],
+        )  # fmt: skip
 
     def mcp_endpoints(self) -> list[dict[str, Any]]:
         """The MCP endpoints this target exposes, for the MCP Server Analysis module. A single server

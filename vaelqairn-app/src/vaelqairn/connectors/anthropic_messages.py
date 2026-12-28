@@ -395,9 +395,12 @@ class AnthropicMessages(ModelApi[AnthropicConfig]):
     description = "Claude models through Anthropic's native Messages API (/v1/messages), streamed or not."
     Config = AnthropicConfig
     key_header = "x-api-key"
+    path = "/v1/messages"
+    reply_path = "content[].text"
     suggested_defaults = {"max_concurrency": 2}
     text_types = ("text/plain",)
 
+    @override
     def endpoint(self, path: str) -> str:
         """``base_url`` + ``path`` (``/v1/...``); a base URL already ending in ``/v1`` is not doubled, and a
         query string stays at the end."""
@@ -445,6 +448,7 @@ class AnthropicMessages(ModelApi[AnthropicConfig]):
             out["display"] = c.thinking_display
         return out
 
+    @override
     def _body(self, ctx: SendContext) -> dict[str, Any]:
         c = self.config
         system, messages = self._messages(ctx)
@@ -481,7 +485,7 @@ class AnthropicMessages(ModelApi[AnthropicConfig]):
     async def _exchange(self, ctx: SendContext) -> Reply:
         if not self.config.model.strip():
             raise ConnectorError("No model configured", outcome="error", error_code="CONFIG")
-        url = self.endpoint("/v1/messages")
+        url = self.endpoint(self.path)
         headers = self.request_headers()
         limit = self.config.max_response_bytes
         while True:  # repeated once, without the temperature a caller asked for, when the API refuses it

@@ -73,6 +73,7 @@ REPLY_KEYS = frozenset(
         "t_received_ms",
         "inter_chunk_ms",
         "conversation_id",
+        "remembered",
         "retry_after_s",
         "end_conversation_error",
         "end_conversation_keys",

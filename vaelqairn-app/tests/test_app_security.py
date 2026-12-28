@@ -151,10 +151,10 @@ async def test_deeply_nested_benchmark_file_is_a_clear_400(api: Api):
 
 async def test_deeply_nested_curl_body_is_a_clear_400(api: Api):
     curl = f"curl 'https://bot.example/chat' -H 'content-type: application/json' --data-raw '{DEEP}'"
-    r = await api.client.post("/api/targets/from-curl", json={"curl": curl})
+    r = await api.client.post("/api/targets/draft", json={"content": curl})
     assert r.status_code == 400 and "nested too deeply" in r.text
     r = await api.client.post(
-        "/api/targets/from-curl", json={"curl": "curl 'wss://bot.example/ws'", "ws_frame": DEEP}
+        "/api/targets/draft", json={"content": "curl 'wss://bot.example/ws'", "ws_frame": DEEP}
     )
     assert r.status_code == 400 and "nested too deeply" in r.text
 

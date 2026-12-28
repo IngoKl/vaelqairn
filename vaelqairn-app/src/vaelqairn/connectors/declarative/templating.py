@@ -47,6 +47,8 @@ class TemplateContext(TypedDict, total=False):
     uuid: str
     #: Values extracted by setup requests (e.g. a login token): ``{{state.token}}``.
     state: dict[str, Any]
+    #: What ``remember`` read from the answers to the previous message: ``{{remembered.parent_id}}``.
+    remembered: dict[str, Any]
     upload_id: Any
     upload_ids: list[Any]
     auth_username: str
@@ -109,8 +111,8 @@ def _substitute(text: str, values: Mapping[str, Any]) -> str:
 
 def render_template(value: Any, values: Mapping[str, Any], *, omit_null: bool = True) -> Any:
     """``value`` (a JSON-like structure) with its placeholders filled in. A string that is exactly one
-    placeholder becomes the native value; with ``omit_null`` a dict key whose value renders to null is
-    dropped (e.g. ``conversation_id`` before the server assigned one)."""
+    placeholder becomes the native value; with ``omit_null`` a dict key whose placeholder renders to null is
+    dropped (e.g. ``conversation_id`` before the server assigned one). A ``null`` written in the template stays."""
     if isinstance(value, str):
         if whole := PLACEHOLDER.fullmatch(value.strip()):
             found = _value(whole, values)
@@ -120,7 +122,7 @@ def render_template(value: Any, values: Mapping[str, Any], *, omit_null: bool = 
         out = {}
         for key, item in value.items():
             rendered = render_template(item, values, omit_null=omit_null)
-            if rendered is not None or not omit_null:
+            if rendered is not None or item is None or not omit_null:
                 out[key] = rendered
         return out
     if isinstance(value, list):

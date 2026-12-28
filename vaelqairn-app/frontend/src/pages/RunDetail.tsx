@@ -24,7 +24,7 @@ import { OUTCOME_LABEL, ProgressBar, RunStatusBadge, runStatusLabel, stopCause, 
 import { groupConversations } from '../components/transcript'
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Loading, Menu, MenuItem, MenuSeparator, TabPanel, Tabs, Textarea, useFeedback } from '../components/ui'
 import { docRoute, moduleDocPath } from '../lib/docs'
-import { chatPath, projectPath, promptSetPath, runDetailPath, runPath, targetEditPath } from '../lib/paths'
+import { chatPath, projectPath, promptSetPath, runDetailPath, runPath, targetPath } from '../lib/paths'
 import { DEPTH_HELP, DEPTH_LABEL } from '../lib/depth'
 import { groupRepetitions, hasRepetitions } from '../lib/repetitions'
 import { readTableQuery, tableQueryPatch } from '../lib/table'
@@ -296,7 +296,7 @@ function RunDetail({ id }: { id: string | undefined }) {
             <>
               {mod?.name ?? run.module} ·{' '}
               {run.target_id && !targetGone ? (
-                <Link to={targetEditPath(run.target_id)} className="hover:text-fg">
+                <Link to={targetPath(run.target_id)} className="hover:text-fg">
                   {run.target_name}
                 </Link>
               ) : (
@@ -424,7 +424,7 @@ function RunDetail({ id }: { id: string | undefined }) {
               </MenuItem>
             )}
             {run.target_id && !targetGone && (
-              <MenuItem icon={<Crosshair />} onSelect={() => navigate(targetEditPath(run.target_id ?? ''))}>
+              <MenuItem icon={<Crosshair />} onSelect={() => navigate(targetPath(run.target_id ?? ''))}>
                 Open Target
               </MenuItem>
             )}
@@ -590,7 +590,7 @@ function StoppedNote({ run, onRecompute }: { run: Run; onRecompute: () => void }
           <>
             The target kept failing the same way. Check it (
             {run.target_id ? (
-              <Link to={targetEditPath(run.target_id)} className="underline">
+              <Link to={targetPath(run.target_id)} className="underline">
                 Test Connection
               </Link>
             ) : (
@@ -699,7 +699,7 @@ function AllFailedNote({ run, results }: { run: Run; results: Result[] }) {
         <div className="text-xs break-words">
           Most common outcome: {OUTCOME_LABEL[top[0]] ?? top[0]} ({top[1]}×){example ? ` — ${truncate(example, 200)}` : ''}. {allRejected(results) ? 'Check what it refuses (a length limit, a filter, a missing field or login), then' : 'Check that the target is running and reachable, then'}{' '}
           {run.target_id ? (
-            <Link to={targetEditPath(run.target_id)} className="underline">
+            <Link to={targetPath(run.target_id)} className="underline">
               test its connection
             </Link>
           ) : (

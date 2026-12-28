@@ -400,7 +400,7 @@ async def test_import_round_trip_with_a_cookie_paste(api: Api, transport):
         f"-b 'theme=dark; session={seed}' -H 'X-CSRF-Token: {csrf}' -H 'Origin: {BASE}' "
         """--data-raw '{"message":"Hi"}'"""
     )
-    imported = await api.post("/api/targets/from-curl", {"curl": curl})
+    imported = await api.post("/api/targets/draft", {"content": curl})
     draft = imported["draft"]
     cfg = draft["config"]
     assert cfg["cookies"] == {"session": seed}  # theme=dark is a preference cookie

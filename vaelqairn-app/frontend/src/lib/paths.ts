@@ -58,9 +58,20 @@ export function runPath(run: RunRef, search?: string): string {
   return run.module === 'chat' ? chatPath(run) : runDetailPath(run, search)
 }
 
-/** The Targets page with one target's editor open. */
+/** A target's page: how it works, what it allows, where it is used. */
+export function targetPath(targetId: string): string {
+  return `/targets/${encodeURIComponent(targetId)}`
+}
+
+/** A target's editor. */
 export function targetEditPath(targetId: string): string {
-  return `/targets?edit=${encodeURIComponent(targetId)}`
+  return `${targetPath(targetId)}/edit`
+}
+
+/** Creating a target: the choice of how to start, or (``from``) the import or the kind to set up. ``query``: more
+ *  parameters, e.g. the project it joins. */
+export function newTargetPath(from = '', query = ''): string {
+  return `/targets/new${normalizeSearch([from && `from=${encodeURIComponent(from)}`, query].filter(Boolean).join('&'))}`
 }
 
 /** A prompt set's editor (a benchmark set redirects to ``benchmarkPath``). */

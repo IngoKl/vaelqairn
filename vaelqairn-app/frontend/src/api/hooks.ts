@@ -16,6 +16,8 @@ export const keys = {
   meta: ['meta'] as const,
   settings: ['settings'] as const,
   targets: ['targets'] as const,
+  /** What runs found out about a target; under ``knowledge``, which every change to it invalidates. */
+  targetProfile: (id: string) => ['knowledge', 'target-profile', id] as const,
   modelBenchmarks: ['model-benchmarks'] as const,
   notifications: ['notifications'] as const,
   promptSets: ['prompt-sets'] as const,

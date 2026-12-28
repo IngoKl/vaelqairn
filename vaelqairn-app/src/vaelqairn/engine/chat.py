@@ -290,6 +290,8 @@ class ChatManager:
             cid = (r.extra or {}).get("conversation_id")
             if cid:
                 conv.state["conversation_id"] = cid
+            if isinstance(remembered := (r.extra or {}).get("remembered"), dict):
+                conv.state["remembered"] = remembered
         live = _Live(session, conv, target.updated_at)
         live.turn = session.surface_key if defaults.conversations in ONE_BY_ONE else None
         if _files_lost(rows):

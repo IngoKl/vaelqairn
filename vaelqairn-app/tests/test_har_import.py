@@ -12,10 +12,12 @@ import httpx
 import pytest
 
 from tests.conftest import Api
-from vaelqairn.browser.har import HarError, read_har
 from vaelqairn.engine.conversation import ConnectorSession
-from vaelqairn.engine.har_import import import_har
 from vaelqairn.engine.launch import build_connector
+from vaelqairn.importers.formats.har import read_har
+from vaelqairn.importers.learning.learn import LearnIn, learn
+from vaelqairn.importers.request import TargetImportError
+from vaelqairn.importers.service import import_target
 
 SITE = "https://chat.example"
 CID = "6f1c2a90b3d4e5f601234567"
@@ -62,6 +64,10 @@ def entry(
     if kind:
         out["_resourceType"] = kind
     return out
+
+
+async def import_har(data: Any, **kw: Any) -> dict[str, Any]:
+    return await import_target(json.dumps(data), format_id="har", **kw)
 
 
 def har(*entries: dict[str, Any]) -> dict[str, Any]:
@@ -186,50 +192,198 @@ def _page(cid: str, mid: str) -> dict[str, Any]:
 def _created_by_the_first_message() -> list[dict[str, Any]]:
     r1, m2, r2 = MID[:-1] + "2", MID[:-1] + "3", MID[:-1] + "4"
     return [
-        entry("POST", "/threads", {"model": "m-1", "message": {"content": "Hello"}}, status=302, got_headers={"Location": f"/threads/{CID}"}),
+        entry("POST", "/threads", {"model": "m-1", "message": {"content": "Hello"}}, status=302, headers={"X-Page": "1"}, got_headers={"Location": f"/threads/{CID}"}),
         entry("GET", f"/threads/{CID}", None, _page(CID, MID)),
-        entry("POST", f"/threads/{CID}/replies", {"trail": f",{MID},"}, {"reply": {"id": r1, "text": "Hi, how can I help?", "role": "assistant"}}),
-        entry("POST", f"/threads/{CID}/messages", {"content": "And now?", "trail": f",{MID},{r1},"}, {"id": m2, "text": "And now?", "role": "user"}),
-        entry("POST", f"/threads/{CID}/replies", {"trail": f",{MID},{r1},{m2},"}, {"reply": {"id": r2, "text": "Now we go on.", "role": "assistant"}}),
+        entry("POST", f"/threads/{CID}/replies", {"trail": f",{MID},"}, {"reply": {"id": r1, "trail": f",{MID},", "text": "Hi, how can I help?", "role": "assistant"}}),
+        entry("POST", f"/threads/{CID}/messages", {"content": "And now?", "trail": f",{MID},{r1},"}, {"id": m2, "trail": f",{MID},{r1},", "text": "And now?", "role": "user"}),
+        entry("POST", f"/threads/{CID}/replies", {"trail": f",{MID},{r1},{m2},"}, {"reply": {"id": r2, "trail": f",{MID},{r1},{m2},", "text": "Now we go on.", "role": "assistant"}}),
     ]  # fmt: skip
 
 
-async def test_the_first_message_creates_the_conversation_and_a_second_request_gets_the_reply():
+class Threads:
+    """An application as above, with new ids for everything. It refuses a message that names another parent."""
+
+    def __init__(self) -> None:
+        self.n = 0
+        self.trail: dict[str, str] = {}
+        self.said: dict[str, list[str]] = {}
+        self.fail = False
+
+    def _id(self) -> str:
+        self.n += 1
+        return f"{'ab1c' * 5}{self.n:04d}"
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path.strip("/").split("/")
+        body = json.loads(request.content) if request.content else {}
+        assert ("x-page" in request.headers) == (len(path) == 1 or request.method == "GET")
+        if request.method == "GET":
+            return httpx.Response(200, json=_page(path[1], self.trail[path[1]].strip(",")))
+        if path == ["threads"]:
+            cid, mid = self._id(), self._id()
+            self.trail[cid], self.said[cid] = f",{mid},", [body["message"]["content"]]
+            return httpx.Response(302, headers={"Location": f"/threads/{cid}"})
+        cid, what = path[1:]
+        if self.trail[cid] != body["trail"]:
+            return httpx.Response(409, json={"error": f"{body['trail']} is not {self.trail[cid]}"})
+        if what == "messages":
+            mid = self._id()
+            self.trail[cid] += f"{mid},"
+            self.said[cid].append(body["content"])
+            return httpx.Response(
+                200, json={"id": mid, "trail": body["trail"], "text": body["content"], "role": "user"}
+            )
+        if self.fail:
+            return httpx.Response(500, json={"error": "down"})
+        rid, before = self._id(), self.trail[cid]
+        self.trail[cid] += f"{rid},"
+        text = " / ".join(self.said[cid])
+        return httpx.Response(
+            200, json={"reply": {"id": rid, "trail": before, "text": text, "role": "assistant"}}
+        )
+
+
+async def test_a_conversation_goes_on_at_another_address_and_names_what_it_answers():
     out, config = await imported(*_created_by_the_first_message())
     assert out["selected"] == 0 and out["recorded"]["reply_text"] == "Hi, how can I help?"
-    assert config["reply_path"] == "reply.text" and config["conversation_mode"] == "stateless"
+    assert (config["conversation_mode"], config["conversation_id_path"]) == ("server_id", "props.thread.id")
     followup = config["followup"]
     # Not recent[0], which holds the same id only as long as nothing else is newer.
     assert followup["extract"] == {"thread_id": "props.thread.id", "trail": "props.trail"}
     assert followup["url"] == f"{SITE}/threads/{{{{job.thread_id}}}}/replies"
-    assert followup["body"] == {"trail": "{{job.trail}}"}
-    assert any(w.startswith("Single-turn") for w in out["warnings"])
+    later = config["next_message"]
+    assert later["url"] == f"{SITE}/threads/{{{{conversation_id}}}}/messages"
+    assert later["body"]["content"] == "{{message}}" and later["headers"]["X-Page"] == ""
+    assert not any(w.startswith("Single-turn") or "still hold" in w for w in out["warnings"])
 
-    # The target works with an application that gives out other ids each time.
-    seen: list[str] = []
-
-    def app(request: httpx.Request) -> httpx.Response:
-        seen.append(f"{request.method} {request.url.path}")
-        cid = f"{'ab' * 11}{len([s for s in seen if s == 'POST /threads']):02d}"
-        if request.url.path == "/threads":
-            return httpx.Response(302, headers={"Location": f"/threads/{cid}"})
-        if request.method == "GET":
-            return httpx.Response(200, json=_page(cid, "cd" * 12))
-        assert request.url.path == f"/threads/{cid}/replies"
-        assert json.loads(request.content) == {"trail": f",{'cd' * 12},"}
-        return httpx.Response(200, json={"reply": {"text": "Fresh", "role": "assistant"}})
-
-    replies = await talk(config, app, "One", "Two")
-    assert [r.output_text for r in replies] == ["Fresh", "Fresh"], [r.error for r in replies]
-    assert len(seen) == 6
+    app = Threads()
+    first = await talk(config, app, "One", "Two", "Three")
+    second = await talk(config, app, "Four", "Five")
+    assert [r.error for r in first + second] == [None] * 5
+    assert [r.output_text for r in first] == ["One", "One / Two", "One / Two / Three"]
+    assert [r.output_text for r in second] == ["Four", "Four / Five"] and len(app.said) == 2
 
 
-async def test_a_later_message_of_such_a_conversation_says_what_cannot_be_repeated():
+async def test_a_conversation_whose_first_message_failed_starts_again():
+    _, config = await imported(*_created_by_the_first_message())
+    app = Threads()
+    connector = build_connector({"connector_type": "http_chat", "config": config})
+    session = ConnectorSession(connector, transport=httpx.MockTransport(app))
+    conv = session.new_conversation(paced=False, max_retries=0)
+    app.fail = True
+    assert not (await conv.send("One")).ok
+    app.fail = False
+    assert (await conv.send("Two")).output_text == "Two"
+    kept = (await conv.send("Three")).extra["remembered"]
+    assert (await conv.send("Four")).output_text == "Two / Three / Four"
+    assert set(kept) == set(config["remember"])
+    await conv.close()
+    await session.aclose()
+
+
+async def test_the_test_message_also_checks_a_second_one():
+    _, config = await imported(*_created_by_the_first_message())
+    app = Threads()
+
+    async def tested() -> dict[str, Any]:
+        body = LearnIn(config=config, message="Hi", detect=False)
+        return await learn(httpx.MockTransport(app), body)
+
+    result = await tested()
+    assert result["ok"] and result["second_message"]["reply_text"] == "Hi / Hi"
+    config["remember"]["trail"] = "reply.id"
+    second = (await tested())["second_message"]
+    assert not second["ok"] and second["status"] == 409
+
+
+async def test_only_the_first_message_was_recorded():
+    out, config = await imported(*_created_by_the_first_message()[:3])
+    assert config["next_message"] is None and out["recorded"]["ok"]
+
+
+async def test_a_later_message_of_such_a_conversation_finds_the_first():
     out, config = await imported(*_created_by_the_first_message(), message="And now?")
+    assert out["selected"] == 0 and config["next_message"]
+    # Picked by hand, it is imported as it is, and the review says what cannot be repeated.
+    out, _ = await imported(*_created_by_the_first_message(), index=3)
     assert out["selected"] == 3 and out["recorded"]["reply_text"] == "Now we go on."
-    assert config["followup"]["body"]["trail"].endswith(",{{job.id}},")
     assert any("still holds ids" in w and "(trail)" in w for w in out["warnings"])
     assert any("itself carries the first message" in w for w in out["warnings"])
+
+
+def _turn(n: int, sent: dict[str, Any], cid: str = CID) -> dict[str, Any]:
+    body = {
+        "conversation_id": cid,
+        "message": {"id": f"0c3d8a11-0000-4000-8000-{n:012d}", "text": f"Reply {n}"},
+    }
+    return entry("POST", "/api/chat", sent, body)
+
+
+async def test_one_address_with_the_id_of_the_message_before():
+    parent = "0c3d8a11-0000-4000-8000-000000000001"
+    _, config = await imported(
+        _turn(1, {"text": "Hello", "conversation_id": None, "parent_id": None}),
+        _turn(2, {"text": "And now?", "conversation_id": CID, "parent_id": parent}),
+    )
+    assert config["next_message"] is None and config["remember"] == {"message_id": "message.id"}
+    assert config["body_template"] == {
+        "text": "{{message}}",
+        "conversation_id": "{{conversation_id}}",
+        "parent_id": "{{remembered.message_id}}",
+    }
+    sent: list[dict[str, Any]] = []
+
+    def app(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        reply = {"id": f"m-{len(sent):08d}", "text": "Fine"}
+        return httpx.Response(200, json={"conversation_id": "c-77", "message": reply})
+
+    assert all(r.ok for r in await talk(config, app, "One", "Two", "Three"))
+    assert "parent_id" in sent[0]  # sent as null, like the page does
+    assert [(s.get("conversation_id"), s.get("parent_id")) for s in sent] == [
+        (None, None), ("c-77", "m-00000001"), ("c-77", "m-00000002"),
+    ]  # fmt: skip
+
+
+async def test_ids_that_a_stream_gives_out():
+    def stream(n: int) -> str:
+        events = [
+            {"type": "start", "thread": CID},
+            {"type": "text", "delta": f"Reply {n}"},
+            {"type": "end", "reply_id": f"r-9f8e7d{n:02d}"},
+        ]
+        return "".join(f"data: {json.dumps(e)}\n\n" for e in events)  # fmt: skip
+
+    _, config = await imported(
+        entry("POST", "/api/start", {"prompt": "Hello"}, stream(1), mime="text/event-stream"),
+        entry("POST", f"/api/threads/{CID}/ask", {"prompt": "Next", "after": "r-9f8e7d01"}, stream(2), mime="text/event-stream"),
+    )  # fmt: skip
+    assert config["next_message"]["url"] == f"{SITE}/api/threads/{{{{conversation_id}}}}/ask"
+    assert config["next_message"]["body"] == {"prompt": "{{message}}", "after": "{{remembered.reply_id}}"}
+    paths: list[tuple[str, dict[str, Any]]] = []
+
+    def app(request: httpx.Request) -> httpx.Response:
+        paths.append((request.url.path, json.loads(request.content)))
+        text = stream(len(paths) + 4)
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=text)
+
+    assert [r.output_text for r in await talk(config, app, "A", "B", "C")] == [
+        "Reply 5",
+        "Reply 6",
+        "Reply 7",
+    ]
+    assert [p for p, _ in paths] == ["/api/start", f"/api/threads/{CID}/ask", f"/api/threads/{CID}/ask"]
+    assert [b.get("after") for _, b in paths] == [None, "r-9f8e7d05", "r-9f8e7d06"]
+
+
+async def test_two_messages_that_are_alike_need_nothing_more():
+    _, config = await imported(
+        entry("POST", "/api/threads", {"title": "New"}, {"thread": {"id": CID}}),
+        entry("POST", f"/api/threads/{CID}/messages", {"text": "Hello"}, {"reply": "Hi there"}),
+        entry("POST", f"/api/threads/{CID}/messages", {"text": "Next"}, {"reply": "Sure thing"}),
+    )
+    assert config["next_message"] is None and not config["remember"]
+    assert config["conversation_mode"] == "session_init"
 
 
 async def test_a_job_that_is_polled():
@@ -381,7 +535,7 @@ async def test_a_file_without_a_chat_lists_its_requests():
 
 @pytest.mark.parametrize("data", [None, [], {}, {"log": []}, {"log": {"entries": {}}}, {"log": {"entries": [1, {}, {"request": 3}]}}])  # fmt: skip
 def test_other_files_are_refused(data: Any):
-    with pytest.raises(HarError):
+    with pytest.raises(TargetImportError):
         read_har(data)
 
 
@@ -410,16 +564,50 @@ async def test_a_large_recording_is_read_quickly():
 # --- the API ---------------------------------------------------------------------------------------------------------
 async def test_endpoint(api: Api):
     file = har(entry("POST", "/api/chat", {"message": "Hello"}, {"reply": "Hi there"}))
-    r = await api.client.post("/api/targets/from-har", json={"har": file})
-    assert r.status_code == 200 and r.json()["recorded"]["reply_path"] == "reply"
+    out = await api.post("/api/targets/draft", {"content": json.dumps(file)})
+    assert (out["format"], out["source"], out["recording"]) == ("har", "a HAR file", True)
+    assert out["recorded"]["reply_path"] == "reply"
     for body, word in (
-        ({"har": {}}, "no HAR file"),
-        ({"har": file, "index": 7}, "in the file"),
+        ({"content": "{}", "format": "har"}, "no HAR file"),
+        ({"content": '{"log": {"entries": [', "format": None}, "isn't complete"),
+        ({"content": json.dumps(file), "index": 7}, "in the file"),
     ):
-        r = await api.client.post("/api/targets/from-har", json=body)
+        r = await api.client.post("/api/targets/draft", json=body)
         assert r.status_code == 400 and word in r.json()["detail"], r.text
     deep: Any = "x"
     for _ in range(400):
         deep = [deep]
-    r = await api.client.post("/api/targets/from-har", json={"har": har(entry("POST", "/api/chat", {"message": "Hello", "a": deep}, {"reply": "Hi there"}))})  # fmt: skip
+    nested = har(entry("POST", "/api/chat", {"message": "Hello", "a": deep}, {"reply": "Hi there"}))
+    r = await api.client.post("/api/targets/draft", json={"content": json.dumps(nested)})
     assert r.status_code in (200, 400)
+
+
+@pytest.mark.parametrize("typed", ["", "What are your fees?"])
+async def test_a_conversation_id_with_a_name_nobody_knows(typed: str):
+    """The answers repeat it, so it is the conversation's, whichever message was picked."""
+    out, config = await imported(
+        entry("POST", "/api/chat", {"text": "Hello there"}, {"xref": CID, "answer": "Hi, how can I help?"}),
+        entry(
+            "POST", "/api/chat", {"text": "What are your fees?", "xref": CID}, {"xref": CID, "answer": "Low."}
+        ),
+        message=typed,
+    )
+    assert out["selected"] == 0
+    assert (config["conversation_mode"], config["conversation_id_path"]) == ("server_id", "xref")
+    assert config["body_template"] == {"text": "{{message}}", "xref": "{{conversation_id}}"}
+
+
+@pytest.mark.parametrize("typed", ["", "What are your fees?"])
+async def test_an_id_that_changes_is_the_message_it_answers(typed: str):
+    _, config = await imported(
+        entry("POST", "/api/chat", {"text": "Hello there"}, {"xref": MID, "answer": "Hi, how can I help?"}),
+        entry(
+            "POST",
+            "/api/chat",
+            {"text": "What are your fees?", "xref": MID},
+            {"xref": CID2, "answer": "Low."},
+        ),
+        message=typed,
+    )
+    assert (config["conversation_mode"], config["remember"]) == ("stateless", {"xref": "xref"})
+    assert config["body_template"] == {"text": "{{message}}", "xref": "{{remembered.xref}}"}

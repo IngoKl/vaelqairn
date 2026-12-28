@@ -22,11 +22,11 @@ from vaelqairn.autopilot.explore import enter, record, web_of
 from vaelqairn.autopilot.flight import BudgetSpentError, Flight, SessionFailedError
 from vaelqairn.browser import reading
 from vaelqairn.browser.application import GUEST
-from vaelqairn.browser.drafts import Draft, drafts_of
 from vaelqairn.browser.driver import BrowserError
 from vaelqairn.browser.webapp import Account, picture
-from vaelqairn.connectors.response_learn import call_paths_of_records
-from vaelqairn.engine.learn import LearnIn
+from vaelqairn.importers.captured import Draft, drafts_of
+from vaelqairn.importers.learning.learn import LearnIn
+from vaelqairn.importers.learning.response import call_paths_of_records
 from vaelqairn.models import Project, Result, Target
 from vaelqairn.schemas import TargetDefaults
 from vaelqairn.secrets import credential_fields

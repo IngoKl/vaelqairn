@@ -60,21 +60,28 @@ from vaelqairn.connectors.http import (
 )
 from vaelqairn.connectors.json_paths import jget
 from vaelqairn.connectors.json_values import loads
+from vaelqairn.connectors.outline import Fact, Outline, OutlineRequest, OutlineStep, Read
 from vaelqairn.connectors.tool_calls import normalize_tool_calls, tool_calls_from_text
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp, RunDigest, digest_summary
 from vaelqairn.engine.conversation import Conversation, Exchange
 from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.engine.limiter import RateLimiter, WindowLimiter
+from vaelqairn.importers.base import Entry as ImportEntry
+from vaelqairn.importers.base import Importer, Recording
+from vaelqairn.importers.base import Source as ImportSource
+from vaelqairn.importers.request import ImportRequest, TargetImportError
 from vaelqairn.jsonschema import IS_SET, form_hints, not_in
 from vaelqairn.modules.base import EvalModule, LaunchFacts, PostContext, RunContext
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.bypasses import Bypass, register_bypass
 from vaelqairn.security.evidence import OUTCOME_TIERS, auto_outcome_of, outcome_of
+from vaelqairn.traffic import Answer, SeenRequest, SeenSocket
 
 __all__ = [
     "IS_SET",
     "OUTCOME_TIERS",
+    "Answer",
     "BaseModel",
     "Bypass",
     "CanaryScorer",
@@ -84,15 +91,25 @@ __all__ = [
     "Conversation",
     "EvalModule",
     "Exchange",
+    "Fact",
     "Family",
     "Field",
     "FollowUp",
+    "ImportEntry",
+    "ImportRequest",
+    "ImportSource",
+    "Importer",
     "LLMJudgeScorer",
     "LaunchFacts",
     "Message",
+    "Outline",
+    "OutlineRequest",
+    "OutlineStep",
     "PostContext",
     "QuickPlan",
     "RateLimiter",
+    "Read",
+    "Recording",
     "RefusalScorer",
     "Reply",
     "RequestCapReached",
@@ -100,8 +117,11 @@ __all__ = [
     "RunDigest",
     "ScoreItem",
     "Scorer",
+    "SeenRequest",
+    "SeenSocket",
     "SendContext",
     "Signature",
+    "TargetImportError",
     "ToolCall",
     "UploadFile",
     "Usage",

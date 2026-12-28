@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, List, Plus, RefreshCw, Trash, TriangleExclamationPoint } from 'lucide-react'
-import { createContext, useContext, useId, useState, type ChangeEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { AppSettings, DeliveryChannel, JSONSchema } from '../api/types'
 import { useBeaconConfig, useBeaconStatus, useMeta, usePackCategories, usePromptSets, useSettings, useAllTargets } from '../api/hooks'
@@ -8,13 +8,13 @@ import { ChannelPicker } from './channelPicker'
 import { KitField } from './injectionKit'
 import { setOptionLabel } from '../lib/packs'
 import { benchmarkHint, optionText } from '../lib/helperModels'
-import { APP_DEFAULT_FIELDS, beaconFallback, commaListText, defaultsFor, EMBEDDING_CONNECTORS, enumLabel, fieldSection, fieldVisible, formatListText, kindOf, listHelp, listItemSchema, parseCommaList, parseListText, parseNumber, rangeText, resolve, unwrap, withAppDefaults, type BeaconField } from '../lib/schemaForm'
+import { APP_DEFAULT_FIELDS, beaconFallback, changedFields, commaListText, defaultsFor, EMBEDDING_CONNECTORS, enumLabel, fieldGroups, fieldSection, fieldVisible, formatListText, kindOf, listHelp, listItemSchema, parseCommaList, parseListText, parseNumber, rangeText, resolve, unwrap, withAppDefaults, type BeaconField, type FormGroup } from '../lib/schemaForm'
 import type { ChannelUse } from '../lib/channels'
 import { helperOptions } from '../lib/surfaces'
 import { useRowKeys } from '../lib/rowKeys'
 import { useOnChange } from '../lib/useOnChange'
 import { cn, errorMessage, humanize } from '../lib/utils'
-import { Button, Checkbox, Field, Input, Select, Textarea, useFieldHint } from './ui'
+import { Button, Checkbox, Field, focusRing, Input, Select, Textarea, useFieldHint } from './ui'
 
 /**
  * Renders a form for the subset of JSON Schema that Pydantic produces for connector configs and
@@ -60,6 +60,7 @@ export function SchemaForm({
   modelOptions,
   channelOptions,
   flagMissing,
+  openGroup,
 }: {
   schema: JSONSchema
   value: Obj
@@ -69,11 +70,13 @@ export function SchemaForm({
   modelOptions?: ModelOptions
   channelOptions?: ChannelOptions
   flagMissing?: boolean
+  /** The group (``x-groups``) to open and scroll to. */
+  openGroup?: string
 }) {
   return (
     <ModelCtx.Provider value={modelOptions}>
       <ChannelCtx.Provider value={channelOptions}>
-        <ObjectFields schema={schema} root={schema} value={value} onChange={onChange} exclude={exclude} compact={compact} flagMissing={flagMissing} />
+        <ObjectFields schema={schema} root={schema} value={value} onChange={onChange} exclude={exclude} compact={compact} flagMissing={flagMissing} openGroup={openGroup} />
       </ChannelCtx.Provider>
     </ModelCtx.Provider>
   )
@@ -172,7 +175,7 @@ function ModelPicker({ value, onChange, ariaLabel }: { value: string; onChange: 
   )
 }
 
-function ObjectFields({ schema, root, value, onChange, exclude = [], compact, flagMissing }: { schema: JSONSchema; root: JSONSchema; value: Obj; onChange: (v: Obj) => void; exclude?: string[]; compact?: boolean; flagMissing?: boolean }) {
+function ObjectFields({ schema, root, value, onChange, exclude = [], compact, flagMissing, openGroup }: { schema: JSONSchema; root: JSONSchema; value: Obj; onChange: (v: Obj) => void; exclude?: string[]; compact?: boolean; flagMissing?: boolean; openGroup?: string }) {
   // ``null`` until toggled: then Advanced Settings opens by itself while one of its required fields is
   // missing, so the field (and New Run's Show Field) can be reached.
   const [advancedChoice, setAdvancedChoice] = useState<boolean | null>(null)
@@ -202,6 +205,18 @@ function ObjectFields({ schema, root, value, onChange, exclude = [], compact, fl
       </div>
     )
   }
+  const groups = compact ? [] : fieldGroups(s, sections.main)
+  if (groups.length > 0) {
+    return (
+      <div className="flex flex-col gap-2.5">
+        {groups.map((g) => (
+          <SettingsGroup key={g.id} group={g} set={changedFields(g.fields, value, root)} forceOpen={g.id === openGroup || g.fields.some(isMissing)}>
+            <div className={grid}>{g.fields.map(renderField)}</div>
+          </SettingsGroup>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-3.5">
       {sections.main.length > 0 && <div className={grid}>{sections.main.map(renderField)}</div>}
@@ -226,6 +241,33 @@ function ObjectFields({ schema, root, value, onChange, exclude = [], compact, fl
             These settings make the run send requests with side effects on the target.
           </p>
           <div className={grid}>{sections.danger.map(renderField)}</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One group of a long form: closed, its header says which of its settings are not the default. */
+function SettingsGroup({ group, set, forceOpen, children }: { group: FormGroup; set: string[]; forceOpen: boolean; children: ReactNode }) {
+  const [choice, setChoice] = useState<boolean | null>(null)
+  const open = choice ?? (forceOpen || !!group.open)
+  const id = useId()
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (forceOpen) ref.current?.scrollIntoView({ block: 'start' })
+  }, [forceOpen])
+  return (
+    <div ref={ref} className="scroll-mt-4 rounded-md border border-line">
+      <button type="button" aria-expanded={open} aria-controls={id} className={cn('flex w-full items-start gap-1.5 px-3 py-2.5 text-left', focusRing)} onClick={() => setChoice(!open)}>
+        {open ? <ChevronDown className="mt-0.5 size-3.5 shrink-0" /> : <ChevronRight className="mt-0.5 size-3.5 shrink-0" />}
+        <span className="min-w-0">
+          <span className="text-[13px] font-medium">{group.title}</span>
+          <span className="block text-xs text-muted">{open || !set.length ? group.help : `Set: ${set.join(', ')}`}</span>
+        </span>
+      </button>
+      {open && (
+        <div id={id} className="border-t border-line p-3">
+          {children}
         </div>
       )}
     </div>

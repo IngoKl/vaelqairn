@@ -9,14 +9,27 @@ from __future__ import annotations
 from abc import abstractmethod
 from collections.abc import AsyncIterator
 from typing import Any, ClassVar, Protocol, override
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel
 
-from vaelqairn.connectors.base import ConnectorError, SendContext
+from vaelqairn.connectors.base import ConnectorError, Message, SendContext
 from vaelqairn.connectors.http import iter_sse, mask_headers, request_info, response_headers, truncated_at
 from vaelqairn.connectors.inline_files import InlineFiles
 from vaelqairn.connectors.json_values import loads
+from vaelqairn.connectors.outline import (
+    Fact,
+    Outline,
+    OutlineRequest,
+    OutlineStep,
+    Read,
+    conversation_fact,
+    tls_fact,
+)
+
+#: For a context that sends nothing (:meth:`ModelApi.outline`).
+_NO_NETWORK = httpx.MockTransport(lambda _: httpx.Response(501))
 
 #: The stream data value that ends an OpenAI-style stream.
 DONE = "[DONE]"
@@ -37,6 +50,7 @@ RETRYABLE_ERROR_CODES = {
 class ModelApiConfig(Protocol):
     """The config fields every model API connector has."""
 
+    base_url: str
     api_key: str
     api_key_header: str
     extra_headers: dict[str, str]
@@ -142,12 +156,67 @@ class ModelApi[C: ModelApiConfig](InlineFiles):
     keeps_conversation = False
     #: The header that carries the API key when ``api_key_header`` is empty.
     key_header: ClassVar[str] = "Authorization"
+    #: Appended to the base URL for a reply, and where the reply's text is in the answer.
+    path: ClassVar[str] = ""
+    reply_path: ClassVar[str] = ""
     config: C
 
     def __init__(self, config: BaseModel | dict[str, Any]) -> None:
         super().__init__(config)
         #: The server refused the temperature a caller asked for (see :meth:`_default_temperature`).
         self._default_refused = False
+
+    @abstractmethod
+    def endpoint(self, path: str) -> str:
+        """``base_url`` + ``path``."""
+
+    @abstractmethod
+    def _body(self, ctx: SendContext) -> dict[str, Any]:
+        """The body of a message request."""
+
+    # --- how it works -------------------------------------------------------------------------
+    @override
+    def outline(self) -> Outline:
+        c = self.config
+        # Only the messages are read to build a body; the client is required, never used.
+        ctx = SendContext(
+            messages=[Message(role="user", content="{{message}}")],
+            state={},
+            run_state={},
+            http=httpx.AsyncClient(transport=_NO_NETWORK, trust_env=False),
+        )
+        body = self._body(ctx)
+        key = next(iter(self._key_header()), "")
+        streamed = bool(body.get("stream"))
+        prompt = bool(getattr(c, "system_prompt", ""))
+        return Outline(
+            summary=f"Each message goes to {f'the model {c.model}' if c.model else 'a model'} at {urlsplit(c.base_url).netloc or 'the system'}, with the conversation so far.",
+            steps=[
+                OutlineStep(
+                    phase="message",
+                    title="Send the Message",
+                    detail="Earlier messages of the conversation go before it.",
+                    request=OutlineRequest(
+                        method="POST", url=self.endpoint(self.path), headers=self.request_headers(), body_format="json", body=body
+                    ),
+                    reads=[Read(name="reply", path=self.reply_path)],
+                )
+            ],
+            facts=[
+                conversation_fact(sends_history=True, keeps=False),
+                Fact(key="model", label="Model", value=c.model or "Not chosen yet", state="info" if c.model else "limit"),
+                Fact(key="login", label="API Key", value=f"Sent in {key}" if key else "None", state="good" if key else "info"),
+                Fact(
+                    key="system_prompt", label="System Prompt", value="Set here" if prompt else "None",
+                    hint="" if prompt else "A bare model: what an application adds around it is not tested.",
+                ),
+                Fact(
+                    key="reply", label="Reply", value="Streamed" if streamed else "In one piece", state="good" if streamed else "info",
+                    hint="" if streamed else "The whole reply arrives at once, so there is no time to first token.",
+                ),
+                *tls_fact(self.verify_tls),
+            ],
+        )  # fmt: skip
 
     # --- headers and records ------------------------------------------------------------------
     def _key_header(self) -> dict[str, str]:

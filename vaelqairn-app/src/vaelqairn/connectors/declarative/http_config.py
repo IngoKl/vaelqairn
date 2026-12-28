@@ -14,6 +14,8 @@ from vaelqairn.connectors.declarative.config import (
     CookieScope,
     DeclarativeConfig,
     FollowupRequest,
+    FormGroup,
+    NextMessageRequest,
     SessionScope,
     SetupRequest,
     StreamMode,
@@ -30,20 +32,55 @@ RegexPattern = Annotated[str, AfterValidator(check_regex)]
 
 
 # The ``http_chat`` target form: the request templates, the session and the response mapping, in
-# ``form_order``. No class docstring: it would become the form schema's description.
+# ``form_groups``. No class docstring: it would become the form schema's description.
 class HttpChatConfig(DeclarativeConfig):
-    form_order: ClassVar[tuple[str, ...]] = (
-        "url", "method", "browser_user_agent", "user_agent", "headers", "secret_headers", "query",
-        "auth_type", "auth_token", "auth_header_name", "auth_username", "auth_password", "cookies",
-        "cookie_scope", "body_format", "body_template", "history_system", "history_item", "history_roles",
-        "omit_null_fields", "conversation_mode", "client_id_format", "conversation_id_path",
-        "session_init", "clear_request", "setup_requests", "session_scope", "relogin_on", "response_type",
-        "reply_path", "chunk_path", "line_prefix", "reply_regex", "html_to_text", "error_regex",
-        "allow_empty_reply", "followup", "stream_mode", "done_marker", "success_path", "error_path",
-        "error_code_path", "retry_after_path", "default_retry_after_s", "metadata_paths",
-        "usage_prompt_tokens_path", "usage_completion_tokens_path", "tool_calls_path",
-        "tool_results_path", "retrieved_context_path", "upload", "timeout_s", "max_response_bytes",
-        "verify_tls", "proxy_url",
+    form_groups: ClassVar[tuple[FormGroup, ...]] = (
+        FormGroup(
+            "connection", "Connection", "Where a message goes.", ("url", "method", "headers", "query"), open=True,
+        ),
+        FormGroup(
+            "message", "Message", "What is sent, with {{message}} where the prompt goes.",
+            ("body_format", "body_template", "omit_null_fields"),
+            open=True,
+        ),
+        FormGroup(
+            "reply", "Reply", "Where the reply is in the answer.",
+            (
+                "response_type", "reply_path", "chunk_path", "stream_mode", "done_marker", "line_prefix", "reply_regex",
+                "html_to_text", "allow_empty_reply", "followup",
+            ),
+            open=True,
+        ),
+        FormGroup(
+            "conversation", "Conversation", "What ties several messages together, and how a new conversation starts.",
+            (
+                "conversation_mode", "client_id_format", "conversation_id_path", "session_init", "clear_request",
+                "next_message", "remember", "history_system", "history_item", "history_roles",
+            ),
+        ),
+        FormGroup(
+            "login", "Login and Session", "How the system knows who is asking: a token, a browser session or a login of its own.",
+            (
+                "auth_type", "auth_token", "auth_header_name", "auth_username", "auth_password", "secret_headers",
+                "cookies", "cookie_scope", "setup_requests", "session_scope", "relogin_on",
+            ),
+        ),
+        FormGroup(
+            "errors", "Errors and Rate Limits", "How to tell a failed answer from a reply, and how long to wait after one.",
+            ("success_path", "error_path", "error_code_path", "error_regex", "retry_after_path", "default_retry_after_s"),
+        ),
+        FormGroup(
+            "more", "Tools, Tokens and Metadata", "What else an answer reports besides the reply. Nothing breaks without it, but tests see more with it.",
+            (
+                "tool_calls_path", "tool_results_path", "retrieved_context_path", "usage_prompt_tokens_path",
+                "usage_completion_tokens_path", "metadata_paths",
+            ),
+        ),
+        FormGroup("upload", "File Upload", "The request that hands the system a file.", ("upload",)),
+        FormGroup(
+            "network", "Network and Limits", "Client name, timeout, size limit, TLS and proxy.",
+            ("browser_user_agent", "user_agent", "timeout_s", "max_response_bytes", "verify_tls", "proxy_url"),
+        ),
     )  # fmt: skip
 
     url: str = with_help("url", "Chat endpoint URL. Placeholders allowed.")
@@ -169,6 +206,22 @@ class HttpChatConfig(DeclarativeConfig):
             "A second request per message that fetches the reply (APIs answering with a job or event id); "
             "the reply mapping then applies to its response"
         ),
+    )
+    next_message: NextMessageRequest | None = Field(
+        None,
+        title="Next Message Request",
+        description=(
+            "How every message after a conversation's first is sent, when the system takes it with another request "
+            "(e.g. the first creates the conversation). Empty = like the first"
+        ),
+    )
+    remember: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "name → JMESPath (or header:NAME) of a value that the next message must send back, such as the id of "
+            "the message it answers; read from every answer, the follow-up's last. Sent as {{remembered.NAME}}"
+        ),
+        json_schema_extra=widget("keyvalue"),
     )
     stream_mode: StreamMode = with_help(
         "stream_mode",

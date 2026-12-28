@@ -56,13 +56,13 @@ The sidebar holds the project's pages, the **Library** shared by all projects (T
 
 ## 4. Add a Target
 
-A **target** is one system you test. Under **Library → Targets**:
+A **target** is one system you test. **Library → Targets → New Target** asks what you have ([Targets](targets.md) explains every choice):
 
-* **Import** loads a target from JSON, such as `examples/targets/vulnerable_bot.json` or `examples/targets/demo_bank.json`. It first lists the hosts the file contacts, the environment variables it reads and its login requests, so check these when the file comes from someone else. Settings this version does not know are left out and named afterwards. Exported targets leave secrets blank; fill them in again.
-* **Import from cURL or HAR** takes the chat request copied from your browser's developer tools ([Import from cURL](import-from-curl.md)), or a recording of the page ([Import from HAR](import-from-har.md)).
-* **New Target** starts without surfaces. Add one (**Chat Assistant**, **Model API**, **MCP Server**, **Website** or **Chat Assistant from cURL or HAR…**); the first becomes the primary. Fill in its **Configuration** and **Default Pacing**. For a system whose limits you don't know, start with a concurrency of 1 ([Pacing and Limits](concepts.md#pacing-and-limits)). For the mock server, add a **Model API** surface with the base URL and model from step 2.
+* **Add Demo Bank**, **Add Practice Bot** and **Target File** need no set-up. A file is a target exported as JSON, such as `examples/targets/vulnerable_bot.json` or `examples/targets/demo_bank.json`. The import first lists the hosts the file contacts, the environment variables it reads and its login requests, so check these when the file comes from someone else. Settings this version does not know are left out and named afterwards. Exported targets leave secrets blank; fill them in again.
+* **Import from the Browser** takes a recording of the page with the chat ([Import from HAR](import-from-har.md)), or its chat request copied from the browser's developer tools ([Import from cURL](import-from-curl.md)).
+* **Model API**, **Chat API**, **MCP Server** and **Website** open a form. Fill in its **Configuration** and **Default Pacing**. For a system whose limits you don't know, start with a concurrency of 1 ([Pacing and Limits](concepts.md#pacing-and-limits)). For the mock server, choose **Model API** and enter the base URL and model from step 2.
 
-**Test Connection** sends one message with the unsaved configuration and shows the reply, the request and the raw response. API keys and passwords are never shown again (`********`) and never recorded; `${ENV:NAME}` keeps one out of the database entirely. For your own application (logins, a second account, more surfaces), follow [Testing Your Own Application](testing-your-application.md).
+The new target opens on [its own page](targets.md#the-targets-page): a map of the system, and how Vaelqairn talks to it. **Test Connection** there (or in the editor, with the unsaved configuration) sends one message and shows the reply, the request and the raw response. API keys and passwords are never shown again (`********`) and never recorded; `${ENV:NAME}` keeps one out of the database entirely. For your own application (logins, a second account, more surfaces), follow [Testing Your Own Application](testing-your-application.md).
 
 The models Vaelqairn uses itself, such as an LLM judge, are not targets: add them under **Library → Helper Models** and pick the defaults in **Settings** ([Helper Models](helper-models.md)). A target joins a project when a run or chat in it uses the target, or when you pick it under **+ Add Target…** on the project's Overview.
 

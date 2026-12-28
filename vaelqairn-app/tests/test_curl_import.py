@@ -15,18 +15,17 @@ import pytest
 
 from tests.conftest import PLUGINS, Api
 from vaelqairn.app import create_app
-from vaelqairn.connectors.curl_import import (
-    CurlImportError,
-    analyze_curl,
-    mask_value,
-    parse_curl,
-    split_commands,
-)
-from vaelqairn.connectors.response_learn import detect_format, learn_http_chat, stream_reply
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.engine.launch import build_connector
+from vaelqairn.importers.draft.headers import mask_value
+from vaelqairn.importers.formats.curl.lexer import split_commands
+from vaelqairn.importers.formats.curl.options import parse_curl
+from vaelqairn.importers.learning.response import detect_format, learn_http_chat, stream_reply
+from vaelqairn.importers.request import TargetImportError
 from vaelqairn.models import Target
 from vaelqairn.settings import Settings
+
+from .curl import analyze_curl
 
 # The user's paste (Chrome "Copy all as cURL", cookie and host replaced by made-up values).
 EXAMPLE = r"""curl --url 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap' -H 'Referer: http://127.0.0.1:5000/' ;
@@ -434,15 +433,15 @@ def test_powershell_and_garbage_are_friendly_errors():
         'Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:5000/api/chat" -Method "POST" '
         '-WebSession $session -ContentType "application/json" -Body \'{"message":"Hi"}\''
     )
-    with pytest.raises(CurlImportError, match="PowerShell"):
+    with pytest.raises(TargetImportError, match="PowerShell"):
         analyze_curl(ps)
-    with pytest.raises(CurlImportError, match="PowerShell"):
+    with pytest.raises(TargetImportError, match="PowerShell"):
         analyze_curl('curl -Uri "http://127.0.0.1:5000/api/chat" -Method POST')
-    with pytest.raises(CurlImportError, match="No curl command found"):
+    with pytest.raises(TargetImportError, match="No curl command found"):
         analyze_curl("hello world, this isn't a command")
-    with pytest.raises(CurlImportError, match="fetch"):
+    with pytest.raises(TargetImportError, match="fetch"):
         analyze_curl('fetch("http://127.0.0.1:5000/api/chat", {"method": "POST"});')
-    with pytest.raises(CurlImportError, match="Nothing to import"):
+    with pytest.raises(TargetImportError, match="Nothing to import"):
         analyze_curl("   ")
 
 
@@ -510,7 +509,7 @@ async def stored_session(api: Api, target_id: str, transport) -> ConnectorSessio
 
 
 async def learn(api: Api, curl: str, **kw: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-    imported = await api.post("/api/targets/from-curl", {"curl": curl})
+    imported = await api.post("/api/targets/draft", {"content": curl})
     draft = imported["draft"]
     learned = await api.post(
         "/api/targets/learn-response",
@@ -667,11 +666,11 @@ async def test_learn_network_failures_are_reported_not_500(tmp_path: Path, exc: 
 
 
 async def test_from_curl_api_errors(api: Api):
-    r = await api.client.post("/api/targets/from-curl", json={"curl": "nothing to see here"})
-    assert r.status_code == 400 and "No curl command found" in r.json()["detail"]
-    r = await api.client.post("/api/targets/from-curl", json={"curl": EXAMPLE, "index": 7})
+    r = await api.client.post("/api/targets/draft", json={"content": "nothing to see here"})
+    assert r.status_code == 400 and "not a format" in r.json()["detail"]
+    r = await api.client.post("/api/targets/draft", json={"content": EXAMPLE, "index": 7})
     assert r.status_code == 400 and "no request #8" in r.json()["detail"]
-    out = await api.post("/api/targets/from-curl", {"curl": EXAMPLE, "keep": {"Cookie": False}})
+    out = await api.post("/api/targets/draft", {"content": EXAMPLE, "keep": {"Cookie": False}})
     assert "Cookie" not in out["draft"]["config"]["headers"] and out["draft"]["config"]["auth_token"] == ""
     assert out["draft"]["config"]["cookies"] == {}
 
@@ -679,7 +678,7 @@ async def test_from_curl_api_errors(api: Api):
 def test_curl_import_keeps_session_cookies_and_drops_preference_ones() -> None:
     # Preference and analytics cookies would only be scrubbed from records, where a short value such
     # as "dark" would blank ordinary words in recorded prompts.
-    from vaelqairn.connectors.curl_import import is_session_cookie
+    from vaelqairn.importers.draft.headers import is_session_cookie
 
     assert is_session_cookie("app_session", "FAKE.SESSION.VALUE")
     assert is_session_cookie("csrftoken", "abc")
@@ -879,7 +878,7 @@ def test_a_long_value_is_searched_for_placeholders_in_linear_time():
 
 
 def test_options_after_next_do_not_change_the_first_request():
-    from vaelqairn.connectors.curl_import.request import parse_curl
+    from vaelqairn.importers.formats.curl.options import parse_curl
 
     (req,) = parse_curl("curl https://a.example/1 --next https://b.example/2 -d x=1")
     assert req.method == "GET" and req.url == "https://a.example/1" and not req.body
@@ -887,7 +886,7 @@ def test_options_after_next_do_not_change_the_first_request():
 
 
 def test_a_quoted_form_value_keeps_what_looks_like_an_option():
-    from vaelqairn.connectors.curl_import.request import parse_curl
+    from vaelqairn.importers.formats.curl.options import parse_curl
 
     (req,) = parse_curl("""curl https://a.example/1 -F 'q="quoted;type=x"' -F 'r=plain;type=text/plain'""")
     assert req.form_fields == [("q", "quoted;type=x"), ("r", "plain")]

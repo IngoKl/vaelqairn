@@ -1,7 +1,7 @@
-"""Global registries of connector and module classes.
+"""Global registries of connector, module and importer classes.
 
-Classes register themselves when they are defined (see ``Connector.__init_subclass__`` and
-``EvalModule.__init_subclass__``), so a plugin file only needs to define a subclass.
+Classes register themselves when they are defined (see ``Connector.__init_subclass__``,
+``EvalModule.__init_subclass__`` and ``Importer.__init_subclass__``), so a plugin file only needs to define a subclass.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from vaelqairn.util import with_closest
 
 if TYPE_CHECKING:
     from vaelqairn.connectors.base import Connector
+    from vaelqairn.importers.base import Importer
     from vaelqairn.modules.base import EvalModule
 
 log = logging.getLogger("vaelqairn.registry")
@@ -24,7 +25,8 @@ BUILTIN = "builtin"
 
 CONNECTORS: dict[str, type[Connector]] = {}
 MODULES: dict[str, type[EvalModule]] = {}
-#: Where each class came from: ``"connector:<type id>"`` / ``"module:<id>"`` -> ``builtin``, a plugin
+IMPORTERS: dict[str, type[Importer]] = {}
+#: Where each class came from: ``"connector:<type id>"`` / ``"module:<id>"`` / ``"importer:<id>"`` -> ``builtin``, a plugin
 #: file path or ``entry-point:<name>``.
 SOURCES: dict[str, str] = {}
 
@@ -61,21 +63,30 @@ def register_module(cls: type[EvalModule]) -> None:
     _record_source(f"module:{cls.id}")
 
 
-type RegistrySnapshot = tuple[dict[str, type[Connector]], dict[str, type[EvalModule]], dict[str, str]]
+def register_importer(cls: type[Importer]) -> None:
+    IMPORTERS[cls.id] = cls
+    _record_source(f"importer:{cls.id}")
+
+
+type RegistrySnapshot = tuple[
+    dict[str, type[Connector]], dict[str, type[EvalModule]], dict[str, type[Importer]], dict[str, str]
+]
 
 
 def snapshot() -> RegistrySnapshot:
     """A copy of the registries, for :func:`restore` (a plugin that fails to load)."""
-    return dict(CONNECTORS), dict(MODULES), dict(SOURCES)
+    return dict(CONNECTORS), dict(MODULES), dict(IMPORTERS), dict(SOURCES)
 
 
 def restore(saved: RegistrySnapshot) -> None:
     """Put the registries back as :func:`snapshot` found them (in place: other modules hold them)."""
-    connectors, modules, sources = saved
+    connectors, modules, importers, sources = saved
     CONNECTORS.clear()
     CONNECTORS.update(connectors)
     MODULES.clear()
     MODULES.update(modules)
+    IMPORTERS.clear()
+    IMPORTERS.update(importers)
     SOURCES.clear()
     SOURCES.update(sources)
 
@@ -128,7 +139,7 @@ def module_label(module_id: str) -> str:
 
 
 def source_of(kind: str, key: str) -> str:
-    """Where a ``connector`` or ``module`` came from (``builtin`` when unknown)."""
+    """Where a ``connector``, ``module`` or ``importer`` came from (``builtin`` when unknown)."""
     return SOURCES.get(f"{kind}:{key}", BUILTIN)
 
 

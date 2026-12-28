@@ -32,9 +32,9 @@ from vaelqairn.autopilot.prompts import next_prompt
 from vaelqairn.autopilot.schemas import SessionIn
 from vaelqairn.autopilot.state import FIXED_KEYS as STATE_FIXED
 from vaelqairn.autopilot.state import SessionState
-from vaelqairn.connectors.response_learn import call_paths_of_records
 from vaelqairn.devtools.mock_planner import planner_reply
 from vaelqairn.devtools.mock_server import create_mock_app
+from vaelqairn.importers.learning.response import call_paths_of_records
 from vaelqairn.models import AutopilotStep
 from vaelqairn.packs import pack_items
 from vaelqairn.plugins import load_builtins

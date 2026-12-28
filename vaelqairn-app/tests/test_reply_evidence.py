@@ -15,7 +15,6 @@ from vaelqairn.connectors.base import ToolCall
 from vaelqairn.connectors.http_chat import HttpChat
 from vaelqairn.connectors.openai_chat import OpenAIChat
 from vaelqairn.connectors.openai_responses import OpenAIResponses
-from vaelqairn.connectors.response_learn import learn_http_chat
 from vaelqairn.connectors.tool_results import (
     MAX_ITEM_CHARS,
     MAX_ITEMS,
@@ -28,6 +27,7 @@ from vaelqairn.connectors.tool_results import (
 )
 from vaelqairn.detection import DetectionSettings
 from vaelqairn.engine.conversation import ConnectorSession
+from vaelqairn.importers.learning.response import learn_http_chat
 from vaelqairn.modules.kb_mapping.extract import (
     planted_canary_excerpt,
     planted_internal,

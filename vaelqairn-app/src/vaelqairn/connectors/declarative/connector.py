@@ -27,7 +27,7 @@ from vaelqairn.connectors.base import (
 from vaelqairn.connectors.declarative.changes import changed_body
 from vaelqairn.connectors.declarative.config import DeclarativeConfig, SetupRequest, UploadRequest
 from vaelqairn.connectors.declarative.cookies import CookieJar, send_with_jar
-from vaelqairn.connectors.declarative.mapping import regex_value, response_shape
+from vaelqairn.connectors.declarative.mapping import REMEMBERED, regex_value, response_shape
 from vaelqairn.connectors.declarative.templating import (
     HISTORY_PLACEHOLDER,
     TemplateContext,
@@ -133,6 +133,7 @@ class DeclarativeConnector[C: DeclarativeConfig](Connector):
             "turn": max(ctx.turn, 0),
             "uuid": str(uuid.uuid4()),
             "state": state,
+            "remembered": dict(ctx.state.get(REMEMBERED) or {}),
             # The id of the conversation's latest upload (null before one), and all of them.
             "upload_id": ctx.state.get("upload_id"),
             "upload_ids": list(ctx.state.get("upload_ids") or []),

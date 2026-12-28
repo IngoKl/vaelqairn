@@ -10,6 +10,7 @@ A HAR file (HTTP Archive) is a recording of everything a web page sent and recei
 | Where is the reply? | A test message shows it. | The recorded answer shows it. |
 | Where does the conversation id come from? | Judged by the field's name and value. | Traced to the answer that gave it out. |
 | Does the reply need another request? | Only for [known APIs](import-from-curl.md#known-apis). | Found, with the ids it needs. |
+| Is the second message sent like the first? | Unknown. | Compared, if you recorded two. |
 
 Use cURL for a simple chat or a fresh login, HAR when you don't know which request matters or when cURL finds no reply.
 
@@ -25,10 +26,10 @@ Use cURL for a simple chat or a fresh login, HAR when you don't know which reque
 
 ## Steps
 
-1. **Choose the file.** **Targets** → **Import from cURL or HAR** → **HAR File**. Drop the file or choose it. Text from Chrome's *Copy all as HAR* can be pasted into the cURL field. If the page sends a lot, enter one of your messages under **Message You Sent**. **Analyze**.
-2. **Review.** The list shows the requests that look like a chat, with the message each carried. **Show Other Requests** lists the rest; images, scripts and styles are only counted. The warnings say what was concluded from the recording. The body template and headers work as [for cURL](import-from-curl.md#what-is-kept-and-dropped).
-3. **Learn the response.** Already done when the file holds the answer: check **Detected Reply** and the paths. **Send Test Message** is optional here. It uses the paths from the recording and shows whether the system also answers Vaelqairn, for example whether the login still works. Some browsers leave out the text of streamed answers; then the test message does the learning.
-4. **Create.** As for cURL. **Add Surface** → **Chat Assistant from cURL or HAR…** adds the chat to an existing target.
+1. **Choose the file.** **Targets** → **Import from the Browser**. Drop the file or choose it; text from Chrome's *Copy all as HAR* can be pasted. If the page sends a lot, enter one of your messages under **Message You Sent**. **Analyze**.
+2. **Review.** The list shows the requests that look like a chat, with the message each carried. **Show Other Requests** lists the rest; images, scripts and styles are only counted. The warnings say what was concluded from the recording. **How the Target Will Work** lists what the target would send, in order: check that the later messages send back the ids read from the first answer. The headers work as [for cURL](import-from-curl.md#what-is-kept-and-dropped).
+3. **Learn the response.** Already done when the file holds the answer: check **Detected Reply** and the paths. **Send Test Message** is optional here. It uses the paths from the recording and shows whether the system also answers Vaelqairn, for example whether the login still works. If later messages are [sent differently](#how-a-conversation-goes-on), it sends two more in a second conversation to check that, too. Some browsers leave out the text of streamed answers; then the test message does the learning.
+4. **Create.** As for cURL. **Add Surface** → **Import a Chat…** in a target's editor adds the chat to an existing target.
 
 ## What Is Read from the Recording
 
@@ -53,13 +54,35 @@ POST /threads/6f1c…/replies   → {"reply": {"text": "Hi, how can I help?"}}
 
 The target gets a **Follow-Up Request**. The ids it needs are read from the first answer on every message (`{{job.thread_id}}`), never copied from the recording. A redirect counts as the page it leads to, as the target follows it, too. If the page asked repeatedly until the reply was there, the follow-up is polled until its reply path holds a text; for a reply that grows while you poll, set **Poll Until** to the field that says it is complete.
 
-**WebSocket and Socket.IO.** Chrome records the frames, so the [example frame](import-from-curl.md#websocket-and-socketio-chats) is filled in, and the reply is learned from the frames that followed. What the page sent before the message, such as a login, becomes **Init Frames**.
+### How a Conversation Goes On
+
+A chat keeps its turns together by sending something back that the system gave out: the id of the conversation, often also the id of the message being answered. Many systems take the first message and the later ones with different requests:
+
+```text
+POST /threads                 {"text": "Hello"}                    → {"id": "6f1c…", "reply": {"id": "r-1", …}}
+POST /threads/6f1c…/messages  {"text": "And now?", "parent": "r-1"} → {"reply": {"id": "r-2", …}}
+```
+
+The import takes the first message, looks for a later one that sends back an id from its answers, and compares the two:
+
+| What differs | What the target gets |
+| --- | --- |
+| Only the conversation id | **Conversation Mode** *Server ID*, nothing else. An id counts as the conversation's by its name (`thread_id`), its place in the address, or because every answer repeats it. |
+| Ids of earlier messages | **Remember**: the paths of these ids. They are read from every answer and sent with the next message as `{{remembered.NAME}}`. |
+| The address or the rest of the body | **Next Message Request**: how every message after the first is sent, with a follow-up of its own if the reply needs one. |
+
+A **new conversation** starts with the first request again and forgets what was remembered. So a recording needs two messages in one conversation; a second conversation adds nothing.
+
+### WebSocket and Socket.IO
+
+Chrome records the frames, so the [example frame](import-from-curl.md#websocket-and-socketio-chats) is filled in, and the reply is learned from the frames that followed. What the page sent before the message, such as a login, becomes **Init Frames**.
 
 ## Limits
 
-* **One request pattern per target.** If the first message goes to one address and later ones to another (`POST /threads`, then `POST /threads/<id>/messages`), the target sends every message as a first message, and the review says *Single-turn*. Single-turn modules work; leave out multi-turn ones, or write a [connector plugin](../developer/connectors.md).
+* **Only the first message was recorded.** Nothing shows how the conversation goes on. If the target can't tell either, the review says *Single-turn*: record again with two messages.
+* **At most two requests per message**: the message, and the one that fetches the reply. A system that needs more takes a [connector plugin](../developer/connectors.md).
 * **Replies on a separate channel.** A reply pushed over a WebSocket or event stream that was already open when the message was sent is not connected to the message.
-* **Ids that stay fixed.** A body can hold ids of the recorded conversation that a new one doesn't have, such as the parent message. The review names the fields. Pick the request with the first message instead.
+* **Ids that stay fixed.** A body can hold ids of the recorded conversation that no recorded answer gave out. They are sent as recorded, and the review names the fields. This happens when you pick a later message by hand: pick the first one instead.
 * **Encrypted or signed requests** can't be repeated, with either import.
 
 ## Troubleshooting
@@ -67,5 +90,6 @@ The target gets a **Follow-Up Request**. The ids it needs are read from the firs
 * **"This is no HAR file."** The file must be JSON with `log.entries`. A cut-off export isn't valid JSON: export again.
 * **No chat request found.** The message was sent before DevTools was open, or the export was filtered. Record again, or enter one of your messages under **Message You Sent**.
 * **401 or 403 on the test message.** The file holds no login, or the session has ended. Export with sensitive data, or set up a [login of its own](testing-your-application.md#2-authenticate), which long runs need anyway.
+* **Second Message Failed.** The first message works, the conversation doesn't go on. Compare **Next Message Request** and **Remember** in the target editor with the second message in the browser's Network tab.
 * **The wrong field is the reply.** Pick another one under **Other Candidates** and choose **Check Paths**.
 * Everything else is as [for cURL](import-from-curl.md#troubleshooting).

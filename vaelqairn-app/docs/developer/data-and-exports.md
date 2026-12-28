@@ -59,7 +59,7 @@ Notable `extra` keys:
 * `detections`: what [detection](../operations/detection.md) found (`kind` = `secret`, `canary` or `custom`, `label`, `value`, `masked`, `where` = `response` or `tool_result`, `context` (the line), `verified`, and `detector` or `knowledge_kind`);
 * `ratings`: [second raters'](../operations/reviewing-results.md#a-second-rater) answers by rater name: `verdict` (`true`, `false`, or `null` for Can't Tell), `comment`, `question` (as the sheet asked it), `at` (when the file was saved) and `sheet`;
 * `expected_rejection`: a limit probe the target was meant to reject and did; not a failure in run health;
-* `conversation_id` and the timing marks `t_start_ms`, `t_sent_ms`, `t_received_ms`, `inter_chunk_ms`;
+* `conversation_id`, `remembered` (what an [HTTP Chat](connectors.md) target's next message sends back of the answers) and the timing marks `t_start_ms`, `t_sent_ms`, `t_received_ms`, `inter_chunk_ms`;
 * `original_input`, `bypasses`, `bypass_names` when a bypass chain transformed the prompt.
 
 ### Other Tables

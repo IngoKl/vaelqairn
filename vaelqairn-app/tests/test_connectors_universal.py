@@ -20,7 +20,6 @@ from pydantic import ValidationError
 
 from tests.conftest import ROOT, Api
 from vaelqairn.connectors.base import Message, SendContext
-from vaelqairn.connectors.curl_import import analyze_curl, parse_curl
 from vaelqairn.connectors.declarative import html_to_text
 from vaelqairn.connectors.http import (
     DIRECT,
@@ -37,7 +36,10 @@ from vaelqairn.connectors.tool_calls import anthropic_stream_calls
 from vaelqairn.connectors.website import Website
 from vaelqairn.connectors.ws_chat import WsChat
 from vaelqairn.engine.conversation import ConnectorSession
+from vaelqairn.importers.formats.curl.options import parse_curl
 from vaelqairn.secrets import connector_secrets, mask_config, missing_env, secret_fields
+
+from .curl import analyze_curl
 
 Handler = Callable[[httpx.Request], Any]
 
@@ -586,6 +588,49 @@ async def test_polling_a_job_until_it_is_done():
         .send("q")
     )
     assert ex.error_code == "FOLLOWUP_EXTRACT_EMPTY" and "keys: job" in ex.error
+
+
+async def test_later_messages_go_to_a_request_of_their_own():
+    seen: list[tuple[str, dict[str, Any], str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append((request.url.path, body, request.headers.get("x-first")))
+        reply = {"text": "ok", "id": f"r{len(seen)}"} if body.get("text") != "odd" else {"text": "ok"}
+        return httpx.Response(200, json={"thread": "t1", "reply": reply})
+
+    cfg = {
+        "url": "http://bot/threads",
+        "headers": {"X-First": "1"},
+        "body_template": {"text": "{{message}}", "mode": None},
+        "reply_path": "reply.text",
+        "conversation_mode": "server_id",
+        "conversation_id_path": "thread",
+        "next_message": {
+            "url": "http://bot/threads/{{conversation_id}}/messages",
+            "headers": {"x-first": ""},
+            "body": {"text": "{{message}}", "parent": "{{remembered.parent}}"},
+        },
+        "remember": {"parent": "reply.id"},
+    }
+    session = chat(cfg, handler)
+    assert session.connector.keeps_conversation and session.connector.config_warnings() == []
+    conv = session.new_conversation()
+    for text in ("one", "two", "three"):
+        assert (await conv.send(text)).ok
+    assert seen == [
+        ("/threads", {"text": "one", "mode": None}, "1"),  # a null in the template is sent
+        ("/threads/t1/messages", {"text": "two", "parent": "r1"}, None),
+        ("/threads/t1/messages", {"text": "three", "parent": "r2"}, None),
+    ]
+    # A conversation whose first reply holds nothing to remember cannot go on, and says so.
+    conv = session.new_conversation()
+    assert (await conv.send("odd")).ok
+    ex = await conv.send("two")
+    assert ex.error_code == "REMEMBER_EMPTY" and "reply.id" in (ex.error or "")
+    # An adopted id is all that is known of another client's conversation.
+    ex = await session.new_conversation(adopt={"conversation_id": "t9"}).send("Whose is this?")
+    assert ex.ok and seen[-1][:2] == ("/threads/t9/messages", {"text": "Whose is this?"})
 
 
 # --- honest defaults ------------------------------------------------------------------------------

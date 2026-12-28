@@ -814,6 +814,8 @@ class Conversation:
             extra["inter_chunk_ms"] = round(sum(gaps) / len(gaps), 3)
         if self.state.get("conversation_id") is not None:
             extra["conversation_id"] = str(self.state["conversation_id"])
+        if self.state.get("remembered") is not None:  # what the next message sends back (http_chat)
+            extra["remembered"] = self.session.scrub(jsonable(dict(self.state["remembered"])))
         return extra
 
     async def _exchange(

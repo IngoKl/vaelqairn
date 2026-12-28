@@ -140,6 +140,40 @@ export function fieldSection(prop: JSONSchema, inner: JSONSchema): 'main' | 'adv
   return 'main'
 }
 
+export interface FormGroup {
+  id: string
+  title: string
+  help: string
+  /** Open from the start. */
+  open?: boolean
+  fields: [string, JSONSchema][]
+}
+
+/** A long form's groups (``x-groups`` of its schema) with the ``fields`` that are shown, in the schema's order; a field
+ *  no group names comes last, under More. Without groups: none. */
+export function fieldGroups(schema: JSONSchema, fields: [string, JSONSchema][]): FormGroup[] {
+  const declared = schema['x-groups'] as { id: string; title: string; help: string; open?: boolean; fields: string[] }[] | undefined
+  if (!declared?.length) return []
+  const named = new Set(declared.flatMap((g) => g.fields))
+  const rest = fields.filter(([k]) => !named.has(k))
+  return [
+    ...declared.map((g) => ({ ...g, fields: fields.filter(([k]) => g.fields.includes(k)) })),
+    { id: 'rest', title: 'More', help: 'Other settings.', fields: rest },
+  ].filter((g) => g.fields.length > 0)
+}
+
+/** The labels of the fields whose value is not their default. */
+export function changedFields(fields: [string, JSONSchema][], value: Obj, root: JSONSchema): string[] {
+  const empty = (v: unknown) => v === undefined || v === null || v === '' || (typeof v === 'object' && Object.keys(v).length === 0)
+  return fields
+    .filter(([k, p]) => {
+      const fallback = p.default ?? unwrap(p, root)[0].default
+      const now = value[k]
+      return now !== undefined && !(empty(now) && empty(fallback)) && JSON.stringify(now) !== JSON.stringify(fallback)
+    })
+    .map(([k, p]) => p.title ?? humanize(k))
+}
+
 /**
  * Labels of the side-effect (``danger``) switches that are on in ``value``, so a launch summary can
  * ask before such a run starts.

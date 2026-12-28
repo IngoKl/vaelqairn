@@ -359,8 +359,8 @@ class OpenAIChat(ModelApi[OpenAIChatConfig]):
         "Any /v1/chat/completions endpoint: OpenAI, Azure (via headers), vLLM, Ollama, LM Studio, OpenRouter…"
     )
     Config = OpenAIChatConfig
-    #: Appended to the base URL for a reply.
     path = "/chat/completions"
+    reply_path = "choices[0].message.content"
 
     def __init__(self, config: BaseModel | dict[str, Any]) -> None:
         super().__init__(config)
@@ -380,6 +380,7 @@ class OpenAIChat(ModelApi[OpenAIChatConfig]):
         )
         return on_openai and is_reasoning_model(self.config.model)
 
+    @override
     def endpoint(self, path: str) -> str:
         """``base_url`` + ``path``, keeping the base URL's query string (Azure's ``?api-version=``)."""
         base = self.config.base_url.strip()
@@ -391,6 +392,7 @@ class OpenAIChat(ModelApi[OpenAIChatConfig]):
             return base.rstrip("/") + path
         return str(url.copy_with(path=url.path.rstrip("/") + path))
 
+    @override
     def _body(self, ctx: SendContext) -> dict[str, Any]:
         c = self.config
         messages = []

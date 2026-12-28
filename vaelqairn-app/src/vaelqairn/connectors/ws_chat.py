@@ -59,6 +59,7 @@ from vaelqairn.connectors.declarative.mapping import (
     read_stream_tool_calls,
     read_usage,
 )
+from vaelqairn.connectors.declarative.outline import ws_outline
 from vaelqairn.connectors.declarative.socketio import (
     NO_DATA,
     SIO_ACK,
@@ -79,6 +80,7 @@ from vaelqairn.connectors.declarative.ws_reply import ReplyAssembler, truthy
 from vaelqairn.connectors.http import truncation_meta
 from vaelqairn.connectors.json_paths import path_note
 from vaelqairn.connectors.json_values import loads
+from vaelqairn.connectors.outline import Outline
 from vaelqairn.util import plural
 
 __all__ = ["WsChat", "WsChatConfig"]
@@ -195,6 +197,10 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
         self._links: set[WsLink] = set()
         self._connect_locks: dict[int, asyncio.Lock] = {}
         self._ack_ids = 0
+
+    @override
+    def outline(self) -> Outline:
+        return ws_outline(self.config)
 
     # --- frames ------------------------------------------------------------------------------
     @property

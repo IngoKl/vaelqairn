@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
+from vaelqairn import registry
 from vaelqairn import target_editing as editing
 from vaelqairn.api.deps import (
     AppState,
@@ -23,6 +24,7 @@ from vaelqairn.api.deps import (
     state,
 )
 from vaelqairn.app_settings import clear_target_defaults
+from vaelqairn.connectors.outline import Outline, outline_of
 from vaelqairn.engine.connection_test import run_connection_test
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.engine.conversation_check import check_conversations
@@ -48,6 +50,7 @@ from vaelqairn.surfaces import (
     set_conversations,
 )
 from vaelqairn.target_editing import target_out
+from vaelqairn.target_profile import TargetProfile, profile_of
 
 router = APIRouter(prefix="/targets", tags=["targets"])
 
@@ -158,6 +161,14 @@ async def target_usage(target_id: str, st: AppState = Depends(state)) -> TargetU
     )
 
 
+@router.get("/{target_id}/profile", response_model=TargetProfile)
+async def target_profile(target_id: str, st: AppState = Depends(state)) -> TargetProfile:
+    """What runs found out about the target, in every project (``vaelqairn.target_profile``)."""
+    async with st.db.session() as s:
+        await get_or_404(s, Target, target_id, "Target")
+        return await profile_of(s, target_id)
+
+
 @router.delete("/{target_id}")
 async def delete_target(target_id: str, st: AppState = Depends(state)) -> dict[str, bool]:
     async with st.db.write() as s:
@@ -214,6 +225,20 @@ async def _unsaved_config(st: AppState, body: TargetTestIn) -> dict[str, Any]:
     async with st.db.session() as s:
         with _refusing():
             return await editing.unsaved_config(s, body)
+
+
+class OutlineIn(Strict):
+    connector_type: str
+    config: dict[str, Any]
+
+
+@router.post("/outline", response_model=Outline)
+async def outline(body: OutlineIn) -> Outline:
+    """How a target with this configuration works, saved or not (``connectors/outline.py``). Sends nothing."""
+    try:
+        return outline_of(registry.get_connector(body.connector_type), body.config)
+    except (registry.NotRegisteredError, ValueError) as e:
+        raise bad_request(str(e)) from e
 
 
 @router.post("/test", response_model=TargetTestOut)

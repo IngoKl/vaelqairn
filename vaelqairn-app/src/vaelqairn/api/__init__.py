@@ -9,7 +9,6 @@ from vaelqairn.api import (
     canaries,
     chat,
     compare,
-    curl_import,
     documents,
     findings,
     fingerprint,
@@ -29,6 +28,7 @@ from vaelqairn.api import (
     runs,
     search,
     settings,
+    target_import,
     targets,
     tool_enumeration,
 )
@@ -39,7 +39,7 @@ api_router = APIRouter(dependencies=[Depends(well_formed_text)])
 for _r in (
     assessment_sets.router,
     meta.router,
-    curl_import.router,  # before targets: its fixed /targets/... paths must not meet /{target_id}
+    target_import.router,  # before targets: its fixed /targets/... paths must not meet /{target_id}
     targets.router,
     helper_models.router,
     prompt_sets.router,
