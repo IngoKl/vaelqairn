@@ -1,5 +1,5 @@
 /**
- * Import from cURL: API calls and types. Kept apart from client.ts/hooks.ts/types.ts so the feature
+ * Import from cURL or a HAR file: API calls and types. Kept apart from client.ts/hooks.ts/types.ts so the feature
  * stays self-contained; creating the target uses the normal ``api.targets.create``.
  */
 import { api, request } from './client'
@@ -62,6 +62,29 @@ export interface CurlImport {
   warnings: string[]
   analysis: Partial<CurlAnalysis>
 }
+
+/** What a recording says beyond the request itself. */
+export interface HarImport extends CurlImport {
+  /** What the recorded answer teaches, as if a test message had been sent. */
+  recorded: LearnResult | null
+  /** Why there is nothing to learn from. */
+  recorded_note: string | null
+  /** The WebSocket frame that carried the message. */
+  ws_frame: string | null
+  /** Images, scripts and the like that ``requests`` leaves out. */
+  omitted: number
+}
+
+export interface AnalyzeOptions {
+  /** Picks a request (default: the most chat-like one). */
+  index?: number | null
+  /** Overrides header keep/drop by name. */
+  keep?: Record<string, boolean>
+  /** A frame the page sent (WebSocket). */
+  wsFrame?: string
+}
+
+const analyzeBody = ({ index, keep, wsFrame }: AnalyzeOptions) => ({ ...(index != null ? { index } : {}), keep: keep ?? {}, ...(wsFrame ? { ws_frame: wsFrame } : {}) })
 
 export interface ReplyCandidate {
   path: string
@@ -130,9 +153,10 @@ export interface LearnIn {
 }
 
 export const curlImportApi = {
-  /** Parse a paste; ``index`` picks a request, ``keep`` overrides header keep/drop by name, ``wsFrame`` is a frame the page sent (WebSocket). */
-  analyze: (curl: string, index?: number | null, keep?: Record<string, boolean>, wsFrame?: string) =>
-    request<CurlImport>('POST', '/targets/from-curl', { curl, ...(index != null ? { index } : {}), keep: keep ?? {}, ...(wsFrame ? { ws_frame: wsFrame } : {}) }),
+  /** Parse a paste. */
+  analyze: (curl: string, options: AnalyzeOptions) => request<CurlImport>('POST', '/targets/from-curl', { curl, ...analyzeBody(options) }),
+  /** Read a recording; ``message`` is a text that was typed into the chat meanwhile. Sends nothing to the system. */
+  analyzeHar: (har: Record<string, unknown>, message: string, options: AnalyzeOptions) => request<HarImport>('POST', '/targets/from-har', { har, message, ...analyzeBody(options) }),
   /** One real request with the draft config (or a replay of a captured answer). */
   learn: (body: LearnIn, signal?: AbortSignal) => request<LearnResult>('POST', '/targets/learn-response', body, signal),
   create: (t: TargetIn): Promise<Target> => api.targets.create(t),

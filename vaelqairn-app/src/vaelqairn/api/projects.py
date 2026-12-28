@@ -48,7 +48,7 @@ from vaelqairn.export.sarif import MEDIA_TYPE as SARIF_TYPE
 from vaelqairn.export.sarif import sarif_bytes
 from vaelqairn.helper_models import HELPER
 from vaelqairn.jsonschema import form_schema
-from vaelqairn.knowledge import entry_dict, project_entries
+from vaelqairn.knowledge import entry_dict, found_on, project_entries
 from vaelqairn.models import (
     ACTIVE_STATUSES,
     CHAT_MODULE,
@@ -485,7 +485,20 @@ async def report(
     async with st.db.session() as s:
         rows = await project_entries(s, project_id, statuses=("confirmed",))
         texts = await describe_sources(s, [dict(e.source or {}) for e in rows])
-        knowledge = [{**entry_dict(e), "source_text": t} for e, t in zip(rows, texts, strict=True)]
+        found_at = await found_on(s, rows)
+        all_ids = {tid for ids in found_at.values() for tid in ids}
+        q = select(Target.id, Target.name).where(Target.id.in_(all_ids))
+        known_targets = dict((await s.execute(q)).all())
+        knowledge = [
+            {
+                **entry_dict(e),
+                "source_text": t,
+                "found_on": [
+                    {"id": tid, "name": known_targets.get(tid, "Deleted Target")} for tid in found_at[e.id]
+                ],
+            }
+            for e, t in zip(rows, texts, strict=True)
+        ]
     extras["knowledge"] = [e for e in knowledge if e["in_report"]]
     base = f"{safe_filename(project.name)}_report"
 

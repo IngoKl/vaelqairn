@@ -145,6 +145,14 @@ def _frame_template(
     config["send_template"] = template
 
 
+def read_frame(frame: str, protocol: str) -> dict[str, Any]:
+    """Where a frame the page sent holds the message and the conversation id (``message_field``,
+    ``message_value``, ``conversation_field``, ``conversation_value``); keys are missing when it doesn't."""
+    analysis: dict[str, Any] = {}
+    _frame_template(frame, protocol, {}, analysis, [])
+    return analysis
+
+
 def ws_chat_draft(
     req: CurlRequest,
     rows: list[HeaderRow],

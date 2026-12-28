@@ -62,6 +62,8 @@ export function FindingsPage() {
   const setCategory = (v: string) => setParam('category', v)
   const setAgentic = (v: string) => setParam('agentic', v)
   const outcome = sp.get('retest') ?? ''
+  const target = sp.get('target') ?? ''
+  const targetNames = [...new Set((findings ?? []).map((f) => f.target_name).filter((n): n is string => !!n))].sort()
   const { data: retests = {} } = useRetests(project.id)
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [creating, setCreating] = useState(false)
@@ -104,10 +106,11 @@ export function FindingsPage() {
           (!status || f.status === status) &&
           (!category || (f.category ?? '') === category) &&
           (!agentic || !!f.agentic?.includes(agentic)) &&
+          (!target || f.target_name === target) &&
           (!outcome || (f.status !== 'false_positive' && retests[f.id]?.outcome === outcome)) &&
           (!q || `${f.title} ${f.description} ${f.target_name ?? ''} ${f.run_name ?? ''}`.toLowerCase().includes(q.toLowerCase())),
       ),
-    [findings, severity, status, category, agentic, q, outcome, retests],
+    [findings, severity, status, category, agentic, target, q, outcome, retests],
   )
   const counts = useMemo(() => {
     const c: Record<string, number> = {}
@@ -187,6 +190,16 @@ export function FindingsPage() {
                 </option>
               ))}
             </Select>
+            {(targetNames.length > 1 || target) && (
+              <Select className="w-52" aria-label="Target" value={target} onChange={(e) => setParam('target', e.target.value)}>
+                <option value="">Any Target</option>
+                {targetNames.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </Select>
+            )}
             {/* Only once a finding carries one: for a plain chatbot the list would filter nothing. */}
             {(agentic || findings.some((f) => f.agentic?.length)) && (
               <Select className="w-72" aria-label="OWASP agentic risk" value={agentic} onChange={(e) => setAgentic(e.target.value)}>

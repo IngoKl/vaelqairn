@@ -10,7 +10,7 @@ The project notebook holds your hypotheses, observations and follow-up questions
 * **Pinned** keeps a note at the top; **In Report** puts it into the project report.
 * A project's free-text notes from an older version become a pinned note titled **Project Notes**.
 
-The list on the left searches titles, texts and link names (every word must match). It filters to **All Notes**, **Pinned**, **In Report** or **About a Run, Result or Finding**, and sorts by **Recently Updated**, **Recently Created**, **Oldest First** or **Title**, pinned notes first. Pinning or ticking In Report doesn't change a note's "updated" time.
+The list on the left searches titles, texts and link names (every word must match). It filters to **All Notes**, **Pinned**, **In Report** or **About a Run, Result or Finding**, in a project with several targets also to one target, and sorts by **Recently Updated**, **Recently Created**, **Oldest First** or **Title**, pinned notes first. Pinning or ticking In Report doesn't change a note's "updated" time.
 
 ## What Happens to the Links
 
@@ -24,7 +24,7 @@ Tick **In Report** on each note to include (also on the **Report** page). The **
 
 ## Searching a Project
 
-**Search** at the top of the sidebar (**Ctrl + K**, **Cmd + K** on a Mac) opens a palette. It goes to any page and searches the current project: run names, notes and ids, results' inputs, outputs and annotations, findings, notes and knowledge entries. It lists the newest eight matches of each kind; a page's own search finds the rest.
+**Search** at the top of the sidebar (**Ctrl + K**, **Cmd + K** on a Mac) opens a palette. It goes to any page and searches the current project: run names, notes and ids, results' inputs, outputs and annotations, findings, notes and knowledge entries, with the target each comes from. It lists the newest eight matches of each kind; a page's own search finds the rest.
 
 ## Watch Out For
 

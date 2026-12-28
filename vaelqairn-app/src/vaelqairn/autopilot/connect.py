@@ -18,11 +18,11 @@ from sqlalchemy import case, func, select
 from vaelqairn import registry
 from vaelqairn.autopilot import capture
 from vaelqairn.autopilot.accounts import hand_over
-from vaelqairn.autopilot.capture import Draft
 from vaelqairn.autopilot.explore import enter, record, web_of
 from vaelqairn.autopilot.flight import BudgetSpentError, Flight, SessionFailedError
 from vaelqairn.browser import reading
 from vaelqairn.browser.application import GUEST
+from vaelqairn.browser.drafts import Draft, drafts_of
 from vaelqairn.browser.driver import BrowserError
 from vaelqairn.browser.webapp import Account, picture
 from vaelqairn.connectors.response_learn import call_paths_of_records
@@ -45,7 +45,7 @@ REPLIES_READ = 200
 FAILED_SHARE = 0.5
 
 NOT_CONNECTED = (
-    "None of the assistants could be connected. Import one by hand (Targets → Import from cURL shows how), then "
+    "None of the assistants could be connected. Import one by hand (Targets → Import from cURL or HAR shows how), then "
     "start a session on that target."
 )
 
@@ -107,7 +107,7 @@ async def _speak(
             return None
         if spoken.captured.where:
             f.count_requests()
-        drafts = [] if problem else capture.drafts(spoken.captured, FIRST_MESSAGE)
+        drafts = [] if problem else drafts_of(spoken.captured, FIRST_MESSAGE)
         if not problem and not drafts:
             problem = "Its request is of a kind Vaelqairn cannot send."
         detail = {

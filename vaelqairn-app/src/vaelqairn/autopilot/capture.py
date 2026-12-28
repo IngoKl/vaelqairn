@@ -1,170 +1,21 @@
-"""From what a page sent when someone wrote to its assistant (:mod:`vaelqairn.browser.messages`) to a target.
+"""The same assistant as several accounts: what of a target's config belongs to an account.
 
-The same logic as for a pasted cURL command (:func:`~vaelqairn.connectors.curl_import.analyze_requests`) builds the
-draft. Comparing the requests of several accounts then shows what belongs to an account. No I/O."""
+Comparing the requests of several accounts (:mod:`vaelqairn.browser.drafts` turned them into configs) shows which
+headers and cookies are theirs. No I/O."""
 
 from __future__ import annotations
 
 import copy
-import json
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
 
-from vaelqairn.browser.driver import Answer, SeenSocket
-from vaelqairn.browser.messages import Captured, curl_request
-from vaelqairn.connectors.curl_import import (
-    CurlRequest,
-    analyze_requests,
-    header_rows,
-    parse_cookie_header,
-)
-from vaelqairn.connectors.json_paths import jmespath_of, walk
-
-CONVERSATION_ID = "{{conversation_id}}"
 #: What says how an account is recognised, besides the connector's credential fields.
 AUTH_KEYS = frozenset({"auth_type", "auth_header_name"})
 #: Properties of the browser, not of the application or an account.
 _BROWSER_KEYS = frozenset({"user_agent", "browser_user_agent"})
-#: Headers a setup request does not take over: the connector adds the credentials itself.
-_OWN_HEADERS = frozenset({"cookie", "authorization"})
-_MIN_ID_LEN = 4
 
 
-@dataclass
-class Draft:
-    """A target to try."""
-
-    connector_type: str
-    config: dict[str, Any]
-    defaults: dict[str, Any] = field(default_factory=dict)
-
-
-# --- drafts --------------------------------------------------------------------------------------------------
-def drafts(captured: Captured, message: str) -> list[Draft]:
-    """The targets to try for what was captured, the simplest first."""
-    if captured.socket is not None:
-        sock = captured.socket
-        request = CurlRequest(0, sock.url, "GET", [(k, v, "-H") for k, v in sock.headers])
-        plain = analyze_requests([request], 0, ws_frame=captured.frame, message=message).draft
-        if plain is None:
-            return []
-        first = Draft(plain["connector_type"], plain["config"], plain["defaults"])
-        opening = _opening_frames(sock, captured.frame)
-        return [
-            first,
-            *([replace(first, config={**first.config, "init_frames": opening})] if opening else []),
-        ]
-    if captured.request is None:
-        return []
-    request = curl_request(captured.request)
-    plain = analyze_requests([request], 0, message=message).draft
-    if plain is None:
-        return []
-    first = Draft(plain["connector_type"], plain["config"], plain["defaults"])
-    out = [first]
-    if first.config.get("conversation_mode") == "client_id":
-        # The message joined a conversation that was open already. Its id may be the page's own choice, but the
-        # application may as well accept only ids it gave out itself.
-        out.append(replace(first, config={**first.config, "conversation_mode": "server_id"}))
-    if started := _with_session_start(first, captured):
-        # An id in the address exists before the first message; one in the body may be left out at first.
-        out = [started] if _in_path(captured) else [*out, started]
-    all_cookies = parse_cookie_header(request.header("cookie") or "")
-    if all_cookies and all_cookies != first.config.get("cookies", all_cookies):
-        # Cookies that look like a preference were left out; an application may insist on one.
-        out += [replace(d, config={**d.config, "cookies": all_cookies}) for d in out]
-    return out
-
-
-def _opening_frames(sock: SeenSocket, frame: str) -> list[Any]:
-    """What the page sent before the message, e.g. to say who it is (not for Socket.IO, which has its own)."""
-    if "/socket.io" in sock.url or "EIO=" in sock.url:
-        return []
-    out = []
-    for way, text in sock.frames:
-        if (way, text) == ("sent", frame):
-            break
-        if way == "sent":
-            try:
-                out.append(json.loads(text))
-            except ValueError:
-                out.append(text)
-    return out[:10]
-
-
-def _ids_in(answer: Answer) -> list[tuple[str, str]]:
-    """``(value, JMESPath)`` of what in a JSON answer could be an id."""
-    try:
-        data = json.loads(answer.body)
-    except ValueError:
-        return []
-    return [
-        (str(value), jmespath_of(path))
-        for path, _, value in walk(data, max_depth=6, max_items=20)
-        if isinstance(value, (str, int)) and not isinstance(value, bool) and len(str(value)) >= _MIN_ID_LEN
-    ]
-
-
-def _in_path(captured: Captured) -> bool:
-    if captured.request is None:
-        return False
-    segments = urlsplit(captured.request.url).path.split("/")
-    return any(value in segments for _, answer in captured.earlier for value, _ in _ids_in(answer))
-
-
-def _replace_value(node: Any, value: str) -> Any:
-    if isinstance(node, dict):
-        return {k: _replace_value(v, value) for k, v in node.items()}
-    if isinstance(node, list):
-        return [_replace_value(v, value) for v in node]
-    return CONVERSATION_ID if not isinstance(node, bool) and str(node) == value else node
-
-
-def _with_session_start(draft: Draft, captured: Captured) -> Draft | None:
-    """The draft with the request that created the conversation, when an earlier answer gave an id that the
-    message's address or body holds."""
-    if captured.request is None or draft.connector_type != "http_chat":
-        return None
-    url = urlsplit(captured.request.url)
-    segments, body = url.path.split("/"), captured.request.body or ""
-    for seen, answer in reversed(captured.earlier):
-        for value, path in _ids_in(answer):
-            in_url, in_body = value in segments, f'"{value}"' in body
-            if not (in_url or in_body):
-                continue
-            config = copy.deepcopy(draft.config)
-            if in_url:
-                new_path = "/".join(CONVERSATION_ID if s == value else s for s in segments)
-                config["url"] = urlunsplit((url.scheme, url.netloc, new_path, url.query, ""))
-            if in_body:
-                config["body_template"] = _replace_value(config.get("body_template"), value)
-            request = curl_request(seen)
-            parsed: Any = None
-            if request.body:
-                try:
-                    parsed = json.loads(request.body)
-                except ValueError:
-                    continue
-            kept = {r.name: r.value for r in header_rows(request) if r.keep}
-            config.update(
-                conversation_mode="session_init",
-                conversation_id_path="",
-                session_init={
-                    "name": "Start Conversation",
-                    "method": seen.method,
-                    "url": seen.url,
-                    "headers": {k: v for k, v in kept.items() if k.lower() not in _OWN_HEADERS},
-                    "body": parsed,
-                    "extract": {"conversation_id": path},
-                },
-            )
-            return replace(draft, config=config)
-    return None
-
-
-# --- comparing accounts ---------------------------------------------------------------------------------------
 def align(takes: Sequence[dict[str, Any]]) -> None:
     """Make the headers that tell accounts apart credentials, in the configs of the same assistant as different
     accounts. A header whose value differs, or that only some of them send, is one, whatever its name. The first

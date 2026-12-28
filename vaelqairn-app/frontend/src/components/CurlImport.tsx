@@ -1,24 +1,27 @@
 /**
- * Import from cURL: paste a request copied from the browser's DevTools, review what was found,
- * send one test message to learn where the reply and the conversation id are, then create the target
+ * Import from cURL or HAR: paste a request copied from the browser's DevTools (or choose a recording of
+ * the page), review what was found, learn where the reply and the conversation id are (from one test
+ * message, or from the recorded answer without sending anything), then create the target
  * (or, from the target editor's Add Surface menu, add it to that target as a surface).
  */
-import { ArrowLeft, ArrowRight, CircleCheck, CircleX, KeyRound, Send, SquareTerminal, TriangleAlert, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleCheck, CircleX, FileJson, KeyRound, Send, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { curlImportApi, type CurlHeader, type CurlImport, type CurlRequestSummary, type LearnResult } from '../api/curlImport'
+import { curlImportApi, type CurlHeader, type CurlImport, type CurlRequestSummary, type HarImport, type LearnResult } from '../api/curlImport'
 import type { SurfaceDefaults, Target, TargetDefaults } from '../api/types'
 import { mapNames, str, templateText } from '../lib/curlImport'
+import { looksLikeHar, parseHar, requestCount, type HarFile } from '../lib/har'
 import { asRateUnit, RATE_UNITS } from '../lib/rateUnits'
 import { cn, fmtElapsed, fmtMs, isAbortError } from '../lib/utils'
 import { JsonViewer, TextBlock } from './JsonViewer'
 import { NumberInput } from './SchemaForm'
-import { Badge, Button, Card, Checkbox, Dialog, ErrorBox, Field, Input, Select, Spinner, Textarea, useFeedback, useGuardedClose, Th, type DiscardPrompt } from './ui'
+import { Badge, Button, Card, Checkbox, Dialog, ErrorBox, Field, Input, Segmented, Select, Spinner, Textarea, useFeedback, useGuardedClose, Th, type DiscardPrompt } from './ui'
 import { Highlighted, MODE_LABEL, UsageAndToolFields, WS_LEARNED_FIELDS, WsFrameCard, WsPathEditor, wsReplySummary } from './curlImportWs'
 
 type Step = 'paste' | 'review' | 'learn' | 'create'
+type Source = 'curl' | 'har'
 
 const STEPS: { id: Step; label: string }[] = [
-  { id: 'paste', label: 'Paste' },
+  { id: 'paste', label: 'Request' },
   { id: 'review', label: 'Review' },
   { id: 'learn', label: 'Learn the Response' },
   { id: 'create', label: 'Create' },
@@ -85,8 +88,12 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
     if (target === heading && heading) heading.tabIndex = -1
     target?.focus()
   }, [step])
+  const [source, setSource] = useState<Source>('curl')
   const [curl, setCurl] = useState('')
-  const [result, setResult] = useState<CurlImport | null>(null)
+  const [har, setHar] = useState<HarFile | null>(null)
+  // A text typed into the chat while recording: finds the request that carried it.
+  const [harMessage, setHarMessage] = useState('')
+  const [result, setResult] = useState<CurlImport | HarImport | null>(null)
   const [keep, setKeep] = useState<Record<string, boolean>>({})
   // A WebSocket request has no body: a frame the page sent shows how messages are sent.
   const [wsFrame, setWsFrame] = useState('')
@@ -107,6 +114,8 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
   const [startedAt, setStartedAt] = useState(0)
   const [now, setNow] = useState(0)
   const [learned, setLearned] = useState<LearnResult | null>(null)
+  // ``learned`` came from the recorded answer: nothing was sent yet.
+  const [fromRecording, setFromRecording] = useState(false)
   const [checked, setChecked] = useState<LearnResult | null>(null)
   const [checking, setChecking] = useState(false)
   const [learnError, setLearnError] = useState<unknown>(null)
@@ -124,8 +133,11 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
     setBusy(true)
     setError(null)
     try {
-      const r = await curlImportApi.analyze(curl, index, keepOverrides, frame.trim() || undefined)
+      const options = { index, keep: keepOverrides, wsFrame: frame.trim() || undefined }
+      const recording = source === 'har' && har ? await curlImportApi.analyzeHar(har.har, harMessage.trim(), options) : null
+      const r = recording ?? (await curlImportApi.analyze(curl, options))
       setResult(r)
+      if (recording?.ws_frame) setWsFrame(recording.ws_frame)
       if (r.draft) {
         let next = r.draft.config
         if (preserve && learned && result?.draft?.connector_type === r.draft.connector_type) {
@@ -133,11 +145,15 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
           next = { ...next }
           for (const k of LEARNED_FIELDS) if (k in config) next[k] = config[k]
         } else {
-          setLearned(null)
+          const known = recording?.recorded ?? null
+          setLearned(known)
+          setFromRecording(!!known)
+          if (known?.config) next = known.config
+          setMessage(recording?.analysis.message_value || 'Hi')
           setChecked(null)
           setName(r.draft.name)
           setNotes(r.draft.notes)
-          setDefaults(r.draft.defaults)
+          setDefaults({ ...r.draft.defaults, ...known?.suggested_defaults })
         }
         setConnectorType(r.draft.connector_type)
         setConfig(next)
@@ -147,6 +163,24 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
       setError(e)
     } finally {
       setBusy(false)
+    }
+  }
+
+  const readHar = (text: string, name: string) => {
+    setError(null)
+    try {
+      setHar(parseHar(text, name))
+    } catch (e) {
+      setHar(null)
+      setError(e)
+    }
+  }
+
+  const openHar = async (file: File) => {
+    try {
+      readHar(await file.text(), file.name)
+    } catch (e) {
+      setError(e)
     }
   }
 
@@ -172,8 +206,9 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
     setLearnError(null)
     setChecked(null)
     try {
-      const r = await curlImportApi.learn({ connector_type: connectorType, config, message, timeout_s: timeoutS }, ctrl.signal)
+      const r = await curlImportApi.learn({ connector_type: connectorType, config, message, timeout_s: timeoutS, detect: !(fromRecording && learned?.ok) }, ctrl.signal)
       setLearned(r)
+      setFromRecording(false)
       if (r.config) setConfig(r.config)
       if (r.suggested_defaults) setDefaults((d) => ({ ...d, ...r.suggested_defaults }))
     } catch (e) {
@@ -230,7 +265,8 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
   }
 
   // A pasted command or any later step is work worth asking about before it is thrown away.
-  const dirty = learning || step !== 'paste' || !!curl.trim()
+  const ready = source === 'har' ? !!har : !!curl.trim()
+  const dirty = learning || step !== 'paste' || !!curl.trim() || !!har
   const discardPrompt = learning ? LEARNING_PROMPT : undefined
   const requestClose = useGuardedClose((open) => !open && onClose(), dirty, discardPrompt)
   const draft = result?.draft ?? null
@@ -243,7 +279,7 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
             <Button
               variant="primary"
               loading={busy}
-              disabled={!curl.trim()}
+              disabled={!ready}
               icon={<ArrowRight className="size-3.5" />}
               onClick={() => {
                 setKeep({})
@@ -298,13 +334,43 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
       onOpenChange={(v) => !v && onClose()}
       dirty={dirty}
       discardPrompt={discardPrompt}
-      title={onSurface ? 'Add a Surface from cURL' : 'Import from cURL'}
-      description={`Turn a request copied from your browser's developer tools into ${onSurface ? 'a surface of this target' : 'a target'}. Secrets stay on this machine.`}
+      title={onSurface ? 'Add a Surface from cURL or HAR' : 'Import from cURL or HAR'}
+      description={`Turn a request copied or recorded with your browser's developer tools into ${onSurface ? 'a surface of this target' : 'a target'}. Secrets stay on this machine.`}
       footer={footer}
     >
       <div ref={stepRef} className="flex flex-col gap-4">
         <StepBar step={step} lastLabel={onSurface ? 'Add' : undefined} />
-        {step === 'paste' && <PasteStep curl={curl} onChange={setCurl} />}
+        {step === 'paste' && (
+          <>
+            <Segmented
+              label="Import From"
+              value={source}
+              options={[
+                { value: 'curl', label: 'cURL Command' },
+                { value: 'har', label: 'HAR File' },
+              ]}
+              onChange={(v) => {
+                setSource(v)
+                setError(null)
+              }}
+            />
+            {source === 'curl' ? (
+              <PasteStep
+                curl={curl}
+                onChange={(text) => {
+                  setError(null)
+                  if (looksLikeHar(text)) {
+                    // Chrome's "Copy all as HAR", pasted into the wrong field.
+                    setSource('har')
+                    readHar(text, 'Pasted HAR')
+                  } else setCurl(text)
+                }}
+              />
+            ) : (
+              <HarStep file={har} onFile={(f) => void openHar(f)} message={harMessage} onMessage={setHarMessage} />
+            )}
+          </>
+        )}
         {step === 'review' && result && (
           <ReviewStep
             result={result}
@@ -327,6 +393,8 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
             learning={learning}
             elapsedS={learning ? (now - startedAt) / 1000 : null}
             learned={learned}
+            fromRecording={fromRecording}
+            recordedNote={(result && 'recorded_note' in result && result.recorded_note) || null}
             checked={checked}
             checking={checking}
             error={learnError}
@@ -347,6 +415,7 @@ export function CurlImportDialog({ onClose, onCreated, onSurface }: { onClose: (
             connectorType={connectorType}
             config={config}
             learned={learned}
+            fromRecording={fromRecording}
             suggested={learned?.suggested_defaults ?? null}
             asSurface={!!onSurface}
           />
@@ -388,6 +457,64 @@ function PasteStep({ curl, onChange }: { curl: string; onChange: (v: string) => 
   )
 }
 
+function HarStep({ file, onFile, message, onMessage }: { file: HarFile | null; onFile: (f: File) => void; message: string; onMessage: (v: string) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  return (
+    <div className="flex flex-col gap-4">
+      <ol className="flex list-decimal flex-col gap-1 pl-5 text-[13px] text-muted">
+        <li>Open the chat in your browser, then DevTools (F12) with the Network tab, and reload the page.</li>
+        <li>Start a new conversation, send a message, wait for the reply, and send a second one.</li>
+        <li>Choose Export HAR in the Network tab. If the chat needs a login, export it with sensitive data: Chrome and Edge leave cookies and tokens out otherwise.</li>
+      </ol>
+      <div
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          setOver(true)
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setOver(false)
+          if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0])
+        }}
+        className={cn('flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-8 text-center text-[13px]', over ? 'border-accent bg-accent-soft' : 'border-line')}
+      >
+        <FileJson className={cn('size-6', file ? 'text-accent' : 'text-faint')} />
+        <div role="status">
+          {file ? (
+            <>
+              <span className="font-medium break-all">{file.name}</span> <span className="text-muted">· {requestCount(file.requests)}</span>
+            </>
+          ) : (
+            <span className="text-muted">Drop a .har file here, or</span>
+          )}
+        </div>
+        <Button size="sm" onClick={() => input.current?.click()}>
+          {file ? 'Choose Another File' : 'Choose File'}
+        </Button>
+        <input
+          ref={input}
+          type="file"
+          accept=".har,.json,application/json"
+          className="hidden"
+          aria-label="HAR File"
+          onChange={(e) => {
+            const chosen = e.target.files?.[0]
+            e.target.value = '' // the same file can be chosen again
+            if (chosen) onFile(chosen)
+          }}
+        />
+      </div>
+      <Field label="Message You Sent (Optional)" help="A message you typed while recording. It finds the right request when the page sends many; without it, the most chat-like one is taken.">
+        <Input value={message} onChange={(e) => onMessage(e.target.value)} />
+      </Field>
+      <p className="text-xs text-muted">The file is read on this machine and not kept; only the target you create is saved. A recording with sensitive data holds your session, so treat the file like a password.</p>
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ review */
 function ReviewStep({
   result,
@@ -408,9 +535,10 @@ function ReviewStep({
 }) {
   const isWs = connectorType === 'ws_chat'
   const selected = result.requests.find((r) => r.index === result.selected) ?? null
+  const omitted = 'omitted' in result && typeof result.omitted === 'number' ? result.omitted : null
   return (
     <div className="flex flex-col gap-4">
-      {result.requests.length > 1 && <RequestList requests={result.requests} selected={result.selected} busy={busy} onPick={onPick} />}
+      {result.requests.length > 1 && <RequestList requests={result.requests} selected={result.selected} omitted={omitted} busy={busy} onPick={onPick} />}
       {result.warnings.length > 0 && <Warnings items={result.warnings} />}
       {selected && result.draft && (
         <>
@@ -426,12 +554,20 @@ function ReviewStep({
                 <dt className="text-muted">Message Field</dt>
                 <dd>
                   {result.analysis.message_field && (!isWs || result.analysis.frame_given) ? <code className="font-mono">{result.analysis.message_field}</code> : <span className="text-warn">{isWs ? 'No example frame yet' : 'Not found'}</span>}
-                  {result.analysis.message_value ? <span className="text-muted"> · copied value “{result.analysis.message_value.slice(0, 80)}”</span> : null}
+                  {result.analysis.message_value ? <span className="text-muted"> · {omitted === null ? 'copied' : 'recorded'} value “{result.analysis.message_value.slice(0, 80)}”</span> : null}
                 </dd>
                 {isWs && Array.isArray(config.subprotocols) && config.subprotocols.length > 0 && (
                   <>
                     <dt className="text-muted">Subprotocols</dt>
                     <dd className="font-mono">{(config.subprotocols as string[]).join(', ')}</dd>
+                  </>
+                )}
+                {followupOf(config) && (
+                  <>
+                    <dt className="text-muted">Reply</dt>
+                    <dd className="min-w-0 break-all">
+                      Fetched with a second request: <code className="font-mono">{followupOf(config)}</code>
+                    </dd>
                   </>
                 )}
                 {(connectorType === 'http_chat' || isWs) && (
@@ -493,11 +629,35 @@ function SecretNames({ label, names, note }: { label: string; names: string[]; n
   )
 }
 
-function RequestList({ requests, selected, busy, onPick }: { requests: CurlRequestSummary[]; selected: number | null; busy: boolean; onPick: (index: number) => void }) {
+/** The request of ``http_chat`` that fetches the reply, as "METHOD address"; '' for a reply that comes with the first. */
+function followupOf(config: Record<string, unknown>): string {
+  const f = config.followup as { method?: string; url?: string } | null | undefined
+  return f?.url ? `${f.method ?? 'GET'} ${f.url}` : ''
+}
+
+/** ``omitted``: how many static files a recording holds besides (``null``: the requests were pasted). */
+function RequestList({ requests, selected, omitted, busy, onPick }: { requests: CurlRequestSummary[]; selected: number | null; omitted: number | null; busy: boolean; onPick: (index: number) => void }) {
+  const recorded = omitted !== null
+  const [all, setAll] = useState(false)
+  // A recording holds everything the page did, so the list starts with what may be the chat.
+  const likely = requests.filter((r) => r.chat_like || r.index === selected)
+  const shown = recorded && !all && likely.length ? likely : requests
+  const others = requests.length - likely.length
   return (
-    <Card title="Requests in the Paste" subtitle="The most chat-like request is selected. Skipped requests are grayed out; pick one to import it anyway." bodyClassName="p-0">
+    <Card
+      title={recorded ? 'Requests in the File' : 'Requests in the Paste'}
+      subtitle={`The most chat-like request is selected. ${recorded ? 'Pick another one to import that instead.' : 'Skipped requests are grayed out; pick one to import it anyway.'}${omitted ? ` Not listed: ${requestCount(omitted)} for images, scripts and the like.` : ''}`}
+      actions={
+        recorded && likely.length > 0 && others > 0 ? (
+          <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
+            {all ? 'Show Chat Requests Only' : `Show ${others} Other Request${others === 1 ? '' : 's'}`}
+          </Button>
+        ) : undefined
+      }
+      bodyClassName="p-0"
+    >
       <ul className="max-h-56 divide-y divide-line overflow-y-auto">
-        {requests.map((r) => {
+        {shown.map((r) => {
           const active = r.index === selected
           return (
             <li key={r.index}>
@@ -513,6 +673,7 @@ function RequestList({ requests, selected, busy, onPick }: { requests: CurlReque
                 <span className="min-w-0 flex-1 truncate font-mono" title={r.url}>
                   {r.url || '—'}
                 </span>
+                {recorded && r.message_value && <span className="max-w-[35%] shrink-0 truncate text-muted">“{r.message_value}”</span>}
                 {r.skip_reason ? <span className="shrink-0 italic">{r.skip_reason}</span> : <Badge tone="ok">Chat Request</Badge>}
               </button>
             </li>
@@ -609,6 +770,10 @@ function LearnStep(props: {
   learning: boolean
   elapsedS: number | null
   learned: LearnResult | null
+  /** ``learned`` comes from the recorded answer; nothing was sent. */
+  fromRecording: boolean
+  /** Why a recording had nothing to learn from. */
+  recordedNote: string | null
   checked: LearnResult | null
   checking: boolean
   error: unknown
@@ -617,12 +782,15 @@ function LearnStep(props: {
   onField: (key: string, value: unknown) => void
   onCheck: (config: Record<string, unknown>) => void
 }) {
-  const { connectorType, config, learned, checked, learning } = props
+  const { connectorType, config, learned, checked, learning, fromRecording } = props
   const shown = checked ?? learned
   return (
     <div className="flex flex-col gap-4">
+      {props.recordedNote && !learned && <Warnings items={[props.recordedNote]} tone="info" />}
       <p className="text-[13px] text-muted">
-        Vaelqairn sends one real message with this configuration and looks at the answer to find the reply and the conversation id. Slow systems can take minutes per reply.
+        {fromRecording && learned?.ok
+          ? 'The recorded answer shows where the reply is, so nothing had to be sent. A test message checks that the system also answers Vaelqairn, for example that the login still works.'
+          : 'Vaelqairn sends one real message with this configuration and looks at the answer to find the reply and the conversation id. Slow systems can take minutes per reply.'}
         {connectorType === 'ws_chat' && ' Over a WebSocket, it listens to every frame until the server has been quiet for a few seconds.'}
       </p>
       <div className="grid gap-3 md:grid-cols-[1fr_140px_auto] md:items-end">
@@ -637,7 +805,7 @@ function LearnStep(props: {
             Cancel
           </Button>
         ) : (
-          <Button variant="primary" icon={<Send className="size-3.5" />} disabled={!props.message.trim()} onClick={props.onSend}>
+          <Button variant={fromRecording && learned?.ok ? 'secondary' : 'primary'} icon={<Send className="size-3.5" />} disabled={!props.message.trim()} onClick={props.onSend}>
             Send Test Message
           </Button>
         )}
@@ -661,6 +829,7 @@ function LearnStep(props: {
                 <CircleX className="size-3" /> No Reply
               </Badge>
             )}
+            {fromRecording && <Badge tone="info">From the Recording</Badge>}
             {learned.status != null && <Badge tone={learned.status < 400 ? 'neutral' : 'err'}>HTTP {learned.status}</Badge>}
             <Badge>{FORMAT_LABEL[learned.format] ?? learned.format}</Badge>
             {learned.streamed && <Badge tone="info">Streamed</Badge>}
@@ -860,6 +1029,7 @@ function CreateStep({
   connectorType,
   config,
   learned,
+  fromRecording,
   suggested,
   asSurface,
 }: {
@@ -872,6 +1042,7 @@ function CreateStep({
   connectorType: string
   config: Record<string, unknown>
   learned: LearnResult | null
+  fromRecording: boolean
   suggested: LearnResult['suggested_defaults']
   /** Added to the target being edited: a surface name, its pacing override, no notes. */
   asSurface: boolean
@@ -945,7 +1116,7 @@ function CreateStep({
         <dt className="text-muted">Timeout</dt>
         <dd>{str(config, 'timeout_s')} s</dd>
         <dt className="text-muted">Response</dt>
-        <dd>{learned ? (learned.ok ? <span className="text-ok">Learned from a test message</span> : <span className="text-warn">Test message found no reply</span>) : <span className="text-warn">Not tested</span>}</dd>
+        <dd>{learned ? (learned.ok ? <span className="text-ok">{fromRecording ? 'Learned from the recording, no message sent yet' : 'Learned from a test message'}</span> : <span className="text-warn">{fromRecording ? 'No reply found in the recording' : 'Test message found no reply'}</span>) : <span className="text-warn">Not tested</span>}</dd>
       </dl>
       <p className="text-xs text-muted">
         <SquareTerminal className="mr-1 inline size-3.5 align-[-2px]" />

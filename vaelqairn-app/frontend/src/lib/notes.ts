@@ -47,7 +47,7 @@ export function noteLinks(n: Note): NoteLink[] {
 export function matchesNote(n: Note, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
-  const hay = [n.title, n.body, n.run_name ?? '', n.finding_title ?? '', n.result_seq !== null ? `#${n.result_seq}` : ''].join(' ').toLowerCase()
+  const hay = [n.title, n.body, n.run_name ?? '', n.target_name ?? '', n.finding_title ?? '', n.result_seq !== null ? `#${n.result_seq}` : ''].join(' ').toLowerCase()
   return words.every((w) => hay.includes(w))
 }
 

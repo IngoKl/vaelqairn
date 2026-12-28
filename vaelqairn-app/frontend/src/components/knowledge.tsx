@@ -184,7 +184,7 @@ export function KnowledgeDialog({
         <Field label="Template Name" error={nameError} help={<span className="font-mono break-all">{`{{kb.${draft.name || slugName(draft.label || values[0] || '')}}}`}</span>}>
           <Input value={draft.name} maxLength={60} onChange={(e) => set('name', e.target.value)} placeholder="Empty: made from the label" className="font-mono" />
         </Field>
-        <Field label="Target" help="Scoped entries fill templates and are watched only in runs against this target.">
+        <Field label="Applies To" help={draft.target_id ? 'Used in prompts and watched only in runs against this target.' : 'Used in prompts and watched in runs against every target.'}>
           <Select value={draft.target_id} onChange={(e) => set('target_id', e.target.value)}>
             <option value="">All Targets</option>
             {offered.map((t) => (

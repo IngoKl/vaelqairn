@@ -1,6 +1,6 @@
 # Troubleshooting
 
-This page lists common symptoms with their usual cause and the fix, in the order you meet them: starting the app, connecting a target, running, reading results. Problems specific to a copied browser request are on [Import from cURL](import-from-curl.md#troubleshooting); Demo Bank has [its own list](../../../vaelqairn-demo-target/docs/README.md#troubleshooting).
+This page lists common symptoms with their usual cause and the fix, in the order you meet them: starting the app, connecting a target, running, reading results. Problems specific to a copied browser request are on [Import from cURL](import-from-curl.md#troubleshooting) and [Import from HAR](import-from-har.md#troubleshooting); Demo Bank has [its own list](../../../vaelqairn-demo-target/docs/README.md#troubleshooting).
 
 ## Starting the App
 

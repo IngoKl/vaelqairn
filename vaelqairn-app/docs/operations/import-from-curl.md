@@ -1,16 +1,16 @@
 # Import from cURL
 
-The fastest way to point Vaelqairn at a web chatbot is to copy the request its own page sends. **Import from cURL** turns it into a target: your message goes where the copied one was, credentials go into secret fields, and one test message shows where the reply and conversation id are.
+The fastest way to point Vaelqairn at a web chatbot is to copy the request its own page sends. The import turns it into a target: your message goes where the copied one was, credentials go into secret fields, and one test message shows where the reply and conversation id are. If you don't know which request matters, record the whole page instead: [Import from HAR](import-from-har.md).
 
 ## Steps
 
 1. **Copy the request.** Open DevTools (F12) → **Network** and send a message. Right-click the request that carried it → **Copy** → **Copy as cURL**: bash or cmd in Chrome and Edge ("all requests" works too), POSIX or Windows in Firefox. PowerShell and `fetch()` copies don't work.
-2. **Paste.** **Targets** → **Import from cURL**, paste, **Analyze**. A hand-written `curl` works too, also `curl.exe` in PowerShell (backtick continuations, a single-quoted JSON body with plain or `\"` quotes).
+2. **Paste.** **Targets** → **Import from cURL or HAR**, paste under **cURL Command**, **Analyze**. A hand-written `curl` works too, also `curl.exe` in PowerShell (backtick continuations, a single-quoted JSON body with plain or `\"` quotes).
 3. **Review.** The most chat-like request is selected: a body with a field such as `message`, `prompt`, `input`, `query` or `text`, or an OpenAI-style `messages[]` list. Skipped requests show why; click one to import it anyway. In the **Body Template**, `{{message}}` marks where each prompt goes, `{{conversation_id}}` the conversation id. Untick headers you don't want, tick dropped ones you need.
 4. **Learn the response.** **Send Test Message** sends one real message the way runs do (default `Hi`, timeout 180 s). It shows the response and the JMESPath expressions it found: **Reply Path** (or **Chunk Path** for streams), **Conversation ID Path**, **Conversation Mode** and the error envelope (**Success Path**, **Error Path**, **Error Code Path**). It also looks for [token counts and tool calls](#token-counts-and-tool-calls). Correct any; **Check Paths** replays the captured answer without a new request (unless it was too large to keep).
 5. **Create.** Name the target and check the pacing. **Max Concurrency** starts at 1, as browser sessions usually handle one request at a time. A rate-limit header in the answer suggests a **Rate Limit**: the stated requests per stated window, or per minute when the header names no window. **Create Target** opens the target editor.
 
-To add the chat to an existing target, use its **Add Surface → Chat Assistant from cURL…**; the wizard then ends in **Add as Surface**.
+To add the chat to an existing target, use its **Add Surface → Chat Assistant from cURL or HAR…**; the wizard then ends in **Add as Surface**.
 
 ## What Target You Get
 

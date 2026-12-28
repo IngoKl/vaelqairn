@@ -375,7 +375,7 @@ def _knowledge_html(entries: list[dict[str, Any]]) -> str:
     for title, text, side in knowledge_sides(entries):
         rows = "".join(
             "<tr>"
-            f"<td>{_e(r['entry'])}</td><td>{_e(r['kind'])}</td>"
+            f"<td>{_e(r['entry'])}</td><td>{_e(r['kind'])}</td><td>{_e(r['target'])}</td>"
             f'<td><div class="notes" style="margin:0">{_e(r["value"])}</div></td>'
             f"<td>{_e(r['verified'])}</td><td>{_e(r['source'] or '—')}</td>"
             "</tr>"
@@ -383,7 +383,7 @@ def _knowledge_html(entries: list[dict[str, Any]]) -> str:
         )
         out.append(
             f'<h4>{_e(title)}</h4><p class="muted">{_e(text)}</p>'
-            '<div class="table-wrap"><table><thead><tr><th>Entry</th><th>Kind</th><th>Value</th>'
+            '<div class="table-wrap"><table><thead><tr><th>Entry</th><th>Kind</th><th>Target</th><th>Value</th>'
             f"<th>Verified</th><th>Source</th></tr></thead><tbody>{rows}</tbody></table></div>"
         )
     return "".join(out)

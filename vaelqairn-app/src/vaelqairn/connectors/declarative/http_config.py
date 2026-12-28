@@ -164,6 +164,7 @@ class HttpChatConfig(DeclarativeConfig):
     )
     followup: FollowupRequest | None = Field(
         None,
+        title="Follow-Up Request",
         description=(
             "A second request per message that fetches the reply (APIs answering with a job or event id); "
             "the reply mapping then applies to its response"

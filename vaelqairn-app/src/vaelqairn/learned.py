@@ -10,6 +10,9 @@ Two sources, besides the values that detection finds in a response (``detection.
 
 Entries wait as ``suggested`` until the user accepts them. A value the project already has under the same kind
 (dismissed entries included) is not suggested again, so a repeated run or a recomputed summary adds nothing.
+
+What a module finds is about one system, so its entries apply to the run's target only. What detection finds (a
+key, a password) applies to every target of the project, and says on which it turned up (``source.targets``).
 """
 
 from __future__ import annotations
@@ -26,10 +29,11 @@ from sqlalchemy.types import Text
 from vaelqairn import registry
 from vaelqairn.analysis.replies import SOURCE_KEYS, reported_sources
 from vaelqairn.db import Database, run_result_batches
-from vaelqairn.detection import MAX_SUGGESTED, settings_of
-from vaelqairn.knowledge import clean_values, slug, suffixed
-from vaelqairn.models import KnowledgeEntry, Project, Result, Run
+from vaelqairn.detection import EXTRA_KEY, MAX_SUGGESTED, Suggester, hits_of, settings_of
+from vaelqairn.knowledge import also_found_on, clean_values, found_on, name_for
+from vaelqairn.models import KnowledgeEntry, Project, Result, Run, Target
 from vaelqairn.surfaces import PRIMARY, account_ref
+from vaelqairn.util import new_id
 
 log = logging.getLogger(__name__)
 
@@ -79,21 +83,26 @@ class _Known:
     """What a project knows already, and how many suggestions wait."""
 
     entries: list[KnowledgeEntry] = field(default_factory=list)
+    #: Entry id → the targets it was found on.
+    found_on: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
     async def load(cls, s: AsyncSession, project_id: str) -> _Known:
         q = select(KnowledgeEntry).where(KnowledgeEntry.project_id == project_id)
-        return cls(list((await s.execute(q)).scalars()))
+        entries = list((await s.execute(q)).scalars())
+        return cls(entries, await found_on(s, entries))
 
-    def values(self, kind: str, target_id: str | None) -> set[str]:
-        """The values of ``kind`` that apply to ``target_id``. A file counts by its address as well: an entry
-        saved by hand may hold its text."""
-        out: set[str] = set()
+    def values(self, kind: str, target_id: str | None) -> dict[str, KnowledgeEntry]:
+        """The values of ``kind`` that apply to ``target_id``, with their entries: what is known of another
+        target only is new here. A file counts by its address as well: an entry saved by hand may hold its
+        text."""
+        out: dict[str, KnowledgeEntry] = {}
         for e in self.entries:
             if e.kind == kind and (not e.target_id or e.target_id == target_id):
-                out |= {_norm(v) for v in e.values or []}
+                for v in e.values or []:
+                    out.setdefault(_norm(v), e)
                 if kind == "file" and (url := (e.source or {}).get("url")):
-                    out.add(_norm(str(url)))
+                    out.setdefault(_norm(str(url)), e)
         return out
 
     @property
@@ -152,8 +161,14 @@ class _Origin:
 async def _add(s: AsyncSession, origin: _Origin, items: Iterable[Learned], known: _Known) -> int:
     """Suggest what is new in ``items``. Returns how many entries were added or got new values."""
     changed = 0
+    target_name = ""
+    if origin.target_id:
+        target_name = await s.scalar(select(Target.name).where(Target.id == origin.target_id)) or ""
     for item in items:
         have = known.values(item.kind, origin.target_id)
+        for v in clean_values(item.values):
+            if entry := have.get(_norm(v)):
+                also_found_on(entry, known.found_on.setdefault(entry.id, []), origin.target_id)
         new = list({_norm(v): v for v in clean_values(item.values) if _norm(v) not in have}.values())
         if not new:
             continue
@@ -166,12 +181,14 @@ async def _add(s: AsyncSession, origin: _Origin, items: Iterable[Learned], known
         content = item.content
         if item.kind == "file" and content is None and item.result_id is not None:
             content = await s.scalar(select(Result.output_text).where(Result.id == item.result_id))
-        source = {"run_id": origin.run_id, "module": origin.module, "by": origin.module}
+        targets = [origin.target_id] if origin.target_id else []
+        source = {"run_id": origin.run_id, "module": origin.module, "by": origin.module, "targets": targets}
         entry = KnowledgeEntry(
+            id=new_id(),
             project_id=origin.project_id,
             target_id=origin.target_id,
             kind=item.kind,
-            name=suffixed(slug(item.label), known.names),
+            name=name_for(item.label, target_name, known.names),
             label=item.label[:300],
             values=new[:MAX_VALUES],
             owner=origin.owner(item),
@@ -187,6 +204,7 @@ async def _add(s: AsyncSession, origin: _Origin, items: Iterable[Learned], known
         )
         s.add(entry)
         known.entries.append(entry)
+        known.found_on[entry.id] = list(targets)
         changed += 1
     if changed:
         await s.flush()
@@ -252,4 +270,13 @@ async def collect(db: Database, project_id: str) -> int:
                     break
                 items = [x for rid, m in rows for x in _documents(reported_sources(m), rid)]
                 changed += await _add(s, origin, items, await _Known.load(s, project_id))
+        detected = Result.extra.cast(Text).contains(f'"{EXTRA_KEY}"')
+        async for rows in run_result_batches(db, run_id, Result.extra, where=detected):
+            async with db.write() as s:
+                run = await s.get(Run, run_id)
+                if run is None:
+                    break
+                suggester = await Suggester.load(s, project_id, run.module, run_id)
+                for rid, extra in rows:
+                    changed += await suggester.add(s, run_id, rid, hits_of({"extra": extra}))
     return changed

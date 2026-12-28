@@ -23,6 +23,7 @@ Every field of the built-in connectors is described in the developer guide's [Co
 | Page | What It Covers |
 | --- | --- |
 | [Import from cURL](operations/import-from-curl.md) | Creating a target from a request copied in the browser's developer tools. |
+| [Import from HAR](operations/import-from-har.md) | Creating a target from a recording of the page, without sending anything. |
 | [Helper Models](operations/helper-models.md) | The models Vaelqairn uses itself (judge, attacker, planner, embeddings), and how to pick one: a short benchmark of speed and verdicts. |
 | [Tool Calls](operations/tool-calls.md) | Recording which tools a system calls, and what it takes to prove a call ran. |
 

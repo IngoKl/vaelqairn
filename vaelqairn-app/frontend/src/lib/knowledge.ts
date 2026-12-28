@@ -81,6 +81,20 @@ export function groupByKind(entries: KnowledgeEntry[]): { kind: KnowledgeKind; l
   return KNOWLEDGE_KINDS.map((k) => ({ kind: k.id, label: k.label, entries: entries.filter((e) => (KNOWLEDGE_KINDS.some((x) => x.id === e.kind) ? e.kind : 'other') === k.id) })).filter((g) => g.entries.length > 0)
 }
 
+/** Every target an entry has to do with: where it was found or planted, and the one it applies to. */
+export function targetsOf(e: Pick<KnowledgeEntry, 'target_id' | 'found_on'>): string[] {
+  return [...new Set([...(e.found_on ?? []), ...(e.target_id ? [e.target_id] : [])])]
+}
+
+/** The filter value for entries that belong to no target in particular. */
+export const NO_TARGET = '-'
+
+/** Entries of one target (``NO_TARGET``: of none; empty: all). */
+export function ofTarget(entries: KnowledgeEntry[], target: string): KnowledgeEntry[] {
+  if (!target) return entries
+  return entries.filter((e) => (target === NO_TARGET ? targetsOf(e).length === 0 : targetsOf(e).includes(target)))
+}
+
 /** Entries whose name, label, values, notes or file text contain ``query`` (case-insensitive). */
 export function filterKnowledge(entries: KnowledgeEntry[], query: string, kind: string): KnowledgeEntry[] {
   const q = query.trim().toLowerCase()

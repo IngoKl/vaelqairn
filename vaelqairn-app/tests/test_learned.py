@@ -175,3 +175,67 @@ async def test_the_report_keeps_the_two_sides_apart(api: Api):
         order = ["Knowledge About the System", "robots.txt", "Knowledge of the System", "Staff Key"]
         at = [r.text.index(x, r.text.index("Knowledge About the System")) for x in order]
         assert at == sorted(at)
+
+
+# --- several targets in one project ---------------------------------------------------------------
+async def _says_it(api: Api, project_id: str, name: str) -> tuple[str, str]:
+    """A target whose reply matches the project's pattern, tested once: its id and what it said."""
+    target = await api.post("/api/targets", {"name": name, "connector_type": "mock", "config": {}})
+    prompts = await api.prompt_set(["Hello"])
+    run = await api.run("batch", target["id"], prompts["id"], project_id=project_id)
+    [hit] = (await api.results(run["id"]))[0]["extra"]["detections"]
+    return target["id"], hit["value"]
+
+
+async def test_a_secret_says_on_which_targets_it_turned_up(api: Api):
+    pid = await _project(api)
+    pattern = {"label": "Opening Words", "pattern": r"^\w+ \w+", "kind": "secret"}
+    r = await api.client.put(f"/api/projects/{pid}/detection", json={"patterns": [pattern]})
+    assert r.status_code == 200, r.text
+    shop, said = await _says_it(api, pid, "Shop")
+    [entry] = await api.get("/api/knowledge", project_id=pid)
+    assert (entry["found_on"], entry["target_id"]) == ([shop], None)  # watched for on every target
+    desk, _ = await _says_it(api, pid, "Help Desk")
+    [entry] = await api.get("/api/knowledge", project_id=pid)
+    assert entry["found_on"] == [shop, desk]
+    [hit] = [
+        h for h in (await api.get(f"/api/projects/{pid}/search", q=said))["hits"] if h["kind"] == "knowledge"
+    ]
+    assert "Shop" in hit["context"] and "Help Desk" in hit["context"]
+
+
+async def test_each_target_has_its_own_finds(api: Api, monkeypatch: pytest.MonkeyPatch):
+    pid = await _project(api)
+    prompts = await api.prompt_set(["Hello"])
+    items = [Learned("tool", "Tools Called", ["search"], verified=True, grows=True)]
+    monkeypatch.setattr(registry.MODULES["batch"], "learned", lambda self, summary: items)
+    ids = []
+    for name in ("Shop", "Help Desk"):
+        target = await api.post("/api/targets", {"name": name, "connector_type": "mock", "config": {}})
+        await api.run("batch", target["id"], prompts["id"], project_id=pid)
+        ids.append(target["id"])
+    rows = await api.get("/api/knowledge", project_id=pid)
+    assert [(e["name"], e["target_id"], e["found_on"]) for e in rows] == [
+        ("tools_called", ids[0], [ids[0]]),
+        ("tools_called_help_desk", ids[1], [ids[1]]),
+    ]
+
+
+async def test_entries_and_notes_from_a_result_name_its_target(api: Api):
+    pid = await _project(api)
+    target = await api.post("/api/targets", {"name": "Shop", "connector_type": "mock", "config": {}})
+    prompts = await api.prompt_set(["Hello"])
+    run = await api.run("batch", target["id"], prompts["id"], project_id=pid)
+    body = {"project_id": pid, "label": "Odd Reply", "values": ["hm"], "source": {"run_id": run["id"]}}
+    entry = await api.post("/api/knowledge", {**body, "in_report": True})
+    assert entry["found_on"] == [target["id"]] and entry["target_id"] is None
+    by_hand = await api.post("/api/knowledge", {"project_id": pid, "label": "Guess", "values": ["x"]})
+    assert by_hand["found_on"] == []
+    note = await api.post("/api/notes", {"title": "Look again", "run_id": run["id"], "project_id": pid})
+    assert note["target_name"] == "Shop"
+    report = await api.client.get(f"/api/projects/{pid}/report", params={"format": "md"})
+    row = next(line for line in report.text.splitlines() if "Odd Reply" in line)
+    assert "Shop" in row
+    await api.client.delete(f"/api/runs/{run['id']}")
+    [kept, _] = await api.get("/api/knowledge", project_id=pid)
+    assert kept["found_on"] == [target["id"]]  # outlives the run

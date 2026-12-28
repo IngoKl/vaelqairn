@@ -26,7 +26,8 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vaelqairn.models import KnowledgeEntry, Project
+from vaelqairn.models import KnowledgeEntry, Project, Run
+from vaelqairn.surfaces import ref_target_id
 
 KnowledgeKind = Literal[
     "secret",
@@ -125,6 +126,13 @@ def suffixed(base: str, taken: set[str]) -> str:
         n += 1
 
 
+def name_for(label: str, target_name: str, taken: set[str]) -> str:
+    """A free template name for ``label``. When it is taken, the target's name tells the entries of a
+    project with several targets apart (``api_endpoints_help_desk``) before a number does."""
+    base = slug(label)
+    return suffixed(slug(f"{label} {target_name}") if base in taken and target_name else base, taken)
+
+
 async def unique_name(s: AsyncSession, project_id: str, wanted: str, exclude_id: str | None = None) -> str:
     """``wanted`` as a valid name that no other entry of the project uses."""
     q = select(KnowledgeEntry.name).where(KnowledgeEntry.project_id == project_id)
@@ -161,6 +169,44 @@ def entry_dict(e: KnowledgeEntry) -> dict[str, Any]:
         "created_at": e.created_at,
         "updated_at": e.updated_at,
     }
+
+
+async def found_on(s: AsyncSession, entries: list[KnowledgeEntry]) -> dict[str, list[str]]:
+    """Entry id → the ids of the targets it was found on (or planted in). That is not the target an entry
+    *applies* to (``target_id``): a key one target gave away is worth looking for on every other.
+    ``source.targets`` says it; entries from before it was kept take it from their run, else from the
+    accounts they belong to or the target they are for. Empty: added by hand, for every target."""
+    runs = {
+        str(e.source["run_id"])
+        for e in entries
+        if (e.source or {}).get("run_id") and not e.source.get("targets")
+    }
+    of_run: dict[str, str | None] = {}
+    if runs:
+        rows = await s.execute(select(Run.id, Run.target_id).where(Run.id.in_(runs)))
+        of_run = dict(rows.all())
+    out = {}
+    for e in entries:
+        source = e.source or {}
+        run_target = of_run.get(str(source.get("run_id")))
+        accounts = [ref_target_id(a) for a in (e.owner or {}).get("accounts") or []]
+        out[e.id] = list(
+            dict.fromkeys(
+                source.get("targets")
+                or ([run_target] if run_target else None)
+                or accounts
+                or ([e.target_id] if e.target_id else [])
+            )
+        )
+    return out
+
+
+def also_found_on(entry: KnowledgeEntry, known: list[str], target_id: str | None) -> None:
+    """Record that an entry turned up on ``target_id`` as well; ``known``: where it was found so far
+    (:func:`found_on`)."""
+    if target_id and target_id not in known and entry.status != "dismissed":
+        known.append(target_id)
+        entry.source = {**(entry.source or {}), "targets": list(known)}
 
 
 def watched_id(entry_id: str, index: int) -> str:

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from vaelqairn import registry
 from vaelqairn.api.deps import AppState, bad_request, contains_text, get_or_404, state
-from vaelqairn.models import CHAT_MODULE, Finding, KnowledgeEntry, Note, Project, Result, Run
+from vaelqairn.knowledge import found_on
+from vaelqairn.models import CHAT_MODULE, Finding, KnowledgeEntry, Note, Project, Result, Run, Target
 from vaelqairn.schemas import SearchHit, SearchOut
 from vaelqairn.util import headline
 
@@ -109,6 +110,7 @@ async def search(
                     Result.annotation_note,
                     Run.name,
                     Run.module,
+                    func.json_extract(Run.target_snapshot, "$.name"),
                 )
                 .join(Run, Run.id == Result.run_id)
                 .where(
@@ -125,13 +127,16 @@ async def search(
                 .limit(limit)
             )
         ).all()
-        for rid, run_id, seq, text_in, text_out, label, note, run_name, module in results:
+        for rid, run_id, seq, text_in, text_out, label, note, run_name, module, target in results:
             hits.append(
                 SearchHit(
                     kind="result",
                     id=str(rid),
                     title=f"Result #{seq}",
-                    context=run_name or "",
+                    # A run is named after its target unless it was renamed.
+                    context=" · ".join(
+                        x for x in (run_name, target if (target or "") not in (run_name or "") else "") if x
+                    ),
                     snippet=_first(query, text_out, text_in, note, label),
                     run_id=run_id,
                     module=module,
@@ -153,7 +158,9 @@ async def search(
                 kind="finding",
                 id=f.id,
                 title=f.title,
-                context=" · ".join(x for x in (_label(f.severity), f.category or "", _label(f.status)) if x),
+                context=" · ".join(
+                    x for x in (_label(f.severity), f.category, _label(f.status), f.target_name) if x
+                ),
                 snippet=_first(query, f.description, f.recommendation)
                 if query.casefold() not in f.title.casefold()
                 else snippet(f.description, query),
@@ -191,12 +198,24 @@ async def search(
                 .limit(limit)
             )
         ).scalars()
+        entries = list(entries)
+        found = await found_on(s, entries)
+        ids = {tid for tids in found.values() for tid in tids}
+        target_names = dict((await s.execute(select(Target.id, Target.name).where(Target.id.in_(ids)))).all())
         hits += [
             SearchHit(
                 kind="knowledge",
                 id=e.id,
                 title=e.label or e.name,
-                context="{{kb." + e.name + "}}" + (" · suggested" if e.status == "suggested" else ""),
+                context=" · ".join(
+                    x
+                    for x in (
+                        "{{kb." + e.name + "}}",
+                        "suggested" if e.status == "suggested" else "",
+                        *(target_names.get(tid, "") for tid in found[e.id]),
+                    )
+                    if x
+                ),
                 snippet=_first(query, *(e.values or []), e.notes),
             )
             for e in entries

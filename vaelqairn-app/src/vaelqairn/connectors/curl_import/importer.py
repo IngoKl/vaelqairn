@@ -65,6 +65,19 @@ def _with_word(text: str, m: re.Match[str]) -> str:
     return (word.group()[::-1] if word else "") + m.group()
 
 
+@dataclass(frozen=True)
+class Source:
+    """Where requests come from, in the words of the warnings and notes."""
+
+    name: str
+    where: str
+    #: How to get requests with a session that still lasts.
+    again: str
+
+
+CURL = Source("a cURL command", "the paste", "copy a fresh cURL")
+
+
 @dataclass
 class ImportResult:
     requests: list[RequestSummary]
@@ -99,6 +112,7 @@ def analyze_requests(
     ws_frame: str | None = None,
     *,
     message: str | None = None,
+    source: Source = CURL,
 ) -> ImportResult:
     """Pick the chat request (or ``index``) and build a draft target for it.
 
@@ -110,7 +124,7 @@ def analyze_requests(
     summaries = [s for s, _ in assessed]
     if index is not None:
         if not 0 <= index < len(requests):
-            raise CurlImportError(f"There is no request #{index + 1} in the paste.")
+            raise CurlImportError(f"There is no request #{index + 1} in {source.where}.")
         selected: int | None = index
     else:
         candidates = [s for s in summaries if s.chat_like]
@@ -122,7 +136,7 @@ def analyze_requests(
         warnings.extend(w for r in requests for w in r.warnings)
         warnings.append(
             "None of the requests looks like a chat request (a JSON or form body with a message field). "
-            "Pick one to import it anyway, or copy the request that is sent when you send a chat message."
+            "Pick one to import it anyway, or import the request that is sent when you send a chat message."
         )
         return ImportResult(summaries, None, None, [], warnings)
 
@@ -185,7 +199,7 @@ def analyze_requests(
     for key in ("auth_username", "auth_password"):  # -u "$USER:$PASS"
         if value := config.get(key):
             config[key] = env_reference(value, "-u option", warnings)
-    if left := _placeholders(config):
+    if source is CURL and (left := _placeholders(config)):  # a recorded request was sent with real values
         warnings.append(
             f"The command still has placeholders: {', '.join(left)}. Fill in the real values before you test "
             "the target."
@@ -200,7 +214,8 @@ def analyze_requests(
                 else ""
             )
             + ". For long runs, log in with a setup request (Setup Requests with {{auth_username}}/"
-            "{{auth_password}}) so Vaelqairn gets its own session, or copy a fresh cURL before each run."
+            "{{auth_password}}) so Vaelqairn gets its own session, or "
+            f"{source.again} before each run."
         )
     if req.insecure:
         warnings.append("TLS certificate verification is off (--insecure); only use this for test systems.")
@@ -216,10 +231,10 @@ def analyze_requests(
             "429, a bot-check page), add it back as a header."
         )
 
-    notes = "Imported from a cURL command."
+    notes = f"Imported from {source.name}."
     if cookie is not None:
         notes += (
-            " Uses a browser session cookie, which expires: copy a fresh cURL or add a login setup request."
+            f" Uses a browser session cookie, which expires: {source.again} or add a login setup request."
         )
     defaults = {
         # One request at a time: a pasted request is usually a browser session (the pacing step can raise it).

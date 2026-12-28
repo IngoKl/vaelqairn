@@ -24,6 +24,7 @@ export function NotesPage() {
   // Unknown values (an edited or outdated link) fall back to the defaults instead of breaking the list.
   const filter: NoteFilter = NOTE_FILTERS.find((f) => f.id === sp.get('filter'))?.id ?? 'all'
   const sort: NoteSort = NOTE_SORTS.find((s) => s.id === sp.get('sort'))?.id ?? 'updated'
+  const target = sp.get('target') ?? ''
   const [creating, setCreating] = useState(false)
   // Whether the open note has unsaved edits: a new note is then not opened over it.
   const unsaved = useRef(false)
@@ -40,7 +41,8 @@ export function NotesPage() {
       },
       { replace: true },
     )
-  const shown = useMemo(() => sortNotes(filterNotes(notes ?? [], query, filter), sort), [notes, query, filter, sort])
+  const shown = useMemo(() => sortNotes(filterNotes(notes ?? [], query, filter), sort).filter((n) => !target || n.target_name === target), [notes, query, filter, sort, target])
+  const targetNames = [...new Set((notes ?? []).map((n) => n.target_name).filter((n): n is string => !!n))].sort()
   const selectedId = sp.get('id')
   const selected = (notes ?? []).find((n) => n.id === selectedId) ?? null
   // Without a choice (or after deleting one), open the first note in the list.
@@ -109,6 +111,16 @@ export function NotesPage() {
                 ))}
               </Select>
             </div>
+            {(targetNames.length > 1 || target) && (
+              <Select aria-label="Target" value={target} onChange={(e) => setParam('target', e.target.value || null)}>
+                <option value="">Any Target</option>
+                {targetNames.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </Select>
+            )}
             <p className="text-xs text-muted" aria-live="polite">
               {shown.length === notes.length ? `${notes.length} note${notes.length === 1 ? '' : 's'}` : `${shown.length} of ${notes.length} notes`} · {notes.filter((n) => n.in_report).length} in the report
             </p>
@@ -133,6 +145,7 @@ export function NotesPage() {
                     {notePreview(n.body, 160, n.title) && <span className="line-clamp-2 text-xs text-muted">{notePreview(n.body, 160, n.title)}</span>}
                     <span className={cn('flex flex-wrap items-center gap-1.5 text-[11px]', n.id === selected?.id ? 'text-muted' : 'text-faint')}>
                       <NoteLinkChips note={n} />
+                      {targetNames.length > 1 && n.target_name && !n.run_name?.includes(n.target_name) && <span>{n.target_name}</span>}
                       <span title={fmtDate(n.updated_at)}>{fmtRelative(sort === 'created' || sort === 'oldest' ? n.created_at : n.updated_at)}</span>
                     </span>
                   </button>
@@ -147,6 +160,7 @@ export function NotesPage() {
                     onClick={() => {
                       setQuery('')
                       setParam('filter', null)
+                      setParam('target', null)
                     }}
                   >
                     Clear Search

@@ -1694,6 +1694,8 @@ export interface Note {
   finding_id: string | null
   /** Names of the linked items (null when not linked or since deleted). */
   run_name: string | null
+  /** The target of the linked run, result or finding. */
+  target_name?: string | null
   result_seq: number | null
   finding_title: string | null
   created_at: string
@@ -1786,7 +1788,9 @@ export interface KnowledgeEntry {
   /** Proven real (a planted value or canary pattern matched), not just claimed by the system. */
   verified: boolean
   in_report: boolean
-  source: { run_id?: string; result_id?: number; module?: string; url?: string; by?: string }
+  source: { run_id?: string; result_id?: number; module?: string; url?: string; by?: string; targets?: string[] }
+  /** The targets it was found on or planted in; ``target_id`` is the one it applies to. */
+  found_on?: string[]
   /** Where it came from, in words (list responses). */
   source_text?: string
   notes: string

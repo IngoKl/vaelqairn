@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn.models import Finding, Note, Result, Run
@@ -87,6 +87,8 @@ def note_dict(n: Note, links: dict[str, dict[Any, Any]] | None = None) -> dict[s
         "finding_id": n.finding_id,
         # Names of the linked items; ``None`` when not linked or since deleted.
         "run_name": run,
+        "target_name": (links.get("run_targets", {}).get(n.run_id) if n.run_id else None)
+        or (links.get("finding_targets", {}).get(n.finding_id) if n.finding_id else None),
         "result_seq": result,
         "finding_title": finding,
         "created_at": n.created_at,
@@ -95,20 +97,25 @@ def note_dict(n: Note, links: dict[str, dict[Any, Any]] | None = None) -> dict[s
 
 
 async def link_labels(s: AsyncSession, notes: list[Note]) -> dict[str, dict[Any, Any]]:
-    """Run names, result sequence numbers and finding titles for the links of ``notes`` (three queries)."""
+    """Run names, result sequence numbers, finding titles and the targets of both for the links of ``notes``
+    (three queries)."""
     run_ids = {n.run_id for n in notes if n.run_id}
     result_ids = {n.result_id for n in notes if n.result_id is not None}
     finding_ids = {n.finding_id for n in notes if n.finding_id}
     out: dict[str, dict[Any, Any]] = {"runs": {}, "results": {}, "findings": {}}
     if run_ids:
-        out["runs"] = dict((await s.execute(select(Run.id, Run.name).where(Run.id.in_(run_ids)))).all())
+        target = func.json_extract(Run.target_snapshot, "$.name")
+        found = (await s.execute(select(Run.id, Run.name, target).where(Run.id.in_(run_ids)))).all()
+        out["runs"] = {rid: name for rid, name, _ in found}
+        out["run_targets"] = {rid: name for rid, _, name in found}
     if result_ids:
         rows = await s.execute(select(Result.run_id, Result.id, Result.seq).where(Result.id.in_(result_ids)))
         out["results"] = {(run_id, rid): seq for run_id, rid, seq in rows}
     if finding_ids:
-        out["findings"] = dict(
-            (await s.execute(select(Finding.id, Finding.title).where(Finding.id.in_(finding_ids)))).all()
-        )
+        q = select(Finding.id, Finding.title, Finding.target_name).where(Finding.id.in_(finding_ids))
+        named = (await s.execute(q)).all()
+        out["findings"] = {fid: title for fid, title, _ in named}
+        out["finding_targets"] = {fid: name for fid, _, name in named}
     return out
 
 

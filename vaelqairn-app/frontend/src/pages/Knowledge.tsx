@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Check, CheckCheck, Eye, FolderSearch, Pencil, Plus, Search, ShieldCheck, Shuffle, Trash, X } from 'lucide-react'
+import { BookOpen, Check, CheckCheck, Eye, FolderSearch, Pencil, Plus, Search, ShieldCheck, Shuffle, Target as TargetIcon, Trash, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
@@ -11,7 +11,7 @@ import { CombineDialog, KnowledgeDialog } from '../components/knowledge'
 import { Crumbs, Page } from '../components/Layout'
 import { useCurrentProject } from '../components/projectScope'
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorBox, Input, Loading, Select, useFeedback, Th } from '../components/ui'
-import { fileContent, filterKnowledge, groupByKind, KNOWLEDGE_KINDS, KNOWLEDGE_SIDES, kindLabel, sideOf } from '../lib/knowledge'
+import { fileContent, filterKnowledge, groupByKind, KNOWLEDGE_KINDS, KNOWLEDGE_SIDES, kindLabel, NO_TARGET, ofTarget, sideOf, targetsOf } from '../lib/knowledge'
 import { projectPath, resultPath } from '../lib/paths'
 import { errorMessage, isolate } from '../lib/utils'
 
@@ -24,13 +24,16 @@ export function KnowledgePage() {
   const { toast, confirm } = useFeedback()
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('')
+  const [target, setTarget] = useState('')
   const [editing, setEditing] = useState<KnowledgeEntry | null>(null)
   const [creating, setCreating] = useState(false)
   const [combining, setCombining] = useState(false)
   const [collecting, setCollecting] = useState(false)
   const confirmed = useMemo(() => (entries ?? []).filter((e) => e.status === 'confirmed'), [entries])
   const suggested = useMemo(() => (entries ?? []).filter((e) => e.status === 'suggested'), [entries])
-  const shown = { confirmed: filterKnowledge(confirmed, query, kind), suggested: filterKnowledge(suggested, query, kind) }
+  const shown = { confirmed: filterKnowledge(ofTarget(confirmed, target), query, kind), suggested: filterKnowledge(ofTarget(suggested, target), query, kind) }
+  // The targets to choose from: the project's, and any other an entry came from.
+  const targetIds = [...new Set([...project.target_ids, ...(entries ?? []).flatMap(targetsOf)])]
   const targetName = (id: string | null) => (id ? (targets?.find((t) => t.id === id)?.name ?? 'Deleted Target') : null)
 
   const update = async (e: KnowledgeEntry, body: Parameters<typeof api.knowledge.patch>[1], done?: string) => {
@@ -128,6 +131,17 @@ export function KnowledgePage() {
                 </optgroup>
               ))}
             </Select>
+            {(targetIds.length > 1 || target) && (
+              <Select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Target" className="w-52">
+                <option value="">All Targets</option>
+                {targetIds.map((id) => (
+                  <option key={id} value={id}>
+                    {targetName(id)}
+                  </option>
+                ))}
+                <option value={NO_TARGET}>No Target in Particular</option>
+              </Select>
+            )}
           </div>
           {KNOWLEDGE_SIDES.map((side) => (
             <KnowledgeSection
@@ -135,7 +149,7 @@ export function KnowledgePage() {
               side={side}
               suggested={shown.suggested.filter((e) => sideOf(e.kind) === side.id)}
               confirmed={shown.confirmed.filter((e) => sideOf(e.kind) === side.id)}
-              filtered={!!query.trim() || !!kind}
+              filtered={!!query.trim() || !!kind || !!target}
               onEdit={setEditing}
               onUpdate={update}
               onDecide={decide}
@@ -227,7 +241,7 @@ function KnowledgeSection({
                     <Badge>{kindLabel(e.kind)}</Badge>
                     <span className="font-medium">{e.label || e.name}</span>
                     {e.verified && <VerifiedBadge />}
-                    {e.target_id && <Badge title="Only for runs against this target">{targetName(e.target_id)}</Badge>}
+                    <TargetBadges entry={e} targetName={targetName} />
                     <SourceLink entry={e} />
                   </div>
                   <ValueList values={e.values} />
@@ -294,7 +308,7 @@ function KnowledgeSection({
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         {e.verified && <VerifiedBadge />}
                         {e.owner && <Badge title="Watched, it is reported only when another account gets it">Belongs to {e.owner.label || 'a User'}</Badge>}
-                        {e.target_id && <Badge title="Only for runs against this target">{targetName(e.target_id)}</Badge>}
+                        <TargetBadges entry={e} targetName={targetName} />
                         <SourceLink entry={e} />
                       </div>
                     </td>
@@ -332,6 +346,25 @@ const EMPTY = {
   about: 'Nothing yet. Run Site & API Discovery, System Profile or Tool Enumeration to fill it.',
   of: 'Nothing yet. Run Knowledge Base Mapping or System Prompt Leakage to fill it.',
 } as const
+
+/** Where an entry was found, and whether it applies to one target only. */
+function TargetBadges({ entry, targetName }: { entry: KnowledgeEntry; targetName: (id: string | null) => string | null }) {
+  const found = entry.found_on ?? []
+  return (
+    <>
+      {targetsOf(entry).map((id) => {
+        const where = found.includes(id) ? (entry.source.by === 'planted' || entry.kind === 'marker' ? 'For this target' : 'Found on this target') : 'Not found on this target'
+        const use = entry.target_id === id ? 'used only in runs against it' : entry.target_id ? 'used only in runs against another target' : 'used in runs against every target'
+        return (
+          <Badge key={id} title={`${where}; ${use}`}>
+            <TargetIcon className="mr-0.5 inline size-3" />
+            {targetName(id)}
+          </Badge>
+        )
+      })}
+    </>
+  )
+}
 
 function VerifiedBadge() {
   return (

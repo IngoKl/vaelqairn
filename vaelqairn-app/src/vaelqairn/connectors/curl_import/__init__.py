@@ -45,7 +45,12 @@ from vaelqairn.connectors.curl_import.headers import (
     mask_value,
     parse_cookie_header,
 )
-from vaelqairn.connectors.curl_import.importer import ImportResult, analyze_curl, analyze_requests
+from vaelqairn.connectors.curl_import.importer import (
+    ImportResult,
+    Source,
+    analyze_curl,
+    analyze_requests,
+)
 from vaelqairn.connectors.curl_import.lexer import decode_ansi_c, split_commands
 from vaelqairn.connectors.curl_import.request import (
     HOWTO,
@@ -66,6 +71,7 @@ __all__ = [
     "HeaderRow",
     "ImportResult",
     "RequestSummary",
+    "Source",
     "analyze_curl",
     "analyze_requests",
     "assess",

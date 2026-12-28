@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { keys, useMeta } from '../api/hooks'
 import type { Purpose, Target, TargetExport } from '../api/types'
+import { looksLikeHar } from '../lib/har'
 import { describeImport } from '../lib/targetImport'
 import { hasDroppedSecrets, isTargetExport, usageSummary } from '../lib/targets'
 import { errorMessage, plural, readFileText, WINDOWS_1252_NOTE } from '../lib/utils'
@@ -42,6 +43,7 @@ export function useTargetActions(purpose: Purpose, onImported?: (t: Target) => v
       } catch {
         throw new Error(`${f.name} is not valid JSON`)
       }
+      if (looksLikeHar(text)) throw new Error(`${f.name} is a recording of a web page. Use Import from cURL or HAR for it`)
       if (!isTargetExport(data)) throw new Error(`${f.name} is not a target export (the JSON file that Export as JSON writes)`)
       const ok = await confirm({
         title: `Import “${data.name}”?`,

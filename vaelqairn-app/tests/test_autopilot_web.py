@@ -20,6 +20,7 @@ from vaelqairn.autopilot.explore import MAX_OPENINGS, _add_assistant, _check, _W
 from vaelqairn.browser import messages, reading, webapp
 from vaelqairn.browser.application import WebApplication
 from vaelqairn.browser.available import Availability, availability
+from vaelqairn.browser.drafts import drafts_of
 from vaelqairn.browser.driver import (
     Answer,
     BrowserOptions,
@@ -472,7 +473,7 @@ def test_a_conversation_created_before_the_message_is_started_the_same_way():
     start = seen(1, "https://app.example.com/api/threads", {"topic": "x"})
     message = seen(2, "https://app.example.com/api/threads/th_12345/messages", {"text": "Hello there"})
     answer = Answer(200, "application/json", '{"thread": {"id": "th_12345"}}')
-    draft, *_ = capture.drafts(messages.Captured(message, earlier=[(start, answer)]), "Hello there")
+    draft, *_ = drafts_of(messages.Captured(message, earlier=[(start, answer)]), "Hello there")
     assert draft.config["url"] == "https://app.example.com/api/threads/{{conversation_id}}/messages"
     assert draft.config["conversation_mode"] == "session_init"
     assert draft.config["session_init"]["extract"] == {"conversation_id": "thread.id"}
@@ -483,7 +484,7 @@ def test_an_id_of_an_open_conversation_may_be_the_servers():
     message = seen(
         1, "https://app.example.com/api/chat", {"message": "Hello there", "conversation_id": "c-83aa61f0"}
     )
-    own, issued = capture.drafts(messages.Captured(message), "Hello there")
+    own, issued = drafts_of(messages.Captured(message), "Hello there")
     assert (own.config["conversation_mode"], issued.config["conversation_mode"]) == ("client_id", "server_id")
     assert own.config["body_template"] == issued.config["body_template"]
 
@@ -493,7 +494,7 @@ def test_what_a_socket_sent_first_is_kept_for_a_second_try():
     sock = SeenSocket(
         1, "wss://app.example.com/ws", frames=[("sent", hello), ("received", "ok"), ("sent", message)]
     )
-    plain, opening = capture.drafts(messages.Captured(socket=sock, frame=message), "Hello there")
+    plain, opening = drafts_of(messages.Captured(socket=sock, frame=message), "Hello there")
     assert "init_frames" not in plain.config or not plain.config["init_frames"]
     assert opening.config["init_frames"] == [json.loads(hello)]
 

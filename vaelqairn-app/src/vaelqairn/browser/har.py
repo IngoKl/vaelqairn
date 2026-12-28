@@ -1,0 +1,178 @@
+"""A HAR file (HTTP Archive: what a browser's developer tools export of the Network tab) as recorded traffic.
+
+HAR is JSON: ``log.entries`` holds every request with its answer, in order. Browsers add fields of their own that
+start with an underscore; Chrome's ``_webSocketMessages`` holds a WebSocket's frames. No I/O."""
+
+from __future__ import annotations
+
+import base64
+import binascii
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urldefrag, urlencode, urljoin
+
+from vaelqairn.browser.driver import Answer, SeenRequest, SeenSocket
+
+#: Chrome's resource types that never carry a chat message.
+_STATIC = frozenset({"image", "font", "stylesheet", "script", "media", "manifest", "texttrack", "preflight"})
+_TEXT_FRAME = 1
+_REDIRECTS = frozenset({301, 302, 303, 307, 308})
+
+
+class HarError(ValueError):
+    """The file is no HAR file."""
+
+
+@dataclass
+class Entry:
+    """One request (or WebSocket) with what came back."""
+
+    request: SeenRequest | None = None
+    socket: SeenSocket | None = None
+    #: What came back in the end: of a redirected request, the answer of the page it led to. ``None``: never
+    #: answered, or the file holds no text of the answer.
+    answer: Answer | None = None
+    #: The answer's headers.
+    headers: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def method(self) -> str:
+        return self.request.method if self.request else "GET"
+
+    @property
+    def url(self) -> str:
+        seen = self.request or self.socket
+        return seen.url if seen else ""
+
+    @property
+    def sent_headers(self) -> list[tuple[str, str]]:
+        seen = self.request or self.socket
+        return seen.headers if seen else []
+
+
+@dataclass
+class Recording:
+    entries: list[Entry]
+    #: Images, scripts and the like, left out of ``entries``.
+    omitted: int = 0
+
+    @property
+    def has_logins(self) -> bool:
+        """Whether any request holds a cookie or an ``Authorization`` header. Chrome leaves them out of a HAR
+        file unless told otherwise."""
+        return any(n.lower() in ("cookie", "authorization") for e in self.entries for n, _ in e.sent_headers)
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value: Any) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _pairs(value: Any) -> Iterator[tuple[str, str]]:
+    """The ``{"name", "value"}`` items of a HAR list."""
+    for item in value if isinstance(value, list) else []:
+        if isinstance(item, dict) and isinstance(item.get("name"), str):
+            yield item["name"], str(item.get("value") or "")
+
+
+def _body(request: dict[str, Any]) -> str | None:
+    post = _dict(request.get("postData"))
+    if text := _text(post.get("text")):
+        return text
+    # A form may be there as its fields only. A multipart body cannot be put together again from them.
+    fields = list(_pairs(post.get("params")))
+    return urlencode(fields) if fields and "multipart" not in _text(post.get("mimeType")).lower() else None
+
+
+def _answer(response: dict[str, Any]) -> Answer | None:
+    content, status = _dict(response.get("content")), response.get("status")
+    text = _text(content.get("text"))
+    if not text or not isinstance(status, int) or not 100 <= status <= 599:
+        return None
+    if content.get("encoding") == "base64":
+        try:
+            text = base64.b64decode(text).decode("utf-8")
+        except (binascii.Error, ValueError):  # an image, a compressed body
+            return None
+    return Answer(status, _text(content.get("mimeType")), text)
+
+
+def _entry(index: int, raw: dict[str, Any]) -> Entry | None:
+    request = _dict(raw.get("request"))
+    url = _text(request.get("url"))
+    if not url.lower().startswith(("http://", "https://", "ws://", "wss://")):
+        return None  # data:, blob:, an extension's own pages
+    kind = _text(raw.get("_resourceType")).lower()
+    if kind in _STATIC:
+        return None
+    # HTTP/2 writes ":authority" and the like, which no client sends as a header.
+    headers = [(n, v) for n, v in _pairs(request.get("headers")) if not n.startswith(":")]
+    cookies = [f"{n}={v}" for n, v in _pairs(request.get("cookies"))]
+    if cookies and not any(n.lower() == "cookie" for n, _ in headers):
+        headers.append(("Cookie", "; ".join(cookies)))
+    messages = raw.get("_webSocketMessages")
+    if url.lower().startswith("ws") or kind == "websocket" or isinstance(messages, list):
+        sock = SeenSocket(index, url, headers)
+        for m in messages if isinstance(messages, list) else []:
+            if isinstance(m, dict) and m.get("opcode", _TEXT_FRAME) == _TEXT_FRAME and _text(m.get("data")):
+                sock.frames.append(("sent" if m.get("type") == "send" else "received", m["data"]))
+        return Entry(socket=sock)
+    response = _dict(raw.get("response"))
+    status = response.get("status")
+    seen = SeenRequest(
+        index,
+        (_text(request.get("method")) or "GET").upper(),
+        url,
+        kind,
+        headers,
+        _body(request),
+        status=status if isinstance(status, int) and status > 0 else None,
+        content_type=_text(_dict(response.get("content")).get("mimeType")),
+        done=True,
+    )
+    return Entry(seen, answer=_answer(response), headers=dict(_pairs(response.get("headers"))))
+
+
+def _follow_redirects(entries: list[Entry]) -> None:
+    """Give a redirected request the answer that a client following the redirect gets. The file lists the request
+    the redirect led to as a later entry."""
+    later: dict[str, Entry] = {}
+    for entry in reversed(entries):  # the last first, so a chain of redirects ends at its answer
+        if (seen := entry.request) is None:
+            continue
+        place = next((v for n, v in entry.headers.items() if n.lower() == "location"), "")
+        if seen.status in _REDIRECTS and place:
+            try:
+                led_to = later.get(urldefrag(urljoin(seen.url, place)).url)
+            except ValueError:  # a malformed address
+                led_to = None
+            if led_to is not None and led_to.request is not None:
+                entry.answer, entry.headers = led_to.answer, led_to.headers
+                seen.content_type = led_to.request.content_type
+        later[urldefrag(seen.url).url] = entry
+
+
+def read_har(data: Any) -> Recording:
+    """The requests of a parsed HAR file, in the order they were sent."""
+    entries = _dict(_dict(data).get("log")).get("entries")
+    if not isinstance(entries, list):
+        raise HarError(
+            "This is no HAR file: it has no list of requests (log.entries). In DevTools, open the Network tab "
+            "and use Export HAR."
+        )
+    out = Recording([])
+    for raw in entries:
+        if entry := _entry(len(out.entries), _dict(raw)):
+            out.entries.append(entry)
+        else:
+            out.omitted += 1
+    if not out.entries:
+        raise HarError(
+            "The HAR file holds no requests to import. Open DevTools first, then send a chat message and export."
+        )
+    _follow_redirects(out.entries)
+    return out

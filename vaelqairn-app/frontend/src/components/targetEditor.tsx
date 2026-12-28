@@ -273,7 +273,7 @@ export function TargetEditor({ target, purpose = 'tested', onClose, onSaved, onR
                 )
               })}
               <MenuSeparator />
-              <MenuItem onSelect={() => setCurlOpen(true)}>Chat Assistant from cURL…</MenuItem>
+              <MenuItem onSelect={() => setCurlOpen(true)}>Chat Assistant from cURL or HAR…</MenuItem>
             </Menu>
           }
           bodyClassName="p-4"
@@ -324,7 +324,7 @@ export function TargetEditor({ target, purpose = 'tested', onClose, onSaved, onR
                   )
                 })}
                 <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setCurlOpen(true)}>
-                  Chat Assistant from cURL…
+                  Chat Assistant from cURL or HAR…
                 </Button>
               </div>
             </div>

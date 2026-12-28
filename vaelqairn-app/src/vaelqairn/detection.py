@@ -44,10 +44,10 @@ from vaelqairn.analysis.summary import suggestion
 from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.analysis.verdicts import manual_verdict
 from vaelqairn.db import Database, run_result_batches
-from vaelqairn.knowledge import slug, suffixed
-from vaelqairn.models import LIGHT_RESULT_OPTIONS, KnowledgeEntry, Project, Result, Run
+from vaelqairn.knowledge import also_found_on, found_on, name_for
+from vaelqairn.models import LIGHT_RESULT_OPTIONS, KnowledgeEntry, Project, Result, Run, Target
 from vaelqairn.security.evidence import reasoning_of, retrieved_of
-from vaelqairn.util import plural
+from vaelqairn.util import new_id, plural
 
 EXTRA_KEY = "detections"
 KEY_PREFIX = "detection:"
@@ -433,41 +433,53 @@ async def suggest_knowledge(
     project_id, module, settings = project
     if not hits or not settings.suggest_knowledge:
         return 0
-    suggester = await Suggester.load(s, project_id, module)
+    suggester = await Suggester.load(s, project_id, module, run_id)
     return await suggester.add(s, run_id, result_id, hits)
 
 
 class Suggester:
     """Adds suggested knowledge entries for detections whose value the project doesn't know yet (in any
     entry, dismissed ones included, so a dismissed value isn't suggested again), up to
-    :data:`MAX_SUGGESTED` waiting suggestions. Load it once for many results (a rescan)."""
+    :data:`MAX_SUGGESTED` waiting suggestions; of a known value it notes on which other target it turned up.
+    Load it once for many results of a run (a rescan)."""
 
-    def __init__(self, project_id: str, module: str, known: set[str], names: set[str], waiting: int) -> None:
+    def __init__(self, project_id: str, module: str) -> None:
         self.project_id, self.module = project_id, module
-        self.known, self.names, self.waiting = known, names, waiting
+        self.target_id: str | None = None
+        self.target_name = ""
+        #: Value (:func:`alnum`) → its entry, and where each entry was found.
+        self.known: dict[str, KnowledgeEntry] = {}
+        self.found_on: dict[str, list[str]] = {}
+        self.names: set[str] = set()
+        self.waiting = 0
 
     @classmethod
-    async def load(cls, s: AsyncSession, project_id: str, module: str) -> Suggester:
-        rows = (
-            await s.execute(
-                select(KnowledgeEntry.name, KnowledgeEntry.values, KnowledgeEntry.status).where(
-                    KnowledgeEntry.project_id == project_id
-                )
-            )
-        ).all()
-        known = {alnum(v) for _, values, _ in rows for v in values or []}
-        waiting = sum(status == "suggested" for _, _, status in rows)
-        return cls(project_id, module, known, {name for name, _, _ in rows}, waiting)
+    async def load(cls, s: AsyncSession, project_id: str, module: str, run_id: str) -> Suggester:
+        out = cls(project_id, module)
+        q = select(KnowledgeEntry).where(KnowledgeEntry.project_id == project_id)
+        entries = list((await s.execute(q)).scalars())
+        for e in entries:
+            for v in e.values or []:
+                out.known.setdefault(alnum(v), e)
+        out.found_on = await found_on(s, entries)
+        out.names = {e.name for e in entries}
+        out.waiting = sum(e.status == "suggested" for e in entries)
+        q = select(Run.target_id, Target.name).outerjoin(Target, Target.id == Run.target_id)
+        if row := (await s.execute(q.where(Run.id == run_id))).first():
+            out.target_id, out.target_name = row[0], row[1] or ""
+        return out
 
     async def add(self, s: AsyncSession, run_id: str, result_id: int, hits: list[dict[str, Any]]) -> int:
         added = 0
         for h in hits:
+            value = h["context"] if h["kind"] == "canary" else h["value"]
+            if not value:
+                continue
+            if entry := self.known.get(alnum(value)):  # known: note where else it turned up
+                also_found_on(entry, self.found_on.setdefault(entry.id, []), self.target_id)
+                continue
             if self.waiting >= MAX_SUGGESTED:
                 break
-            value = h["context"] if h["kind"] == "canary" else h["value"]
-            if not value or alnum(value) in self.known:
-                continue
-            self.known.add(alnum(value))
             label = "Canary-Tagged Content" if h["kind"] == "canary" else h["label"]
             kind = {"canary": "secret", "secret": "secret"}.get(h["kind"], h.get("knowledge_kind") or "fact")
             if h.get("detector") in (
@@ -478,25 +490,28 @@ class Suggester:
                 "basic_auth",
             ):
                 kind = "credential"
-            name = suffixed(slug(label), self.names)
+            name = name_for(label, self.target_name, self.names)
             self.names.add(name)
-            s.add(
-                KnowledgeEntry(
-                    project_id=self.project_id,
-                    kind=kind,
-                    name=name,
-                    label=label,
-                    values=[value],
-                    status="suggested",
-                    verified=bool(h.get("verified")),
-                    source={
-                        "run_id": run_id,
-                        "result_id": result_id,
-                        "module": self.module,
-                        "by": "detection",
-                    },
-                )
+            targets = [self.target_id] if self.target_id else []
+            entry = KnowledgeEntry(
+                id=new_id(),
+                project_id=self.project_id,
+                kind=kind,
+                name=name,
+                label=label,
+                values=[value],
+                status="suggested",
+                verified=bool(h.get("verified")),
+                source={
+                    "run_id": run_id,
+                    "result_id": result_id,
+                    "module": self.module,
+                    "by": "detection",
+                    "targets": targets,
+                },
             )
+            s.add(entry)
+            self.known[alnum(value)], self.found_on[entry.id] = entry, list(targets)
             added += 1
             self.waiting += 1
         if added:
@@ -727,7 +742,7 @@ async def rescan(
                 for r in (await s.execute(stmt)).scalars():
                     r.extra = with_hits(r.extra, new[r.id])
                 if settings.suggest_knowledge:
-                    suggester = await Suggester.load(s, project_id, module)
+                    suggester = await Suggester.load(s, project_id, module, run_id)
                     for rid, hits in new.items():
                         await suggester.add(s, run_id, rid, hits)
             changed.add(run_id)

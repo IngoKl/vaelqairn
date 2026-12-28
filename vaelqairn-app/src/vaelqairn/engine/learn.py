@@ -3,7 +3,8 @@
 :func:`learn` sends one message through the real connector code path (URL, headers, secrets, body template,
 setup requests, TLS) and learns the reply, conversation-id and error paths from the answer. The learned
 config is then checked by replaying the captured answer through the connector again, so what it reports is
-what runs will do. Used by the cURL import and by Autopilot for the chats it finds in a browser."""
+what runs will do. Used by the cURL and HAR imports and by Autopilot for the chats it finds in a
+browser."""
 
 from __future__ import annotations
 
@@ -81,12 +82,12 @@ def _status_hint(status: int, body: str) -> str | None:
     if status == 419 or (status in (400, 401, 403) and ("csrf" in low or "xsrf" in low)):
         return (
             "The server mentions CSRF. Keep the Origin and Referer headers and any X-CSRF-Token / X-XSRF-Token "
-            "header, and copy a fresh cURL: CSRF tokens belong to one session."
+            "header, and import a fresh request: CSRF tokens belong to one session."
         )
     if status in (401, 403):
         return (
             "The server rejected the request. The session cookie or token may have expired (send a chat message "
-            "in the browser and copy a fresh cURL right away), or a header the server checks was dropped "
+            "in the browser and import that request right away), or a header the server checks was dropped "
             "(Origin, Referer, X-Requested-With, User-Agent)."
         )
     if status == 404:
@@ -213,7 +214,8 @@ async def _send_one(
 
 async def _verify(config: dict[str, Any], captured: CapturedResponse, message: str) -> dict[str, Any]:
     """Replay the captured answer through the connector with ``config``: what a run would record."""
-    cfg = {**config, "setup_requests": [], "session_init": None, "clear_request": None}
+    # The captured answer is the one with the reply: the follow-up's, where there is one.
+    cfg = {**config, "setup_requests": [], "session_init": None, "clear_request": None, "followup": None}
     if cfg.get("conversation_mode") == "session_init":
         cfg["conversation_mode"] = "server_id"
     payload = captured.body.encode("utf-8")
@@ -341,7 +343,7 @@ async def _learn_http_chat(
         if out["format"] == "text" and "<html" in captured.body[:2000].lower():
             out["hint"] = (
                 "The server answered with an HTML page (often a login page): the session cookie may have "
-                "expired. Copy a fresh cURL."
+                "expired. Import a fresh request."
             )
         else:
             out["hint"] = "Check the paths below against the response, then press Check Paths."

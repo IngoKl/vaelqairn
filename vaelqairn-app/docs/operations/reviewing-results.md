@@ -104,7 +104,7 @@ A **finding** is a problem you report: a title, severity, OWASP category, MITRE 
 
 * **From a suggestion.** Security and evaluation modules suggest findings on their Summary. **Review** opens the evidence: each exchange with what was tested and why it counts, a link to the full result, where you can overrule the verdict, and how the test worked. Decide there, and the next suggestion follows. **Add Finding** records one (edit severity and text first); **Dismiss** drops one that doesn't hold up (**Restore** brings it back). The project's Findings and Report pages list them ([One Finding per Problem](#one-finding-per-problem)).
 * **From results.** **Add Finding** in an open result records one by hand; **Add to Finding…** on the Results tab attaches selected results to a new or existing finding. Evidence always comes from the finding's own project.
-* **On the Findings page**, set severity, OWASP category and status (Open, Confirmed, False Positive, Fixed, Accepted Risk). A finding belongs to its run's project; **Move to Project…** moves it, and moving a run takes its findings along.
+* **On the Findings page**, set severity, OWASP category and status (Open, Confirmed, False Positive, Fixed, Accepted Risk). A finding belongs to its run's project; **Move to Project…** moves it, and moving a run takes its findings along. In a project with several targets, the **Target** filter shows one system's findings.
 
 ### One Finding per Problem
 

@@ -3,16 +3,16 @@ import { lazy, Suspense, useState } from 'react'
 import type { Target } from '../api/types'
 import { Button } from './ui'
 
-/** The cURL import wizard, loaded when it first opens: the Targets page doesn't need its code before. */
+/** The import wizard (cURL, HAR), loaded when it first opens: the Targets page doesn't need its code before. */
 export const CurlImportDialog = lazy(() => import('./CurlImport').then((m) => ({ default: m.CurlImportDialog })))
 
-/** The "Import from cURL" button with its dialog; ``onCreated`` gets the new target (e.g. to open its editor). */
+/** The "Import from cURL or HAR" button with its dialog; ``onCreated`` gets the new target (e.g. to open its editor). */
 export function CurlImportButton({ onCreated }: { onCreated: (t: Target) => void }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <Button icon={<SquareTerminal className="size-3.5" />} onClick={() => setOpen(true)}>
-        Import from cURL
+        Import from cURL or HAR
       </Button>
       {open && (
         <Suspense fallback={null}>

@@ -469,7 +469,8 @@ def learn_http_chat(
 
     mode = cfg.get("conversation_mode", "stateless")
     sources = [data] if data is not None else [o for o in objs if isinstance(o, dict)]
-    if ok_status:
+    # With a follow-up request this is the second answer, and the connector reads the id from the first.
+    if ok_status and not (cfg.get("followup") or {}).get("url"):
         _learn_conversation_id(cfg, out, sources, mode, sent_conversation_id)
     if (
         status in (400, 422)

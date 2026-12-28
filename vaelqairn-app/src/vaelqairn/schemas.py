@@ -1110,6 +1110,8 @@ class NoteOut(BaseModel):
     finding_id: str | None = None
     #: Names of the linked items (``null`` when not linked or since deleted).
     run_name: str | None = None
+    #: The target of the linked run, result or finding.
+    target_name: str | None = None
     result_seq: int | None = None
     finding_title: str | None = None
     created_at: str
@@ -1212,6 +1214,9 @@ class KnowledgeOut(BaseModel):
     verified: bool
     in_report: bool
     source: dict[str, Any]
+    #: The targets it was found on or planted in (``target_id`` is the one it applies to). Empty: none in
+    #: particular.
+    found_on: list[str] = Field(default_factory=list)
     #: Where it came from, in words ("found by System Profile in run “Recon”, result #4").
     source_text: str = ""
     notes: str

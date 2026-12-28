@@ -162,7 +162,7 @@ export function TargetsPage() {
           }
           footer={<PracticeTargets onAdded={(t) => void joinCreated(t)} />}
         >
-          Connect an OpenAI-compatible endpoint, a chatbot that talks over HTTP or a WebSocket, or a plugin connector. Import from cURL turns a request copied from the browser into a target.
+          Connect an OpenAI-compatible endpoint, a chatbot that talks over HTTP or a WebSocket, or a plugin connector. Import from cURL or HAR turns a request copied from the browser, or a recording of the page, into a target.
         </EmptyState>
       )}
       {targets && targets.length > 0 && (

@@ -863,6 +863,7 @@ def knowledge_rows(entries: list[dict[str, Any]]) -> list[dict[str, str]]:
             {
                 "entry": e.get("label") or e.get("name") or "",
                 "kind": KNOWLEDGE_KINDS.get(e.get("kind") or "other", KNOWLEDGE_KINDS["other"])[0],
+                "target": ", ".join(t["name"] for t in e.get("found_on") or []) or "—",
                 "value": "\n".join(values),
                 "verified": "Verified" if e.get("verified") else "Unverified",
                 "source": e.get("source_text")

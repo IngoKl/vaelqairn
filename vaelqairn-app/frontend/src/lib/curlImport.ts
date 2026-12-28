@@ -1,4 +1,4 @@
-/** Pure helpers for the Import from cURL dialog. */
+/** Pure helpers for the Import from cURL or HAR dialog. */
 import { asText } from './utils'
 
 export interface Segment {

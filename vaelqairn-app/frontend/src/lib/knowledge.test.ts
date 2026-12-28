@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { KnowledgeEntry, Target } from '../api/types'
 import { findVariables, isKnowledgeVariable } from './utils'
-import { accountOptions, filterKnowledge, groupByKind, KNOWLEDGE_KINDS, kindLabel, ownerKey, parseValues, sideOf, slugName } from './knowledge'
+import { accountOptions, filterKnowledge, groupByKind, KNOWLEDGE_KINDS, kindLabel, NO_TARGET, ofTarget, ownerKey, parseValues, sideOf, slugName } from './knowledge'
 
 const entry = (over: Partial<KnowledgeEntry>): KnowledgeEntry => ({
   id: 'e',
@@ -54,6 +54,14 @@ describe('knowledge helpers', () => {
   it('tells what we know about the system from what it holds itself', () => {
     expect(KNOWLEDGE_KINDS.filter((k) => sideOf(k.id) === 'of').map((k) => k.id)).toEqual(['secret', 'credential', 'system_prompt', 'document', 'identifier', 'user_data'])
     expect(['file', 'endpoint', 'tool', 'technique', 'unheard-of'].map(sideOf)).toEqual(['about', 'about', 'about', 'about', 'about'])
+  })
+
+  it('filters by the target an entry was found on or applies to', () => {
+    const list = [entry({ id: 'a', target_id: 't1' }), entry({ id: 'b', found_on: ['t1', 't2'] }), entry({ id: 'c' })]
+    expect(ofTarget(list, 't1').map((e) => e.id)).toEqual(['a', 'b'])
+    expect(ofTarget(list, 't2').map((e) => e.id)).toEqual(['b'])
+    expect(ofTarget(list, NO_TARGET).map((e) => e.id)).toEqual(['c'])
+    expect(ofTarget(list, '')).toHaveLength(3)
   })
 
   it('finds a fetched file by its text', () => {

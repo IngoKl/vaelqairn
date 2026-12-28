@@ -42,7 +42,7 @@ MAX_REFUSED = 50
 
 NO_ASSISTANT = (
     "No assistant was found in the application. If it has one, add a hint under Focus, a login that can see it or "
-    "a host it runs on. Or create the target by hand (Targets → Import from cURL) and start a session on it."
+    "a host it runs on. Or create the target by hand (Targets → Import from cURL or HAR) and start a session on it."
 )
 
 

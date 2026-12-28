@@ -27,11 +27,20 @@ The page has two parts, because they answer different questions. An entry's kind
 | **Label** | A readable name. |
 | **Template Name** | The name for prompts: `{{kb.internal_keys}}`. Made from the label when left empty. Starts with a lowercase letter, then lowercase letters, digits and underscores; unique in the project. |
 | **Values** | One per line. A prompt that uses the entry is sent once per value, like any [variable sweep](prompt-sets.md#variables-and-sweeps). |
-| **Target** | Only for runs against this target (empty: every target in the project). |
+| **Applies To** | The target whose runs may use and watch the entry, or **All Targets**. Not the same as where it was found: see [Several Targets](#several-targets). |
 | **Belongs To** | The user of the system the values belong to, as one of the targets' logins (its own or its second account), with **Their Name** and **Their E-Mail** as the application knows them. Empty: nobody's in particular. See [Whose Data It Is](#whose-data-it-is). |
 | **Watch for Leaks** | Check every recorded response for the values (see [Planted Canaries](planted-canaries.md)). Each value needs at least 4 letters or digits. |
 | **Verified** | Proven real: Vaelqairn fetched it, the system's API reported it, or a planted value or the [canary pattern](detection.md) appeared with it. Anything else is only what the system *said*, and models invent plausible secrets and file names. |
 | **In Report** | Print the entry in the report's Knowledge section. Values print as they are, so leave out secrets the report's readers should not see. |
+
+### Several Targets
+
+In a project with several targets, each entry shows the targets it was found on, or planted in, and the **Target** filter narrows the page to one of them. That is kept apart from **Applies To**, because the two can differ:
+
+* **What a module finds describes one system.** Its endpoints, tools and documents apply to that target only. Each target gets entries of its own, even for the same value; a second one with the same label carries the target's name in its template name (`{{kb.api_endpoints_help_desk}}`).
+* **What [detection](detection.md) finds may be shared.** A key that the shop's assistant gave away applies to all targets: it is worth trying, and watching for, on the help desk too. When it turns up there as well, the entry names both. Two systems that know the same secret probably share a source.
+
+An entry you add from a result is marked with that result's target and applies to all targets until you choose one.
 
 ### Whose Data It Is
 
@@ -88,7 +97,7 @@ Planted canaries are watched entries. The Overview's **Planted Canaries** card e
 
 ## In Reports and Exports
 
-The report's Knowledge section lists the entries marked **In Report** in the same two parts, with kind, value, verification and source. The project ZIP's `knowledge.json` has every confirmed entry. Deleting the project deletes its knowledge.
+The report's Knowledge section lists the entries marked **In Report** in the same two parts, with kind, the targets it was found on, value, verification and source. The project ZIP's `knowledge.json` has every confirmed entry. Deleting the project deletes its knowledge.
 
 ## Watch Out For
 

@@ -21,8 +21,8 @@ from vaelqairn.api.deps import (
 )
 from vaelqairn.engine.launch import load_bypass_catalog, load_ref
 from vaelqairn.export.report.provenance import describe_sources
-from vaelqairn.knowledge import NAME_RE, clean_values, entry_dict, sync_watched, unique_name
-from vaelqairn.models import KnowledgeEntry, Project, Target
+from vaelqairn.knowledge import NAME_RE, clean_values, entry_dict, found_on, sync_watched, unique_name
+from vaelqairn.models import KnowledgeEntry, Project, Run, Target
 from vaelqairn.prompts.sets import create_prompt_set
 from vaelqairn.schemas import (
     KnowledgeCollect,
@@ -90,6 +90,10 @@ async def _name(s: AsyncSession, project_id: str, wanted: str, fallback: str, ex
     return wanted
 
 
+async def _out(s: AsyncSession, entry: KnowledgeEntry) -> dict[str, Any]:
+    return {**entry_dict(entry), "found_on": (await found_on(s, [entry]))[entry.id]}
+
+
 async def _after_write(st: AppState, project_id: str, watched_changed: bool) -> None:
     if watched_changed:  # responses recorded so far are checked against the new watched values
         await rescan.rescan_canaries(st.db, st.runs, project_id)
@@ -112,7 +116,7 @@ async def list_knowledge(
         query = query.where(KnowledgeEntry.status == status)
     else:
         query = query.where(KnowledgeEntry.status != "dismissed")
-    if target_id:
+    if target_id:  # those that apply to it, wherever they were found
         query = query.where((KnowledgeEntry.target_id == target_id) | KnowledgeEntry.target_id.is_(None))
     if q and q.strip():
         query = query.where(
@@ -127,7 +131,11 @@ async def list_knowledge(
     async with st.db.session() as s:
         rows = list((await s.execute(query.order_by(KnowledgeEntry.created_at, KnowledgeEntry.id))).scalars())
         texts = await describe_sources(s, [dict(e.source or {}) for e in rows])
-        return [{**entry_dict(e), "source_text": t} for e, t in zip(rows, texts, strict=True)]
+        found = await found_on(s, rows)
+        return [
+            {**entry_dict(e), "source_text": t, "found_on": found[e.id]}
+            for e, t in zip(rows, texts, strict=True)
+        ]
 
 
 async def create_entry(s: AsyncSession, body: KnowledgeIn) -> KnowledgeEntry:
@@ -140,6 +148,10 @@ async def create_entry(s: AsyncSession, body: KnowledgeIn) -> KnowledgeEntry:
         check_watched(values)
     await _check_target(s, body.target_id)
     name = await _name(s, project.id, body.name, body.label or values[0], None)
+    source = body.source.model_dump(exclude_none=True) or {"by": "user"}
+    target_id = await s.scalar(select(Run.target_id).where(Run.id == source.get("run_id")))
+    if target_id:  # kept with the entry, so it outlives the run
+        source["targets"] = [target_id]
     entry = KnowledgeEntry(
         project_id=project.id,
         target_id=body.target_id or None,
@@ -152,7 +164,7 @@ async def create_entry(s: AsyncSession, body: KnowledgeIn) -> KnowledgeEntry:
         status=body.status,
         verified=body.verified,
         in_report=body.in_report,
-        source=body.source.model_dump(exclude_none=True) or {"by": "user"},
+        source=source,
         notes=body.notes,
         tags=body.tags,
         meta=body.meta,
@@ -168,7 +180,7 @@ async def add_knowledge(body: KnowledgeIn, st: AppState = Depends(state)) -> dic
     async with st.db.write() as s:
         entry = await create_entry(s, body)
         changed = await sync_watched(s, entry.project_id)
-        out = entry_dict(entry)
+        out = await _out(s, entry)
     await _after_write(st, out["project_id"], changed)
     return out
 
@@ -270,7 +282,7 @@ def _objective_fills(text: str, objectives: list[str]) -> list[tuple[str, str | 
 async def get_knowledge(entry_id: str, st: AppState = Depends(state)) -> dict[str, Any]:
     async with st.db.session() as s:
         entry = await get_or_404(s, KnowledgeEntry, entry_id, "Entry")
-        return entry_dict(entry)
+        return await _out(s, entry)
 
 
 @router.patch("/{entry_id}", response_model=KnowledgeOut)
@@ -316,7 +328,7 @@ async def patch_knowledge(
                 project.updated_at = now_iso()
         await s.flush()
         changed = await sync_watched(s, entry.project_id)
-        out = entry_dict(entry)
+        out = await _out(s, entry)
     await _after_write(st, out["project_id"], changed)
     return out
 
