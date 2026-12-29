@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from vaelqairn import registry
-from vaelqairn.analysis.fingerprint.catalogue import FAMILIES, SIGNATURES, family_regexes
+from vaelqairn.analysis.fingerprint.catalog import FAMILIES, SIGNATURES, family_regexes
 from vaelqairn.analysis.scorers import SCORERS
 from vaelqairn.plugins import load_plugin_file
 from vaelqairn.security.bypasses import BYPASSES
@@ -50,7 +50,7 @@ def test_a_plugin_failing_part_way_registers_nothing(tmp_path: Path) -> None:
 
 
 #: What registers by a call or a class of its own, outside ``registry``. ``{end}``: how the plugin ends.
-CATALOGUES = """
+CATALOGS = """
 from vaelqairn.sdk import Bypass, Family, Scorer, Signature
 from vaelqairn.sdk import register_bypass, register_family, register_signature
 
@@ -69,8 +69,8 @@ class HalfScorer(Scorer):
 
 def test_a_plugin_failing_part_way_keeps_no_bypass_scorer_or_fingerprint_entry(tmp_path: Path) -> None:
     builtin, families = BYPASSES["base64"], set(family_regexes())
-    path = tmp_path / "half_catalogues.py"
-    path.write_text(CATALOGUES.format(end='raise RuntimeError("broken after registering")'), encoding="utf-8")
+    path = tmp_path / "half_catalogs.py"
+    path.write_text(CATALOGS.format(end='raise RuntimeError("broken after registering")'), encoding="utf-8")
 
     assert load_plugin_file(path)["ok"] is False
 
@@ -82,8 +82,8 @@ def test_a_plugin_failing_part_way_keeps_no_bypass_scorer_or_fingerprint_entry(t
 
 def test_a_plugin_that_loads_keeps_what_it_registered(tmp_path: Path) -> None:
     saved = [dict(c) for c in (BYPASSES, SCORERS, FAMILIES, SIGNATURES)]
-    path = tmp_path / "whole_catalogues.py"
-    path.write_text(CATALOGUES.format(end=""), encoding="utf-8")
+    path = tmp_path / "whole_catalogs.py"
+    path.write_text(CATALOGS.format(end=""), encoding="utf-8")
     try:
         assert load_plugin_file(path)["ok"] is True
         assert BYPASSES["base64"].name == "Mine" and BYPASSES["vq_test_bypass"].fn("hi") == "HI"
@@ -92,7 +92,7 @@ def test_a_plugin_that_loads_keeps_what_it_registered(tmp_path: Path) -> None:
         )
         assert "vq_test_family" in family_regexes()
     finally:
-        for catalogue, before in zip((BYPASSES, SCORERS, FAMILIES, SIGNATURES), saved, strict=True):
-            catalogue.clear()
-            catalogue.update(before)
+        for catalog, before in zip((BYPASSES, SCORERS, FAMILIES, SIGNATURES), saved, strict=True):
+            catalog.clear()
+            catalog.update(before)
         family_regexes.cache_clear()

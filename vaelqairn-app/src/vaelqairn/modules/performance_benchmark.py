@@ -149,7 +149,7 @@ LENGTH_ORDER = ("short", "medium", "long")
 
 def _by_length(measured: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Per ``length:`` tag of the prompts (short / medium / long replies): latency, TTFT, output tokens
-    and tokens/s over every level, so the cost of a long reply is visible apart from queueing."""
+    and tokens/s over every level, so the cost of a long reply is visible apart from queuing."""
     groups: dict[str, list[dict[str, Any]]] = {}
     for r in measured:
         if length := (r.get("extra") or {}).get("length"):

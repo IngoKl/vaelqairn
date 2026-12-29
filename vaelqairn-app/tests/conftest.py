@@ -105,7 +105,7 @@ class Api:
 
 @pytest.fixture(scope="session")
 def empty_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """An initialised, empty database, built once per session: creating the schema costs every
+    """An initialized, empty database, built once per session: creating the schema costs every
     ``api`` test tens of milliseconds, copying the file almost nothing."""
     path = tmp_path_factory.mktemp("empty-db") / "vaelqairn.db"
 

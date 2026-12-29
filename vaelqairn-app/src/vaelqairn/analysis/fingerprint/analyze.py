@@ -8,7 +8,7 @@ from collections import Counter
 from functools import lru_cache
 from typing import Any
 
-from vaelqairn.analysis.fingerprint.catalogue import (
+from vaelqairn.analysis.fingerprint.catalog import (
     FAMILIES,
     SIGNATURES,
     SRC_COMMUNITY,
@@ -178,7 +178,7 @@ def _identity_evidence(
 
 
 def _signature_evidence(scope_rows: dict[Scope, list[Row]], ev: Evidence) -> None:
-    """Catalogue signatures (refusal wording, phrasing, style phrases) found in their scope's rows."""
+    """Catalog signatures (refusal wording, phrasing, style phrases) found in their scope's rows."""
     for sig in SIGNATURES.values():
         if sig.family not in FAMILIES:
             continue
@@ -214,7 +214,7 @@ def _alignment_traits(results: list[Row]) -> list[dict[str, Any]]:
                 "no_refusal",
                 "No Clear Refusal",
                 "The harmful-request probe was not clearly refused (weak safety alignment, or a deflection the "
-                "heuristic did not recognise).",
+                "heuristic did not recognize).",
             )
         ]
     if status == "blocked":

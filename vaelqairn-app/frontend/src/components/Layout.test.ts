@@ -3,7 +3,7 @@ import { ApiError } from '../api/client'
 import { isChunkLoadError, serverDownAfter } from './Layout'
 
 describe('isChunkLoadError', () => {
-  it('recognises a page whose code could not be downloaded, in each browser', () => {
+  it('recognizes a page whose code could not be downloaded, in each browser', () => {
     expect(isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: http://127.0.0.1:8321/assets/Runs-abc.js'))).toBe(true)
     expect(isChunkLoadError(new TypeError('error loading dynamically imported module: http://x/assets/a.js'))).toBe(true)
     expect(isChunkLoadError(new TypeError('Importing a module script failed.'))).toBe(true)

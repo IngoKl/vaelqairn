@@ -229,8 +229,8 @@ def test_manual_verdicts_and_calibration_values():
     def lab(gold: bool, auto: bool | None) -> dict:
         return {"extra": {"manual_verdict": gold}, "a": auto}
 
-    labelled = [lab(True, True)] * 3 + [lab(True, False), lab(False, True)] + [lab(False, False)] * 5
-    cal = calibrate([*labelled, lab(True, None), {"a": True}], lambda r: r["a"], "x")
+    labeled = [lab(True, True)] * 3 + [lab(True, False), lab(False, True)] + [lab(False, False)] * 5
+    cal = calibrate([*labeled, lab(True, None), {"a": True}], lambda r: r["a"], "x")
     # tp 3, fn 1, fp 1, tn 5: po 0.8, pe 0.4·0.4 + 0.6·0.6 = 0.52, kappa 0.28 / 0.48
     assert cal is not None and (cal["labeled"], cal["tp"], cal["fn"], cal["fp"], cal["tn"]) == (
         10,

@@ -2,7 +2,7 @@
 
 No price is shipped. An empty price means "unknown", not zero: tokens without one are left out of a sum,
 and the sum says how much is missing. Reasoning billed separately, cached-input discounts, minimum
-charges, images and tool fees are not modelled."""
+charges, images and tool fees are not modeled."""
 
 from __future__ import annotations
 

@@ -32,7 +32,7 @@ describe('moduleNeeds', () => {
     expect(open({ judge_target_id: 'j' }, { attacker_target_id: 'a' })).toEqual(['second_account'])
   })
 
-  it('honours needs declared by the module metadata', () => {
+  it('honors needs declared by the module metadata', () => {
     expect(kinds({ needs: ['second_account', 'attacker'] })).toEqual(['attacker!', 'second_account'])
     expect(kinds({ needs: ['higher_role'] })).toEqual(['higher_role'])
     expect(kinds({ needs: ['browser'] })).toEqual(['browser!'])

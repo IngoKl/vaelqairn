@@ -13,7 +13,7 @@ The app has no accounts, so any web page the user opens must not be able to driv
   follows redirects. A reply ``307 Location: http://127.0.0.1:8321/api/beacon/stop`` would make the app
   call its own API (a 307 keeps the POST), and a 303 to ``/api/targets`` would pull the app's data into
   a reply that later turns may send back to the system. Requests carrying the User-Agent of Vaelqairn's
-  own clients are refused on every route. (A target set to send another User-Agent is not recognised.)
+  own clients are refused on every route. (A target set to send another User-Agent is not recognized.)
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 #: Request methods that change state (checked for a foreign Origin).
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 #: Bind addresses that mean "every interface", not a host name a browser would send.
-WILDCARD_BINDS = frozenset({"", "0.0.0.0", "::", "[::]"})  # noqa: S104  recognised, never bound here
+WILDCARD_BINDS = frozenset({"", "0.0.0.0", "::", "[::]"})  # noqa: S104  recognized, never bound here
 #: User-Agent prefixes of Vaelqairn's own outbound clients: connectors and the site fetch
 #: (``vaelqairn/<version>``, ``connectors.http.USER_AGENT``) and Link Check (``vaelqairn-linkcheck/``).
 OWN_CLIENT_AGENTS = ("vaelqairn/", "vaelqairn-")

@@ -395,7 +395,7 @@ async def test_canary_rescan_matches_in_a_worker_thread(api: Api, monkeypatch):
 
 
 def test_rescan_marks_an_active_run_stale(monkeypatch):
-    """A rescan that lands while a run is finishing is not lost: the run is summarised again at its end."""
+    """A rescan that lands while a run is finishing is not lost: the run is summarized again at its end."""
 
     async def changed(*_a: Any, **_k: Any) -> set[str]:
         return {"r1"}

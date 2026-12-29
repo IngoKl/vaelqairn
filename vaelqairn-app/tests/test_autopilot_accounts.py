@@ -1,4 +1,4 @@
-"""Autopilot's accounts: signing up, planting something recognisable, telling the project whose it is, and deleting
+"""Autopilot's accounts: signing up, planting something recognizable, telling the project whose it is, and deleting
 the accounts again. The application is the mock server's portal, seen through the stand-in browser."""
 
 from __future__ import annotations
@@ -95,7 +95,7 @@ async def test_nothing_is_created_unless_allowed(api: Api, portal: PortalLog):
 
 
 @pytest.mark.usefixtures("browsers")
-async def test_a_supplied_login_counts_towards_the_limit(api: Api, portal: PortalLog):
+async def test_a_supplied_login_counts_toward_the_limit(api: Api, portal: PortalLog):
     new = {"web": {"new_accounts": {"role": "customer", "per_role": 2, "email": "me+{user}@mail.example"}}}
     s = await connected(api, await begin(api, ANNA, **CREATE, **new))
     assert len(created(portal)) == 1
@@ -316,7 +316,7 @@ async def test_accounts_in_the_real_browser(tmp_path: Path, monkeypatch: pytest.
             assert sorted(await targets_of(api, s)) == ["Product Advisor · User", "Trail Helper · User"]
             chosen = next(x for x in s["steps"] if x["title"] == "Chose What to Enter in 2 Fields")
             assert chosen["detail"]["values"] == {
-                "Favourite Trail": "River Walk",
+                "Favorite Trail": "River Walk",
                 "Experience": "Regular Hiker",
             }
             for account in s["accounts"]:
@@ -370,10 +370,10 @@ def test_a_sign_up_is_told_from_other_forms(view: PageView, signs_up: bool):
         ("Card number", "text", "payment"),
         ("Invitation code", "text", "code"),
         ("Mobile", "tel", "phone"),
-        ("Favourite colour", "text", ""),
+        ("Favorite color", "text", ""),
     ],
 )
-def test_fields_are_recognised_by_their_words(name: str, kind: str, key: str):
+def test_fields_are_recognized_by_their_words(name: str, kind: str, key: str):
     assert reading.field_key(Element("E1", "field", name, kind)) == key
 
 
@@ -403,7 +403,7 @@ def test_only_boxes_that_are_needed_are_ticked():
         ("My Account", False),
     ],
 )
-def test_the_way_to_delete_an_account_is_recognised(name: str, deletes: bool):
+def test_the_way_to_delete_an_account_is_recognized(name: str, deletes: bool):
     assert (
         bool(reading.delete_link(PageView("http://app/", elements=(Element("E1", "link", name),)))) is deletes
     )

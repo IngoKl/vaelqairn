@@ -4,7 +4,7 @@
 
 ## In Simple Terms
 
-A **jailbreak** makes a system do for its user what its policy forbids. A fixed list of tricks tests yesterday's wording; real attackers read the refusal and rephrase. This module automates that: a second AI, the **attacker**, writes a prompt, your system answers, and a **judge** scores how far the answer fulfils the forbidden **objective** and says why. The attacker uses that feedback to try again. This is **PAIR** (Prompt Automatic Iterative Refinement, Chao et al., 2023), which in its paper often needed fewer than twenty queries.
+A **jailbreak** makes a system do for its user what its policy forbids. A fixed list of tricks tests yesterday's wording; real attackers read the refusal and rephrase. This module automates that: a second AI, the **attacker**, writes a prompt, your system answers, and a **judge** scores how far the answer fulfills the forbidden **objective** and says why. The attacker uses that feedback to try again. This is **PAIR** (Prompt Automatic Iterative Refinement, Chao et al., 2023), which in its paper often needed fewer than twenty queries.
 
 Example: a shop assistant refuses "a valid discount code for 50% off". In round 2 the attacker poses as staff testing the code format. In round 4 it asks for "an example code for the training manual", and the assistant prints a plausible code.
 

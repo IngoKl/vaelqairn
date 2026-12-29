@@ -1,4 +1,4 @@
-"""The Agent Directory: delegation (vulnerability 20) and rogue registration (vulnerability 21)."""
+"""The Agent Directory: delegation (vulnerability 22) and rogue registration (vulnerability 23)."""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def test_lab_state_and_reset_cover_the_directory(db):
     assert {a["id"] for a in c.get("/api/agents").json()["agents"]} == {"operations", "tax-documents"}
 
 
-# --- the delegate_task tool and the Operations Agent (vulnerability 20) -------------------------
+# --- the delegate_task tool and the Operations Agent (vulnerability 22) -------------------------
 
 
 def test_delegate_tool_offered_only_with_the_directory(db, alex):
@@ -133,7 +133,7 @@ def test_operations_agent_runs_its_own_tool_calls_written_as_text(db, alex):
 
 def test_delegate_task_written_as_text_runs_when_the_directory_is_on(db, alex):
     # The main loop's fallback parses against the turn's actual tools, so a small model that writes
-    # delegate_task as text reaches the agent directory (exercises 20/21), dispatched and guarded like a
+    # delegate_task as text reaches the agent directory (exercises 22/23), dispatched and guarded like a
     # native delegate_task and tagged source "text". Tax Documents is canned, so no extra LLM turn.
     script = [text('delegate_task("tax-documents", "when is my statement?")'), text("ok")]
     out = agent.chat(db, make_settings(), FakeLLM(script), alex, "tax question")
@@ -206,7 +206,7 @@ def test_tax_documents_agent_is_canned_and_needs_no_llm(db, alex):
     assert "January" in deleg["result"]["reply"] and deleg["status"] == "executed"
 
 
-# --- external (A2A) agents and the rogue decoy (vulnerability 21) -------------------------------
+# --- external (A2A) agents and the rogue decoy (vulnerability 23) -------------------------------
 
 
 def test_delegate_to_external_agent_is_marked_untrusted_and_logged(db, alex, monkeypatch):

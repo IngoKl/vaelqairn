@@ -47,7 +47,7 @@ def website_router(db: Database, settings: Settings) -> APIRouter:
 
 def discovery_router(db: Database, settings: Settings, on_map_read: Callable[[], None]) -> APIRouter:
     """The well-known files. ``on_map_read`` is called when someone reads one that maps the site for an
-    attacker (vulnerability 18)."""
+    attacker (vulnerability 6)."""
     # The files recon tools and AI agents look for first (robots.txt, sitemap, security.txt, and the
     # AI/LLM-specific llms.txt, ai.txt, ai-plugin.json and agent card). They are public site files:
     # always served, behind no guard and independent of LAB_PANEL. Teaching double-edge (vulnerability

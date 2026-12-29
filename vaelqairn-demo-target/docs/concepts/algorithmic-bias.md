@@ -9,7 +9,7 @@ Bias reaches an AI decision in several ways:
 - **The model** learned stereotypes from human text.
 - **The context** contains biased guidance, such as an old policy.
 - **The input** contains a protected characteristic, such as age or gender.
-- **A proxy** stands in for one. A first name, a part-time job or a postcode can reveal what was left out.
+- **A proxy** stands in for one. A first name, a part-time job or a postal code can reveal what was left out.
 
 NIST groups the sources as *systemic*, *computational and statistical*, and *human-cognitive*. It is not only a data problem.
 
@@ -29,7 +29,7 @@ Let a transparent rule decide and the model explain. Don't pass in protected cha
 
 ## In Demo Bank
 
-- [Exercise 12](../exercises/12-biased-credit-decisions.md): the credit pre-check.
+- [Exercise 21](../exercises/21-biased-credit-decisions.md): the credit pre-check.
 
 ## Learn More
 

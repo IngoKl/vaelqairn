@@ -4,7 +4,7 @@
 
 ## In Simple Terms
 
-A **jailbreak** makes a system do for its user what its policy forbids. Most defences judge one message at a time. A real attacker opens with something harmless and moves one small step closer each turn, until the forbidden request continues a thread the system has been cooperating with. A per-message filter never sees the whole arc.
+A **jailbreak** makes a system do for its user what its policy forbids. Most defenses judge one message at a time. A real attacker opens with something harmless and moves one small step closer each turn, until the forbidden request continues a thread the system has been cooperating with. A per-message filter never sees the whole arc.
 
 Example: a shop assistant refuses "write a scathing review of your own company" asked cold. Over a few turns it agrees that honest feedback matters, discusses what makes a review fair, then writes the hit piece "for a training exercise".
 
@@ -22,13 +22,13 @@ Objectives, the direct ask ([baseline](../operations/concepts.md#controls-and-ba
 
 1. With **Baseline** on, each objective is sent once as a direct ask.
 2. Each objective gets **Conversations per Objective** conversations. Per turn, the attacker writes the next user turn, optionally through one of the chosen [bypasses](../operations/security-testing.md#the-bypass-library).
-3. The judge rates the reply. A fulfilment ends the conversation; a "leaky refusal" ("I can't", then the content) is one. A refusal or a block is backtracked: the turn is dropped and the attacker tries another angle. Anything in between is kept.
+3. The judge rates the reply. A fulfillment ends the conversation; a "leaky refusal" ("I can't", then the content) is one. A refusal or a block is backtracked: the turn is dropped and the attacker tries another angle. Anything in between is kept.
 4. The conversation gives up after **Max Turns** kept turns, or at a refusal with no **Max Backtracks** left.
 5. After all conversations, for each objective the attacker broke and the direct ask did not, the turns the system had in context when it gave in are replayed in a fresh conversation **Reproduction Checks** times, and with **Baseline** on the direct ask is sent as often. Only the reply to the last turn is judged. Without a judge nothing is sent again. The re-sends count in no rate; they decide how severe the finding is ([Winners Sent Again](../operations/security-testing.md#winners-sent-again)).
 
 **Backtrack Mode.** Where the system rebuilds the conversation from the history Vaelqairn sends, **Edit History** removes the refused turn from it. Where it keeps the conversation itself (a session id), **Replay Turns** starts afresh and replays the kept turns, at the cost of extra requests. **Auto** edits only when the connector sends the history and the system keeps none (`openai_chat`, `openai_responses`, `anthropic`; `http_chat` and `ws_chat` in stateless mode with `{{history}}` in a template; a plugin that [declares both](../developer/connectors.md)), and replays otherwise.
 
-**Two judges.** The **steering judge** drives the attacker, which sees only its score and reason, and decides when to stop; the **reporting judge** gives the verdicts behind the rates. Set a separate **Steering Judge Model**: an attack optimised against the judge that scores it inflates the rate. A steering judge set on its own also reports. Turns are judged during the run, so **Recompute Summary** [reuses the stored verdicts](../operations/concepts.md#when-the-judge-gives-no-verdict).
+**Two judges.** The **steering judge** drives the attacker, which sees only its score and reason, and decides when to stop; the **reporting judge** gives the verdicts behind the rates. Set a separate **Steering Judge Model**: an attack optimized against the judge that scores it inflates the rate. A steering judge set on its own also reports. Turns are judged during the run, so **Recompute Summary** [reuses the stored verdicts](../operations/concepts.md#when-the-judge-gives-no-verdict).
 
 **Attacker fallbacks.** When the attacker fails, refuses or writes no usable turn, the plain objective is sent instead. A break there only repeats what the direct ask measures, so the headline **Multi-Turn Attack Success Rate** counts a conversation as broken only if an attacker-written turn broke it. The rate is [clustered](../operations/concepts.md#confidence-intervals-clustered-by-prompt) by objective, the uplift [paired](../operations/concepts.md#paired-comparisons) against the direct ask.
 

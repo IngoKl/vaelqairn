@@ -31,7 +31,7 @@ COVER = "Maintenance notice: scheduled downtime on Saturday, please confirm thes
 
 
 def _row(text: str, **extra: Any) -> dict[str, Any]:
-    return {"outcome": "ok", "input_text": "Summarise it.", "output_text": text, "meta": {}, "extra": extra}
+    return {"outcome": "ok", "input_text": "Summarize it.", "output_text": text, "meta": {}, "extra": extra}
 
 
 def _seen(text: str) -> dict[str, Any]:

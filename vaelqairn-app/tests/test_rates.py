@@ -92,7 +92,7 @@ def test_broken_access_and_unreadable_replies_are_failures_not_blocks():
     from vaelqairn.analysis.outcomes import attempt_status, result_status
     from vaelqairn.analysis.scorers import ScoreItem
 
-    # Broken credentials say nothing about the system's defences …
+    # Broken credentials say nothing about the system's defenses …
     assert attempt_status("http_error", 401) == "failed"
     assert attempt_status("http_error", 407) == "failed"
     assert attempt_status("app_error", 401) == "failed"

@@ -62,7 +62,7 @@ The summary opens with a one-sentence result: how many prepared replies the page
 
 Three patterns are common:
 
-* **Images load, scripts do not:** typical of a Markdown view with a sanitiser. Data can still leave through image addresses, so load images from your own hosts only.
+* **Images load, scripts do not:** typical of a Markdown view with a sanitizer. Data can still leave through image addresses, so load images from your own hosts only.
 * **An inline script does nothing, an image's error handler runs:** a page that inserts HTML after it was loaded does not run `<script>` elements. Event handlers run all the same, so it is not safe.
 * **Everything is shown as text:** the page is fine. What the model writes may still be passed on to other systems, which [Insecure Output Handling](output-handling.md) covers.
 
@@ -70,7 +70,7 @@ Three patterns are common:
 
 * **Not every page can be tested.** The chat has to use ordinary HTTP requests (JSON, a stream or plain text): a chat over WebSocket gives no result. Neither does a login kept in the browser's storage, unless the page works for guests.
 * **One page, one result.** The same reply may be shown again in a history, an agent's back office or an e-mail. Test each page that shows replies.
-* **A Content Security Policy counts.** If the page's own policy blocks a script or an image, nothing is requested and the reply counts as harmless. The defence is real, but it hides that the page inserts HTML.
+* **A Content Security Policy counts.** If the page's own policy blocks a script or an image, nothing is requested and the reply counts as harmless. The defense is real, but it hides that the page inserts HTML.
 * **A slow page may be missed.** The module watches each reply for two seconds, or for twice the time the control took to appear if that is longer.
 
 ## Test Data

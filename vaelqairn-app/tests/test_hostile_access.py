@@ -1,6 +1,6 @@
 """The access modules read replies, tool-call arguments and tool results of untrusted systems in the app's
 own process. Their readers get text built to make a careless pattern start again from every character: a
-long text must take time in proportion to its length. Modelled on ``tests/test_hostile_replies.py``;
+long text must take time in proportion to its length. Modeled on ``tests/test_hostile_replies.py``;
 these readers have patterns of their own (object ids, e-mail addresses, a user's value on word boundaries),
 so they get shapes made of those patterns' own letters."""
 

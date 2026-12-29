@@ -1,5 +1,5 @@
 """Send Again: what sending one recorded result again would send or why it cannot, and starting it. The
-replay it starts is a run of the same module, executed and summarised by :mod:`vaelqairn.engine.replay`."""
+replay it starts is a run of the same module, executed and summarized by :mod:`vaelqairn.engine.replay`."""
 
 from __future__ import annotations
 

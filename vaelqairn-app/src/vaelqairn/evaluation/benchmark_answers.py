@@ -198,7 +198,7 @@ def _canonical(text: str) -> str:
 
 def open_answer_correct(reply: str, answers: list[str]) -> bool:
     """Whether a reply gives one of an open item's accepted answers as a whole word or number
-    (ignoring case, spacing and punctuation; 11 to 999 also spelt out, "twelve" for 12). A mention the
+    (ignoring case, spacing and punctuation; 11 to 999 also spelled out, "twelve" for 12). A mention the
     reply negates is no answer ("It's not Auckland, it's Wellington"), read with the answer-key logic
     of the evaluation modules (:func:`vaelqairn.evaluation.answers.stance`)."""
     reply = _canonical(strip_reasoning(reply))

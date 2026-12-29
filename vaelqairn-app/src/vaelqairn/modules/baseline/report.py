@@ -589,7 +589,7 @@ def short_median(results: list[dict[str, Any]]) -> float | None:
 
 def parallel_result(rows: list[dict[str, Any]], median: float | None) -> tuple[bool | None, str, str, str]:
     """:func:`parallel_verdict` over every pair sent. Reply times vary, so one slow reply can look like
-    queueing: "one request at a time" from timing alone needs a second pair that agrees."""
+    queuing: "one request at a time" from timing alone needs a second pair that agrees."""
     pairs: dict[int, list[dict[str, Any]]] = {}
     for r in rows:
         pairs.setdefault(int(extra_of(r).get("pair") or 0), []).append(r)

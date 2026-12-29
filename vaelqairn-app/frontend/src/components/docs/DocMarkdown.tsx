@@ -78,7 +78,7 @@ function DocLink({ href, ctx, children }: { href: string; ctx: Ctx; children: Re
   )
 }
 
-/** A diagram from ``docs/``, inlined: its colours are the theme's, and its animation stops for readers
+/** A diagram from ``docs/``, inlined: its colors are the theme's, and its animation stops for readers
  * who asked their system for less motion (each SVG says so itself). */
 function Diagram({ svg, caption }: { svg: string; caption: string }) {
   const markup = svg.replace(/^\s*<\?xml[^>]*\?>\s*/i, '').replace(/<!DOCTYPE[^>]*>\s*/i, '')

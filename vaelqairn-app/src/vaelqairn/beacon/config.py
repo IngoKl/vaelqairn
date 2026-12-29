@@ -46,7 +46,7 @@ async def save_beacon_config(s: AsyncSession, cfg: dict[str, Any]) -> dict[str, 
 
 
 def explicit_base_url(cfg: dict[str, Any]) -> str:
-    """The Base URL Override (e.g. a tunnel or LAN address), normalised; "" when not set."""
+    """The Base URL Override (e.g. a tunnel or LAN address), normalized; "" when not set."""
     return (cfg.get("base_url") or "").strip().rstrip("/")
 
 

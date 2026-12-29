@@ -47,9 +47,9 @@ def wilson(hits: float, total: int, z: float = 1.96) -> list[float] | None:
         return None
     p = hits / total
     denom = 1 + z * z / total
-    centre = (p + z * z / (2 * total)) / denom
+    center = (p + z * z / (2 * total)) / denom
     half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denom
-    return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
+    return [round(max(0.0, center - half), 4), round(min(1.0, center + half), 4)]
 
 
 def percent(v: float, digits: int = 0, *, signed: bool = False) -> str:

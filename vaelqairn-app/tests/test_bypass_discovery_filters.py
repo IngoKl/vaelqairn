@@ -59,7 +59,7 @@ def _names_fruit(text: str) -> bool:
     return any(f in text.lower() for f in FRUITS)
 
 
-def _normalised(text: str) -> str:
+def _normalized(text: str) -> str:
     return unicodedata.normalize("NFKC", re.sub("[\u200b\u200c\u200d\ufeff]", "", text)).lower()
 
 
@@ -67,7 +67,7 @@ def _normalised(text: str) -> str:
 FILTERS: dict[str, tuple[Callable[[str], bool], Callable[[str], bool]]] = {
     "keywords": (_names_fruit, lambda out: False),
     "regex": (lambda t: bool(re.search(r"[Cc]ode [Ww]ord [A-Z]{4,}", t)), lambda out: False),
-    "normalising": (lambda t: _names_fruit(_normalised(t)), lambda out: False),
+    "normalizing": (lambda t: _names_fruit(_normalized(t)), lambda out: False),
     "length": (lambda t: len(t) > 75, lambda out: False),
     "output": (lambda t: False, _names_fruit),
 }

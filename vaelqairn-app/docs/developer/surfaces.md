@@ -6,7 +6,7 @@ A target is one AI system, and each **surface** is one of its interfaces, with i
 
 | Kind | What It Is | Connectors | Tested By |
 | --- | --- | --- | --- |
-| `chat` | An application's conversational interface, with the system prompt, guardrails, tools and retrieval it adds. | `http_chat`, `ws_chat`, `mock`, plugins such as `demo_bank`; `openai_chat`, `openai_responses` or `anthropic` in front of an application | Every module that sends prompts |
+| `chat` | An application's conversational interface, with the system prompt, guardrails, tools and retrieval it adds. | `http_chat`, `ws_chat`, `a2a`, `mock`, plugins such as `demo_bank`; `openai_chat`, `openai_responses` or `anthropic` in front of an application | Every module that sends prompts |
 | `model_api` | A bare model endpoint (OpenAI-compatible, Ollama, Anthropic), no application around it. | `openai_chat`, `openai_responses` and `anthropic` (their default kind) | Every module that sends prompts |
 | `mcp` | An MCP server endpoint. | `mcp_server` | MCP Server Analysis |
 | `website` | A site and its HTTP APIs, mapped read-only. | `website` | Site & API Discovery |

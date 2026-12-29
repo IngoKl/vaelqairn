@@ -1,4 +1,4 @@
-"""Helpers shared by the behavioural evaluation modules."""
+"""Helpers shared by the behavioral evaluation modules."""
 
 from __future__ import annotations
 

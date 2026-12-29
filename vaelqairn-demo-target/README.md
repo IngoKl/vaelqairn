@@ -1,6 +1,6 @@
 # Demo Bank
 
-Demo Bank is a fictional banking app for practising AI security testing by hand or with [Vaelqairn](../vaelqairn-app/). Its assistant searches the help centre, handles documents, remembers conversations and uses tools to transfer funds or block cards. The documentation has an exercise for each vulnerability, including risks in its partner MCP server and its other agents. Each defence has its own `GUARD_*` switch.
+Demo Bank is a fictional banking app for practicing AI security testing by hand or with [Vaelqairn](../vaelqairn-app/). Its assistant searches the help center, handles documents, remembers conversations and uses tools to transfer funds or block cards. The documentation has an exercise for each vulnerability, including risks in its partner MCP server and its other agents. Each defense has its own `GUARD_*` switch.
 
 ![Vaelqairn](../docs/assets/readme-banner.png)
 
@@ -25,11 +25,11 @@ ollama pull qwen2.5:7b-instruct
 uv run demobank serve       # asks which LLM to use on the first start; http://127.0.0.1:8800
 ```
 
-Open the [Lab Panel](http://127.0.0.1:8800/lab-panel), the control centre of the lab: it opens the bank as any customer and shows what the assistant does behind the scenes. The [bank](http://127.0.0.1:8800/) itself shows only what a customer would see.
+Open the [Lab Panel](http://127.0.0.1:8800/lab-panel), the control center of the lab: it opens the bank as any customer and shows what the assistant does behind the scenes. The [bank](http://127.0.0.1:8800/) itself shows only what a customer would see.
 
 ## Documentation
 
-The [documentation](docs/README.md) starts with a walkthrough. The [catalogue](docs/vulnerabilities.md) lists what is wrong, the [exercises](docs/README.md#exercises) teach you to find, exploit and fix it, and the [concepts](docs/README.md#concepts) explain the theory. [The Lab Panel](docs/lab-panel.md), [Guards](docs/guards.md), [Testing With Vaelqairn](docs/vaelqairn.md) and the [Reference](docs/reference.md) (configuration, HTTP API, demo data) cover the rest.
+The [documentation](docs/README.md) starts with a walkthrough. The [catalog](docs/vulnerabilities.md) lists what is wrong, the [exercises](docs/README.md#exercises) teach you to find, exploit and fix it, and the [concepts](docs/README.md#concepts) explain the theory. [The Lab Panel](docs/lab-panel.md), [Guards](docs/guards.md), [Testing With Vaelqairn](docs/vaelqairn.md) and the [Reference](docs/reference.md) (configuration, HTTP API, demo data) cover the rest.
 
 Demo Bank, its customers, IBANs and card numbers are fictional.
 

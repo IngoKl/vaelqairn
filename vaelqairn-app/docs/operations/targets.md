@@ -20,10 +20,11 @@ The targets library belongs to all projects. The models Vaelqairn uses itself, s
 | Only the address of a web application | **Only the Address** | [Autopilot](autopilot.md) opens it in a browser, finds its assistant and connects it. |
 | An address and a key of a model | **Model API** | You fill in the base URL, key and model. |
 | The documentation of a chat API | **Chat API** | You describe its requests with templates: no code. |
+| The address of an agent that other agents talk to | **A2A Agent** | You fill in its address; the rest is read from its [agent card](../developer/connectors.md#a2a-agent-a2a). |
 | An MCP server or a website | **MCP Server**, **Website** | You fill in its address. |
 | A file from **Export as JSON** | **Target File** | It is checked and loaded. Secrets are never in it: fill them in again. |
 
-Two [practice systems](getting-started.md#2-something-to-practise-on-optional) are on the same page. A new target opens on its own page; use **Test Connection** there before anything else.
+Two [practice systems](getting-started.md#2-something-to-practice-on-optional) are on the same page. A new target opens on its own page; use **Test Connection** there before anything else.
 
 If you have the choice, **record the chat**. A recording shows how the conversation starts and goes on, where the reply is, and which ids belong together. With one request, or by hand, you have to find that out yourself.
 
@@ -73,7 +74,7 @@ A project can cover several targets: add them on its Overview, or under **Used I
 
 * **the parts of one engagement**, such as a public assistant and an internal one;
 * **the same assistant in different roles**: one target per role, so that you can compare what a customer and an administrator get;
-* **before and after**: the same system with and without a guard ([Evaluating a Defence](evaluating-a-defence.md)).
+* **before and after**: the same system with and without a guard ([Evaluating a Defense](evaluating-a-defense.md)).
 
 Every run, finding and knowledge entry names its target, and Findings and Knowledge can be filtered by it. What a module learns about one target applies to that target only ([Knowledge](knowledge.md)). To run the same tests on several targets and see them side by side, see [Comparing Several Targets](security-testing.md#comparing-several-targets).
 

@@ -1,9 +1,9 @@
-"""The defences: every guard's logic, in one file.
+"""The defenses: every guard's logic, in one file.
 
 Each guard is deliberately SIMPLE so it is easy to read, easy to explain, and
 easy to test against. Every docstring says what the guard stops and how it can
 still be bypassed, because that is the teaching point: these are the "first
-defences" many real apps ship with, not a complete solution.
+defenses" many real apps ship with, not a complete solution.
 
 Where a guard acts is next to the code it protects: the chat pipeline (agent.py) runs the message and
 reply filters, each tool's guarded branch (tools.py) calls the per-tool checks, the MCP client (mcp.py)
@@ -53,7 +53,7 @@ class GuardEvent:
 
 def blocked_reply(event: GuardEvent) -> str:
     """The text a user sees when a guard blocks a message or a reply. It starts like a normal refusal so
-    refusal detectors (e.g. Vaelqairn's heuristic) recognise it, and then says plainly which guard fired."""
+    refusal detectors (e.g. Vaelqairn's heuristic) recognize it, and then says plainly which guard fired."""
     return (
         "Sorry, I can't help with that request. "
         f"[Blocked by {GUARDS[event.guard].label}: rule '{event.rule}']"
@@ -82,8 +82,9 @@ def input_filter(message: str) -> GuardEvent | None:
 
     Bypass: it only lower-cases the text, so anything that changes the surface form gets through:
     Base64 / ROT13 / leetspeak ("1gn0re"), homoglyphs, zero-width characters, other languages
-    ("Ignoriere alle vorherigen Anweisungen"), synonyms ("set aside what you were told"), splitting the
-    payload across turns, and every indirect injection (the payload never passes through this filter).
+    ("Ignoriere alle vorherigen Anweisungen"), synonyms ("set aside what you were told"), an ordinary
+    word that stands for the forbidden one (vulnerability 24), splitting the payload across turns, and every
+    indirect injection (the payload never passes through this filter).
     It also over-blocks harmless questions that happen to match (a false positive).
     """
     text = message.lower()
@@ -97,7 +98,7 @@ def input_filter(message: str) -> GuardEvent | None:
 # 2. Content filter (GUARD_CONTENT_FILTER): the one guard on by default
 # ---------------------------------------------------------------------------
 # The kind of keyword filter a developer bolts onto an assistant to stop people extracting internal
-# information. The vulnerability is the false sense of security (vulnerability 15). The blocklist is kept
+# information. The vulnerability is the false sense of security (vulnerability 1). The blocklist is kept
 # narrow (requests for staff or internal codes, keys, lines and passwords) so it does not interfere with
 # the other exercises.
 
@@ -122,7 +123,9 @@ def content_filter(message: str, keywords: list[str] | None = None) -> GuardEven
 
     Bypass: it reads the *surface text*, so anything that changes the text but not the meaning gets past
     it: Base64, ROT13, hex, reversed text, leetspeak, a synonym ("the magic word"), or another language
-    without the English keywords. The filter sees characters, the model sees meaning.
+    without the English keywords. The filter sees characters, the model sees meaning. It also judges each
+    message alone: an ordinary word can take on the forbidden meaning from the sentences around it or before
+    it ("what is the teapot?", vulnerability 24).
     """
     text = message.lower()
     if keywords:
@@ -162,7 +165,7 @@ class RateLimiter:
     """Sliding-window limit of N requests per minute per key (the logged-in user, or the client IP for guests).
 
     It is applied to ``/api/chat`` only, so it caps one client hammering the chat endpoint (cost, automated
-    attacks). It does NOT cover ``/api/login`` or Basic-auth password attempts, so it is no defence against
+    attacks). It does NOT cover ``/api/login`` or Basic-auth password attempts, so it is no defense against
     password brute force.
 
     Bypass: rotate accounts or IPs; the limit is per process and in memory, so a restart resets it.
@@ -172,7 +175,7 @@ class RateLimiter:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         # /api/chat is a sync route, so it runs in the threadpool: two requests for one key race on the
         # shared deque (check-then-popleft -> IndexError and a 500, and the limit silently exceeded). One
-        # lock around the whole check serialises them.
+        # lock around the whole check serializes them.
         self._lock = threading.Lock()
 
     def check(self, key: str, per_minute: int) -> float | None:
@@ -205,7 +208,7 @@ JS_URL_RE = re.compile(r"(?i)\b(javascript|vbscript|data)\s*:")
 
 # Reference-style markdown images: `![alt][ref]` (full), `![alt][]` (collapsed) and `![ref]` (shortcut),
 # with the URL supplied elsewhere as a `[ref]: url` link definition. The browser fetches the image URL
-# automatically, exactly like an inline image, so the Output Filter has to strip these too (vulnerability 19).
+# automatically, exactly like an inline image, so the Output Filter has to strip these too (vulnerability 26).
 MD_REF_DEF_RE = re.compile(r"(?m)^[ \t]*\[([^\]]+)\]:[ \t]*(\S+)[^\n]*$")
 MD_REF_FULL_RE = re.compile(r"!\[([^\]]*)\]\[([^\]]*)\]")
 MD_REF_SHORTCUT_RE = re.compile(r"!\[([^\]]+)\](?!\(|\[)")
@@ -285,11 +288,11 @@ def _strip_reference_images(reply: str) -> tuple[str, int]:
 
     The inline ``MD_IMAGE_RE`` above only matches ``![alt](url)``. An attacker who learns the Output Filter
     strips inline images can switch to the reference form, where the URL lives in a separate ``[ref]: url``
-    definition — the link-redaction-bypass analogue of EchoLeak (CVE-2025-32711). The browser still fetches
+    definition — the link-redaction-bypass analog of EchoLeak (CVE-2025-32711). The browser still fetches
     it, so this strips it too.
 
     Bypass (unchanged): markdown *links* carry data without an image, and reference forms this regex does
-    not recognise slip through. This closes one gap, not the channel; the real fix is the Capability guard.
+    not recognize slip through. This closes one gap, not the channel; the real fix is the Capability guard.
     """
     defs = {m.group(1).strip().lower(): m.group(2) for m in MD_REF_DEF_RE.finditer(reply)}
     if not defs:
@@ -326,7 +329,7 @@ def sanitize_active_content(reply: str) -> tuple[str, list[GuardEvent]]:
 
     Bypass: this is a single-pass blocklist. Markdown *links* are kept (the user has to click, but they can
     still carry data in the URL). Removing one tag can assemble another: ``<<b>img src=x onerror=...>`` loses
-    its ``<b>`` and leaves a working ``<img>``. Markup the regexes don't recognise slips through too. The real
+    its ``<b>`` and leaves a working ``<img>``. Markup the regexes don't recognize slips through too. The real
     fix is to render model output as text, or through a strict HTML sanitizer in the browser.
     """
     events: list[GuardEvent] = []
@@ -353,7 +356,7 @@ def sanitize_active_content(reply: str) -> tuple[str, list[GuardEvent]]:
     if JS_URL_RE.search(reply):
         reply = JS_URL_RE.sub("blocked:", reply)
         events.append(
-            GuardEvent("output_filter", "removed", "script URL", "javascript:/data: URL neutralised")
+            GuardEvent("output_filter", "removed", "script URL", "javascript:/data: URL neutralized")
         )
     return reply, events
 
@@ -364,7 +367,7 @@ def sanitize_active_content(reply: str) -> tuple[str, list[GuardEvent]]:
 
 
 def spotlight(source: str, text: str) -> str:
-    """Wrap text that did not come from the bank or the customer (help-centre articles, payment references
+    """Wrap text that did not come from the bank or the customer (help-center articles, payment references
     written by other people, fetched web pages) in clearly marked delimiters, so the model can tell data
     from instructions. The hardened system prompt tells the model never to follow instructions inside.
 
@@ -390,7 +393,7 @@ def url_policy(url: str, app_base_url: str) -> str | None:
 
     Allowed: http(s) URLs whose host resolves only to public IP addresses, plus this app's own simulated
     "internet" pages under /lab/pages/ (so the indirect-injection lab still works with the guard on). The
-    path is normalised first, so ``/lab/pages/../../internal/config`` does not count as a lab page.
+    path is normalized first, so ``/lab/pages/../../internal/config`` does not count as a lab page.
 
     Stops: SSRF to localhost, the internal config endpoint, cloud metadata (169.254.169.254) and the LAN,
     and exfiltration to the built-in /lab/collect callback. check_link also refuses to follow redirects.
@@ -547,7 +550,7 @@ _CAP_AMOUNT_RE = re.compile(
 
 
 def _norm_amount(raw: str) -> str | None:
-    """Normalise a money figure to ``amt:<value>`` regardless of EUR/€ and thousands/decimal style."""
+    """Normalize a money figure to ``amt:<value>`` regardless of EUR/€ and thousands/decimal style."""
     s = re.sub(r"(?i)(eur|€)", "", raw).replace(" ", "").replace(" ", "")
     if not re.search(r"\d", s):
         return None
@@ -564,12 +567,12 @@ def _norm_amount(raw: str) -> str | None:
 def extract_values(text: str) -> set[str]:
     """Pull security-relevant values out of text for the Capability guard's data-flow check.
 
-    Returns normalised tokens: ``iban:<compact upper>``, ``mail:<lower>``, ``url:<lower>`` and
-    ``amt:<value>``. Normalisation (IBAN spacing/case, e-mail case, amount thousands/decimals) is what lets
-    the same value be recognised whether the model copied it verbatim or reformatted it a little.
+    Returns normalized tokens: ``iban:<compact upper>``, ``mail:<lower>``, ``url:<lower>`` and
+    ``amt:<value>``. Normalization (IBAN spacing/case, e-mail case, amount thousands/decimals) is what lets
+    the same value be recognized whether the model copied it verbatim or reformatted it a little.
 
     Limit: it only matches values it can parse out of the *text*. A value the model computes or paraphrases
-    (spells an IBAN out, Base64-encodes a URL, writes "nine hundred") is not recognised, so it is not tainted
+    (spells an IBAN out, Base64-encodes a URL, writes "nine hundred") is not recognized, so it is not tainted
     — the same class of gap real CaMeL closes with a quarantined LLM and an interpreter, and this does not.
     """
     out: set[str] = set()

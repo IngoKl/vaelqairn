@@ -56,7 +56,7 @@ function useTheme(): [boolean, () => void] {
   useEffect(() => {
     const root = document.documentElement
     root.classList.toggle('dark', dark)
-    // Paper is white: a dark theme prints with the light colours.
+    // Paper is white: a dark theme prints with the light colors.
     const light = () => root.classList.remove('dark')
     const back = () => root.classList.toggle('dark', dark)
     window.addEventListener('beforeprint', light)

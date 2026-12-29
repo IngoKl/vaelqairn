@@ -43,7 +43,7 @@ async def test_a_finished_run_is_announced_once_and_read(api: Api):
     assert (await api.client.delete("/api/notifications")).json() == {"items": [], "unread": 0}
 
 
-async def test_a_failed_run_says_why_and_a_cancelled_one_nothing(api: Api):
+async def test_a_failed_run_says_why_and_a_canceled_one_nothing(api: Api):
     vq = api.app.state.vq
     t = await api.target("openai_chat", MOCK)
     s = await api.prompt_set(["hi"])

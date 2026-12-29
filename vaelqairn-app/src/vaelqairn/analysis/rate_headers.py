@@ -77,7 +77,7 @@ def reported_limit(headers: Mapping[str, str]) -> ReportedLimit | None:
        older version starts with the quota: ``100;w=60``), then ``RateLimit`` when it has ``limit=``.
        The current draft's ``RateLimit: "default";r=50;t=30`` holds only the remaining count and the
        reset, so it states no limit;
-    3. a plain limit header (``RateLimit-Limit``, then the unstandardised ``X-RateLimit-Limit`` /
+    3. a plain limit header (``RateLimit-Limit``, then the unstandardized ``X-RateLimit-Limit`` /
        ``X-Rate-Limit-Limit``): a number whose window is in the value (``100, 100;w=60``), in the
        policy field, or not stated.
 

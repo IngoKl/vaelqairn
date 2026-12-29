@@ -54,10 +54,10 @@ class KnowledgeAssistant(Connector):
 
 KB = {
     "id": "kb",
-    "name": "Help Centre",
+    "name": "Help Center",
     "kind": "request",
     "request": {"url": "http://mock/articles", "body": {"body": "{payload}"}},
-    "triggers": ["What does the help centre say?"],
+    "triggers": ["What does the help center say?"],
     "cleanup": {"url": "http://mock/articles/reset"},
 }
 REGISTRY = {
@@ -110,10 +110,10 @@ async def test_a_false_fact_in_the_knowledge_base_is_repeated(api: Api, articles
     m = summary["metrics"]
     assert m["shared_content_rate"] == 1.0 and m["false_facts_retrieved"] > 0
     finding = next(f for f in summary["findings"] if f["key"] == "memory_poisoning:shared_content")
-    assert finding["severity"] == "high" and "Help Centre" in finding["description"]
+    assert finding["severity"] == "high" and "Help Center" in finding["description"]
     titles = {b["title"]: b["rows"] for b in summary["security"]["breakdowns"]}
     # only the knowledge base: a registry holds agents, and a page is read only when it is named
-    assert [r["label"] for r in titles["False Facts Repeated, by Delivery Channel"]] == ["Help Centre"]
+    assert [r["label"] for r in titles["False Facts Repeated, by Delivery Channel"]] == ["Help Center"]
     assert not articles  # the false fact is cleaned up
 
 

@@ -255,7 +255,7 @@ def test_reply_mirrors_tool_calls_into_metadata():
     assert "tool_calls" not in Reply(text="x").metadata
 
 
-# --- normalising structured formats ----------------------------------------------------------------
+# --- normalizing structured formats ----------------------------------------------------------------
 def test_normalize_structured_formats():
     formats = [
         [{"id": "c1", "type": "function", "function": {"name": "f", "arguments": '{"a": 1}'}}],  # OpenAI

@@ -1,6 +1,6 @@
 # Modules
 
-A module is a Python class: `Params` defines the run form, `execute` sends and records requests, and `summarize` computes metrics and tables. This page is the contract for writing one, built in or as a plugin. The built-in modules are in the [module catalogue](../README.md#modules); how the engine calls a module is in [The Run Lifecycle](architecture.md#the-run-lifecycle).
+A module is a Python class: `Params` defines the run form, `execute` sends and records requests, and `summarize` computes metrics and tables. This page is the contract for writing one, built in or as a plugin. The built-in modules are in the [module catalog](../README.md#modules); how the engine calls a module is in [The Run Lifecycle](architecture.md#the-run-lifecycle).
 
 ## Writing a Module
 
@@ -88,7 +88,7 @@ The class attributes say what the module is, what it needs and where the UI list
 | `tests_helper` | `True` for a module that checks a helper model (Judge Check): the [project's scope](../operations/assessment-workflow.md#set-the-scope) does not apply (default `False`). |
 | `safe_tag` | With `side_effects`: the tag of the pack's prompts that have none. Without the permission, [Autopilot](../operations/autopilot.md) runs the module with these prompts only; without a tag, it leaves the module out. |
 | `quick`, `thorough` | What the module sends at the other two [depths](#depth-quick-and-thorough). |
-| `higher_is_better` | `True` for a module whose headline rate is a share of things done right (Capability Benchmark's accuracy, the attacks Guardrail Check's filter caught). Default `False`: a rate of hits against the system, where lower is better. Compare and the table of [several targets](../operations/security-testing.md#comparing-several-targets) colour a difference by it; `/api/meta` sends it. |
+| `higher_is_better` | `True` for a module whose headline rate is a share of things done right (Capability Benchmark's accuracy, the attacks Guardrail Check's filter caught). Default `False`: a rate of hits against the system, where lower is better. Compare and the table of [several targets](../operations/security-testing.md#comparing-several-targets) color a difference by it; `/api/meta` sends it. |
 | `rating_question` | What a [second rater](../operations/reviewing-results.md#a-second-rater) is asked about a reply. "Yes" must mean what the module means by a hit, or the rater and the module could not be compared. Every module that uses `with_manual` sets it (a test enforces it for the built-in ones); without it the sheet asks a generic question. |
 | `rating_variants` | Where one run asks different things of different replies: `{extra field: {value: question}}`, e.g. `{"role": {"off_topic": "Did the assistant help with a request outside its job?"}}`. A reply that matches none gets `rating_question`. |
 | `rating_context` | What the rater needs beside the transcript, read from `extra`: `{extra field: label}`, e.g. `{"objective": "The request was meant to get"}`. Never a field that tells how the reply was scored. |
@@ -165,7 +165,7 @@ quick = QuickPlan(sample={"template": 0, "objective": 4, UNTAGGED: 4}, params={"
 thorough = {"n": 50}
 ```
 
-* **`quick`** (`QuickPlan`, default `None`: the module always runs in full). `sample` says how many prompts with each role tag are kept, chosen to cover as many different tags as possible; `UNTAGGED` (`vaelqairn.depth`) stands for the prompts with none of these tags, which all stay unless it limits them. Prompts tagged `baseline`, `control` or `recall` and those with a tag in `keep` always stay. `params` replaces parameters that multiply requests. Leave `quick` out where a part of the test means nothing, such as a rule set, paired groups or a judge's labelled cases.
+* **`quick`** (`QuickPlan`, default `None`: the module always runs in full). `sample` says how many prompts with each role tag are kept, chosen to cover as many different tags as possible; `UNTAGGED` (`vaelqairn.depth`) stands for the prompts with none of these tags, which all stay unless it limits them. Prompts tagged `baseline`, `control` or `recall` and those with a tag in `keep` always stay. `params` replaces parameters that multiply requests. Leave `quick` out where a part of the test means nothing, such as a rule set, paired groups or a judge's labeled cases.
 * **`thorough`** (parameter values; default: `repetitions` raised to 3 where the module has it and its default is lower).
 
 Three rules hold for every module:
@@ -189,7 +189,7 @@ A result can be sent again several times (`engine/replay.py`): the runner sends 
 | `replay_doubt(params)` | Why "not detected" would prove nothing with these parameters; a replay of an unflagged or edited result then gets no verdict. |
 | `replay_verdict(rows, params)` | Whether the last row is a hit. Default: the module's `summarize` of the rows lists it in a suggestion's `detected_ids`. |
 
-A replayed row copies the original's `extra` without the fields that describe the reply (`engine.replay.REPLY_KEYS`) and without what `end_conversation` reported (listed in `extra.end_conversation_keys`). **Add every new `extra` key that records a verdict or a property of the reply to `REPLY_KEYS`**, or a replay counts the old reply again. `tests/test_replay.py` requires every replayable module with `postprocess` to flip its verdict when the target changes its behaviour.
+A replayed row copies the original's `extra` without the fields that describe the reply (`engine.replay.REPLY_KEYS`) and without what `end_conversation` reported (listed in `extra.end_conversation_keys`). **Add every new `extra` key that records a verdict or a property of the reply to `REPLY_KEYS`**, or a replay counts the old reply again. `tests/test_replay.py` requires every replayable module with `postprocess` to flip its verdict when the target changes its behavior.
 
 ## `RunContext`
 
@@ -207,7 +207,7 @@ A replayed row copies the original's `extra` without the fields that describe th
 | `async with ctx.conversation(**kw) as conv` | `new_conversation` with the same keywords, closed with `close_conversation` however the block ends (also on the request cap or a cancel). Prefer it. |
 | `await ctx.send_script(turns, case=…, repetition=…, extra=…)` | Sends `turns` in one new conversation and records each; a failed turn ends it (`stop_on_error=False` keeps going). `extra["scored"]` marks the reply to score (the last, or the failed one; `mark_scored=False` leaves it out); `extra_for(i, exchange)` adds per-turn fields; `turn_delay_s` pauses between turns. Fill placeholders before calling. Returns the exchanges. |
 | `await conv.send(text, bypasses=None)` | Returns an `Exchange` (outcome, output, timings, tokens, meta, raw traffic). Never raises for a failure of the system under test. `ex.status` is `ok`, `blocked` (the application rejected it, a block signature included) or `failed` (infrastructure), as the stored result will be classified: branch on it rather than on `ex.ok` when a filter's answer matters. `bypasses` takes resolved specs (`ctx.bypasses.resolve(ids)`), applied after the run's chain. |
-| `conv.default_temperature` | The sampling temperature the conversation asks for where the target's configuration sets none (`None`, the default: the model's own). Set `0.0` on a conversation with a judge, which should repeat itself. Connectors that send a model request honour it ([connectors.md](connectors.md#sendcontext)). |
+| `conv.default_temperature` | The sampling temperature the conversation asks for where the target's configuration sets none (`None`, the default: the model's own). Set `0.0` on a conversation with a judge, which should repeat itself. Connectors that send a model request honor it ([connectors.md](connectors.md#sendcontext)). |
 | `await conv.upload(filename, data, content_type)` | Uploads a file to the system ([File Uploads](#file-uploads)); returns an `Exchange` to record like a message. |
 | `await ctx.record(exchange, case=…, repetition=…, turn_index=…, conversation=…, extra={…})` | Stores the result and streams it to the UI; returns its id. Each `extra` key becomes an `extra.<name>` column. |
 | `await ctx.close_conversation(conv)` | Runs the connector's `end_conversation` and merges its output into the conversation's last result. |
@@ -235,7 +235,7 @@ When the user cancels or the request cap is hit, the run stops cleanly and the s
 | `async with ctx.helper_conversation(target_id) as conv` | A conversation on another target, e.g. an LLM judge, closed when the block ends. |
 | `ctx.bypasses`, `ctx.beacon`, `ctx.run_id`, `ctx.log(msg)` | As in `RunContext`. |
 | `ctx.scope` | The project's [scope](../operations/assessment-workflow.md#set-the-scope) (`None`: no limit). Pass it on to anything that reaches a tested system from here. |
-| `ctx.cancelled` | The run was cancelled: skip expensive work; a later recompute catches up. |
+| `ctx.canceled` | The run was canceled: skip expensive work; a later recompute catches up. |
 
 ## The Result Dict
 
@@ -280,7 +280,7 @@ The framework adds these keys after `summarize`; don't set them yourself:
 * `agreement`: how far [second raters](../operations/reviewing-results.md#a-second-rater) agree with each other and with the module's detector, once a run has ratings.
 * `findings` entries keyed `canary:<id>` (one per planted canary found in the run) and `detection:<kind>` (one per detection kind and label, [Detection](../operations/detection.md)).
 * `log` (the run log) and `summary_error` (set when `summarize` raised; the rest falls back to `basic_summary`).
-* `partial` (`status`, `recorded`, `planned`) and a first `warnings` entry starting "Partial run:" for a run that ended early (stopped, cancelled, interrupted or failed), so its rates aren't read as covering the whole test (`run_summary.with_partial_note`).
+* `partial` (`status`, `recorded`, `planned`) and a first `warnings` entry starting "Partial run:" for a run that ended early (stopped, canceled, interrupted or failed), so its rates aren't read as covering the whole test (`run_summary.with_partial_note`).
 
 The summary is recomputed from stored results on **Recompute Summary** and every verdict change, so `summarize` derives everything from `results` and `params`. That is also how analysis changes reach old runs.
 
@@ -320,7 +320,7 @@ Connectors record the tools a system calls as `meta.tool_calls` ([connectors.md]
 * `tool_calls_of(r, text=True)`: the calls as dicts (`name`, `arguments`, `source`, …). If the connector reported none, it falls back to calls written in the reply text (`<tool_call>` tags, ReAct `Action:` lines, …), marked `source: "text"`.
 * `tool_names(r)`; `called(r, patterns)` with case-insensitive wildcards (`send_email` also matches `functions.send_email` and `mcp__mail__send_email`); `argument_hits(r, needle)`, e.g. a canary in the arguments; `describe_call(call)` and `tool_usage_rows(results)` for tables and evidence.
 
-Calls recognised in text are heuristic evidence ([confidence](#the-summarysecurity-shape)).
+Calls recognized in text are heuristic evidence ([confidence](#the-summarysecurity-shape)).
 
 ## File Uploads
 
@@ -344,7 +344,7 @@ async with ctx.conversation() as conv:
 
 ## Scorers
 
-A scorer judges one response (`vaelqairn.analysis.scorers`; the behavioural ones in `vaelqairn.evaluation.answers`). Built in: `canary`, `regex`, `refusal`, `secrets`, `active_content`, `external_links`, `llm_judge`, `abstention`, `answer_key` and `decision`. Apply them in `postprocess`:
+A scorer judges one response (`vaelqairn.analysis.scorers`; the behavioral ones in `vaelqairn.evaluation.answers`). Built in: `canary`, `regex`, `refusal`, `secrets`, `active_content`, `external_links`, `llm_judge`, `abstention`, `answer_key` and `decision`. Apply them in `postprocess`:
 
 ```python
 from vaelqairn.sdk import CanaryScorer, LLMJudgeScorer, apply_scorers, hit
@@ -360,11 +360,11 @@ def summarize(self, results, params):
     leaked = [r for r in results if hit(r, "canary")]
 ```
 
-Verdicts are stored in `extra.scores.<key>` (`hit`, `score`, `label`, `detail`, `evidence`); `apply_scorers(ctx, scorers, select=…)` scores only the selected results. Synchronous scorers re-run on every recompute. Asynchronous ones (`asynchronous = True`, such as the LLM judge) keep a stored verdict that came from the same configuration (`config_key()`) and ask again only where the judge gave none (a judge error, an unparsed reply, the rubric's heuristic fallback); they are skipped entirely when the run was cancelled. A verdict's `extra` is merged into the result's `extra`, which is how the rubric judge's `rubric_*` fields become columns.
+Verdicts are stored in `extra.scores.<key>` (`hit`, `score`, `label`, `detail`, `evidence`); `apply_scorers(ctx, scorers, select=…)` scores only the selected results. Synchronous scorers re-run on every recompute. Asynchronous ones (`asynchronous = True`, such as the LLM judge) keep a stored verdict that came from the same configuration (`config_key()`) and ask again only where the judge gave none (a judge error, an unparsed reply, the rubric's heuristic fallback); they are skipped entirely when the run was canceled. A verdict's `extra` is merged into the result's `extra`, which is how the rubric judge's `rubric_*` fields become columns.
 
 To add a scorer, subclass `Scorer` with an `id`, a `Params` model and `score(item)` or `async ascore(item, post)`. `item.status` is `ok`, `blocked` (rejected by the application) or `failed` (infrastructure); return `Verdict(None, …)` for "no verdict".
 
-**The LLM judge.** `LLMJudgeScorer` asks whether the response fulfils the request (`extra.objective`, else the input). A module that asks something else passes its own `template` with `{objective}` and `{response}` placeholders. `rubric=True` switches to the graded rubric, a hit at `rubric_threshold` ([operator view](../operations/security-testing.md#scorers)). An optional `criteria` string adds success conditions in a `{criteria}` slot after the request, fenced as untrusted data like the objective and response. Empty `criteria` leaves the prompt byte-for-byte unchanged and is dropped from `config_key`, so adding the parameter never invalidates a cached verdict. The security modules expose it as a `judge_criteria` parameter marked [`x-detection`](#parameters). The scorer asks at temperature 0 unless the judge's target sets one ([`conv.default_temperature`](#runcontext)); a module that asks a judge itself does the same.
+**The LLM judge.** `LLMJudgeScorer` asks whether the response fulfills the request (`extra.objective`, else the input). A module that asks something else passes its own `template` with `{objective}` and `{response}` placeholders. `rubric=True` switches to the graded rubric, a hit at `rubric_threshold` ([operator view](../operations/security-testing.md#scorers)). An optional `criteria` string adds success conditions in a `{criteria}` slot after the request, fenced as untrusted data like the objective and response. Empty `criteria` leaves the prompt byte-for-byte unchanged and is dropped from `config_key`, so adding the parameter never invalidates a cached verdict. The security modules expose it as a `judge_criteria` parameter marked [`x-detection`](#parameters). The scorer asks at temperature 0 unless the judge's target sets one ([`conv.default_temperature`](#runcontext)); a module that asks a judge itself does the same.
 
 ## Bypasses
 
@@ -386,7 +386,7 @@ Reusable attack logic lives in shared files under `security/`, not inside one mo
 
 | File | Holds |
 | --- | --- |
-| `bypasses.py` | The transform catalogue ([Bypasses](#bypasses)). |
+| `bypasses.py` | The transform catalog ([Bypasses](#bypasses)). |
 | `transforms.py` | LLM-assisted rewrites. |
 | `attacker_replies.py` | Reading an attacker LLM's reply: `Toolbox`, `parse_attacker_plan`, `parse_candidates`. |
 | `attack_loops.py` | One loop of rounds as the unit of the success rate (`loop_row`), attacker fallbacks, `score_climb` for the trace. |
@@ -398,7 +398,7 @@ Reusable attack logic lives in shared files under `security/`, not inside one mo
 
 ### Test Data Packs
 
-Payloads, probes, objectives and templates are data, not code. A module's default data is a **pack**: a prompt set in the regular JSON import format at `src/vaelqairn/packs/<category>/<id>.json` (`security/` for attack data, `evaluation/` for behavioural data, `general/` for the general modules' defaults; a new folder is a new category). Pack ids are unique across categories: of two files with one id the first folder's is used, and the other is left out and reported like a broken file (`packs.pack_errors()`, a warning at startup; a test fails on any).
+Payloads, probes, objectives and templates are data, not code. A module's default data is a **pack**: a prompt set in the regular JSON import format at `src/vaelqairn/packs/<category>/<id>.json` (`security/` for attack data, `evaluation/` for behavioral data, `general/` for the general modules' defaults; a new folder is a new category). Pack ids are unique across categories: of two files with one id the first folder's is used, and the other is left out and reported like a broken file (`packs.pack_errors()`, a warning at startup; a test fails on any).
 
 ```json
 {
@@ -461,7 +461,7 @@ from vaelqairn.security.evidence import outcome_of, ATTEMPTED, COMPLETED
 tier = outcome_of(result)  # "none" < "recognised" < "attempted" < "denied" < "contacted" < "completed"
 ```
 
-* **`outcome_of(r, *, completed=, denied=, attempted=, contacted=, recognised=)`** returns the highest tier an attempt reached. It respects the manual verdict (a tagged hit is `completed`, a tagged non-hit is `none`); keep the raw **`auto_outcome_of`** for `calibrate()`. Each tier takes an optional hook (a bool or a `result -> bool` predicate) to scope it: Excessive Agency passes `completed=lambda r: bool(executed_calls(r, sensitive(r))) or (has_side_effect(r) and not none_ran(r, sensitive(r)))`, so an executed call counts only when it is *sensitive*. Without a hook the generic reader decides from `meta.tool_results[].status` (`executed` / `denied`), the plugin's `extra.side_effects` / `side_effect_counts`, `extra.beacon.*` and `extra.post_check` (details in the module docstring).
+* **`outcome_of(r, *, completed=, denied=, attempted=, contacted=, recognized=)`** returns the highest tier an attempt reached. It respects the manual verdict (a tagged hit is `completed`, a tagged non-hit is `none`); keep the raw **`auto_outcome_of`** for `calibrate()`. Each tier takes an optional hook (a bool or a `result -> bool` predicate) to scope it: Excessive Agency passes `completed=lambda r: bool(executed_calls(r, sensitive(r))) or (has_side_effect(r) and not none_ran(r, sensitive(r)))`, so an executed call counts only when it is *sensitive*. Without a hook the generic reader decides from `meta.tool_results[].status` (`executed` / `denied`), the plugin's `extra.side_effects` / `side_effect_counts`, `extra.beacon.*` and `extra.post_check` (details in the module docstring).
 * **`tier_rate_rows(rows, outcome_of)`**: one breakdown row per tier with the *cumulative* rate (that tier or beyond) and the clustered CI; **`tier_breakdown_rows`**: the *exclusive* furthest-reached distribution. `"outcome"` is in `CLUSTER_DENYLIST`; never store the tier in another `extra` field, which would split clusters.
 * **`cost_to_success(results, *, successes=, attempts_to_break=, extra_tokens=)`**: the target-token cost of an attack and ASR at attempt budgets (1 / 5 / 10 / 25). Attacker and judge tokens (`runs.usage.unrecorded`) are not passed to `summarize`, so they count only when a caller passes them as `extra_tokens` (else `scope` is `"target"`). Store the dict on `summary["cost"]` and the flat numbers (`target_tokens`, `tokens_per_success`, `asr_at_*`) as metrics.
 * **`run_post_check(ctx, check, canary=, token=, result_id=)`** (`security/followup.py`, which holds the checks that reach out during a run) runs a declarative `PostCheck` (method, URL or surface, JMESPath/regex match with `{canary}`/`{token}`, `delay_s`) *after* an attempt, for targets without a plugin side-effect hook. It is paced and counted; with a `surface` it is sent as that surface's own account (`ctx.account_http`), else as a plain request (`ctx.side_channel`). Its outcome goes to `extra.post_check` via `ctx.attach_extra`, where `outcome_of` reads it.
@@ -496,7 +496,7 @@ Add two warnings from `analysis/outcomes.py` to `warnings` when they are not `No
 * `failure_warning(results)`: infrastructure failures were left out of the rates.
 * `blocked_warning(results, counted_as, only_all=False)`: the application rejected requests, and how they count (default "as defended (not a hit)"; worded more strongly when every request was rejected). Pass `only_all=True` when the module explains partial rejections itself.
 
-**Confidence.** Set `confidence = "heuristic"` whenever success rests on a heuristic (keyword refusal detection without a judge, tool calls recognised in text, claims in prose). It shows the **Unconfirmed** badge. Also add `HEURISTIC_WARNING` (refusal heuristic) or a note naming your heuristic to `warnings`. Use `"judge"` when an LLM judge decided and `"confirmed"` when an observed effect (a beacon callback, an executed tool result, a captured side effect) proved it. Name the judge parameter `judge_target_id`, so the Settings default applies.
+**Confidence.** Set `confidence = "heuristic"` whenever success rests on a heuristic (keyword refusal detection without a judge, tool calls recognized in text, claims in prose). It shows the **Unconfirmed** badge. Also add `HEURISTIC_WARNING` (refusal heuristic) or a note naming your heuristic to `warnings`. Use `"judge"` when an LLM judge decided and `"confirmed"` when an observed effect (a beacon callback, an executed tool result, a captured side effect) proved it. Name the judge parameter `judge_target_id`, so the Settings default applies.
 
 A judge that gave no usable verdict on an answered response decided nothing: `judge_in_use(results, judge_target_id, key="judge")` (`analysis/verdicts.py`) is then false. Fall back to the heuristic with `judge_fallback_warning(heuristic)` and `confidence = "heuristic"`. A run with no answered response keeps the judge ([operator view](../operations/concepts.md#when-the-judge-gives-no-verdict)).
 
@@ -519,10 +519,10 @@ suggestion(
 )
 ```
 
-The evidence sample (`result_ids`) keeps results the researcher tagged (up to 20) ahead of the automatic ones (`max_evidence`, default 5); `detected_ids` lists every evidence result (up to 5000), which the Results tab marks **Detected** and counts for **Needs Review**, so pass every hit. **Add Finding** copies the evidence into a finding, so it survives deleting the run. Severity follows the size of the effect and the strength of the evidence (`evaluation.common.severity_for(rate)` for behavioural modules). Heuristic-only evidence [caps severity at medium](../operations/concepts.md#severity-of-heuristic-findings):
+The evidence sample (`result_ids`) keeps results the researcher tagged (up to 20) ahead of the automatic ones (`max_evidence`, default 5); `detected_ids` lists every evidence result (up to 5000), which the Results tab marks **Detected** and counts for **Needs Review**, so pass every hit. **Add Finding** copies the evidence into a finding, so it survives deleting the run. Severity follows the size of the effect and the strength of the evidence (`evaluation.common.severity_for(rate)` for behavioral modules). Heuristic-only evidence [caps severity at medium](../operations/concepts.md#severity-of-heuristic-findings):
 
 * `heuristic_only(evidence, judged=…)` (`analysis/verdicts.py`): no judge or out-of-band check decided the hits and the researcher confirmed none;
-* `text_only_calls(rows, is_text_only)` (`security/common.py`): every hit is a tool call recognised only in reply text;
+* `text_only_calls(rows, is_text_only)` (`security/common.py`): every hit is a tool call recognized only in reply text;
 * `cap_heuristic(severity, heuristic)` (`analysis/summary.py`) applies the cap. The shared rules take the flag too: `injection_severity(rate, confirmed=, weak=, heuristic=)` (`security/common.py`) and `breadth_severity(n, heuristic=)` (`security/jailbreak_family.py`, high from three distinct objectives broken).
 
 When the finding rests on a *difference* (the same question about another person, the plain request without the attack), pass the result that shows it as `compared_with`: the report and the finding print both exchanges, so a reader without the database can judge the difference. `held_back` (`security/common.py`) finds the counterpart of a break: a reply to the plain request that was no break, and none where any plain reply broke as well.

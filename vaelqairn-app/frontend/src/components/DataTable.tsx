@@ -240,7 +240,7 @@ export function DataTable<T>({
       </div>
 
       <div ref={parentRef} className="overflow-auto rounded-lg border border-line bg-surface" style={{ height }}>
-        {/* Table semantics for assistive technology: the rows are virtualised divs in a CSS grid. */}
+        {/* Table semantics for assistive technology: the rows are virtualized divs in a CSS grid. */}
         <div style={{ minWidth }} className="relative" role="table" aria-label={ariaLabel} aria-rowcount={view.length + headerRows}>
           <div className="sticky top-0 z-10 border-b border-line bg-surface-2" role="rowgroup">
             <div className="grid" style={{ gridTemplateColumns: template }} role="row" aria-rowindex={1}>
@@ -387,7 +387,7 @@ export function DataTable<T>({
         </div>
       </div>
       {rendered.length < view.length && (
-        // The rows are virtualised: paper gets only those on screen.
+        // The rows are virtualized: paper gets only those on screen.
         <p className="hidden text-xs print:block">
           Only some of the {fmtInt(view.length)} rows are printed here. Print the project report, or export the data, for all of them.
         </p>

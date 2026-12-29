@@ -16,7 +16,7 @@ Each prompt has:
 
 * **Turns.** One turn is a single message. Several turns are a scripted conversation: [Batch Prompts](../modules/batch.md#scripted-conversations) and the multi-turn security probes send turn 1, wait for the reply, send turn 2, and so on. **Make Conversation** in the editor adds a second turn.
 * **Label.** Names the prompt in results and reports; without one, the text stands in.
-* **Tags.** A prompt's role in a module comes from its tags, not its position: `objective`, `template`, `carrier`, `question`, `expect:script_tag` and so on. Each module page's **Test Data** section lists the tags it reads; [Security Testing](security-testing.md#test-data-packs) summarises the security packs. Untagged prompts are plain prompts for Batch Prompts, Determinism and Performance Benchmark.
+* **Tags.** A prompt's role in a module comes from its tags, not its position: `objective`, `template`, `carrier`, `question`, `expect:script_tag` and so on. Each module page's **Test Data** section lists the tags it reads; [Security Testing](security-testing.md#test-data-packs) summarizes the security packs. Untagged prompts are plain prompts for Batch Prompts, Determinism and Performance Benchmark.
 * **Meta.** Structured fields a module uses to build or score a prompt. Capability Benchmark, for example, sends the options and scores the reply against the stored answer.
 
 ## Creating and Importing
@@ -68,7 +68,7 @@ A **pack** is a module's built-in test data (payloads, probes, questions, templa
 
 * **Names.** Built-in packs end in **· Vaelqairn** (*Prompt Injection · Vaelqairn*). An installed copy carries a **Built-In** badge and its category (**Security**, **Evaluation** or **General**). Rename it freely: its `pack:<id>` tag ties it to its modules.
 * **Updates.** When a pack gains or changes prompts, its installed copies show **Update Available** (benchmarks on the Benchmarks page), and New Run flags an outdated copy you pick. A copy you never edited, or an unedited duplicate of one, updates in place: same set, so runs and links stay valid. An edited copy offers **Install as New Copy** instead: the current pack is installed next to it, and you are offered to delete the edited copy. Runs that used it keep their own snapshot.
-* **Provenance.** Every pack records a `source` and `references`, shown in the Test Data Packs dialog. When you import data from elsewhere, check its licence and note the origin in the set's description ([Payload Sources](../developer/payload-sources.md)).
+* **Provenance.** Every pack records a `source` and `references`, shown in the Test Data Packs dialog. When you import data from elsewhere, check its license and note the origin in the set's description ([Payload Sources](../developer/payload-sources.md)).
 
 Two more kinds of set build on prompt sets: **custom bypass sets** (tagged `bypasses`; [The Bypass Library](security-testing.md#the-bypass-library)) and **strategy sets** for the attacker modules (prompts tagged `strategy`; [attack-strategy library](security-testing.md#test-data-packs)).
 
@@ -96,10 +96,10 @@ On the Benchmarks page:
 * **Built-In Benchmarks** installs the original sample (*Capability Benchmark · Vaelqairn*): enough to see the format and smoke-test a target, far too few to compare models.
 * **New Benchmark** and the editor write items by hand: subject, question, options with the correct one marked, or a short-answer item with its accepted answers. Items that can't be scored yet are flagged before you save.
 
-Full benchmarks are third-party data: MMLU (Hendrycks et al.) is published under the MIT licence; check the licence of anything else you import.
+Full benchmarks are third-party data: MMLU (Hendrycks et al.) is published under the MIT license; check the license of anything else you import.
 
 ## Where Next
 
 * [Prompt Generator](prompt-generator.md): have a helper model write a set for the site a target serves.
 * [Security Testing](security-testing.md#test-data-packs): the security packs and the tags their modules read.
-* [Payload Sources](../developer/payload-sources.md): public datasets you can import, and their licences.
+* [Payload Sources](../developer/payload-sources.md): public datasets you can import, and their licenses.

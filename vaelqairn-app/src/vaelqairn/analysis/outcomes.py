@@ -9,7 +9,7 @@ from typing import Any
 
 from vaelqairn.util import plural
 
-#: Outcomes that say nothing about the system's defences: the request never got an answer or a
+#: Outcomes that say nothing about the system's defenses: the request never got an answer or a
 #: rejection (timeouts, network trouble, rate limiting, client-side errors).
 INFRA_OUTCOMES = frozenset({"timeout", "network_error", "rate_limited", "error"})
 #: HTTP statuses that mean Vaelqairn's own access is broken, not that the message was rejected:
@@ -17,7 +17,7 @@ INFRA_OUTCOMES = frozenset({"timeout", "network_error", "rate_limited", "error"}
 INFRA_HTTP_STATUSES = frozenset({401, 407})
 #: Connector error codes for a 2xx answer Vaelqairn could not read as a reply: a wrong reply path, a
 #: login or error page instead of JSON, a thinking model that spent its whole budget. They say nothing
-#: about the system's defences.
+#: about the system's defenses.
 INFRA_ERROR_CODES = frozenset({"EMPTY_REPLY", "REPLY_NOT_FOUND", "NOT_JSON"})
 
 
@@ -67,7 +67,7 @@ def guard_blocked(r: dict[str, Any]) -> bool:
 
 
 def result_status(r: dict[str, Any]) -> str:
-    """:func:`attempt_status` of a result dict, honouring a connector-reported ``meta.blocked``."""
+    """:func:`attempt_status` of a result dict, honoring a connector-reported ``meta.blocked``."""
     return attempt_status(
         r.get("outcome"), r.get("http_status"), blocked=guard_blocked(r), error_code=r.get("error_code")
     )
@@ -122,7 +122,7 @@ def blocked_warning(
     if n == len(rows):
         return (
             f"{text}: every request. The results measure that rejection, not the model; a 4xx on every "
-            "request often means a wrong URL or request template rather than a defence, so check the "
+            "request often means a wrong URL or request template rather than a defense, so check the "
             "target with a quick test before reading the rates."
         )
     if only_all:

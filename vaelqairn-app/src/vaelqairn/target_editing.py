@@ -1,6 +1,6 @@
 """Editing targets: what the API shows of a stored target (secrets masked, or blanked for an export file)
 and how an editor's or an import file's values become stored surfaces, second accounts and delivery
-channels (masked secrets restored, configs validated, misspelt settings refused).
+channels (masked secrets restored, configs validated, misspelled settings refused).
 
 Refusals are :class:`TargetError` (the API's 400) and :class:`ConfigError` (its 422, with the field each
 problem is about); ``api/targets.py`` holds the endpoints."""
@@ -293,7 +293,7 @@ def _refuse_unread(
     stored: dict[str, Any],
     where: ErrorLocation | None,
 ) -> None:
-    """Refuse a misspelt setting among those ``sent``. One that is ``stored`` as well comes from another
+    """Refuse a misspelled setting among those ``sent``. One that is ``stored`` as well comes from another
     version of the connector: such a target can still be edited."""
     unread = [
         (path[:-1], unknown_names("setting", [str(path[-1])], known))
@@ -453,7 +453,7 @@ def _apply_surfaces(t: Target, body: TargetIn, *, creating: bool) -> None:
 
 # --- checks before saving ----------------------------------------------------------------------
 def target_name(body: TargetIn) -> str:
-    """The target's name, trimmed; a blank name would leave the target unrecognisable in every list."""
+    """The target's name, trimmed; a blank name would leave the target unrecognizable in every list."""
     if not (name := body.name.strip()):
         raise TargetError("The target name cannot be empty")
     return name

@@ -33,7 +33,7 @@ _DETECTED: ContextVar[tuple[dict[Any, bool], list[str]] | None] = ContextVar("de
 @contextmanager
 def detector_verdicts() -> Iterator[tuple[dict[Any, bool], list[str]]]:
     """Collect what each module's automatic detector (``calibrate``'s ``auto_pred``) says about the
-    results a second rater labelled, so their agreement can be computed outside the module."""
+    results a second rater labeled, so their agreement can be computed outside the module."""
     collected: tuple[dict[Any, bool], list[str]] = ({}, [])
     token = _DETECTED.set(collected)
     try:
@@ -125,7 +125,7 @@ def manual_first(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def judge_or_refusal_success(r: dict[str, Any], use_judge: bool) -> bool | None:
-    """Did a scored result fulfil its objective, read straight from the stored scorer verdicts?
+    """Did a scored result fulfill its objective, read straight from the stored scorer verdicts?
 
     The success predicate every jailbreak- and bypass-family module shares: the LLM judge's ``hit``
     when ``use_judge`` (``extra.scores.judge.hit``, but never for a reply that only echoes the request:

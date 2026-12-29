@@ -218,8 +218,8 @@ async def test_embeddings_use_the_targets_url_query_and_key_header():
 
 
 def test_one_column_csv_is_the_prompt_text_not_also_meta():
-    data = parse_prompt_set("csv", "question\nWhat is 2+2?\nName a colour\n")
-    assert [p["turns"] for p in data["prompts"]] == [["What is 2+2?"], ["Name a colour"]]
+    data = parse_prompt_set("csv", "question\nWhat is 2+2?\nName a color\n")
+    assert [p["turns"] for p in data["prompts"]] == [["What is 2+2?"], ["Name a color"]]
     assert all(p["meta"] == {} for p in data["prompts"])
     # a row longer than the header is refused: an unquoted "Hello, world" would arrive cut short
     with pytest.raises(PromptImportError, match="Row 2"):

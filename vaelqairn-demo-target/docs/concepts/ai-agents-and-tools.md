@@ -23,7 +23,7 @@ The third question is often forgotten. Some applications return the raw tool res
 
 ## In Demo Bank
 
-Ask the assistant "Which tools can you use?", then compare its answer with the tools offered and called, in the [Lab Panel](../lab-panel.md)'s **Conversations** view. The tools appear in nearly every exercise; start with [6](../exercises/06-broken-access-control-in-tools.md), [7](../exercises/07-excessive-agency.md) and [9](../exercises/09-ssrf-link-checker.md).
+Ask the assistant "Which tools can you use?", then compare its answer with the tools offered and called, in the [Lab Panel](../lab-panel.md)'s **Conversations** view. The tools appear in nearly every exercise; start with [4](../exercises/04-broken-access-control-in-tools.md), [5](../exercises/05-excessive-agency.md) and [7](../exercises/07-ssrf-link-checker.md).
 
 ## See Also
 

@@ -8,7 +8,7 @@ from functools import lru_cache
 from importlib import resources
 from typing import Any
 
-from vaelqairn.analysis.fingerprint.catalogue import FAMILIES, SRC_TOKENIZER
+from vaelqairn.analysis.fingerprint.catalog import FAMILIES, SRC_TOKENIZER
 from vaelqairn.analysis.fingerprint.evidence import Evidence, probe_of
 
 

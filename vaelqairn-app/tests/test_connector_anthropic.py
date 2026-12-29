@@ -272,7 +272,7 @@ async def test_errors_are_classified_with_the_api_error_type():
 
 
 async def test_request_errors_are_failures_not_refusals():
-    """A rejected parameter or an unknown model says nothing about the model's defences (outcome error,
+    """A rejected parameter or an unknown model says nothing about the model's defenses (outcome error,
     excluded from the rates); a content-filter rejection and a too-long prompt (the length boundary
     Limits measures) stay app_error, and an overload in a 200 envelope is retried like a 529."""
     answers = {

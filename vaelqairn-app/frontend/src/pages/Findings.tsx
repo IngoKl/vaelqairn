@@ -83,15 +83,15 @@ export function FindingsPage() {
   const { toast } = useFeedback()
   useEffect(() => {
     if (!openId || !findings || findings.some((f) => f.id === openId)) return
-    let cancelled = false
+    let canceled = false
     api.findings
       .get(openId)
       .then((f) => {
-        if (cancelled) return
+        if (canceled) return
         if (f.project_id && f.project_id !== project.id) navigate(findingPath(f), { replace: true })
       })
       .catch(() => {
-        if (cancelled) return
+        if (canceled) return
         toast('That finding no longer exists', 'err')
         setSp(
           (prev) => {
@@ -103,7 +103,7 @@ export function FindingsPage() {
         )
       })
     return () => {
-      cancelled = true
+      canceled = true
     }
   }, [openId, findings, project.id, navigate, toast, setSp])
 

@@ -17,7 +17,7 @@ from vaelqairn.packs import pack_items
 
 #: Hostile inputs that stress unbounded quantifiers: long runs with no terminator, interleaved
 #: separators that create many word boundaries (the shape that made the e-mail pattern quadratic),
-#: and dense keyword repetitions that maximise the number of match starts.
+#: and dense keyword repetitions that maximize the number of match starts.
 _HOSTILE = {
     "letters": "a" * 200_000,
     "letters_dots": "a." * 100_000,  # the quadratic trigger for the e-mail pattern

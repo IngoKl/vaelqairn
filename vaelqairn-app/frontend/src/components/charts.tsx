@@ -17,7 +17,7 @@ import {
 import { asText, cn, fmtMs, fmtNum } from '../lib/utils'
 import { SERIES } from '../lib/chartColors'
 
-/** Point shapes of status groups, so a scatter doesn't rest on colour alone; the legend shows the same. */
+/** Point shapes of status groups, so a scatter doesn't rest on color alone; the legend shows the same. */
 const SHAPE_GLYPH = { circle: '●', cross: '✚', triangle: '▲' } as const
 export type PointShape = keyof typeof SHAPE_GLYPH
 
@@ -103,7 +103,7 @@ function binDigits(bins: { start: number; end: number }[]): number {
 }
 
 export function HistogramChart({ bins, height = 200, unit = 'ms' }: { bins: { start: number; end: number; count: number }[]; height?: number; unit?: string }) {
-  // Bins narrower than 1 need decimals, or neighbouring ticks read the same.
+  // Bins narrower than 1 need decimals, or neighboring ticks read the same.
   const digits = binDigits(bins)
   const data = bins.map((b) => ({ ...b, label: `${fmtNum(b.start, digits)}–${fmtNum(b.end, digits)} ${unit}`, mid: (b.start + b.end) / 2 }))
   return (
@@ -155,7 +155,7 @@ export function LinesChart({
   yDomain?: [number, number]
   curve?: 'linear' | 'stepBefore' | 'stepAfter'
   dots?: boolean
-  /** Vertical lines at x values (needs ``numericX``), each labelled on the given side of the line. */
+  /** Vertical lines at x values (needs ``numericX``), each labeled on the given side of the line. */
   marks?: { x: number; label: string; dashed?: boolean; side: 'left' | 'right'; at: 'top' | 'bottom' }[]
 }) {
   const numeric = numericX ? ({ type: 'number', domain: ['dataMin', 'dataMax'] } as const) : {}

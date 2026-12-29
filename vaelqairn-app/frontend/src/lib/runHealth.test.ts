@@ -19,7 +19,7 @@ describe('runFailure', () => {
   })
   it('reports a partial failure share', () => {
     expect(runFailure({ status: 'completed', summary: totals(8, 2) })).toEqual({ kind: 'some', failed: 2, total: 8, share: 0.25, expected: 0, blocked: 0 })
-    // a cancelled run is not "all failed" even if nothing succeeded
+    // a canceled run is not "all failed" even if nothing succeeded
     expect(runFailure({ status: 'cancelled', summary: totals(3, 3) })?.kind).toBe('some')
   })
   it('flags a run stopped by the failure streak with no reply as all failed', () => {
@@ -90,7 +90,7 @@ describe('withoutPartialWarning', () => {
   })
 })
 
-describe('the version that summarised a run', () => {
+describe('the version that summarized a run', () => {
   const run = (scored_with?: string, module = 'jailbreak') => ({ module, summary: { outcome_totals: totals(1, 0).outcome_totals, scored_with } })
 
   it('is named only when its rules are not the current ones', () => {

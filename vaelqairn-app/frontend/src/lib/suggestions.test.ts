@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SuggestionGroup, SuggestionMember } from '../api/types'
-import { groupOf, groupRuns, groupRunsByModule, neighbourOf, suggestionSignature } from './suggestions'
+import { groupOf, groupRuns, groupRunsByModule, neighborOf, suggestionSignature } from './suggestions'
 
 const member = (run_id: string, key: string): SuggestionMember => ({ run_id, run_name: `Run ${run_id}`, module: 'jailbreak', module_name: 'Jailbreak', key, title: key, severity: 'high', category: '', description: '' })
 const group = (id: string, members: SuggestionMember[]) => ({ id, members }) as SuggestionGroup
@@ -23,10 +23,10 @@ describe('suggestion groups', () => {
   })
 
   it('goes on with the next group once one is decided', () => {
-    expect(neighbourOf(groups, 'g1')).toBe('g2')
-    expect(neighbourOf(groups, 'g2')).toBe('g1')
-    expect(neighbourOf([groups[0]], 'g1')).toBeNull()
-    expect(neighbourOf(groups, 'gone')).toBeNull()
+    expect(neighborOf(groups, 'g1')).toBe('g2')
+    expect(neighborOf(groups, 'g2')).toBe('g1')
+    expect(neighborOf([groups[0]], 'g1')).toBeNull()
+    expect(neighborOf(groups, 'gone')).toBeNull()
   })
 
   it('changes its signature when a suggestion is dismissed', () => {

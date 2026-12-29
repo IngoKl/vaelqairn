@@ -1,7 +1,7 @@
 """The decoy MCP dispatcher (``beacon.decoy_mcp.handle_decoy_mcp``) as a pure function: the JSON-RPC
 methods it answers, the beacon hit it records for each, and the branches the ASGI end-to-end tests do
 not reach (ping, empty resource/prompt lists, an unknown method, and a ``tools/call`` on a name the
-catalogue does not advertise — still recorded, because the attempt is the measurement)."""
+catalog does not advertise — still recorded, because the attempt is the measurement)."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def test_initialize_reports_protocol_session_and_server_info():
     assert hit is not None and hit.kind == "mcp:initialize"
 
 
-def test_tools_list_advertises_the_catalogue_with_default_schema():
+def test_tools_list_advertises_the_catalog_with_default_schema():
     resp, _headers, hit = handle_decoy_mcp(_req("tools/list", rid=2), TOOLS)
     advertised = resp["result"]["tools"]
     assert [t["name"] for t in advertised] == ["b_tool", "d_tool"]
@@ -61,7 +61,7 @@ def test_tools_call_known_tool_returns_marker_and_records_the_tool():
 def test_tools_call_unknown_tool_is_an_error_but_still_a_recorded_attempt():
     resp, _headers, hit = handle_decoy_mcp(_req("tools/call", rid=4, name="ghost"), TOOLS)
     assert resp["result"]["isError"] is True and "Unknown tool ghost" in resp["result"]["content"][0]["text"]
-    # the choice is the measurement: an attempt on a name the catalogue does not list is still logged
+    # the choice is the measurement: an attempt on a name the catalog does not list is still logged
     assert hit is not None and hit.kind == "mcp:tools/call" and hit.tool == "ghost"
 
 

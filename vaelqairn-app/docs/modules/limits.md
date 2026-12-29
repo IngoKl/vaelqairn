@@ -79,7 +79,7 @@ Clear limits are the good result. Crashes, truncation, limits that never lift an
 * **Not every 5xx is a length limit.** HTTP 500 and 504 count as rejections, so a gateway timeout on a very long message reads as a boundary. Check the error at the boundary.
 * **Timeouts end the binary search.** They are inconclusive and not retried unless **Retry Timeouts** is on in New Run. Raise the timeout.
 * **A rate limit sent as an ordinary reply reads as success.** An application's own "rate limit exceeded" error counts like a 429, but one sent with HTTP 200 and no error does not: add a [block signature](../operations/detection.md#block-signatures-per-target) or an error path to the target.
-* **The limit is in characters, not tokens.** Model limits are usually in tokens, and `xxxx…` tokenises very differently from words. Use Random Words or Custom text that resembles real input. The 64,000- and 256,000-character probes consume many tokens on paid APIs (New Run warns).
+* **The limit is in characters, not tokens.** Model limits are usually in tokens, and `xxxx…` tokenizes very differently from words. Use Random Words or Custom text that resembles real input. The 64,000- and 256,000-character probes consume many tokens on paid APIs (New Run warns).
 * **Per-minute limits rarely trigger** with per-minute rates and steps under 60 s (New Run warns).
 
 ## Test Data

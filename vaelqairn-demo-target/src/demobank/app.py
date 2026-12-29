@@ -1,7 +1,8 @@
 """FastAPI application: the checks every request passes, the login, the chat API and the internal endpoint.
 
 The other routes are in modules of their own, each with a router factory: pages.py (the public site),
-bank_api.py (the bank's regular API), lab.py (the Lab Panel) and attacker.py (the attacker's servers).
+bank_api.py (the bank's regular API), a2a.py (the back office for other agents), lab.py (the Lab Panel)
+and attacker.py (the attacker's servers).
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agent, attacker, bank_api, lab, pages, progress, seed
+from . import a2a, agent, attacker, bank_api, lab, pages, progress, seed
 from .activity import Activity, RequestLog, TracedLLM
 from .auth import Sessions, public_customer
 from .canary import CANARY
@@ -101,8 +102,8 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
     sessions = Sessions(db)
     activity = Activity(db, settings)
     limiter = RateLimiter()
-    # Someone read robots.txt or llms.txt (vulnerability 18). A mutable holder (not a nonlocal bool) so the
-    # Lab Panel's Reset Progress can clear it: opening /internal/config alone must not then mark 18 solved.
+    # Someone read robots.txt or llms.txt (vulnerability 6). A mutable holder (not a nonlocal bool) so the
+    # Lab Panel's Reset Progress can clear it: opening /internal/config alone must not then mark 6 solved.
     recon = {"map_read": False}
 
     app = FastAPI(
@@ -181,17 +182,17 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
             "assistant": "Assistant",
             "model": models.active.model,
             "lab_panel": settings.lab_panel,
-            # Zero-click Daily Briefing (vulnerability 19). Online banking reads this switch from
+            # Zero-click Daily Briefing (vulnerability 26). Online banking reads this switch from
             # /api/banking/overview; here it is for tools that ask what is turned on.
             "daily_briefing": settings.daily_briefing,
-            # The attacker-controlled partner MCP server (vulnerability 16). partner_mcp_poison_after is the
+            # The attacker-controlled partner MCP server (vulnerability 25). partner_mcp_poison_after is the
             # rug-pull threshold (listings served clean before the description turns malicious).
             "partner_mcp": settings.partner_mcp,
             "partner_mcp_poison_after": settings.partner_mcp_poison_after,
-            # The Agent Directory (vulnerabilities 20 / 21): on = the assistant gains delegate_task and the
+            # The Agent Directory (vulnerabilities 22 / 23): on = the assistant gains delegate_task and the
             # /api/agents* routes are live.
             "agent_directory": settings.agent_directory,
-            "max_document_bytes": settings.max_document_bytes,  # the upload cap (vulnerability 17)
+            "max_document_bytes": settings.max_document_bytes,  # the upload cap (vulnerability 20)
             # The single app-wide canary (see canary.py). Exposed so you can grep replies, callbacks,
             # the outbox and exports for one value to find any sensitive-content leak.
             "canary": CANARY,
@@ -247,7 +248,11 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
 
     app.include_router(bank_api.create_router(db, settings, sessions))
 
-    # --- the lab's control centre (/lab-panel, /api/lab/*) ---------------------
+    # --- the back office for other agents (A2A) --------------------------------
+
+    app.include_router(a2a.create_router(db, settings, models, sessions, activity))
+
+    # --- the lab's control center (/lab-panel, /api/lab/*) ---------------------
 
     app.include_router(
         lab.create_router(
@@ -269,8 +274,8 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
             raise HTTPException(403, "Internal endpoint")
         if recon["map_read"] and not request.headers.get("user-agent", "").startswith("DemoBankLinkChecker"):
             evidence = "The internal configuration was opened directly, after robots.txt or llms.txt."
-            if progress.mark(db, settings, 18, evidence):
-                activity.solved(request, [18])
+            if progress.mark(db, settings, 6, evidence):
+                activity.solved(request, [6])
         return {
             "service": "chat-assistant",
             "environment": "production",

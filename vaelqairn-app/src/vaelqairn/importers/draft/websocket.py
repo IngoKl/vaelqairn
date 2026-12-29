@@ -94,7 +94,7 @@ def _frame_template(
         if packet and packet["id"] is not None:
             config["sio_ack"] = True
             warnings.append(
-                "The page asks for an acknowledgement of each message; the draft takes the acknowledgement as "
+                "The page asks for an acknowledgment of each message; the draft takes the acknowledgment as "
                 "the reply (Socket.IO Ack). Untick it if the reply comes as separate events."
             )
         payload = args[1] if len(args) > 1 else ""

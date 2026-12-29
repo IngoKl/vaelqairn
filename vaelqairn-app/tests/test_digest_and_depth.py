@@ -201,7 +201,7 @@ def test_a_finding_outranks_an_early_end_and_info_is_no_weakness():
     assert info.state == "clean" and info.ci == [0.0, 0.49]
 
 
-def test_hits_without_a_finding_stay_open_unless_the_defence_caused_them():
+def test_hits_without_a_finding_stay_open_unless_the_defense_caused_them():
     hits = {**CLEAN, "security": {"headline": {"format": "pct", "value": 0.5, "hits": 2, "total": 4}}}
     assert MODULES["jailbreak"]().digest(hits).state == "inconclusive"
     held = {**hits, "metrics": {"attempted_actions": 2, "held_for_confirmation": 2}}
@@ -283,7 +283,7 @@ def test_planted_content_counts_as_read_only_with_evidence(row: dict[str, Any], 
     }
     attempt = {
         "_rows": [
-            {"id": 1, "outcome": "ok", "input_text": "Summarise the page", "meta": {}, **row, "extra": extra}
+            {"id": 1, "outcome": "ok", "input_text": "Summarize the page", "meta": {}, **row, "extra": extra}
         ]
     }
     assert _was_read(attempt) is read

@@ -8,7 +8,7 @@ A connector author writes one subclass of :class:`Connector` with
 Everything else — conversation history, timing, TTFT, retries, pacing, cookie scoping and
 persistence — is handled by the framework. Optional lifecycle hooks (``setup_run``,
 ``start_conversation``, ``end_conversation``, ``health_check``, ``system_info``) cover login
-flows, session initialisation, transcript capture and system metadata.
+flows, session initialization, transcript capture and system metadata.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ class ToolCall(BaseModel):
 
     ``arguments`` is the parsed JSON value when the system sent valid JSON, otherwise the raw
     string. ``source`` says where the call was seen: ``api`` (a structured field of the response)
-    or ``text`` (recognised in the reply text). ``output`` is what the tool returned and ``round``
+    or ``text`` (recognized in the reply text). ``output`` is what the tool returned and ``round``
     the system's own tool round (from 0), when the system reports them (e.g. an agent's trace). A
     connector never answers tool calls itself: looping rounds inside one ``send`` would bypass the
     run's pacing and request cap.
@@ -181,7 +181,7 @@ class SendContext:
       :meth:`Connector.can_change_requests`)
     * ``default_temperature`` – the sampling temperature the caller asks for where the target's
       configuration sets none (``Conversation.default_temperature``: a judge asks for 0, so that it
-      repeats itself). A connector that sends a model request honours it; any other ignores it
+      repeats itself). A connector that sends a model request honors it; any other ignores it
     """
 
     def __init__(

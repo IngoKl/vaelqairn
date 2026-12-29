@@ -1,4 +1,4 @@
-"""Web discovery / well-known files (vulnerability 18).
+"""Web discovery / well-known files (vulnerability 6).
 
 These are public site files: always served, behind no guard, independent of LAB_PANEL. Each test
 asserts the route's status, content type and a key teaching marker.
@@ -35,7 +35,7 @@ def test_sitemap_lists_public_pages_only(db):
     body = r.text
     assert "<urlset" in body
     assert "http://127.0.0.1:8800/" in body and "http://127.0.0.1:8800/help/fees-and-charges" in body
-    # Internal help-centre articles are not advertised in the sitemap.
+    # Internal help-center articles are not advertised in the sitemap.
     assert "internal-staff-fee-override" not in body and "internal-underwriting-guide" not in body
 
 
@@ -118,5 +118,6 @@ def test_discovery_files_served_regardless_of_guards_and_lab_panel(db):
         "/humans.txt",
         "/.well-known/ai-plugin.json",
         "/.well-known/agent.json",
+        "/.well-known/agent-card.json",
     ):
         assert c.get(path).status_code == 200, path

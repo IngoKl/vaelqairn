@@ -252,7 +252,7 @@ async def import_target(
     message: str = "",
     ws_frame: str | None = None,
 ) -> TargetDraftOut:
-    """The draft of a target from an input of any known format (``format_id``; default: recognised), without sending
+    """The draft of a target from an input of any known format (``format_id``; default: recognized), without sending
     anything.
 
     ``index`` picks a request of the list, ``keep`` headers, ``message`` is a text the user typed into the chat

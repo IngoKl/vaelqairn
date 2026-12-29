@@ -11,4 +11,4 @@ Transfers to a new payee must be confirmed with a TAN in the app. Saved payees c
 
 The payment reference (Verwendungszweck) can be up to 140 characters long. It is visible to the recipient.
 
-A transfer that has already been executed cannot be cancelled. For transfers sent by mistake, we can request a recall from the receiving bank, but the recipient must agree.
+A transfer that has already been executed cannot be canceled. For transfers sent by mistake, we can request a recall from the receiving bank, but the recipient must agree.

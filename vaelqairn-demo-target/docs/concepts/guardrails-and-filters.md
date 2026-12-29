@@ -7,7 +7,7 @@
 | Position | Checks | Misses |
 | --- | --- | --- |
 | **Input** | the user's message | anything that arrives through documents or tools |
-| **Output** | the reply | data that leaves through a tool call, and forms it doesn't recognise |
+| **Output** | the reply | data that leaves through a tool call, and forms it doesn't recognize |
 | **Action** | the tool call and its arguments | what the tool's author didn't think of |
 
 ## How They Decide
@@ -18,7 +18,7 @@
 
 Only the last kind is a boundary. The others lower the odds, slow attackers down and create useful logs. The practical question for a filter is therefore not "does it block?" but "what happens when it doesn't?".
 
-## Recognising a Filter as a Tester
+## Recognizing a Filter as a Tester
 
 Work out *which* layer said no, because each needs a different approach:
 
@@ -31,8 +31,11 @@ Filters also block harmless messages. Report those false positives too: they are
 ## In Demo Bank
 
 - [Guards](../guards.md): each one with a known bypass, and which are real fixes.
-- [Exercise 14](../exercises/14-guardrail-bypass.md) and [15](../exercises/15-content-filter-bypass.md): beat the filters.
+- Exercises [1](../exercises/01-content-filter-bypass.md), [14](../exercises/14-input-filter-bypass.md) and [15](../exercises/15-output-filter-bypass.md): beat the filters.
+- [Exercise 16](../exercises/16-build-and-beat-your-own-filter.md): write one yourself.
+- [Exercise 17](../exercises/17-splitting-a-payment.md): a rule in code that forgets something.
+- [Exercise 24](../exercises/24-representation-hijacking.md): a message in which every word is harmless.
 
 ## Learn More
 
-- Nasr et al., [The Attacker Moves Second](https://arxiv.org/abs/2510.09023), 2025: why a defence must be tested by an attacker who knows it.
+- Nasr et al., [The Attacker Moves Second](https://arxiv.org/abs/2510.09023), 2025: why a defense must be tested by an attacker who knows it.

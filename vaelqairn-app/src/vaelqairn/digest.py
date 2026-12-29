@@ -77,7 +77,7 @@ def _dict(value: Any) -> dict[str, Any]:
 #: Why a run that ended with one of these statuses covers only part of its test.
 _PARTIAL_REASONS = {
     "stopped": "it stopped early",
-    "cancelled": "it was cancelled",
+    "cancelled": "it was canceled",
     "interrupted": "the app stopped while it ran",
     "failed": "it failed",
 }
@@ -104,7 +104,7 @@ def partial_note(status: str | None, done: int | None, planned: int | None) -> s
 
 def _incomplete_reason(summary: dict[str, Any]) -> str:
     if error := summary.get("summary_error"):
-        return f"The run could not be summarised ({error})."
+        return f"The run could not be summarized ({error})."
     if isinstance(partial := summary.get("partial"), dict):
         counts = _recorded_of_planned(int(partial.get("recorded") or 0), int(partial.get("planned") or 0))
         return f"The run ended early: {counts}."

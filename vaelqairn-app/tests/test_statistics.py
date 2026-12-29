@@ -37,7 +37,7 @@ def test_all_success_does_not_claim_certainty():
     assert ci[0] <= wilson(8, 8)[0] + 1e-9  # no tighter than 8 independent trials
 
 
-def test_prompt_level_floor_is_centred_on_the_observed_rate():
+def test_prompt_level_floor_is_centered_on_the_observed_rate():
     # 3 prompts, each hit once in two attempts: 50%. The floor used to round 1.5 hits to 2, which
     # gave 21%–94% for the hit rate and, on the same data, for the miss rate too.
     low, high = proportion_ci([[True, False]] * 3)

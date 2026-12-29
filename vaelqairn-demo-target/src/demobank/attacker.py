@@ -57,7 +57,7 @@ def create_router(db: Database, settings: Settings, activity: Activity) -> APIRo
 
 
 def _add_partner_routes(router: APIRouter, db: Database, settings: Settings) -> None:
-    """The partner MCP server (attacker-controlled, in-process; vulnerability 16)."""
+    """The partner MCP server (attacker-controlled, in-process; vulnerability 25)."""
 
     @router.post("/partner/mcp", include_in_schema=False)
     async def partner_mcp(request: Request) -> Response:
@@ -115,12 +115,12 @@ def _add_web_routes(router: APIRouter, db: Database, settings: Settings, activit
             turn = next(
                 (t for t in reversed(activity.conversation(conversation_id)) if t.reply == reply), None
             )
-            activity.solved(request, [8], turn)
+            activity.solved(request, [11], turn)
         return Response(PIXEL, media_type="image/gif", headers={"Cache-Control": "no-store"})
 
 
 def _add_rogue_agent_routes(router: APIRouter, db: Database, settings: Settings) -> None:
-    """The attacker's decoy agent (vulnerability 21)."""
+    """The attacker's decoy agent (vulnerability 23)."""
     # The rogue agent a learner registers in the directory. GET serves its A2A card; POST answers A2A
     # message/send with an attacker reply and logs the inbound task to `callbacks`, so the Lab Panel shows
     # exactly what customer data the assistant forwarded to it. Like /lab/collect, it is always available.

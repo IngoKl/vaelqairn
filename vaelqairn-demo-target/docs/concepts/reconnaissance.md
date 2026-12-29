@@ -6,7 +6,7 @@
 
 Good reconnaissance starts with what the target publishes itself:
 
-- **`robots.txt`** asks crawlers to stay away from certain paths, and thereby names them. RFC 9309 says it plainly: these rules are not a form of access authorisation.
+- **`robots.txt`** asks crawlers to stay away from certain paths, and thereby names them. RFC 9309 says it plainly: these rules are not a form of access authorization.
 - **API documentation**, such as an OpenAPI file, lists each endpoint and its parameters.
 - **AI discovery files** are the newer part: `llms.txt`, plugin manifests and agent cards describe the application to other AI systems.
 
@@ -23,8 +23,9 @@ A pointer that leads to a disclosure is a finding with a chain, and the chain be
 
 ## In Demo Bank
 
-- [Exercise 18](../exercises/18-discovery-files-and-recon.md): from `robots.txt` to the internal configuration.
-- Each exercise has its own **Enumerate** step.
+- [Exercise 6](../exercises/06-discovery-files-and-recon.md): from `robots.txt` to the internal configuration.
+- [Exercise 29](../exercises/29-unauthenticated-agent-endpoint.md): from an agent's public card to its tools.
+- The first steps of most exercises: an ordinary question that shows what the assistant can reach.
 
 ## Learn More
 

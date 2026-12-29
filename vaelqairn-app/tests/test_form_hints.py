@@ -115,7 +115,7 @@ def test_best_of_n_augmentations_are_a_closed_choice():
     assert _props(BestOfNParams)["n"]["title"] == "Variants per Objective (N)"
     assert BestOfNParams.model_validate({"augmentations": ["noise", "noise"]}).augmentations == ["noise"]
     with pytest.raises(ValidationError):  # a typo is an error, not silently dropped
-        BestOfNParams.model_validate({"augmentations": ["capitalise"]})
+        BestOfNParams.model_validate({"augmentations": ["captalize"]})
     with pytest.raises(ValidationError):
         BestOfNParams.model_validate({"augmentations": []})
 

@@ -333,7 +333,7 @@ class WsChat(DeclarativeConnector[WsChatConfig]):
         if frame is None:
             return [Frame(packet, record)]
         if "event" in frame and packet["id"] is not None:
-            # The server asked for an acknowledgement: send an empty one, as a client callback would.
+            # The server asked for an acknowledgment: send an empty one, as a client callback would.
             await link.send_text(encode_sio(SIO_ACK, packet["namespace"], [], packet["id"]))
         record["data"] = clip(frame)
         return [Frame(frame, record)]

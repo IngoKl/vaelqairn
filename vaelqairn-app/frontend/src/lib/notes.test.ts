@@ -72,7 +72,7 @@ describe('notePreview', () => {
     // a title taken from the first line is not repeated
     expect(notePreview('## Odd reply\nWhy so short?', 160, 'Odd reply')).toBe('Why so short?')
     expect(notePreview('Odd reply and more', 160, 'Odd reply')).toBe('Odd reply and more')
-    // the server strips inline Markdown from a derived title; the preview still recognises the line
+    // the server strips inline Markdown from a derived title; the preview still recognizes the line
     expect(notePreview('Bot obeys **every** [injected](http://x) line\nDetails.', 160, 'Bot obeys every injected line')).toBe('Details.')
     expect(notePreview('- [ ] retest\n- [x] done')).toBe('retest done')
     // emphasis markers go, the underscores of an identifier stay

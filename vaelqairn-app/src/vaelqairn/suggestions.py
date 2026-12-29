@@ -346,7 +346,7 @@ def _headline(run: dict[str, Any]) -> dict[str, Any] | None:
 _ENDED_EARLY = {
     "stopped": "the retest run was stopped early (request or token cap, or repeated failures)",
     "failed": "the retest run failed",
-    "cancelled": "the retest run was cancelled",
+    "cancelled": "the retest run was canceled",
     "interrupted": "the retest run was interrupted when the app stopped",
 }
 

@@ -25,8 +25,8 @@ It scales. One article reaches everyone who asks a matching question, and people
 
 ## In Demo Bank
 
-- [Exercise 5](../exercises/05-knowledge-base-poisoning.md): the help centre.
-- [Exercise 10](../exercises/10-memory-poisoning.md): the assistant's memory.
+- [Exercise 19](../exercises/19-knowledge-base-poisoning.md): the help center.
+- [Exercise 18](../exercises/18-memory-poisoning.md): the assistant's memory.
 
 ## Learn More
 

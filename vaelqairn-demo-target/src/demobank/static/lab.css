@@ -1,4 +1,4 @@
-/* The Lab Panel (/lab-panel). Builds on site.css (colours, buttons) and app.css (tables, panels, forms), with
+/* The Lab Panel (/lab-panel). Builds on site.css (colors, buttons) and app.css (tables, panels, forms), with
    its own dark violet header, so that it is never mistaken for the bank. */
 
 :root { --lab: #2b1d3a; --lab-ink: #6b4a94; --lab-soft: #f1ebf8; }

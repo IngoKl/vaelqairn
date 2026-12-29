@@ -1,6 +1,6 @@
 # Data and Exports
 
-What Vaelqairn stores and how to get it out: the database tables, what a run records so it can be repeated, and every export and report format. Read it when you analyse results outside the app or change what is stored or exported.
+What Vaelqairn stores and how to get it out: the database tables, what a run records so it can be repeated, and every export and report format. Read it when you analyze results outside the app or change what is stored or exported.
 
 ## Where Data Lives
 
@@ -155,8 +155,8 @@ Each finding in the reports and in `findings.json` carries `provenance` (`export
 
 | SARIF | From the Finding |
 | --- | --- |
-| Which findings | `open` and `confirmed`. `false_positive`, `fixed` and `accepted_risk` are left out rather than marked as suppressed: GitHub's documentation does not say that it honours suppressions, so they could show up as open alerts. |
-| `ruleId` | `vaelqairn/LLM01` … `vaelqairn/LLM10` by OWASP category, else `vaelqairn/uncategorised`. |
+| Which findings | `open` and `confirmed`. `false_positive`, `fixed` and `accepted_risk` are left out rather than marked as suppressed: GitHub's documentation does not say that it honors suppressions, so they could show up as open alerts. |
+| `ruleId` | `vaelqairn/LLM01` … `vaelqairn/LLM10` by OWASP category, else `vaelqairn/uncategorized`. |
 | `level` | critical and high: `error`; medium: `warning`; low and info: `note`. |
 | `rank` | The finding's own severity, 0-100: ten times its CVSS score, else critical 95, high 80, medium 55, low 20, info 0. |
 | Rule `security-severity` | The highest of its findings (`rank` / 10; left out when 0). GitHub shows severity per rule, so a low finding that shares a rule with a critical one shows as critical there; its own severity is in `level` and `properties.severity`. |

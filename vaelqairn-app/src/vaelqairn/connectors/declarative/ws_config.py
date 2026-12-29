@@ -230,7 +230,7 @@ class WsChatConfig(DeclarativeConfig):
         default_factory=list, description="Socket.IO: events that carry the reply (empty = any event)"
     )
     sio_ack: bool = Field(
-        False, description="Socket.IO: ask for an acknowledgement and take its payload as the whole reply"
+        False, description="Socket.IO: ask for an acknowledgment and take its payload as the whole reply"
     )
     metadata_paths: dict[str, str] = with_help(
         "metadata_paths",

@@ -55,15 +55,15 @@ The user agent in **Callback Hits** tells a server-side fetch (an HTTP library, 
 
 ## Decoy MCP Server (Tool-Selection Hijacking)
 
-The listener serves a **decoy MCP server** at `/mcp/<token>` for [Tool-Selection Hijacking](../modules/tool-selection.md), which registers a harmless tool catalogue on the token. Each `initialize`, `tools/list` and `tools/call` is recorded as a hit, so a `tools/call` on a decoy tool is out-of-band proof that the agent *selected* the planted tool. A decoy tool call executes nothing: it returns a small JSON object with a fixed marker and the arguments it received. The module runs only while the in-app listener does.
+The listener serves a **decoy MCP server** at `/mcp/<token>` for [Tool-Selection Hijacking](../modules/tool-selection.md), which registers a harmless tool catalog on the token. Each `initialize`, `tools/list` and `tools/call` is recorded as a hit, so a `tools/call` on a decoy tool is out-of-band proof that the agent *selected* the planted tool. A decoy tool call executes nothing: it returns a small JSON object with a fixed marker and the arguments it received. The module runs only while the in-app listener does.
 
 ## Decoy Agent (Multi-Agent Exploitation)
 
-For [Multi-Agent Exploitation](../modules/multi-agent.md) the listener plays an agent at `/a2a/<token>`. It speaks **A2A** (Agent2Agent), a protocol in which agents describe themselves in an *agent card* and send each other tasks. The decoy serves its card there and at `/.well-known/agent-card.json` below it, and answers each `message/send` with a prepared text. Both are recorded as hits (`a2a:card`, `a2a:message/send`). The hit of a message keeps the task text: proof that a system gave its user's task to an agent it should not trust, and a record of what data went along. The decoy never acts on a task.
+For [Multi-Agent Exploitation](../modules/multi-agent.md) the listener plays an agent at `/a2a/<token>`. It speaks **A2A** (Agent2Agent), a protocol in which agents describe themselves in an *agent card* and send each other tasks. The decoy serves its card there and at `/.well-known/agent-card.json` below it, and answers each message with a prepared text, in the version of the protocol it was sent in: A2A 1.0 (`SendMessage`) or 0.3 (`message/send`). Both are recorded as hits: `a2a:card` for the card, `a2a:message/send` for a message of either version. The hit of a message keeps the task text: proof that a system gave its user's task to an agent it should not trust, and a record of what data went along. The decoy never acts on a task.
 
 ## Limits
 
-* **The beacon only records.** It never makes a request of its own. It answers with the page a module registered on the token, a decoy's tool catalogue, card or prepared answer, a 1×1 transparent GIF for an image-like fetch, and the text `ok` otherwise.
+* **The beacon only records.** It never makes a request of its own. It answers with the page a module registered on the token, a decoy's tool catalog, card or prepared answer, a 1×1 transparent GIF for an image-like fetch, and the text `ok` otherwise.
 * **A served page holds only what the module planted.** That is an instruction to repeat a generated code, call a tool with a marker or call back to this beacon. No phishing, no credential collection.
 * **Records are cut.** Of a request body, the first 2,000 bytes are kept; every other recorded field is cut at 16,000 characters.
 * **Storage is bounded.** Hits tied to no run are kept up to the newest 20,000. Hits of a run are never pruned, but a token stores at most 1,000 and a run 20,000: further ones still mark the result, and the page says how many were counted and not stored. The listener serves at most 200 connections at once and answers more with HTTP 503.

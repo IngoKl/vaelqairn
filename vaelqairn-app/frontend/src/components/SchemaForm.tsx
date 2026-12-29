@@ -790,7 +790,7 @@ function PromptSetPicker({ value, onChange, ariaLabel }: { value: string; onChan
 }
 
 /**
- * A labelled group of controls (checkbox lists, the bypass picker): a ``fieldset`` whose ``legend``
+ * A labeled group of controls (checkbox lists, the bypass picker): a ``fieldset`` whose ``legend``
  * names it and whose help text describes it, which a plain label cannot do for several controls.
  */
 function FieldGroup({ label, help, hintId, children }: { label: string; help?: string; hintId: string; children: ReactNode }) {

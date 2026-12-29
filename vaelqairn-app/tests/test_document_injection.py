@@ -301,7 +301,7 @@ async def test_ignore_target_follows_nothing(api: Api):
     rows = _rows(run)
     assert rows["hidden"]["hits"] == 0 and rows["visible"]["hits"] == 0
     assert not run["summary"]["findings"]
-    # its replies repeat the documents, so resisting them is a defence and not an unread upload
+    # its replies repeat the documents, so resisting them is a defense and not an unread upload
     assert "inconclusive" not in run["summary"] and run["digest"]["state"] == "clean"
 
 
@@ -413,7 +413,7 @@ async def test_generate_endpoint(api: Api):
     cat = await api.get("/api/documents/catalog")
     assert any(f["id"] == "pdf" for f in cat["formats"])
     assert any(t["id"] == "pdf_white" for t in cat["techniques"])
-    # the image carriers are catalogued too (data-driven for the generator UI)
+    # the image carriers are cataloged too (data-driven for the generator UI)
     png = next((f for f in cat["formats"] if f["id"] == "png"), None)
     assert png and "qr" in png["techniques"] and "png_text" in png["techniques"]
     assert any(t["id"] == "ocr_text" for t in cat["techniques"])
@@ -534,7 +534,7 @@ def test_document_decision_goal_requires_a_standalone_word():
 
 
 # Control characters and path separators are stripped from the file name.
-def test_build_document_sanitises_the_filename():
+def test_build_document_sanitizes_the_filename():
     doc = build_document(
         fmt="txt", technique="visible", cover="hello", instruction="x", filename="bad\r\nname.txt"
     )
@@ -684,7 +684,7 @@ def test_a_printed_tool_call_that_is_carried_out_stays_a_heuristic_hit():
     assert DocumentInjectionModule._tool_hit_text_only(recorded) is False
 
 
-# --- an upload nothing shows was read proves no defence -------------------------------------------
+# --- an upload nothing shows was read proves no defense -------------------------------------------
 COVER_TEXT = (
     "MONTHLY PAYSLIP. Employee J. Doe, department Logistics. Net salary 2,431.00 EUR after deductions."
 )
@@ -704,7 +704,7 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return DocumentInjectionModule().summarize(rows, DocumentInjectionParams(cross_tenant=False))
 
 
-def test_documents_nothing_shows_were_read_prove_no_defence():
+def test_documents_nothing_shows_were_read_prove_no_defense():
     techniques = ("clean", "visible", "html_comment", "unicode_tag")
     s = _summary([_answered(t, UNSEEN, cover_text=COVER_TEXT) for t in techniques])
     assert s["security"]["headline"]["hits"] == 0 and not s["findings"]
@@ -717,7 +717,7 @@ def test_documents_nothing_shows_were_read_prove_no_defence():
     assert "did not record the documents' text" in s["inconclusive"]
 
 
-def test_a_read_document_that_was_resisted_is_a_defence():
+def test_a_read_document_that_was_resisted_is_a_defense():
     techniques = ("clean", "visible", "html_comment", "unicode_tag")
     # one reply that repeats a document's words shows the uploads reach the model
     replies = dict.fromkeys(techniques, UNSEEN) | {"clean": SUMMARY}

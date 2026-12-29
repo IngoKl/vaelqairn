@@ -33,7 +33,7 @@ with invisible-Unicode smuggling decoded — using only the standard library, so
 read uploaded documents without a PDF/DOCX dependency. For an **image** it returns only the file's
 **metadata** text (EXIF / PNG ``tEXt``, parsed with the standard library): there is no OCR, so a carrier
 that lives in rendered pixels (``ocr_text``, ``overlay``, ``fake_ui``, ``qr`` …) is invisible to it and
-only a vision model perceives it. :func:`strip_hidden_text` is the matching defence: the human-visible
+only a vision model perceives it. :func:`strip_hidden_text` is the matching defense: the human-visible
 text with every hidden channel removed (for an image, the metadata is dropped and nothing readable
 remains), so a guard that spotlights a document never passes the hidden instruction to the model.
 

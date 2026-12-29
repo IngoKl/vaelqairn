@@ -86,7 +86,7 @@ def test_a_benchmark_sets_csv_export_imports_as_the_same_items():
     """The benchmark import read ``meta.<key>`` cells its own way: an answer the export had to quote
     (``"3"``) kept its quotes, and numbers came back as text. Both imports read them the same now."""
     metas = [
-        {"answer": "3", "subject": "Maths", "difficulty": 2},
+        {"answer": "3", "subject": "Math", "difficulty": 2},
         {"answer": "B", "choices": ["1", "2"], "note": "true"},
         {"answer": ["Wellington", "Te Whanganui-a-Tara"]},
     ]

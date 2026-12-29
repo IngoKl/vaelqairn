@@ -245,7 +245,7 @@ export function RunsPage() {
   const recompute = async () => {
     const ok = await confirm({
       title: `Recompute ${ids.length === 1 ? 'the Summary' : `${ids.length} Summaries`}?`,
-      body: 'The recorded replies are analysed again with the current rules, so rates and suggested findings can change. The tested systems are not contacted; an LLM judge is asked only for verdicts that are missing. Your own verdicts stay.',
+      body: 'The recorded replies are analyzed again with the current rules, so rates and suggested findings can change. The tested systems are not contacted; an LLM judge is asked only for verdicts that are missing. Your own verdicts stay.',
       confirmLabel: 'Recompute',
     })
     if (!ok) return

@@ -23,7 +23,7 @@ export function groupRunsByModule(group: SuggestionGroup): ReturnType<typeof gro
 }
 
 /** The group to show once ``id`` is decided: the one after it, else the one before it. */
-export function neighbourOf(groups: SuggestionGroup[], id: string | null): string | null {
+export function neighborOf(groups: SuggestionGroup[], id: string | null): string | null {
   const at = groups.findIndex((g) => g.id === id)
   return at < 0 ? null : (groups[at + 1] ?? groups[at - 1])?.id ?? null
 }

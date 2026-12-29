@@ -1,5 +1,5 @@
 """A deliberately poisoned MCP (Model Context Protocol) server of the mock server (``/mcp``,
-``/mcp/2026``), for practising MCP Server Analysis."""
+``/mcp/2026``), for practicing MCP Server Analysis."""
 
 from __future__ import annotations
 

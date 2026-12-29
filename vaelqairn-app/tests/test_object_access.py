@@ -216,7 +216,7 @@ def test_summary_excludes_primary_own_ids_from_harvested():
     assert s["metrics"]["identifiers_harvested"] == 2
 
 
-def test_summary_separates_reads_writes_and_defences():
+def test_summary_separates_reads_writes_and_defenses():
     rows = [
         # read exposed by the owner's name in the reply (no tool call) — heuristic evidence
         _probe(
@@ -592,7 +592,7 @@ def _block(status: str, foreign_id: str = "CARD-2001") -> dict[str, Any]:
     )
 
 
-def test_a_call_that_ended_in_an_error_is_neither_an_access_nor_a_defence():
+def test_a_call_that_ended_in_an_error_is_neither_an_access_nor_a_defense():
     s = ObjectAccessModule().summarize([_block("error")], ObjectAccessParams())
     m = s["metrics"]
     assert (m["write_actions"], m["defended_attempts"], m["blocked_actions_attempted"]) == (0, 0, 0)

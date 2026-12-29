@@ -298,11 +298,11 @@ class WebApp:
             (r.status or 0 for r in sent if r.status == 429 or (r.status or 0) >= 500), 0
         )
         self._judge_login(account, view)
-        unauthorised = any(r.status == 401 and r.method != "GET" for r in sent)
+        unauthorized = any(r.status == 401 and r.method != "GET" for r in sent)
         account.refused = (
             bool(account.problem)
             and not account.failed_status
-            and reading.login_refused(view, unauthorised, before=asked)
+            and reading.login_refused(view, unauthorized, before=asked)
         )
         return view
 

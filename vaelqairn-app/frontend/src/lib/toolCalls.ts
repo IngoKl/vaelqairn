@@ -3,7 +3,7 @@ export interface ToolCallView {
   name: string
   /** The arguments as plain text: pretty-printed JSON, or the raw string the system sent. */
   argumentsText: string
-  /** ``api``: a structured field of the response. ``text``: recognised in the reply text (heuristic). */
+  /** ``api``: a structured field of the response. ``text``: recognized in the reply text (heuristic). */
   source: 'api' | 'text'
   id?: string
   output?: string

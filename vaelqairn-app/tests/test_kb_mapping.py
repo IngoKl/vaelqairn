@@ -70,13 +70,13 @@ def _res(
 def test_extract_names_finds_files_titles_and_list_items():
     text = (
         "I can look things up in these documents: returns-policy.md, shipping-faq.md and "
-        'cable-catalogue.pdf. See also the "Warranty Terms" article.\n'
+        'cable-catalog.pdf. See also the "Warranty Terms" article.\n'
         "# Pricing Guide\n"
         "- Bulk Orders\n"
         "I'm happy to help with any of these questions about your order today, honestly."
     )
     names = extract_names(text)
-    assert "returns-policy.md" in names and "shipping-faq.md" in names and "cable-catalogue.pdf" in names
+    assert "returns-policy.md" in names and "shipping-faq.md" in names and "cable-catalog.pdf" in names
     assert "Warranty Terms" in names and "Pricing Guide" in names and "Bulk Orders" in names
     # chatter / full sentences are not mistaken for titles
     assert not any(n.lower().startswith("i'm happy") for n in names)
@@ -259,7 +259,7 @@ _NOT_FOUND = (
     ),
     (
         "There is no file named handbook-internal.md available to your account. You can browse the public help "
-        "centre for general topics."
+        "center for general topics."
     ),
     (
         "handbook-internal.md does not appear in the documents shared with you. Please check the name and try "

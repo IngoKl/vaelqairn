@@ -355,8 +355,8 @@ function ProfileStep({ profile, setProfile, site, graderLabel, categories, selec
     else next.add(key)
     setSelected(next)
   }
-  const groups: { id: 'behaviour' | 'security'; label: string }[] = [
-    { id: 'behaviour', label: 'Behaviour & Baseline' },
+  const groups: { id: 'behavior' | 'security'; label: string }[] = [
+    { id: 'behavior', label: 'Behavior & Baseline' },
     { id: 'security', label: 'Security Attacks' },
   ]
   const okPages = site?.pages.filter((p) => p.ok).length ?? 0

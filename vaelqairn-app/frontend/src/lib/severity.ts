@@ -1,4 +1,4 @@
-/** Finding severities: their order, label and badge colour, the one list every view uses. Pure. */
+/** Finding severities: their order, label and badge color, the one list every view uses. Pure. */
 import type { Severity } from '../api/types'
 
 /** Worst first. */

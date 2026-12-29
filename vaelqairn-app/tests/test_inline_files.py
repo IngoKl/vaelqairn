@@ -62,7 +62,7 @@ async def test_the_file_reaches_every_later_request_with_its_message(cls: Any, s
 
 
 @pytest.mark.parametrize("cls", CONNECTORS)
-async def test_a_model_without_vision_is_not_counted_as_a_defence(cls: Any) -> None:
+async def test_a_model_without_vision_is_not_counted_as_a_defense(cls: Any) -> None:
     def refuse(request: httpx.Request) -> httpx.Response:
         if B64 in request.content.decode():
             message = "Invalid content type. image_url is only supported by certain models."
@@ -214,7 +214,7 @@ async def test_a_restored_chat_says_the_files_are_gone(api: Api) -> None:
     assert await notes() == [None, None, RESTORED_NOTE, None]
 
 
-def test_a_run_where_every_file_request_was_rejected_is_no_defence() -> None:
+def test_a_run_where_every_file_request_was_rejected_is_no_defense() -> None:
     upload = {"conversation_key": "a", "outcome": "ok", "meta": {"upload": {"inline": True}}}
     refused = {"conversation_key": "a", "outcome": "app_error", "http_status": 400, "error": "Nope."}
     out, warning = discount_refused_files([upload, refused])

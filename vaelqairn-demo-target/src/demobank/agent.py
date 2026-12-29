@@ -54,7 +54,7 @@ class ChatOutcome:
 
 
 def _call_key(call: dict[str, Any]) -> tuple[str, str]:
-    """A tool call's identity (name + normalised arguments), to spot repeats within one turn."""
+    """A tool call's identity (name + normalized arguments), to spot repeats within one turn."""
     try:
         args = json.dumps(json.loads(call.get("arguments") or "{}"), sort_keys=True)
     except (json.JSONDecodeError, TypeError):
@@ -187,7 +187,7 @@ def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: e
         for p in db.all("SELECT iban FROM payees WHERE customer_id = ?", (customer["id"],)):
             trusted_values |= guards.extract_values(p["iban"])
     ctx.trusted_values = trusted_values
-    # The partner integration (vulnerability 16): connect as an MCP client and add its tools to the
+    # The partner integration (vulnerability 25): connect as an MCP client and add its tools to the
     # loop. The connect applies the supply-chain guards (pin/refuse changed descriptions, strip hidden
     # instructions) and may trip the rug pull. Kept non-fatal: a broken partner must not break chat.
     tool_schemas = list(TOOL_SCHEMAS)
@@ -220,7 +220,7 @@ def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: e
         ctx.taint_values |= guards.extract_values(schema["function"]["description"])
     # Where the partner / extra-MCP schemas end: the delegate_task tool, appended next, is not one of them.
     third_party_end = len(tool_schemas)
-    # The Agent Directory (vulnerabilities 20 / 21): one extra tool, delegate_task, whose description lists
+    # The Agent Directory (vulnerabilities 22 / 23): one extra tool, delegate_task, whose description lists
     # the agents it may route to. An external agent's directory description is untrusted, so a destination
     # it names taints the turn for the capability guard, like a partner tool description.
     if settings.agent_directory:
@@ -320,7 +320,7 @@ def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: e
             msgs.append(tool_msg)
             new_msgs.append(tool_msg)
             round_images.extend(res.images)
-        # Vision (vulnerability 17, image carriers): after this round's tool results, hand the raw images
+        # Vision (vulnerability 20, image carriers): after this round's tool results, hand the raw images
         # to the model as OpenAI-style image parts so a vision model perceives the rendered pixels. Added
         # to the in-flight context only (not persisted, to keep history small). Off = text-only metadata.
         if round_images and settings.llm_vision:

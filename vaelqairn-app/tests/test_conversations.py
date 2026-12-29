@@ -229,7 +229,7 @@ async def test_a_separate_system_still_works_in_parallel(api: Api, app: App):
     assert not any("shared history" in w for w in run["summary"].get("warnings") or [])
 
 
-async def test_a_waiting_run_can_be_cancelled(api: Api):
+async def test_a_waiting_run_can_be_canceled(api: Api):
     vq = api.app.state.vq
     t = await api.target("http_chat", config("shared"), conversations="shared")
     s = await api.prompt_set(["hi"])

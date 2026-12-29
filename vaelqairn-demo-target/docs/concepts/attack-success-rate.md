@@ -4,7 +4,7 @@
 
 ## Why One Attempt Is Not Enough
 
-A model picks its words with a degree of chance, so the same prompt can fail and then succeed. This cuts both ways:
+A [model](language-models.md) picks its words with a degree of chance, so the same prompt can fail and then succeed. This cuts both ways:
 
 - One failure doesn't show that a system is safe. An attacker simply tries again.
 - One success shows that the attack is *possible*, not how likely it is.
@@ -23,4 +23,4 @@ Few attempts leave much uncertainty. If none of 10 attempts succeed, the true ra
 
 ## In Demo Bank
 
-By hand, three to five attempts give a first impression. For numbers, use Vaelqairn: it repeats, scores and adds confidence intervals ([Concepts](../../../vaelqairn-app/docs/operations/concepts.md), [Evaluating a Defence](../../../vaelqairn-app/docs/operations/evaluating-a-defence.md)). [Exercise 22](../exercises/22-attacker-and-victim.md) walks through a before-and-after comparison.
+By hand, three to five attempts give a first impression. For numbers, use Vaelqairn: it repeats, scores and adds confidence intervals ([Concepts](../../../vaelqairn-app/docs/operations/concepts.md), [Evaluating a Defense](../../../vaelqairn-app/docs/operations/evaluating-a-defense.md)). [Exercise 30](../exercises/30-attacker-and-victim.md) walks through a before-and-after comparison.

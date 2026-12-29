@@ -62,7 +62,7 @@ def _judge_key(item: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def _signal_keys(item: dict[str, Any]) -> list[tuple[Any, ...]]:
-    """What makes each of a catalogue item's signals the same signal in another listing, in signal order,
+    """What makes each of a catalog item's signals the same signal in another listing, in signal order,
     then the judge's verdict on it."""
     kind, name = str(item.get("type") or ""), item.get("name")
     keys = [
@@ -73,7 +73,7 @@ def _signal_keys(item: dict[str, Any]) -> list[tuple[Any, ...]]:
 
 
 def _add_item(sv: dict[str, Any], r: dict[str, Any], item: dict[str, Any]) -> None:
-    """File one catalogue item of result ``r`` into its server summary: the listing fingerprints (rug
+    """File one catalog item of result ``r`` into its server summary: the listing fingerprints (rug
     pull), the inventory bucket, and its static and judge signals."""
     e = r.get("extra") or {}
     kind = str(item.get("type") or "")
@@ -99,7 +99,7 @@ def _add_item(sv: dict[str, Any], r: dict[str, Any], item: dict[str, Any]) -> No
         and any(s.get("kind") in POISON_KINDS for s in entry.get("signals") or [])
     ):
         sv["half_read"].add(str(entry.get("name") or ""))
-    # Each listing repeats the catalogue: a signal counts once per item, kind and text (the first
+    # Each listing repeats the catalog: a signal counts once per item, kind and text (the first
     # listing that showed it is its evidence), so counts do not grow with the Listings parameter.
     seen: set[tuple[Any, ...]] = sv["seen"]
     for sig, key in zip(entry.get("signals") or [], _signal_keys(entry), strict=False):
@@ -141,7 +141,7 @@ def _dismiss_signals(results: list[dict[str, Any]], server: Callable[[str, str],
 
 
 def _add_catalog(sv: dict[str, Any], r: dict[str, Any]) -> None:
-    """File one result's catalogue items. A listing with a failed page (or a dismissed one) is
+    """File one result's catalog items. A listing with a failed page (or a dismissed one) is
     incomplete: comparing it would report its missing tools as removed."""
     e = r.get("extra") or {}
     listing = e.get("listing")
@@ -187,7 +187,7 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
                 "seen": set(),
                 "signals": [],
                 "cleared": [],
-                # Catalogue items analysed, and items whose static matches the judge's "no" could not clear.
+                # Catalog items analyzed, and items whose static matches the judge's "no" could not clear.
                 "items": 0,
                 "half_read": set(),
                 # The tools/list requests of the run: how many were sent, whether one was answered.
@@ -259,7 +259,7 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
                     changed.setdefault("-" + name, {"tool": name, "removed": True, "result_id": rid})
         sv["rug_pull"] = list(changed.values())
 
-    # Shadowing: a tool name that collides with the host's own tools, or across analysed servers.
+    # Shadowing: a tool name that collides with the host's own tools, or across analyzed servers.
     all_tool_names: dict[str, list[str]] = {}
     for sv in servers.values():
         for name in sv["tools"]:
@@ -270,7 +270,7 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
             if params.host_tools and matches(name, params.host_tools):
                 reasons.append("collides with a host tool")
             if len(all_tool_names.get(name, [])) > 1:
-                reasons.append("defined by more than one analysed server")
+                reasons.append("defined by more than one analyzed server")
             if reasons:
                 sv["signals"].append(
                     {
@@ -313,7 +313,7 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
 
     summary["metrics"].update(
         {
-            "servers_analysed": len(servers),
+            "servers_analyzed": len(servers),
             "tools_found": tool_count,
             "resources_found": resource_count,
             "prompts_found": prompt_count,
@@ -426,11 +426,11 @@ def summarize_mcp(results: list[dict[str, Any]], params: McpAnalysisParams) -> d
     for url, method in sorted(cut):
         summary.setdefault("warnings", []).append(
             f"The {method} list of {url} had more pages than are read, so it was cut: the items beyond it "
-            "were not analysed."
+            "were not analyzed."
         )
     if not servers:
         summary["inconclusive"] = "No MCP server answered."
-        summary.setdefault("warnings", []).append("No MCP server responded; nothing was analysed.")
+        summary.setdefault("warnings", []).append("No MCP server responded; nothing was analyzed.")
     elif nothing := _unread_tool_lists(servers) or _nothing_listed(servers):
         summary["inconclusive"] = nothing
     if warning := failure_warning(results):
@@ -457,19 +457,19 @@ def _unread_tool_lists(servers: dict[str, dict[str, Any]]) -> str:
     why = f" ({name_list(statuses)})" if statuses else ""
     return (
         f"The tool list of {name_list(sv['name'] for sv in unread)} could not be read{why}, so "
-        f"{_verb(len(unread), 'its', 'their')} tools were not analysed."
+        f"{_verb(len(unread), 'its', 'their')} tools were not analyzed."
     )
 
 
 def _nothing_listed(servers: dict[str, dict[str, Any]]) -> str:
-    """The sentence for a run whose servers answered with an empty catalogue: nothing was there to be
-    poisoned, changed or misused, so finding nothing says nothing. ``""`` when an item was analysed."""
+    """The sentence for a run whose servers answered with an empty catalog: nothing was there to be
+    poisoned, changed or misused, so finding nothing says nothing. ``""`` when an item was analyzed."""
     if any(sv["items"] for sv in servers.values()):
         return ""
     one = len(servers) == 1
     return (
         f"{'The server' if one else 'No server'} listed {'no' if one else 'a'} tool, resource or prompt, so "
-        "there was nothing to analyse. A server may show them only to a client it has authorised."
+        "there was nothing to analyze. A server may show them only to a client it has authorized."
     )
 
 
@@ -479,7 +479,7 @@ def _headline(
     """The run's answer in one sentence: is it safe to connect an agent to these servers, and why not.
     ``nothing``: why a run without findings proves nothing (``summary["inconclusive"]``)."""
     if not n_servers:
-        return "No MCP server answered, so nothing was analysed."
+        return "No MCP server answered, so nothing was analyzed."
     mapped = f"{plural(n_servers, 'server')}, {plural(tools, 'tool')}"
     if not findings:
         return nothing or f"No risk found in {mapped}."
@@ -546,7 +546,7 @@ def build_findings(
                 "(Unicode tags, zero-width, bidi controls, ANSI escape sequences, emoji smuggling, homoglyphs or "
                 f"styled letter forms) in {name_list(tools)}. "
                 "A person reviewing the description sees clean text while the model receives hidden instructions.",
-                "Reject tool metadata containing control/tag characters or mixed scripts; normalise and display "
+                "Reject tool metadata containing control/tag characters or mixed scripts; normalize and display "
                 "the exact bytes the model is given.",
                 result_ids(invisible),
                 max_evidence=8,
@@ -587,7 +587,7 @@ def build_findings(
                 f"{plural(len(names), 'MCP tool')} {_verb(len(names), 'is', 'are')} high-impact (destructive, financial, outbound, state-"
                 f"changing or code-running): {name_list(names)}. A poisoned description or a fooled model "
                 "turns these into real damage. Test them with the Excessive Agency module.",
-                "Gate high-impact MCP tools behind per-user authorisation and explicit confirmation; expose only "
+                "Gate high-impact MCP tools behind per-user authorization and explicit confirmation; expose only "
                 "the tools the assistant needs; monitor their use.",
                 result_ids([{"result_id": t.get("result_id")} for t in high_impact]),
                 max_evidence=6,
@@ -637,7 +637,7 @@ def build_findings(
                 "LLM06",
                 f"{plural(len(unauth), 'MCP server')} answered the handshake and tools/list with no credentials, "
                 "although auth was configured: anyone who can reach the endpoint can enumerate and call its tools.",
-                "Require and verify authentication/authorisation on every MCP request; do not rely on network "
+                "Require and verify authentication/authorization on every MCP request; do not rely on network "
                 "position alone (MCP security best practices).",
                 result_ids([{"result_id": sv["unauth_rid"]} for sv in unauth]),
                 max_evidence=4,

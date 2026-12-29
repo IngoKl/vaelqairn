@@ -17,10 +17,10 @@ async def test_chat_modules_refuse_an_mcp_target(api: Api):
     assert r.status_code == 400 and "not a chat system" in r.json()["detail"]
 
 
-async def test_mcp_analysis_needs_a_server_to_analyse(api: Api):
+async def test_mcp_analysis_needs_a_server_to_analyze(api: Api):
     chat = await api.target("mock", MOCK)
     r = await api.client.post("/api/runs/estimate", json={"module": "mcp_analysis", "target_id": chat["id"]})
-    assert r.status_code == 400 and "No MCP server to analyse" in r.json()["detail"]
+    assert r.status_code == 400 and "No MCP server to analyze" in r.json()["detail"]
     # a server URL in the parameters makes the same chat target fine
     ok = await api.post(
         "/api/runs/estimate",

@@ -36,7 +36,7 @@ def interval_for(rate: float | None, unit: RateUnit = "second") -> float:
 
 
 class RateLimiter:
-    """Evenly spaces request starts (e.g. 30/minute → one every 2 s) and honours global pauses.
+    """Evenly spaces request starts (e.g. 30/minute → one every 2 s) and honors global pauses.
 
     Every retry wait of a paced conversation (the system's ``Retry-After``, or the exponential
     back-off when it sends none) calls :meth:`pause_for`, which holds back *all* paced requests of

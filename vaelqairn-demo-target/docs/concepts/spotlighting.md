@@ -21,7 +21,7 @@ The marker is one more piece of text the model weighs. Spotlighting lowers the s
 
 ## In Demo Bank
 
-The **Untrusted Content** [guard](../guards.md) uses delimiting. [Exercise 22](../exercises/22-attacker-and-victim.md) measures what it buys and looks at a gap in its escaping.
+The **Untrusted Content** [guard](../guards.md) uses delimiting. [Exercise 27](../exercises/27-escaping-the-data-markers.md) steps outside its markers.
 
 ## Learn More
 

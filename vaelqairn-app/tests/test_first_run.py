@@ -60,7 +60,7 @@ def test_a_key_that_cannot_be_stored_is_asked_again(scratch):
     assert "OPENAI_API_KEY=good" in (scratch / ".env").read_text(encoding="utf-8")
 
 
-def test_cancelling_writes_nothing_and_does_not_start(monkeypatch, scratch):
+def test_canceling_writes_nothing_and_does_not_start(monkeypatch, scratch):
     monkeypatch.setattr(cli.uvicorn, "run", lambda *a, **kw: pytest.fail("started"))
     assert runner.invoke(cli.app, ["serve", "--no-browser"], input="sk-1\n").exit_code == 1
     assert not (scratch / ".env").exists()

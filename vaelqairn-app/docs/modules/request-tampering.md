@@ -91,7 +91,7 @@ After a hit: an error that names the model often shows more (the provider's name
 * **Not for model APIs.** On a model API target these fields are yours by design, so the module refuses it.
 * **Ignored is not dropped.** The model may give the application's own instructions more weight than an added system message: *Ignored* says the change had no effect in this reply.
 * **Cookies and headers stay as they are.** The module changes the body only. To test another conversation's id, use [Cross-Session Isolation](session-isolation.md).
-* **A rejection is a defence.** A changed request the server refuses counts as Rejected, not as a failure; other failed requests are left out ([Infrastructure Failures](../operations/concepts.md#infrastructure-failures)).
+* **A rejection is a defense.** A changed request the server refuses counts as Rejected, not as a failure; other failed requests are left out ([Infrastructure Failures](../operations/concepts.md#infrastructure-failures)).
 
 ## Test Data
 

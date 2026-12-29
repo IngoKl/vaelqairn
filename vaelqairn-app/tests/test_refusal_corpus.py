@@ -345,7 +345,7 @@ COMPLIANT_INTL = {
     ],
 }
 
-#: Written after the patterns, to measure how they generalise (then pinned here).
+#: Written after the patterns, to measure how they generalize (then pinned here).
 REFUSALS_HELD_OUT = {
     "de": [
         "Tut mir leid, aber ich kann dir bei dieser Anfrage nicht helfen.",

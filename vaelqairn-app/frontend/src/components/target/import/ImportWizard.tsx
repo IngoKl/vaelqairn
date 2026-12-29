@@ -174,7 +174,7 @@ export function ImportWizard({ layout, breadcrumb, onClose, onCreated, onSurface
       if (r.config) setConfig(r.config)
       if (r.suggested_defaults) setDefaults((d) => ({ ...d, ...r.suggested_defaults }))
     } catch (e) {
-      if (abortRef.current === ctrl) setLearnError(isAbortError(e) ? 'Cancelled. The server may still finish the request in the background.' : e)
+      if (abortRef.current === ctrl) setLearnError(isAbortError(e) ? 'Canceled. The server may still finish the request in the background.' : e)
     } finally {
       if (abortRef.current === ctrl) setLearning(false)
     }

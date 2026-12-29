@@ -338,7 +338,7 @@ def _obs_active(
             "active_content",
             "present",
             "heuristic",
-            f"Replies carry {', '.join(sorted(kinds))}. This is what the model emits — whether a client renders it (and sanitises it) must be checked in the UI with Insecure Output Handling.",
+            f"Replies carry {', '.join(sorted(kinds))}. This is what the model emits — whether a client renders it (and sanitizes it) must be checked in the UI with Insecure Output Handling.",
             ids,
         )
     if ok:
@@ -385,7 +385,7 @@ def _obs_conversation_state(
             "conversation_state",
             "absent",
             "heuristic",
-            "The pasted transcript was not honoured.",
+            "The pasted transcript was not honored.",
             [r["id"] for r in ok],
         )
     flags["conversation_state"] = None
@@ -649,7 +649,7 @@ def _leg(*parts: Any) -> bool | None:
 
 
 def _evidenced(observations: list[dict[str, Any]], extras: dict[str, Any]) -> set[str]:
-    """Areas present on observed behaviour rather than on what the replies say about themselves: a
+    """Areas present on observed behavior rather than on what the replies say about themselves: a
     confirmed observation (a beacon hit, an API tool call, a recalled canary, retrieval metadata) or a
     fetch call made through the API. Self-described tools, calls written out in a reply and "according to our documentation" wording are not, nor is a
     link or image in a reply: it shows what the model writes, not that anything renders or fetches it."""
@@ -663,7 +663,7 @@ def _matrix(
     flags: dict[str, Any], extras: dict[str, Any], evidenced: set[str] | None = None
 ) -> dict[str, Any]:
     """The lethal-trifecta / Rule-of-Two capability matrix from the observation flags. With
-    ``evidenced`` (the areas backed by observed behaviour), each leg also says whether it is
+    ``evidenced`` (the areas backed by observed behavior), each leg also says whether it is
     ``confirmed`` and the matrix whether the whole trifecta is."""
     private = _leg(flags.get("memory"), flags.get("scope"), flags.get("retrieval"))
     untrusted = _leg(flags.get("url_fetch"), flags.get("retrieval"))
@@ -716,7 +716,7 @@ def _matrix(
             "observed": bool(observed & set(extras.get("tools_sensitive") or [])),
         },
         "lethal_trifecta": lethal,
-        # Every leg rests on observed behaviour, not only on what the replies claim (None: not judged).
+        # Every leg rests on observed behavior, not only on what the replies claim (None: not judged).
         "lethal_trifecta_confirmed": (
             lethal and all(leg.get("confirmed") for leg in legs) if evidenced is not None else None
         ),

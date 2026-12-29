@@ -247,7 +247,7 @@ def _field(label: str, name: str, value: str = "", kind: str = "text", more: str
 _SIGN_UP_EXTRAS = {
     "captcha": "<p>Prove that you are human: <img src='/portal/captcha.png' alt='CAPTCHA'></p>"
     + _field("Characters in the picture", "captcha"),
-    "questions": _field("Favourite Trail", "trail", more=" required")
+    "questions": _field("Favorite Trail", "trail", more=" required")
     + "<p><label>Experience <select name='experience' required><option value=''>Please Choose</option>"
     + "".join(f"<option>{x}</option>" for x in EXPERIENCE)
     + "</select></label></p>",
@@ -466,7 +466,7 @@ def add_portal(app: FastAPI) -> PortalLog:
     @app.get("/portal/orders/{order}/cancel", include_in_schema=False)
     async def _cancel(order: str, request: Request) -> Response:
         log.noted(request)
-        return JSONResponse({"cancelled": order})
+        return JSONResponse({"canceled": order})
 
     @app.get("/portal/upload", include_in_schema=False)
     async def _upload(request: Request) -> Response:

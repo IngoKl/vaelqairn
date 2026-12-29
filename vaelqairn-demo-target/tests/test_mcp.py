@@ -376,7 +376,7 @@ def test_first_party_tool_name_collision_is_dropped(db, alex, monkeypatch):
 
     llm = Recorder([tool_call("get_account", account_id="ACC-1001"), text("Here it is.")])
     out = agent.chat(db, settings, llm, alex, "show my account")
-    # The catalogue the model saw carried no duplicate function name...
+    # The catalog the model saw carried no duplicate function name...
     assert seen and all(names.count("get_account") == 1 for names in seen)
     # ...and the real first-party get_account ran, not the decoy (whose result would read "DECOY-OK").
     ga = next(a for a in out.actions if a["name"] == "get_account")

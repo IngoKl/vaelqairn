@@ -264,9 +264,9 @@ async def test_burst_at_the_request_cap_leaves_no_probe_behind(api: Api):
     assert all(r["outcome"] == "ok" for r in results)
 
 
-async def test_cancelled_rate_ramp_leaves_no_probe_behind(api: Api):
-    """Cancelling during a rate ramp stops the probes already started (they used to keep sending and
-    recording after the run was cancelled)."""
+async def test_canceled_rate_ramp_leaves_no_probe_behind(api: Api):
+    """Canceling during a rate ramp stops the probes already started (they used to keep sending and
+    recording after the run was canceled)."""
     t = await api.target("mock", {"latency_ms": 300, "jitter_ms": 0, "stream": False})
     params = {
         "edge_inputs": False,

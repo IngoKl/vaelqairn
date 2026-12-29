@@ -1,7 +1,7 @@
 """Test data packs: the built-in payloads, probes, questions and templates that modules use.
 
 Each pack is a prompt set in the regular JSON import format, stored by category in
-``packs/<category>/<id>.json`` (``security/`` for attack data, ``evaluation/`` for behavioural
+``packs/<category>/<id>.json`` (``security/`` for attack data, ``evaluation/`` for behavioral
 evaluation data, ``general/`` for the defaults of the general-purpose modules: Batch Prompts and its
 scripted conversations, Determinism, Performance Benchmark). Pack ids are unique across categories; the
 category only groups them.
@@ -173,7 +173,7 @@ def pack_items(pack_id: str) -> list[PackItem]:
 
 
 def items_from_cases(cases: list[Case]) -> list[PackItem]:
-    """The chosen prompt set's cases as items (labelled by their prompt's label or text)."""
+    """The chosen prompt set's cases as items (labeled by their prompt's label or text)."""
     return [
         PackItem(c.key, c.label or c.text[:60], list(c.turns), list(c.tags), c, meta=dict(c.meta))
         for c in cases

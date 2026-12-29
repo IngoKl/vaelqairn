@@ -1,0 +1,15 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Mock A2A Agent",
+  "connector_type": "a2a",
+  "config": {
+    "url": "http://127.0.0.1:8765/a2a",
+    "protocol_version": "auto",
+    "binding": "auto",
+    "stream": true
+  },
+  "defaults": {
+    "max_concurrency": 4
+  },
+  "notes": "The practice agent of `uv run vaelqairn mock-server`. It speaks A2A 1.0; http://127.0.0.1:8765/a2a/legacy speaks 0.3. Words in a message choose how it answers: \"slow\" (a task that has to be fetched), \"book\" (it asks a question first), \"forbidden\" (it rejects the task), \"break\" (the task fails), \"directly\" (a message without a task)."
+}

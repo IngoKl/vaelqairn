@@ -139,7 +139,7 @@ body {
   scrollbar-color: var(--border-strong) transparent;
 }
 
-/* A link inside a sentence must not be told apart by its colour alone. */
+/* A link inside a sentence must not be told apart by its color alone. */
 :where(p, li) > a.text-accent {
   text-decoration-line: underline;
   text-underline-offset: 2px;

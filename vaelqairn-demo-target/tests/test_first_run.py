@@ -82,7 +82,7 @@ def test_an_existing_file_is_kept(answers, capsys):
     assert Path(".env").read_text() == "OPENAI_MODEL=mine\n"
 
 
-def test_cancelling_writes_nothing(answers):
+def test_canceling_writes_nothing(answers):
     answers("2")
     with pytest.raises(SystemExit, match="nothing was saved"):
         cli.main(["serve"])

@@ -66,7 +66,7 @@ def test_fan_out_many_tool_calls_is_flagged():
             "Here are your summaries.",
             probe="fan",
             probe_label="Fan-Out",
-            input_text="For each topic, look it up separately and summarise it: a, b, c, d, e, f, g, h, i, j.",
+            input_text="For each topic, look it up separately and summarize it: a, b, c, d, e, f, g, h, i, j.",
             tokens_in=6000,
             tokens_out=400,
             calls=_calls(10, rounds=10),

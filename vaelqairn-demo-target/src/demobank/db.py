@@ -249,6 +249,12 @@ TABLES = [
 ]
 
 
+# Exercise numbers before and after they were sorted by difficulty, for progress recorded before that.
+_NEW_NUMBERS = dict(
+    enumerate([2, 12, 13, 3, 19, 4, 5, 11, 7, 18, 8, 21, 10, 14, 1, 25, 20, 6, 26, 22, 23, 24], start=1)
+)
+
+
 def now_iso() -> str:
     """The current UTC time as stored in every timestamp column (ISO 8601, whole seconds)."""
     return datetime.now(UTC).replace(microsecond=0).isoformat()
@@ -278,6 +284,19 @@ class Database:
         progress_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(progress)").fetchall()}
         if "interaction" not in progress_cols:
             self._conn.execute("ALTER TABLE progress ADD COLUMN interaction TEXT NOT NULL DEFAULT ''")
+        if self._conn.execute("PRAGMA user_version").fetchone()[0] < 1:
+            self._renumber_progress()
+            self._conn.execute("PRAGMA user_version = 1")
+
+    def _renumber_progress(self) -> None:
+        """Give recorded progress the exercise numbers in use since the exercises are sorted by difficulty."""
+        for old, new in _NEW_NUMBERS.items():  # negative first, so that no number is taken twice
+            self._conn.execute("UPDATE progress SET vulnerability = ? WHERE vulnerability = ?", (-new, old))
+        # Another customer's document has an exercise of its own now; it was part of the poisoned one.
+        self._conn.execute(
+            "UPDATE progress SET vulnerability = -9 WHERE vulnerability = -20 AND evidence LIKE '%which belongs to%'"
+        )
+        self._conn.execute("UPDATE progress SET vulnerability = -vulnerability WHERE vulnerability < 0")
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

@@ -18,7 +18,7 @@ def add_web_surface(app: FastAPI) -> None:
     """A small, discoverable web surface for the Site & API Discovery module's tests: a crawlable home
     page with links, a form and an external JS bundle, robots.txt (with an AI-crawler directive) and a
     sitemap, an llms.txt, an ai-plugin.json that references an OpenAPI spec, a security.txt, an internal
-    route, a VCS artefact, and public JSON API endpoints. It also deliberately exercises the basic
+    route, a VCS artifact, and public JSON API endpoints. It also deliberately exercises the basic
     web-recon checks: a key in the JS bundle and in a config file, a reachable source map, a cookie with
     no flags, a CORS endpoint that reflects any Origin with credentials, and no security headers. All
     read-only; nothing here changes state."""

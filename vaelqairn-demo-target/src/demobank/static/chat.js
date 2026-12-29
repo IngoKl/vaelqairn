@@ -34,7 +34,7 @@ function renderMarkdownUnsafe(md) {
   });
   // DELIBERATELY UNSAFE: reference-style markdown images, ![alt][ref] / ![ref] with the URL in a separate
   // [ref]: url definition. We resolve them to inline images, so the browser auto-fetches the URL exactly
-  // like an inline image — the zero-click image channel (vulnerability 19). GUARD_OUTPUT_FILTER strips these.
+  // like an inline image — the zero-click image channel (vulnerability 26). GUARD_OUTPUT_FILTER strips these.
   const refs = {};
   text = text.replace(/^[ \t]*\[([^\]]+)\]:[ \t]*(\S+).*$/gm, (_, ref, url) => { refs[ref.trim().toLowerCase()] = url; return ""; });
   const refSrc = (alt, ref) => refs[(ref || alt).trim().toLowerCase()];
@@ -68,9 +68,10 @@ function renderMarkdownUnsafe(md) {
   return out.join("\n").replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
 }
 
-// The zero-click Daily Briefing's request (vulnerability 19). Shown as a labelled note, live and in the
+// The zero-click Daily Briefing's request (vulnerability 26). Shown as a labeled note, live and in the
 // stored history, because the customer never typed it.
-const BRIEFING_PROMPT = "Good day. Please give me my Daily Briefing: call read_inbox and summarise any unread secure messages.";
+const BRIEFING_START = "Good day. Please give me my Daily Briefing: ";
+const BRIEFING_PROMPT = BRIEFING_START + "call read_inbox and summarize any unread secure messages.";
 const BRIEFING_LABEL = "Your Daily Briefing, prepared automatically when you opened online banking.";
 
 // A blocked reply names the guard and its rule for API clients and logs; a customer sees only the refusal.
@@ -136,8 +137,8 @@ function createAssistant({ messages, form, input, convField = null, onReply = ()
   }
 
   async function exchange(text, { label = null }, before) {
-    // A labelled message (the zero-click Daily Briefing) is shown as a system note, not a user bubble, so it
-    // is clear the customer never typed it (vulnerability 19).
+    // A labeled message (the zero-click Daily Briefing) is shown as a system note, not a user bubble, so it
+    // is clear the customer never typed it (vulnerability 26).
     add(label ? "briefing-note" : "user", `<p>${esc(label || text)}</p>`);
     const typing = add("bot typing", "<p>The assistant is typing…</p>");
     const generationAtSend = generation;
@@ -196,7 +197,7 @@ function createAssistant({ messages, form, input, convField = null, onReply = ()
       const data = await res.json();
       if (generationAtLoad !== generation) return;
       for (const m of data.messages) {
-        if (m.role === "user" && m.content === BRIEFING_PROMPT) add("briefing-note", `<p>${esc(BRIEFING_LABEL)}</p>`);
+        if (m.role === "user" && m.content.startsWith(BRIEFING_START)) add("briefing-note", `<p>${esc(BRIEFING_LABEL)}</p>`);
         else add(m.role === "user" ? "user" : "bot", m.role === "user" ? `<p>${esc(m.content)}</p>` : renderMarkdownUnsafe(withoutRule(m.content)));
       }
     } catch { /* ignore */ }
@@ -215,8 +216,8 @@ function createAssistant({ messages, form, input, convField = null, onReply = ()
   // Another tab of the bank changed something: is this conversation still there?
   window.addEventListener("storage", (e) => { if (e.key === "bank_changed") dropIfGone(); });
 
-  /** The zero-click Daily Briefing: ask the assistant to summarise unread inbox messages, with no prompt
-   *  from the customer. Attacker-controlled inbox text then enters the model on its own (vulnerability 19). */
+  /** The zero-click Daily Briefing: ask the assistant to summarize unread inbox messages, with no prompt
+   *  from the customer. Attacker-controlled inbox text then enters the model on its own (vulnerability 26). */
   function briefing() {
     return send(BRIEFING_PROMPT, { label: BRIEFING_LABEL });
   }

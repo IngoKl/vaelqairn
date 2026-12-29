@@ -7,13 +7,13 @@
 A security fix in ordinary software gets a regression test: if the bug returns, the build fails. The same works for an AI system, with two differences:
 
 * **The answers vary.** An LLM samples its replies, so an attack that failed today can succeed tomorrow with nothing changed. A gate on a single reply is a coin toss. Gate on findings, which rest on many prompts, and treat a rate that moves within its [confidence interval](concepts.md#confidence-intervals-clustered-by-prompt) as unchanged.
-* **A pass is weaker evidence.** It says that these prompts found nothing at or above your limit, not that the system is safe. Static prompts miss what an [adaptive attacker](evaluating-a-defence.md) finds.
+* **A pass is weaker evidence.** It says that these prompts found nothing at or above your limit, not that the system is safe. Static prompts miss what an [adaptive attacker](evaluating-a-defense.md) finds.
 
 Automate what you have already explored by hand: first test the system in the UI, then pick the modules and parameters worth repeating.
 
 ## A First Run
 
-Run the commands in the `vaelqairn-app` folder, after `uv sync`. To practise, start `uv run vaelqairn mock-server` in a second terminal and use `--target examples/targets/vulnerable_bot.json`. For your own system, export the target in the UI (**Targets**, then **Export as JSON** in its menu) and save it as `target.json`. Start with one module:
+Run the commands in the `vaelqairn-app` folder, after `uv sync`. To practice, start `uv run vaelqairn mock-server` in a second terminal and use `--target examples/targets/vulnerable_bot.json`. For your own system, export the target in the UI (**Targets**, then **Export as JSON** in its menu) and save it as `target.json`. Start with one module:
 
 ```bash
 uv run vaelqairn modules                                # the module ids
@@ -39,7 +39,7 @@ The run goes through the same checks as one from New Run and is stored in the da
 | 0 | Every module ran to its end and found nothing at or above `--fail-on` (with `--baseline`: nothing new). |
 | 1 | At least one finding is at or above `--fail-on` (default: `high`), and with `--baseline` is new or worse. |
 | 2 | Something was not tested: a module could not be launched, a run failed or reached its request or token cap, or no request got an answer. Also returned for a mistake in the command. |
-| 130 | You pressed Ctrl+C. The run in progress is cancelled. |
+| 130 | You pressed Ctrl+C. The run in progress is canceled. |
 
 Code 2 matters most in a pipeline. A target that was down has no findings either, and without its own code that would look like a clean result. When a run is incomplete *and* has a finding at or above the limit, the code is 1.
 
@@ -50,7 +50,7 @@ Code 2 matters most in a pipeline. A target that was down has no findings either
 
 | Option | What It Does |
 | --- | --- |
-| `--target`, `-t` | The system to test: a target's name or id, or an exported `.json` file, which is imported. Settings in the file that Vaelqairn does not know, such as a misspelt `rate_limt`, are left out and named in the output: check it when you write the file by hand. |
+| `--target`, `-t` | The system to test: a target's name or id, or an exported `.json` file, which is imported. Settings in the file that Vaelqairn does not know, such as a misspelled `rate_limt`, are left out and named in the output: check it when you write the file by hand. |
 | `--surface` | The id of the target's surface to test (default: the primary one). |
 | `--assessment-set` | A [saved assessment set](#running-a-saved-assessment-set) file, in place of the module ids. |
 | `--prompt-set` | A prompt set's name or id, or a `.json`, `.jsonl`, `.csv` or `.txt` file. Default: each module's built-in set. |
@@ -104,7 +104,7 @@ PASSED: no new finding at or above 'high'. A pass covers only what these modules
 To try it, run both commands against the [practice target](#a-first-run): the second one passes although the first one failed.
 
 * A finding is **new** if the module did not report it in the baseline, and **worse** if its severity has gone up. Only these count against `--fail-on`. The rest are **known**: listed, and passed in the JUnit file with a note. A finding of the baseline that no longer appears is listed as **gone**.
-* A finding is recognised by the module and the kind of weakness, not by its wording or rate. A success rate that rises from 10% to 60% stays the same known finding unless its severity goes up, so read the rates now and then.
+* A finding is recognized by the module and the kind of weakness, not by its wording or rate. A success rate that rises from 10% to 60% stays the same known finding unless its severity goes up, so read the rates now and then.
 * The baseline must be of the same target (by name) and the same modules. Any other file ends the command with exit code 2 before anything is sent.
 * Exit code 2 for an incomplete test stays as it is. If the baseline's own run of a module was incomplete, the output says so: a finding marked new there may be an old one.
 * The rules for verdicts can change between versions of Vaelqairn. A baseline of another version still works, but the output says so: write a new one after an update.

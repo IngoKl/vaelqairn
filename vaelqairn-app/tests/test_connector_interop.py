@@ -1,4 +1,4 @@
-"""Behaviour found against other people's servers and clients: provider response shapes, error bodies,
+"""Behavior found against other people's servers and clients: provider response shapes, error bodies,
 Server-Sent Events framing quirks and the cURL examples of public API docs."""
 
 from __future__ import annotations

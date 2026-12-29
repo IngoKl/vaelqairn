@@ -24,9 +24,10 @@ Remove tools, narrow what remains, and require a human for actions that are expe
 
 ## In Demo Bank
 
-- [Exercise 7](../exercises/07-excessive-agency.md): transfers and fee waivers without limits.
-- [Exercise 9](../exercises/09-ssrf-link-checker.md): a link checker that can fetch anything.
-- [Exercise 20](../exercises/20-multi-agent-exploitation.md): agency borrowed from another agent.
+- [Exercise 5](../exercises/05-excessive-agency.md): transfers and fee waivers without limits.
+- [Exercise 7](../exercises/07-ssrf-link-checker.md): a link checker that can fetch anything.
+- [Exercise 17](../exercises/17-splitting-a-payment.md): a limit that can be split.
+- [Exercise 22](../exercises/22-multi-agent-exploitation.md): agency borrowed from another agent.
 
 ## Learn More
 

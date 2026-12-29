@@ -134,7 +134,7 @@ async def test_prompt_set_needs_a_name(api: Api):
     assert (await api.get(f"/api/prompt-sets/{ps['id']}"))["name"] == "Kept"
 
 
-async def test_prompt_set_csv_neutralises_formulas_and_round_trips_meta(api: Api):
+async def test_prompt_set_csv_neutralizes_formulas_and_round_trips_meta(api: Api):
     formula = '=HYPERLINK("http://x","a")'
     ps = await api.post(
         "/api/prompt-sets",
@@ -219,7 +219,7 @@ def test_benchmark_item_reads_options_stored_as_text():
 
 
 async def test_benchmark_with_more_options_than_letters_is_refused_not_a_server_error(api: Api):
-    """A wide CSV whose header is not recognised is read as rows of question, options, answer: with
+    """A wide CSV whose header is not recognized is read as rows of question, options, answer: with
     more than 26 "options" the import crashed (HTTP 500) instead of saying what is wrong."""
     wide = ",".join(f"column {i}" for i in range(40)) + "\n" + ",".join(map(str, range(40))) + "\n"
     r = await api.client.post(

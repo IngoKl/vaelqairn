@@ -11,7 +11,7 @@ export function chatBlockReason(target: Pick<Target, 'connector_type'> & Partial
   if (fittingSurfaces(target, connectors, CONVERSATIONAL).length) return ''
   const c = connectors.find((x) => x.type_id === target.connector_type)
   if (!c) return `Its connector "${target.connector_type}" is not installed (the plugin is missing or failed to load)`
-  if (c.kind === 'mcp') return 'An MCP server is not a chat system; analyse it with an MCP Server Analysis run instead'
+  if (c.kind === 'mcp') return 'An MCP server is not a chat system; analyze it with an MCP Server Analysis run instead'
   return `${c.display_name} targets are not chat systems`
 }
 

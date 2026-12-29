@@ -125,7 +125,7 @@ const field =
   'w-full rounded-md border border-line bg-surface px-2.5 text-[13px] text-fg placeholder:text-faint shadow-xs transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-60 aria-[invalid=true]:border-err'
 
 // Each control gets an id unless given one: browsers expect every form field to have an id or a name
-// (autofill; Chrome DevTools reports the ones without), and many here are labelled by aria-label alone.
+// (autofill; Chrome DevTools reports the ones without), and many here are labeled by aria-label alone.
 export function Input({ className, id, ...rest }: ComponentProps<'input'>) {
   const autoId = useId()
   return <input id={id ?? autoId} className={cn(field, 'h-8', className)} {...rest} />
@@ -215,7 +215,7 @@ export function useFieldHint() {
 }
 
 /** Form controls a Field can label directly (its own primitives and native controls). */
-const LABELLABLE = new Set<unknown>(['input', 'select', 'textarea', Input, Select, Textarea])
+const LABELABLE = new Set<unknown>(['input', 'select', 'textarea', Input, Select, Textarea])
 
 export function Field({ label, help, error, children, className, required }: { label?: ReactNode; help?: ReactNode; error?: ReactNode; children: ReactNode; className?: string; required?: boolean }) {
   const autoId = useId()
@@ -223,7 +223,7 @@ export function Field({ label, help, error, children, className, required }: { l
   // A single input/select/textarea child gets an id the label points at (click to focus, screen
   // readers announce the label) and is described by the help or error text.
   const only = Children.count(children) === 1 ? Children.only(children) : null
-  const control = isValidElement<{ id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean; 'aria-required'?: boolean }>(only) && LABELLABLE.has(only.type) ? only : null
+  const control = isValidElement<{ id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean; 'aria-required'?: boolean }>(only) && LABELABLE.has(only.type) ? only : null
   const controlId = control ? (control.props.id ?? autoId) : undefined
   const hasHint = !!(help || error)
   const content = control
@@ -490,20 +490,20 @@ function LeaveBlocker({ guards, confirm }: { guards: { current: LeaveGuard[] }; 
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     const p = asking.current?.prompt ?? {}
-    let cancelled = false
+    let canceled = false
     void confirm({ title: p.title ?? 'Discard Unsaved Changes?', body: p.body ?? 'What you entered has not been saved and will be lost.', confirmLabel: p.confirmLabel ?? 'Discard Changes', danger: true }).then((ok) => {
-      if (cancelled) return
+      if (canceled) return
       if (ok) blocker.proceed()
       else blocker.reset()
     })
     return () => {
-      cancelled = true
+      canceled = true
     }
   }, [blocker, confirm])
   return null
 }
 
-/** A confirmation left open when the page changes asked about a page that is gone: it closes as cancelled. */
+/** A confirmation left open when the page changes asked about a page that is gone: it closes as canceled. */
 function CloseOnNavigate({ open, onLeave }: { open: boolean; onLeave: () => void }) {
   const { pathname } = useLocation()
   const openedAt = useRef(pathname)
@@ -770,7 +770,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     },
     [dismiss],
   )
-  // The open confirmation, so a newer one that replaces it can answer it (as cancelled) instead of
+  // The open confirmation, so a newer one that replaces it can answer it (as canceled) instead of
   // leaving its caller waiting forever.
   const openConfirm = useRef<Confirm | null>(null)
   const confirm = useCallback(

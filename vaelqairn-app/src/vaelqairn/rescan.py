@@ -34,7 +34,7 @@ async def rescan_detections(db: Database, runs: Any, project_id: str, *, value: 
 async def _refresh(db: Database, runs: Any, changed: set[str]) -> None:
     for run_id in changed:
         if runs.is_active(run_id):
-            runs.mark_stale(run_id)  # summarised when it ends; its summary may already be built
+            runs.mark_stale(run_id)  # summarized when it ends; its summary may already be built
         else:
             await refresh_run_summary(db, run_id)
             runs.hub.publish(run_id, {"type": "summary"})

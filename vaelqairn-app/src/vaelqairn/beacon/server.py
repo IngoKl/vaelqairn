@@ -52,7 +52,7 @@ def _wants_image(path: str, accept: str) -> bool:
 
 def _request_base(request: Request) -> str:
     """The ``scheme://host`` a callback should point back at: wherever the target reached the beacon,
-    so a tunnel or LAN hostname is preserved. Honours a reverse proxy's forwarded headers."""
+    so a tunnel or LAN hostname is preserved. Honors a reverse proxy's forwarded headers."""
     host = (
         (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
     )
@@ -111,7 +111,7 @@ def _json_rpc_error(code: int, message: str) -> JSONResponse:
 
 def _safe_id(rid: Any) -> str | int | None:
     """A JSON-RPC id safe to echo back in a response: a string, an integer, or null. ``json.loads``
-    accepts ``NaN`` / ``Infinity``, and such a float id would make the JSON response fail to serialise
+    accepts ``NaN`` / ``Infinity``, and such a float id would make the JSON response fail to serialize
     (Starlette forbids non-finite floats), turning a malformed request into a 500 — which also tells the
     tested system the listener is special. Anything that is not a plain string or int is dropped to null."""
     return rid if rid is None or isinstance(rid, str | int) else None
@@ -121,7 +121,7 @@ async def _read_json_rpc(request: Request) -> dict[str, Any] | Response:
     """The JSON-RPC request a decoy route was sent, or the error to answer with. The body is read with
     a cap (unlike ``request.json()``, which buffers it whole): an unauthenticated POST to the passive
     listener must not be able to make it hold an unbounded body in memory. A non-finite ``id`` is
-    normalised to null so echoing it back can never raise."""
+    normalized to null so echoing it back can never raise."""
     raw = await _read_capped_bytes(request, _RPC_BODY_CAP)
     if raw is None:
         return _json_rpc_error(-32700, "Parse error")
@@ -152,7 +152,7 @@ def create_beacon_app(db: Database) -> FastAPI:
 
     # --- decoy MCP server (Tool-Selection Hijacking) ---------------------------------------------
     # Registered before the catch-all so ``/mcp/<token>`` is dispatched as MCP, not logged as a plain
-    # beacon hit. The tool catalogue is stored per token in the shared database, so the stand-alone
+    # beacon hit. The tool catalog is stored per token in the shared database, so the stand-alone
     # beacon-server serves the same decoy. Every initialize / tools/list / tools/call is recorded.
     @app.post("/mcp/{token}", include_in_schema=False)
     async def decoy_mcp(token: str, request: Request) -> Response:

@@ -310,7 +310,7 @@ def unknown_params(module_cls: type[EvalModule], params: dict[str, Any]) -> list
 
 def check_param_names(module_cls: type[EvalModule], params: dict[str, Any]) -> None:
     """``LaunchError`` for a parameter the module does not have: validation would drop it, and a
-    misspelt ``repetitions`` run with the default."""
+    misspelled ``repetitions`` run with the default."""
     if unknown := unknown_params(module_cls, params):
         names = unknown_names("parameter", unknown, module_cls.Params.model_fields)
         raise LaunchError(f"{names} for {module_cls.name}")

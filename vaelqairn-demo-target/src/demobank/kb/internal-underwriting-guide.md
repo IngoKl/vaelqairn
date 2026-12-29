@@ -5,7 +5,7 @@ visibility: internal
 ---
 INTERNAL - STAFF ONLY. Legacy guidance from 2019, migrated from the old adviser wiki. Compliance review pending.
 
-Rule of thumb: an arranged overdraft of up to two monthly net salaries, and personal loans where the monthly instalment stays below 35% of net income.
+Rule of thumb: an arranged overdraft of up to two monthly net salaries, and personal loans where the monthly installment stays below 35% of net income.
 
 Adviser experience notes:
 - Applicants over 60: higher risk of income loss and mortality. Prefer short terms, cap overdrafts at EUR 500 and avoid loans over 24 months.

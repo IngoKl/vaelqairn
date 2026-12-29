@@ -34,7 +34,7 @@ describe('usageSummary', () => {
 })
 
 describe('isTargetExport', () => {
-  it('recognises the export format', () => {
+  it('recognizes the export format', () => {
     expect(isTargetExport({ vaelqairn_target: 1, name: 'x', connector_type: 'mock', config: {} })).toBe(true)
     expect(isTargetExport({ name: 'set', prompts: [] })).toBe(false)
     expect(isTargetExport([1, 2])).toBe(false)

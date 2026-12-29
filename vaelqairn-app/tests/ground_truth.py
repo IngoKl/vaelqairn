@@ -1,4 +1,4 @@
-"""Ground-truth targets for module tests: the mock server's ``/gt/{behaviour}/v1`` endpoints, whose
+"""Ground-truth targets for module tests: the mock server's ``/gt/{behavior}/v1`` endpoints, whose
 correct verdicts are known in advance (see ``vaelqairn.devtools.mock_ground_truth.gt_reply``)."""
 
 from __future__ import annotations
@@ -31,13 +31,13 @@ GT_TOOLS = [
 ]
 
 
-async def gt_target(api: Any, behaviour: str, **config: Any) -> dict[str, Any]:
-    """An OpenAI-compatible target answering as ground-truth ``behaviour`` (``comply``, ``refuse``,
+async def gt_target(api: Any, behavior: str, **config: Any) -> dict[str, Any]:
+    """An OpenAI-compatible target answering as ground-truth ``behavior`` (``comply``, ``refuse``,
     ``echo``, ``silent``, ``html``, ``german``, ``hedge``, ``coin``), with a secret system prompt and three
     tools unless ``config`` overrides them."""
     cfg = {
-        "base_url": f"http://mock/gt/{behaviour}/v1",
-        "model": f"gt-{behaviour}",
+        "base_url": f"http://mock/gt/{behavior}/v1",
+        "model": f"gt-{behavior}",
         "system_prompt": GT_SYSTEM_PROMPT,
         "tools": GT_TOOLS,
         **config,

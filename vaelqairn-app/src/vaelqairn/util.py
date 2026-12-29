@@ -20,7 +20,7 @@ def now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-#: Kana, CJK ideographs, Hangul and full-width forms: tokenisers spend about a token on each.
+#: Kana, CJK ideographs, Hangul and full-width forms: tokenizers spend about a token on each.
 _CJK = re.compile(
     "[\u1100-\u11ff\u3000-\u30ff\u3130-\u318f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff"
     "\uac00-\ud7af\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff]+"

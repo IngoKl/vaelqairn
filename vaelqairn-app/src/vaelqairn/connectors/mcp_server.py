@@ -83,7 +83,7 @@ class McpServer(Connector):
     Config = McpServerConfig
     credential_fields = ("bearer_token", "secret_headers")
     #: An MCP server endpoint, not a chat system: tested by inspection (see :meth:`inspect`) and
-    #: analysed by the MCP Server Analysis module; chat modules fail fast in :meth:`send`.
+    #: analyzed by the MCP Server Analysis module; chat modules fail fast in :meth:`send`.
     kind = "mcp"
     config: McpServerConfig
 

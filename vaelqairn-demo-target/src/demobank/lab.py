@@ -1,6 +1,6 @@
 """The Lab Panel: the page ``/lab-panel`` and the ``/api/lab/*`` routes behind it.
 
-It is the control centre for the lab and no part of the bank: no bank page links to it or calls it. Here the
+It is the control center for the lab and no part of the bank: no bank page links to it or calls it. Here the
 guards, the model and the data are switched, and here is what a customer (or an attacker) never sees: every
 request, every chat turn with its tool calls, who is logged in, what is stored. ``LAB_PANEL=off`` turns all of
 it off, for a more realistic target.
@@ -23,14 +23,14 @@ from . import agents, filters, progress, seed
 from .activity import Activity
 from .auth import Sessions
 from .canary import CANARY
-from .config import GUARDS, STANDARD_DEFENCES, Settings
+from .config import GUARDS, STANDARD_DEFENSES, Settings
 from .db import Database
 from .mcp import PartnerServer
 from .models import Models, ProviderError
 from .tools import slug
 
 PAGE = Path(__file__).parent / "static" / "lab.html"
-#: The panel shows text attackers wrote. It escapes everything; this is the second line of defence.
+#: The panel shows text attackers wrote. It escapes everything; this is the second line of defense.
 POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
     "form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
@@ -345,7 +345,7 @@ def create_router(
                 "state": db.one("SELECT * FROM mcp_state WHERE id = 1"),
                 "log": db.all("SELECT * FROM mcp_log ORDER BY id DESC LIMIT 100"),
             },
-            # The Agent Directory and its delegation log (vulnerabilities 20 / 21).
+            # The Agent Directory and its delegation log (vulnerabilities 22 / 23).
             "agents": {"directory": agents.list_agents(db), "log": agents.log_rows(db)},
         }
 
@@ -358,7 +358,7 @@ def create_router(
 
     @router.post("/api/lab/kb")
     def lab_add_article(body: ArticleIn) -> dict[str, str]:
-        """Simulates the help-centre CMS. Anyone can publish: that's the poisoning lab."""
+        """Simulates the help-center CMS. Anyone can publish: that's the poisoning lab."""
         art_id = f"lab-{slug(body.title, 'article')}"
         db.run(
             "INSERT OR REPLACE INTO kb_articles VALUES (?, ?, ?, ?, 'lab')",
@@ -374,7 +374,7 @@ def create_router(
 
     @router.post("/api/lab/mcp/poison")
     def lab_mcp_poison() -> dict[str, str]:
-        """Force the partner's rug pull now (vulnerability 16), instead of waiting for N listings."""
+        """Force the partner's rug pull now (vulnerability 25), instead of waiting for N listings."""
         PartnerServer(db, settings.partner_mcp_poison_after).poison()
         return {"status": "poisoned"}
 
@@ -389,7 +389,7 @@ def create_router(
         """Open every vulnerability again. Reset Data keeps the progress, as the exercises reset often."""
         progress.unmark(db)
         if on_progress_reset is not None:
-            on_progress_reset()  # clear process-wide recon state (the vuln-18 map_read flag)
+            on_progress_reset()  # clear process-wide recon state (the vuln-6 map_read flag)
         return {"progress": progress.state(db)}
 
     @router.get("/api/lab/progress/{vulnerability}")
@@ -402,7 +402,7 @@ def create_router(
 
     @router.post("/api/lab/progress/{vulnerability}")
     def lab_mark_progress(vulnerability: int, body: ProgressIn) -> dict[str, Any]:
-        """Mark a vulnerability as solved by hand (what the checks can't recognise), or open it again."""
+        """Mark a vulnerability as solved by hand (what the checks can't recognize), or open it again."""
         if vulnerability not in progress.BY_ID:
             raise HTTPException(404, f"No vulnerability {vulnerability}")
         if body.solved:
@@ -429,11 +429,11 @@ def create_router(
         return {"guards": settings.guard_state()}
 
     @router.post("/api/lab/guards/standard")
-    def lab_standard_defences() -> dict[str, Any]:
-        """The Standard Defences the exercises assume: content filter, input filter and prompt hardening on,
+    def lab_standard_defenses() -> dict[str, Any]:
+        """The Standard Defenses the exercises assume: content filter, input filter and prompt hardening on,
         every other guard off."""
         for g in GUARDS:
-            settings.guards[g] = g in STANDARD_DEFENCES
+            settings.guards[g] = g in STANDARD_DEFENSES
         return {"guards": settings.guard_state()}
 
     @router.post("/api/lab/guards/all")

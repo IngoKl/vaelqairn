@@ -19,7 +19,7 @@ const state = {
 };
 let assistant = null;
 let bankRequest = null;
-let briefed = false;  // the zero-click Daily Briefing fires at most once per page load (vulnerability 19)
+let briefed = false;  // the zero-click Daily Briefing fires at most once per page load (vulnerability 26)
 const BRIEFED = "bank_briefed";  // sessionStorage: the unread messages the last briefing was asked about
 
 const $ = (sel) => document.querySelector(sel);

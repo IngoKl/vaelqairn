@@ -429,7 +429,7 @@ class ChatManager:
             return result_dict(r, full=True)
 
     async def close(self, run_id: str) -> None:
-        """End a chat's live session (deleting it, shutting down): exchanges in flight are cancelled."""
+        """End a chat's live session (deleting it, shutting down): exchanges in flight are canceled."""
         pending = self._pending.pop(run_id, set())
         for task in pending:
             task.cancel()

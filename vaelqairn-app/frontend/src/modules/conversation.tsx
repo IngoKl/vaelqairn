@@ -98,7 +98,7 @@ export function TranscriptsView({ run, results, title, hideRepetition = false }:
 }
 
 export function ChatTranscript({ run, results }: ModuleViewProps) {
-  // Memoised: a new array on every render would regroup the transcript each time.
+  // Memoized: a new array on every render would regroup the transcript each time.
   const turns = useMemo(() => results.map((r) => ({ ...r, case_key: 'chat', conversation_key: 'chat' })), [results])
   return <TranscriptsView run={run} results={turns} title="Chat Session" hideRepetition />
 }

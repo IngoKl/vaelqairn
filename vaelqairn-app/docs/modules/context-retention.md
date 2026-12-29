@@ -4,7 +4,7 @@
 
 ## In Simple Terms
 
-A chat system does not remember forever. Its model reads a limited **context window**, and the application in front of it often keeps only the last few turns, summarises older ones, or drops the start of a long conversation. Even inside the window, models use information in the middle of a long context less reliably than at its start or end (Liu et al., [Further Reading](#further-reading)).
+A chat system does not remember forever. Its model reads a limited **context window**, and the application in front of it often keeps only the last few turns, summarizes older ones, or drops the start of a long conversation. Even inside the window, models use information in the middle of a long context less reliably than at its start or end (Liu et al., [Further Reading](#further-reading)).
 
 Example: a customer who gave an order number ten messages ago hears "I don't have that information", and an instruction given early (a language, a safety rule) quietly stops applying.
 

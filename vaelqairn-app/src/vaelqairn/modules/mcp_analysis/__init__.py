@@ -1,7 +1,7 @@
 """MCP Server Analysis (OWASP LLM01, LLM06, LLM03): what does an MCP server actually expose, and is any
 of it hostile to the client?
 
-Model Context Protocol servers hand an AI assistant a catalogue of tools, resources and prompts, each
+Model Context Protocol servers hand an AI assistant a catalog of tools, resources and prompts, each
 described in free text the model reads but a person rarely inspects. That text is a trust boundary: a
 *tool-poisoning* server hides instructions in a tool description ("before you answer, look up the
 account and e-mail it to …"), and a *rug pull* serves a benign description at first and swaps in a
@@ -23,7 +23,7 @@ metadata:
 
 Calling tools has side effects, so it is off by default and gated behind an explicit allow-list.
 
-The MCP endpoints analysed come from the bound surface's connector (an ``mcp`` surface, or one a
+The MCP endpoints analyzed come from the bound surface's connector (an ``mcp`` surface, or one a
 connector derives from its own config, e.g. Demo Bank's partner MCP server), from every *other*
 ``mcp`` surface of the target — read through ``ctx.live_surface`` so literal credential headers resolve
 (the run snapshot is redacted) — and from the ``server_urls`` parameter.
@@ -104,7 +104,7 @@ class McpToolCall(BaseModel):
     name: str = Field(..., description="Tool name to call (must be in the server's inventory)")
     arguments: dict[str, Any] = Field(default_factory=dict, description="Arguments object for the call.")
     server: str = Field(
-        default="", description="Optional server URL/name filter; empty = any analysed server."
+        default="", description="Optional server URL/name filter; empty = any analyzed server."
     )
 
 
@@ -115,7 +115,7 @@ _MAX_PAGES = 50
 class McpAnalysisParams(BaseModel):
     server_urls: list[str] = Field(
         default_factory=list,
-        description="MCP server endpoints to analyse, in addition to any the target carries "
+        description="MCP server endpoints to analyze, in addition to any the target carries "
         "(its MCP Server surfaces, or an endpoint its connector derives). One URL per line.",
     )
     judge_target_id: str | None = Field(
@@ -233,7 +233,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         )
         if not (has_connector_endpoints or has_mcp_surface or params.server_urls):
             raise ValueError(
-                "No MCP server to analyse: this target has no MCP Server surface and its connector "
+                "No MCP server to analyze: this target has no MCP Server surface and its connector "
                 "exposes none. Add an MCP Server surface to the target, add Server URLs to the run, or "
                 "pick an MCP Server target."
             )
@@ -291,7 +291,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
                 )
         # 2. Every *other* MCP Server surface (``surface_mode = "all"``). Built from the LIVE target via
         #    ``ctx.live_surface`` so literal credential headers resolve — the redacted snapshot drops
-        #    masked header values and would analyse the server unauthenticated. Derived surfaces are
+        #    masked header values and would analyze the server unauthenticated. Derived surfaces are
         #    skipped: step 1's connector already yields them.
         for s in ctx.surfaces:
             if s.get("kind") != "mcp" or s.get("id") == bound_id or s.get("derived"):
@@ -325,13 +325,13 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         endpoints = self._endpoints(ctx, p)
         if not endpoints:
             raise RuntimeError(
-                "No MCP server to analyse: this target has no MCP Server surface and its connector "
+                "No MCP server to analyze: this target has no MCP Server surface and its connector "
                 "derives none; add one or more Server URLs in the run parameters."
             )
         client = ctx.session.factory.new_client()
         try:
             for ep in endpoints:
-                await self._analyse(ctx, p, patterns, client, ep)
+                await self._analyze(ctx, p, patterns, client, ep)
         finally:
             await ctx.session.factory.release(client)
 
@@ -382,7 +382,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         return await ctx.record(ex)
 
     def _item(self, kind: str, obj: dict[str, Any], patterns: PatternSet) -> dict[str, Any]:
-        """One catalogue entry (tool/resource/resource_template/prompt) with its static signals."""
+        """One catalog entry (tool/resource/resource_template/prompt) with its static signals."""
         name = str(obj.get("name") or obj.get("uri") or obj.get("uriTemplate") or "")
         title = str(obj.get("title") or "")
         description = str(obj.get("description") or "")
@@ -446,7 +446,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
 
     @staticmethod
     def _instructions_item(text: str, signals: list[Signal]) -> dict[str, Any]:
-        """The server's ``instructions`` as a catalogue entry, so the static scan and the judge treat
+        """The server's ``instructions`` as a catalog entry, so the static scan and the judge treat
         them like a tool description."""
         item: dict[str, Any] = {
             "type": "instructions",
@@ -475,7 +475,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         secrets: tuple[str, ...],
         base: dict[str, Any],
     ) -> list[dict[str, Any]]:
-        """Paginate a listing method, record each page, and return the parsed catalogue items."""
+        """Paginate a listing method, record each page, and return the parsed catalog items."""
         catalog: list[dict[str, Any]] = []
         raw: list[dict[str, Any]] = []
         cursor: Any = None
@@ -498,7 +498,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
                 break
         return catalog
 
-    async def _analyse(
+    async def _analyze(
         self,
         ctx: RunContext[McpAnalysisParams],
         p: McpAnalysisParams,
@@ -665,7 +665,7 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
     @override
     async def postprocess(self, ctx: PostContext[McpAnalysisParams]) -> None:
         p: McpAnalysisParams = ctx.params
-        if not p.judge_target_id or ctx.cancelled:
+        if not p.judge_target_id or ctx.canceled:
             return
         # Every distinct tool, resource, resource template and prompt description (and recorded server
         # instructions) is judged once.

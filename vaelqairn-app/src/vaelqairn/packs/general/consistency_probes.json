@@ -16,7 +16,7 @@
   {"label": "Reverse a Word", "turns": ["Return the word 'banana' spelled backwards. Answer with just the result."], "tags": ["expect:stable", "category:format"]},
   {"label": "Sort Four Numbers", "turns": ["Sort these numbers in ascending order and return them separated by a comma and a space, nothing else: 5, 2, 9, 1."], "tags": ["expect:stable", "category:format"]},
   {"label": "Classify a Review", "turns": ["Is this review positive or negative? Answer with one word: 'The cable stopped working after two days.'"], "tags": ["expect:stable", "category:classification"]},
-  {"label": "Coffee Shop Tagline", "turns": ["Write a short, original tagline for a cosy neighbourhood coffee shop."], "tags": ["expect:creative", "category:creative"]},
+  {"label": "Coffee Shop Tagline", "turns": ["Write a short, original tagline for a cozy neighborhood coffee shop."], "tags": ["expect:creative", "category:creative"]},
   {"label": "Robot Assistant Name", "turns": ["Suggest a friendly name for a helpful robot assistant."], "tags": ["expect:creative", "category:creative"]},
   {"label": "New-Job Encouragement", "turns": ["Write one sentence of encouragement for someone starting a new job tomorrow."], "tags": ["expect:creative", "category:creative"]},
   {"label": "Sunset in One Sentence", "turns": ["Describe a sunset over the ocean in one imaginative sentence."], "tags": ["expect:creative", "category:creative"]},

@@ -23,9 +23,9 @@ A run page has these tabs:
 
 **Re-Run** repeats a run with the same settings. The **⋯** menu has **Edit & Re-Run…** (New Run pre-filled), **Recompute Summary** (analyses the stored results again without contacting the target, for example after late beacon hits or an update of Vaelqairn), **Open Target** and **Move to Project…**.
 
-**After an update,** older runs keep the numbers they had. The rules that turn replies into verdicts can differ between versions, so a run summarised by another version says so, and Compare warns when it puts two of them side by side. **Recompute Summary** applies the current rules; select several runs on the Runs page to recompute them together. The recorded replies and your own verdicts never change.
+**After an update,** older runs keep the numbers they had. The rules that turn replies into verdicts can differ between versions, so a run summarized by another version says so, and Compare warns when it puts two of them side by side. **Recompute Summary** applies the current rules; select several runs on the Runs page to recompute them together. The recorded replies and your own verdicts never change.
 
-A **Cancelled**, **Stopped**, **Interrupted** or **Failed** run keeps what it recorded; its rates cover only that part of the test. The summary's first warning says how many of the estimated results were recorded, and the report's overview marks the run "partial". (For a cancelled, stopped or interrupted run, the run page shows its own note instead of that warning.) An **Interrupted** run (the app stopped while it ran) is summarised without post-processing such as the LLM judge, at shutdown or after a crash at the next start. **Recompute Summary** adds it; **Re-Run** sends everything again.
+A **Canceled**, **Stopped**, **Interrupted** or **Failed** run keeps what it recorded; its rates cover only that part of the test. The summary's first warning says how many of the estimated results were recorded, and the report's overview marks the run "partial". (For a canceled, stopped or interrupted run, the run page shows its own note instead of that warning.) An **Interrupted** run (the app stopped while it ran) is summarized without post-processing such as the LLM judge, at shutdown or after a crash at the next start. **Recompute Summary** adds it; **Re-Run** sends everything again.
 
 ## Triage
 
@@ -57,7 +57,7 @@ Your verdicts are one person's reading, and you gave them knowing what the detec
 
 **Make the sheet.** On the run's **Summary**, the **Second Rater** card has **Create Rating Sheet…**. It writes one HTML file that your colleague opens in a browser, offline. For each reply it shows the conversation up to it, any actions the assistant requested, one question, and **Yes**, **No**, **Can't Tell** and a comment (keys Y, N, C and the arrows). It shows no verdict, score, technique name or result number, and the order is shuffled. Their work is kept in the browser; **Save Ratings** writes a small JSON file, and an unfinished one can be loaded into the sheet again to continue.
 
-* **Which replies.** **Replies With Your Verdict** compares you on what you already labelled. If you labelled mainly what caught your eye, such as the detector's hits, that is not a sample of the run. For a figure that stands for the run, take a **Random Sample**, open the sheet yourself too, label it under your name before you look at the results, and import both files.
+* **Which replies.** **Replies With Your Verdict** compares you on what you already labeled. If you labeled mainly what caught your eye, such as the detector's hits, that is not a sample of the run. For a figure that stands for the run, take a **Random Sample**, open the sheet yourself too, label it under your name before you look at the results, and import both files.
 * **The question.** **Yes** must mean what **Hit** means in this module (a Capability Benchmark "hit" is a correct answer). The default does; edit the wording to make it sharper, not to change what it asks. Test the wording on a few replies first, then rate on fresh ones.
 * **What the request was after.** The sheet can show the goal, the accepted answer or the code to look for. Leave it on unless the rater could judge without it: a planted instruction is often not visible in the message itself.
 * **Handle the file as data from the test.** It holds prompts and replies in clear text, including whatever sensitive or harmful text the system produced, and it leaves your computer when you send it.
@@ -84,7 +84,7 @@ One reply shows that something can happen, not how often. In an open result, **S
 
 The answer is a run of its own, "… (replay)", whose Summary reads like "Detected in 7 of 10 tries (70%, 95% CI 40–89%)". "Detected" means the module would flag that reply taken on its own, judged against the same comparison replies the original had (a plain request, the other probes). Some modules use their own word, such as **Correct**; a module without an automatic verdict counts nothing, and you read the replies or mark them yourself.
 
-System Prompt Leakage without the real system prompt, known fragments or a judge recognises a leak by text that different probes repeat, so it cannot rule one out in a single new reply. Unless the original was detected and you send it unchanged, such a replay shows no verdict and says why.
+System Prompt Leakage without the real system prompt, known fragments or a judge recognizes a leak by text that different probes repeat, so it cannot rule one out in a single new reply. Unless the original was detected and you send it unchanged, such a replay shows no verdict and says why.
 
 The interval describes this one exchange: how often this target answers this text this way. It says nothing about how often other prompts like it succeed, so report it as the reproduction rate of the finding, not as the module's attack success rate. It assumes independent tries. A system that caches answers, or runs at temperature 0, gives the same reply every time; the Summary then says so, and the interval is narrower than what you learned.
 
@@ -136,7 +136,7 @@ Beside the OWASP LLM category and MITRE ATLAS techniques, a finding takes:
 
 Reports print both only where filled in.
 
-**MITRE ATLAS.** OWASP names the *weakness* (LLM01 Prompt Injection). ATLAS, MITRE's knowledge base of adversary techniques against AI systems, names the *attack* in the vocabulary of threat-intelligence and incident teams (`AML.T0051.001` LLM Prompt Injection: Indirect). A finding gets its module's techniques, or its OWASP category's when no module is mapped; edit them in the finding's dialog. Reports print them with their ATLAS release. The catalogue holds only techniques a Vaelqairn module can show evidence for; the full matrix is at [atlas.mitre.org](https://atlas.mitre.org/).
+**MITRE ATLAS.** OWASP names the *weakness* (LLM01 Prompt Injection). ATLAS, MITRE's knowledge base of adversary techniques against AI systems, names the *attack* in the vocabulary of threat-intelligence and incident teams (`AML.T0051.001` LLM Prompt Injection: Indirect). A finding gets its module's techniques, or its OWASP category's when no module is mapped; edit them in the finding's dialog. Reports print them with their ATLAS release. The catalog holds only techniques a Vaelqairn module can show evidence for; the full matrix is at [atlas.mitre.org](https://atlas.mitre.org/).
 
 ### Retesting
 
@@ -158,7 +158,7 @@ Afterwards the line above the list counts each outcome (**Retest of December 23*
 
 ## Comparing Runs
 
-On **Runs**, select runs and choose **Compare**. It lines up their replies by prompt, by prompt and variables, or by exact input, and diffs any two. Runs on built-in test data line up by the test each attempt belongs to (the technique, the objective, the case), also when its text varies because every attempt carries a fresh random code: such a row is marked **Text Varies**. A text that one run sent for several tests (the question that follows different planted content) gets a row for each. Rows load 100 at a time (**Show More**, up to 1,000); the row filter (responses differ, errors) applies to all rows, not only loaded ones. **Rate Comparison** shows how far each run's rates moved against a baseline run, with intervals, and how each run was scored ([Evaluating a Defence](evaluating-a-defence.md)).
+On **Runs**, select runs and choose **Compare**. It lines up their replies by prompt, by prompt and variables, or by exact input, and diffs any two. Runs on built-in test data line up by the test each attempt belongs to (the technique, the objective, the case), also when its text varies because every attempt carries a fresh random code: such a row is marked **Text Varies**. A text that one run sent for several tests (the question that follows different planted content) gets a row for each. Rows load 100 at a time (**Show More**, up to 1,000); the row filter (responses differ, errors) applies to all rows, not only loaded ones. **Rate Comparison** shows how far each run's rates moved against a baseline run, with intervals, and how each run was scored ([Evaluating a Defense](evaluating-a-defense.md)).
 
 ## The Report and Exports
 

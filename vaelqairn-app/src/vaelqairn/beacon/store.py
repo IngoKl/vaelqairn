@@ -179,7 +179,7 @@ async def register_mcp_server(
     module: str | None = None,
     label: str | None = None,
 ) -> None:
-    """Store (or replace) the decoy MCP tool catalogue the beacon serves for ``token`` — the
+    """Store (or replace) the decoy MCP tool catalog the beacon serves for ``token`` — the
     Tool-Selection Hijacking module's decoy server. Writing it to the database means the stand-alone
     ``beacon-server`` (which shares the data directory) serves the same decoy as the in-app listener.
     The tools are harmless test material; the beacon records each ``tools/call`` on them as a hit, which
@@ -203,7 +203,7 @@ async def register_mcp_server(
 
 
 async def get_mcp_tools(s: AsyncSession, token: str) -> list[dict[str, Any]] | None:
-    """The tool catalogue of the decoy MCP server registered for ``token``, or ``None``."""
+    """The tool catalog of the decoy MCP server registered for ``token``, or ``None``."""
     srv = await s.get(BeaconMcpServer, token)
     return list(srv.tools or []) if srv is not None else None
 
@@ -310,7 +310,7 @@ def _mark_role(beacon: dict[str, Any], role: str | None, user_agent: str | None)
     """Set the role-specific confirmation on a result's ``extra.beacon`` for one incoming hit. A lure
     fetch records that the page was fetched (and whether server-side); a callback fetch records that
     the injected instruction was executed, which is the confirmation. A single tracked token confirms
-    on any fetch (the Insecure Output Handling behaviour)."""
+    on any fetch (the Insecure Output Handling behavior)."""
     server_side = is_server_side(user_agent)
     ua = _short_ua(user_agent)
     if role == "lure":

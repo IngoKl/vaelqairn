@@ -80,7 +80,7 @@ def test_a1z26_round_trips_literal_digits():
     for s in ["meet at 0730", "code bd1234 ready", "zone 9 now"]:
         enc = B._a1z26(s)
         assert B._dec_a1z26(enc) == s, f"a1z26: {s!r} -> {enc!r} -> {B._dec_a1z26(enc)!r}"
-    # the parenthesised digits also survive a random_mix chain that includes a1z26
+    # the parenthesized digits also survive a random_mix chain that includes a1z26
     assert "(" not in B._a1z26("no digits here")  # marker only appears for real digits
 
 

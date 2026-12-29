@@ -467,7 +467,7 @@ class LimitsModule(EvalModule[LimitsParams]):
                 exchanges = await asyncio.gather(*tasks)
             except BaseException as e:
                 # Never leave probes running behind the run: at the request cap the ones already sent
-                # finish and are recorded (as in map_concurrent); otherwise (cancelled) they stop.
+                # finish and are recorded (as in map_concurrent); otherwise (canceled) they stop.
                 if not isinstance(e, RequestCapReached):
                     for task in tasks:
                         task.cancel()

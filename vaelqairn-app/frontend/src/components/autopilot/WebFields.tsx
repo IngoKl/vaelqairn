@@ -22,7 +22,7 @@ export function NewAccountsFields({ on, onToggle, value, onChange }: { on: boole
         label={
           <span>
             Create Test Accounts
-            <span className="block text-xs text-muted">Sign up accounts under made-up names and put a recognisable value into each, to test whether one gets to see the other’s data. It stops where a payment, a CAPTCHA or a confirmation by e-mail or phone is needed. The accounts stay until you delete them.</span>
+            <span className="block text-xs text-muted">Sign up accounts under made-up names and put a recognizable value into each, to test whether one gets to see the other’s data. It stops where a payment, a CAPTCHA or a confirmation by e-mail or phone is needed. The accounts stay until you delete them.</span>
           </span>
         }
       />

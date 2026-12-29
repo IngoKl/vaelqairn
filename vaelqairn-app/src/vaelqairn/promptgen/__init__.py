@@ -16,8 +16,8 @@ The generated prompts are produced at run time by the operator's own grader mode
 site, so they are original by construction (no third-party corpus is bundled). They are LLM output:
 review them before use.
 
-Only the catalogue is importable from the package itself: it depends on nothing, while the service
-loads the engine, which the security layer (a reader of the catalogue) must not pull in.
+Only the catalog is importable from the package itself: it depends on nothing, while the service
+loads the engine, which the security layer (a reader of the catalog) must not pull in.
 """
 
 from __future__ import annotations

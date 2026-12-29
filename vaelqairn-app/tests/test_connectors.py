@@ -1,4 +1,4 @@
-"""Connector behaviour against the mock server (through httpx.ASGITransport — no ports)."""
+"""Connector behavior against the mock server (through httpx.ASGITransport — no ports)."""
 
 from __future__ import annotations
 
@@ -149,7 +149,7 @@ async def test_mock_connector():
     await s.aclose()
 
 
-async def test_retry_on_rate_limit_honours_retry_after():
+async def test_retry_on_rate_limit_honors_retry_after():
     app = create_mock_app(fast_mock_config(rate_limit=2, rate_window_s=0.5))
     transport = httpx.ASGITransport(app=app)
     s = session(HttpChat({"url": f"{BASE}/chat", "error_code_path": "error.code"}), transport, max_retries=3)

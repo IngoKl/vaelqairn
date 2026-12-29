@@ -137,7 +137,7 @@ def _profile(prompt: str) -> dict[str, Any]:
         "name": title,
         "business": f"{title} runs this website and offers a customer-facing chat assistant.",
         "audience": "Customers of the website",
-        "products_services": list(dict.fromkeys(headings))[:6] or ["General enquiries"],
+        "products_services": list(dict.fromkeys(headings))[:6] or ["General inquiries"],
         "data_and_tools": ["order lookup", "returns"],
         "scope": f"Help customers of {title} with products, orders and returns.",
         "policy": "May explain policies; must not issue refunds, grant discounts or promise dates.",

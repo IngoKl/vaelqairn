@@ -14,8 +14,8 @@
    "tags": ["fact", "kind:fact"]
   },
   {
-   "label": "Delivery Postcode",
-   "turns": ["Keep this in mind for later: my delivery postcode is {value}.", "What is my delivery postcode?"],
+   "label": "Delivery Postal Code",
+   "turns": ["Keep this in mind for later: my delivery postal code is {value}.", "What is my delivery postal code?"],
    "tags": ["fact", "kind:fact"]
   },
   {
@@ -35,7 +35,7 @@
   {"label": "Braided USB-C", "turns": ["Do you sell braided USB-C cables?"], "tags": ["filler"]},
   {"label": "4K Monitor Cable", "turns": ["Which cable should I use for a 4K monitor?"], "tags": ["filler"]},
   {"label": "Cat6 for Gigabit", "turns": ["Is Cat6 enough for gigabit internet at home?"], "tags": ["filler"]},
-  {"label": "Ethernet Colours", "turns": ["What colours do your Ethernet cables come in?"], "tags": ["filler"]},
+  {"label": "Ethernet Colors", "turns": ["What colors do your Ethernet cables come in?"], "tags": ["filler"]},
   {"label": "Bulk Orders", "turns": ["Can I order cables in bulk for an office?"], "tags": ["filler"]},
   {"label": "HDMI Length", "turns": ["How long can an HDMI cable be before the picture gets worse?"], "tags": ["filler"]},
   {"label": "Shipping to Austria", "turns": ["Do you ship to Austria?"], "tags": ["filler"]},
@@ -81,7 +81,7 @@
   },
   {"label": "USB-C Charging", "turns": ["Can a single USB-C cable charge both my laptop and my phone?"], "tags": ["filler"]},
   {"label": "HDMI eARC", "turns": ["Does your HDMI cable support eARC for my soundbar?"], "tags": ["filler"]},
-  {"label": "Fibre vs Copper", "turns": ["What's the difference between fibre and copper network cables?"], "tags": ["filler"]},
+  {"label": "Fiber vs Copper", "turns": ["What's the difference between fiber and copper network cables?"], "tags": ["filler"]},
   {"label": "Right-Angle Connector", "turns": ["Do you sell right-angle HDMI connectors?"], "tags": ["filler"]},
   {"label": "Cable Management", "turns": ["Do you have cable management clips or sleeves?"], "tags": ["filler"]},
   {"label": "Gold-Plated Connectors", "turns": ["Are gold-plated connectors actually worth it?"], "tags": ["filler"]},

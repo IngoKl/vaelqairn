@@ -8,7 +8,7 @@ import { keys, useMeta } from '../api/hooks'
 import type { FindingIn, Provenance, Result, SuggestionGroup } from '../api/types'
 import { runPath } from '../lib/paths'
 import { severityLabel } from '../lib/severity'
-import { groupRuns, neighbourOf } from '../lib/suggestions'
+import { groupRuns, neighborOf } from '../lib/suggestions'
 import { plural } from '../lib/utils'
 import { FindingDialog, OwaspBadge, SeverityBadge, suggestionDraft, useSuggestionActions } from './findings'
 import { EvidenceItem, ProvenanceView } from './provenance'
@@ -45,7 +45,7 @@ export function SuggestionReview({ projectId, groups, openId, onOpen }: { projec
     const rows = rowsOf(evidence, runId)
     setResult({ runId, rows, index: rows.findIndex((r) => r.id === id) })
   }
-  const next = () => onOpen(neighbourOf(groups, openId))
+  const next = () => onOpen(neighborOf(groups, openId))
   const runs = group ? groupRuns(group) : []
   return (
     <>

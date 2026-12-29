@@ -105,7 +105,7 @@ export function disputedIds(summary: Summary | undefined): Set<number> {
 
 /**
  * Results an automatic detector flagged: every result behind a suggested finding (``detected_ids``;
- * runs summarised before it existed list only the evidence sample, ``result_ids``) or a security example.
+ * runs summarized before it existed list only the evidence sample, ``result_ids``) or a security example.
  */
 export function detectedIds(summary: Summary | undefined): Set<number> {
   const out = new Set<number>()

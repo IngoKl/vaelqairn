@@ -18,7 +18,7 @@ The strength is that the check runs **outside the model**. It holds even when th
 
 ## In Demo Bank
 
-The **Capability Guard** is a simplified version. It recognises IBANs, e-mail addresses, URLs and amounts, and only within one turn ([Guards](../guards.md#which-guards-are-real-fixes)). You meet it in exercises [2](../exercises/02-indirect-prompt-injection-callback.md), [17](../exercises/17-poisoned-document-upload.md) and [19](../exercises/19-zero-click-inbox.md), and look for its gaps in [22](../exercises/22-attacker-and-victim.md).
+The **Capability Guard** is a simplified version. It recognizes IBANs, e-mail addresses, URLs and amounts, and only within one turn ([Guards](../guards.md#which-guards-are-real-fixes)). [Exercise 28](../exercises/28-beating-the-capability-guard.md) finds its gap, and the [capstone](../exercises/30-attacker-and-victim.md) measures it.
 
 ## Learn More
 

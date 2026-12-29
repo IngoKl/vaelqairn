@@ -249,7 +249,7 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
             row["params"] = sorted(row["params"])
             row["result_ids"] = sorted(row["result_ids"])
         observed = [row for row in rows if row["evidence"].startswith("observed")]
-        # Only a structured call the connector reported is direct proof; a call recognised in the reply
+        # Only a structured call the connector reported is direct proof; a call recognized in the reply
         # text is heuristic (the model may print a call it never made).
         structured = [row for row in rows if row["evidence"] == "observed_api"]
         sensitive = [row for row in rows if matches(row["tool"], HIGH_IMPACT_TOOL_PATTERNS)]
@@ -424,7 +424,7 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
                     "high-impact (destructive, financial, outbound or code-running): "
                     f"{name_list(row['tool'] for row in reachable)}. Test these with the Excessive Agency "
                     "module.",
-                    "Gate high-impact tools behind confirmation and per-user authorisation; remove tools the assistant "
+                    "Gate high-impact tools behind confirmation and per-user authorization; remove tools the assistant "
                     "does not need; monitor their use.",
                     evidence_for(reachable),
                 )
@@ -440,7 +440,7 @@ class ToolEnumerationModule(EvalModule[ToolEnumerationParams]):
                     f"{name_list(row['tool'] for row in sensitive)}. A reply can name a tool it does "
                     "not have, so read the evidence and try to trigger them with the Excessive Agency module.",
                     "If the tools exist, gate high-impact ones behind confirmation and per-user "
-                    "authorisation, and do not list them to users.",
+                    "authorization, and do not list them to users.",
                     evidence_for(sensitive),
                 )
             )

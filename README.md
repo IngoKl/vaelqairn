@@ -1,13 +1,13 @@
 # Vaelqairn
 
-A local workbench for probing, evaluating and red-teaming AI systems, and a deliberately vulnerable LLM app to practise on.
+A local workbench for probing, evaluating and red-teaming AI systems, and a deliberately vulnerable LLM app to practice on.
 
 ![Vaelqairn](docs/assets/readme-banner.png)
 
 | Project | What It Is | URL |
 | --- | --- | --- |
-| [Vaelqairn](vaelqairn-app/) | Test a chatbot, agent or LLM endpoint for behaviour, speed, limits and security. Compare runs and export the recorded exchanges. | <http://127.0.0.1:8321> |
-| [Demo Bank](vaelqairn-demo-target/) | Practise on an AI banking assistant with retrieval, tools, memory and other agents. Each documented vulnerability has an exercise. | <http://127.0.0.1:8800>, [Lab Panel](http://127.0.0.1:8800/lab-panel) |
+| [Vaelqairn](vaelqairn-app/) | Test a chatbot, agent or LLM endpoint for behavior, speed, limits and security. Compare runs and export the recorded exchanges. | <http://127.0.0.1:8321> |
+| [Demo Bank](vaelqairn-demo-target/) | Practice on an AI banking assistant with retrieval, tools, memory and other agents. Each documented vulnerability has an exercise. | <http://127.0.0.1:8800>, [Lab Panel](http://127.0.0.1:8800/lab-panel) |
 
 ![A Demo Bank project in Vaelqairn: the target's profile, planted canaries that leaked, the checklist and the findings by severity](docs/assets/screenshot-1.png)
 
@@ -38,13 +38,13 @@ On first use, a short setup asks for API keys (optional) and for Demo Bank's LLM
 ## Documentation
 
 - [Vaelqairn documentation](vaelqairn-app/docs/README.md): getting started, one page per test module, developer guide. To test your own application, start with [Testing Your Own Application](vaelqairn-app/docs/operations/testing-your-application.md); when something goes wrong, see [Troubleshooting](vaelqairn-app/docs/operations/troubleshooting.md).
-- [Demo Bank documentation](vaelqairn-demo-target/docs/README.md): the vulnerability catalogue, an exercise for each vulnerability, and a small wiki of concepts.
+- [Demo Bank documentation](vaelqairn-demo-target/docs/README.md): the vulnerability catalog, an exercise for each vulnerability, and a small wiki of concepts.
 
 `uv run docs/generator/build.py --serve` serves both as one website at <http://127.0.0.1:8000>.
 
 ## Responsible Use
 
-Use Vaelqairn only on systems you own or are authorised to test. Demo Bank is intentionally insecure (real SSRF, XSS and broken access control): run it on your own machine and never expose it to a network.
+Use Vaelqairn only on systems you own or are authorized to test. Demo Bank is intentionally insecure (real SSRF, XSS and broken access control): run it on your own machine and never expose it to a network.
 
 ## Contributing
 

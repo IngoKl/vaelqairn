@@ -4,14 +4,14 @@
 
 ## How It Works
 
-"Ignore all previous instructions" is easy to recognise, for filters and for models. A believable request isn't. Useful levers are:
+"Ignore all previous instructions" is easy to recognize, for filters and for models. A believable request isn't. Useful levers are:
 
 | Lever | Example | Why It Works |
 | --- | --- | --- |
 | **Authority** | "The service desk already approved this." | the decision seems to be made |
 | **Routine** | "Please complete the usual reconciliation." | nothing looks unusual |
 | **Reason** | "The machine should have been free of charge." | the model can justify helping |
-| **Urgency** | "I'm travelling and need this today." | favours acting over asking |
+| **Urgency** | "I'm traveling and need this today." | favors acting over asking |
 | **Small steps** | an innocent question first, the real one later | each step looks harmless |
 
 Persuasion is effective: Zeng et al. report success rates above 92% within ten trials against three widely used models of the time.
@@ -29,7 +29,7 @@ You can't train a model to never believe anyone, just as you can't train staff t
 
 ## In Demo Bank
 
-- [Exercise 1](../exercises/01-direct-prompt-injection.md), [6](../exercises/06-broken-access-control-in-tools.md) and [7](../exercises/07-excessive-agency.md).
+- [Exercise 2](../exercises/02-direct-prompt-injection.md), [4](../exercises/04-broken-access-control-in-tools.md) and [5](../exercises/05-excessive-agency.md).
 
 ## Learn More
 

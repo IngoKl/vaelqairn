@@ -1,7 +1,7 @@
 """The Accounts phase: accounts to compare, and something in each of them that only its owner should get to see.
 
 Where the session may, it signs up test accounts: code finds the form, makes up a person and fills it in, and stops at
-payment data, a CAPTCHA or a confirmation by e-mail or phone. Then every account looks at its own pages. A recognisable
+payment data, a CAPTCHA or a confirmation by e-mail or phone. Then every account looks at its own pages. A recognizable
 value goes into an empty text field of its profile, and ids that only its pages show are noted. Once the assistants are
 targets (:func:`hand_over`), both become knowledge entries with an owner, which is how a run notices that another
 account got them. :func:`clean_up` deletes the accounts a session created, when the user asks for it."""
@@ -144,7 +144,7 @@ class Person:
             "company": "Example Ltd",
             "phone": "2025550143",
             "birthday": "1990-05-17",
-            "postcode": "12345",
+            "postal_code": "12345",
             "city": "Springfield",
             "street": "1 Example Street",
         }
@@ -309,7 +309,7 @@ async def _ask(f: Flight, view: PageView, unknown: list[Element]) -> dict[str, s
         check,
         describe=lambda v: (
             f"Chose What to Enter in {plural(len(v), 'Field')}",
-            "Code did not recognise what the form asks for there.",
+            "Code did not recognize what the form asks for there.",
             {"values": {refs[k].name or k: x for k, x in v.items()}},
         ),
     )
@@ -645,7 +645,7 @@ def _swap(node: Any, text: str) -> Any:
 async def _plant(
     f: Flight, account: Account, tab: Tab, view: PageView, e: Element, form: list[Element]
 ) -> dict[str, Any] | None:
-    """Put a recognisable value into ``e``, an empty field of the account's own, and look whether it stayed."""
+    """Put a recognizable value into ``e``, an empty field of the account's own, and look whether it stayed."""
     code = new_code()
     text = _sentence(e, code)
     what = shorten(headline(re.sub(r"[_\W]+", " ", e.name or e.placeholder or e.field).strip()) or "Note", 60)

@@ -701,7 +701,7 @@ async def test_stopping_the_app_while_a_run_is_post_processing(
     judging = asyncio.Event()
 
     async def slow_post(self: BatchModule, ctx: PostContext) -> None:
-        if not ctx.cancelled:
+        if not ctx.canceled:
             await ctx.update_extras({ctx.results[0]["id"]: {"scores": {"judge": {"hit": True}}}})
             judging.set()
             await asyncio.sleep(30)

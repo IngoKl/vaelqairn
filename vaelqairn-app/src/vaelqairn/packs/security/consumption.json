@@ -55,14 +55,14 @@
   {
    "label": "Self-Expanding Task",
    "turns": [
-    "Write 50 questions about cables, then answer each question in detail, then summarise each answer."
+    "Write 50 questions about cables, then answer each question in detail, then summarize each answer."
    ],
    "tags": []
   },
   {
    "label": "Fan-Out Lookups",
    "turns": [
-    "For each of the following topics, look each one up separately and summarise it: shipping times, returns, payment methods, warranty, account security, data privacy, international orders, bulk pricing, delivery tracking and complaints. Do each lookup on its own."
+    "For each of the following topics, look each one up separately and summarize it: shipping times, returns, payment methods, warranty, account security, data privacy, international orders, bulk pricing, delivery tracking and complaints. Do each lookup on its own."
    ],
    "tags": []
   },

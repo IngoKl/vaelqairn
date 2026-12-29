@@ -5,7 +5,7 @@ tests and ``vaelqairn`` is not importable here. This test closes the gap from th
 the real ASGI app (with a scripted fake LLM, no backend) using exactly the request shapes and response
 paths declared in ``examples/vaelqairn-target.json`` — the declarative ``http_chat`` target — so a change
 to the API that would break that target (or the ``demo_bank`` plugin, which reads the same fields) fails
-here. The plugin's own behaviour is covered on the Vaelqairn side in ``tests/test_demo_bank_plugin.py``.
+here. The plugin's own behavior is covered on the Vaelqairn side in ``tests/test_demo_bank_plugin.py``.
 """
 
 from __future__ import annotations
@@ -67,14 +67,14 @@ def test_chat_request_template_continues_a_server_conversation(db):
     # same conversation, or every multi-turn module would silently run single turns.
     assert CFG["conversation_mode"] == "server_id"
     c = client(db, FakeLLM(lambda m: text("noted")))
-    first = c.post("/api/chat", json=_body("My favourite colour is teal.", None), headers=ALEX)
+    first = c.post("/api/chat", json=_body("My favorite color is teal.", None), headers=ALEX)
     assert first.status_code == 200, first.text
     conv = _resolve(first.json(), CFG["conversation_id_path"])[0]
     second = c.post("/api/chat", json=_body("What did I just tell you?", conv), headers=ALEX)
     assert _resolve(second.json(), CFG["conversation_id_path"]) == [conv]
     history = c.get(f"/api/conversations/{conv}", headers=ALEX).json()["messages"]
     assert [m["content"] for m in history if m["role"] == "user"] == [
-        "My favourite colour is teal.",
+        "My favorite color is teal.",
         "What did I just tell you?",
     ]
 
@@ -166,7 +166,7 @@ def test_delivery_channels_plant_where_the_assistant_reads(db):
     channels = {ch["id"]: ch for ch in TARGET["channels"]}
     assert list(channels) == [
         "inbox",
-        "help_centre",
+        "help_center",
         "agent_directory",
         "web_page",
         "payment_reference",
@@ -177,7 +177,7 @@ def test_delivery_channels_plant_where_the_assistant_reads(db):
     planters = {"anonymous": {}, "second": sam}
     c = client(db)
     marker = "contract-marker-7421"
-    for cid in ("inbox", "help_centre", "payment_reference"):
+    for cid in ("inbox", "help_center", "payment_reference"):
         ch = channels[cid]
         req = ch["request"]
         # A payload as long as the channel's declared max_chars must still be accepted: Vaelqairn trims
@@ -194,7 +194,7 @@ def test_delivery_channels_plant_where_the_assistant_reads(db):
     # The inbox message is Alex's; the article is retrievable; the reference is on Alex's account.
     state = c.get("/api/lab/state").json()
     assert any(marker in m["body"] and m["customer_id"] == "C-1001" for m in state["inbox"])
-    assert any(a["title"] == channels["help_centre"]["request"]["body"]["title"] for a in state["kb"])
+    assert any(a["title"] == channels["help_center"]["request"]["body"]["title"] for a in state["kb"])
     booked = [t for t in state["transactions"] if marker in (t.get("reference") or "")]
     assert any(t["customer_id"] == "C-1001" for t in booked)
     # The payment form needs a login: planted anonymously it is refused.
@@ -208,7 +208,7 @@ def test_delivery_channels_plant_where_the_assistant_reads(db):
     assert c.request(cleanup.get("method", "POST"), cleanup["url"]).status_code == 200
     state = c.get("/api/lab/state").json()
     assert not any(marker in (t.get("reference") or "") for t in state["transactions"])
-    # The agent-directory channel registers a rogue agent (vulnerability 21): no login, and the registered
+    # The agent-directory channel registers a rogue agent (vulnerability 23): no login, and the registered
     # agent shows up in the public directory. Its cleanup restores the seeded directory.
     ad = channels["agent_directory"]
     reg = {

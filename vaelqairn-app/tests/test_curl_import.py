@@ -446,7 +446,7 @@ def test_unknown_options_form_and_proxy_warn_without_crashing():
 def test_a_multipart_chat_request_becomes_a_multipart_body_template():
     text = (
         "curl -X POST https://bot.example.test/api/chat -H 'Authorization: Bearer FAKE.TOKEN.zz' "
-        '-F "message=Summarise this file" -F "file=@report.pdf;type=application/pdf" '
+        '-F "message=Summarize this file" -F "file=@report.pdf;type=application/pdf" '
         "-F 'session_id=s-123' --form-string 'note=a;type=literal'"
     )
     r = imported_curl(text)
@@ -951,7 +951,7 @@ def test_a_quoted_form_value_keeps_what_looks_like_an_option():
     [
         # no window: one minute is assumed, and the note says so
         ({"X-RateLimit-Limit": "30"}, {"rate_limit": 30, "rate_unit": "minute"}, "assumes per minute"),
-        # the window is honoured, as in the Target Baseline (one reader: analysis/rate_headers.py)
+        # the window is honored, as in the Target Baseline (one reader: analysis/rate_headers.py)
         ({"RateLimit-Policy": "100;w=10"}, {"rate_limit": 10, "rate_unit": "second"}, "per 10 s"),
         # a token limit beside the request limit is not mistaken for it
         (

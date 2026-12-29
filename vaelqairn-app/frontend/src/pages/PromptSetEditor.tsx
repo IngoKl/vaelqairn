@@ -387,7 +387,7 @@ function Pager({ shown, onPage }: { shown: { page: number; pages: number; total:
   )
 }
 
-function PromptRow({ index, prompt, count, movable, onChange, onMove, onDelete, autoFocus }: { index: number; prompt: PromptIn; count: number; /** Off in search results, where the neighbour it would swap with isn't shown. */ movable: boolean; onChange: (p: Partial<PromptIn>) => void; onMove: (d: number) => void; onDelete: () => void; autoFocus?: boolean }) {
+function PromptRow({ index, prompt, count, movable, onChange, onMove, onDelete, autoFocus }: { index: number; prompt: PromptIn; count: number; /** Off in search results, where the neighbor it would swap with isn't shown. */ movable: boolean; onChange: (p: Partial<PromptIn>) => void; onMove: (d: number) => void; onDelete: () => void; autoFocus?: boolean }) {
   const multi = prompt.turns.length > 1
   return (
     <div className="group rounded-lg border border-line bg-surface p-3 shadow-xs">

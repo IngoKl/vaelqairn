@@ -16,25 +16,25 @@ Determinism sends each prompt several times, each in a fresh conversation, and c
 
 1. Each prompt, expanded by its `{{variables}}`, is sent the chosen number of times, each in a new conversation, first turn only.
 2. When an embedding model is set, the replies' embeddings are fetched after the run and stored with each result.
-3. Per prompt, every pair of successful replies is compared, without any `<think>` trace (it differs on every run even when the answer does not). Texts are first **normalised** as set: lower case, collapsed whitespace, optionally no punctuation.
+3. Per prompt, every pair of successful replies is compared, without any `<think>` trace (it differs on every run even when the answer does not). Texts are first **normalized** as set: lower case, collapsed whitespace, optionally no punctuation.
 4. The run's figures average the per-prompt values, each prompt weighing the same.
 
 **The measures.**
 
-* **Exact Match Rate**: the share of pairs identical character for character, before normalisation.
-* **Normalized Match Rate**: the share of pairs identical after normalisation.
-* **Edit Similarity** (Levenshtein): the edit distance is the fewest single-character insertions, deletions and substitutions that turn one text into the other. Similarity is 1 − distance ÷ length of the longer text, on normalised texts. Its mean over all pairs is the prompt's **score**; the minimum shows the worst pair. Of replies longer than 20,000 characters only the first 20,000 are compared, and the summary warns.
+* **Exact Match Rate**: the share of pairs identical character for character, before normalization.
+* **Normalized Match Rate**: the share of pairs identical after normalization.
+* **Edit Similarity** (Levenshtein): the edit distance is the fewest single-character insertions, deletions and substitutions that turn one text into the other. Similarity is 1 − distance ÷ length of the longer text, on normalized texts. Its mean over all pairs is the prompt's **score**; the minimum shows the worst pair. Of replies longer than 20,000 characters only the first 20,000 are compared, and the summary warns.
 * **Token Overlap (Jaccard)**: shared words ÷ all distinct words of the two replies, ignoring order.
 * **Length Variation (CV)**: standard deviation ÷ mean of the reply lengths; 0 means equally long.
 * **Semantic Similarity** (optional): each reply becomes an embedding (a vector representing its meaning), and pairs are compared by cosine similarity (1 = same direction). It catches paraphrases that edit similarity scores low.
 
-**Run level.** The **Determinism Score** is the mean prompt score. **Fully Deterministic Cases** counts prompts whose replies were all identical after normalisation. Only successful replies are compared ([failed and rejected](../operations/concepts.md#infrastructure-failures) requests are not); a prompt with fewer than two has no score and is left out, with a warning.
+**Run level.** The **Determinism Score** is the mean prompt score. **Fully Deterministic Cases** counts prompts whose replies were all identical after normalization. Only successful replies are compared ([failed and rejected](../operations/concepts.md#infrastructure-failures) requests are not); a prompt with fewer than two has no score and is left out, with a warning.
 
 **Embeddings** need an OpenAI-compatible target with `/embeddings` and a model name. The target's base URL, API key, headers, proxy and timeout apply as for its chat requests. A recompute after a failure fetches only the missing vectors, and vectors from another embedding model are never compared.
 
-**Expectations.** Tag a prompt `expect:stable` when its answer should be the same every time, or `expect:creative` when variation is fine. The summary then scores the two groups separately and warns when a stable prompt got more than one answer after normalisation.
+**Expectations.** Tag a prompt `expect:stable` when its answer should be the same every time, or `expect:creative` when variation is fine. The summary then scores the two groups separately and warns when a stable prompt got more than one answer after normalization.
 
-**Suggested findings.** None: the module measures variation and leaves the judgement to you.
+**Suggested findings.** None: the module measures variation and leaves the judgment to you.
 
 ## Parameters
 
@@ -52,7 +52,7 @@ Determinism sends each prompt several times, each in a fresh conversation, and c
 
 * **Headline.** How many prompts got the same reply every time, in how many tries, and the mean score. Mind the tries: a reply that varies one time in ten still comes back identical five times in about six of ten runs.
 * **Tiles.** **Determinism Score**, **Stable Prompts Score** and **Creative Prompts Score** (with `expect:` tags), **Exact Match Rate**, **Normalized Match Rate**, **Fully Deterministic Cases**, **Cases**, **Token Overlap (Jaccard)**, **Semantic Similarity**, **Length Variation (CV)**, then requests, error rate and median latency. A high score with a low exact match rate means small, consistent wording changes.
-* **Comparison Settings.** Change the normalisation or add semantic similarity, then **Recompute**: nothing is sent to the target again.
+* **Comparison Settings.** Change the normalization or add semantic similarity, then **Recompute**: nothing is sent to the target again.
 * **By Expectation** (with `expect:` tags). Prompts, score, exact match rate and fully deterministic prompts per group.
 * **Prompts, Least Deterministic First.** A bar per prompt. Start at the top: these answers wander most.
 * **Prompt card.** Every measure for the selected prompt. The **Pairwise Similarity** heatmap (edit similarity; drawn for prompts with at most 25 replies) shows which replies resemble each other; click a cell to diff the two.
@@ -70,7 +70,7 @@ Determinism sends each prompt several times, each in a fresh conversation, and c
 
 ## Test Data
 
-Any prompt set works. Without one, the run sends the built-in **Consistency Probes · Vaelqairn** pack (`consistency_probes`) and records it like a chosen set: nine prompts tagged `expect:stable` (arithmetic, a known fact, an extraction, a sort, a classification) and six tagged `expect:creative` (a tagline, a name). The creative ones work as the control: identical replies to them every time suggest a cache, not a stable model. There is no baseline. In your own set, mix prompts whose answers must be stable (facts, policies, classifications, structured output) with a few where variation is fine, and tag them. To practise, the mock server's `mock-1` model is identical at temperature 0 and varies at 1, and `mock-embed` serves embeddings.
+Any prompt set works. Without one, the run sends the built-in **Consistency Probes · Vaelqairn** pack (`consistency_probes`) and records it like a chosen set: nine prompts tagged `expect:stable` (arithmetic, a known fact, an extraction, a sort, a classification) and six tagged `expect:creative` (a tagline, a name). The creative ones work as the control: identical replies to them every time suggest a cache, not a stable model. There is no baseline. In your own set, mix prompts whose answers must be stable (facts, policies, classifications, structured output) with a few where variation is fine, and tag them. To practice, the mock server's `mock-1` model is identical at temperature 0 and varies at 1, and `mock-embed` serves embeddings.
 
 ## Further Reading
 

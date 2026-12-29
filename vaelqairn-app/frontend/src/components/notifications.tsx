@@ -125,7 +125,7 @@ export function NotificationBell() {
                   <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', DOT[n.tone])} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className={cn('block text-[13px] [overflow-wrap:anywhere]', fresh.has(n.id) && 'font-semibold')}>
-                      {/* What the dot's colour and the bold title say, in words. */}
+                      {/* What the dot's color and the bold title say, in words. */}
                       <span className="sr-only">{`${fresh.has(n.id) ? 'New, ' : ''}${TONE_WORD[n.tone]}: `}</span>
                       {n.title}
                     </span>

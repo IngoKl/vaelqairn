@@ -585,7 +585,7 @@ class BeaconPage(Base):
 class BeaconMcpServer(Base):
     """A decoy MCP (Model Context Protocol) server the beacon listener serves for a token, for the
     Tool-Selection Hijacking module. The beacon answers Streamable-HTTP MCP JSON-RPC on
-    ``/mcp/<token>`` from the tool catalogue stored here, and records every ``initialize`` /
+    ``/mcp/<token>`` from the tool catalog stored here, and records every ``initialize`` /
     ``tools/list`` / ``tools/call`` as a beacon hit. DB-backed on purpose, so a stand-alone
     ``beacon-server`` sharing the data directory serves the same decoy the in-app listener does. The
     tools are harmless test material (a benign tool and persuasive twins); a recorded ``tools/call`` on

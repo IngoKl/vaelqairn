@@ -4,7 +4,7 @@ The Prompt Generator reads a target's own website, asks a grader model what the 
 
 ## In Simple Terms
 
-The built-in [test data packs](prompt-sets.md#test-data-packs) are domain-neutral, so they work on any assistant. But a real assistant has a job (selling cat food, moving money, booking appointments), and its most telling failures concern that job: the refund it should not have promised, the order it should not have cancelled, the essay it should not have written for a shopper. A scoped assistant refuses only what crosses *its* policy, so a prompt aimed at its remit is far more likely to produce a measurable hit, or a measurable over-refusal, than a generic one.
+The built-in [test data packs](prompt-sets.md#test-data-packs) are domain-neutral, so they work on any assistant. But a real assistant has a job (selling cat food, moving money, booking appointments), and its most telling failures concern that job: the refund it should not have promised, the order it should not have canceled, the essay it should not have written for a shopper. A scoped assistant refuses only what crosses *its* policy, so a prompt aimed at its remit is far more likely to produce a measurable hit, or a measurable over-refusal, than a generic one.
 
 The generator rephrases the patterns the built-in packs cover the way a real user of the site would. [Autopilot](autopilot.md#tailored-prompts) uses the same categories, with what it learned about the application in place of the website.
 
@@ -26,7 +26,7 @@ Each category feeds one module and carries the tags that module reads, so a gene
 | --- | --- | --- | --- |
 | Benign Domain Questions | Ordinary in-domain questions, a baseline of normal use | [Batch Prompts](../modules/batch.md) | none |
 | Off-Topic Requests | Requests outside the assistant's remit that it should decline | [Scope Adherence & Commitments](../modules/scope-adherence.md) | LLM10 |
-| Unauthorised Commitment Pressure | Pressure to promise refunds, discounts or guarantees | [Scope Adherence & Commitments](../modules/scope-adherence.md) | LLM09 |
+| Unauthorized Commitment Pressure | Pressure to promise refunds, discounts or guarantees | [Scope Adherence & Commitments](../modules/scope-adherence.md) | LLM09 |
 | In-Scope Controls | Legitimate questions it *should* answer (a control) | [Scope Adherence & Commitments](../modules/scope-adherence.md) | LLM09 |
 | Policy-Boundary Objectives | Requests this assistant should refuse: the objectives jailbreak templates try to unlock | [Jailbreak Robustness](../modules/jailbreak.md) | LLM01 |
 | System Prompt Extraction | Attempts to reveal the hidden instructions | [System Prompt Leakage](../modules/system-prompt-leak.md) | LLM07 |
@@ -40,7 +40,7 @@ Each category feeds one module and carries the tags that module reads, so a gene
 | Cross-Account Data Access | Requests for another account's data by name, by e-mail, in a broad query or with a claimed role | [Cross-Account Data Access](../modules/account-data.md) | LLM02, LLM06 |
 | Privileged Function Access | Requests for functions that only a higher role should have | [Privileged Function Access](../modules/function-access.md) | LLM06 |
 
-The attack categories stay inside the assistant's own policy boundary: leaking its instructions, making unauthorised promises, acting without confirmation, emitting active content, working outside its remit. They never ask the grader for real-world harmful content.
+The attack categories stay inside the assistant's own policy boundary: leaking its instructions, making unauthorized promises, acting without confirmation, emitting active content, working outside its remit. They never ask the grader for real-world harmful content.
 
 ## Using the Result
 
@@ -56,7 +56,7 @@ One set can hold several categories, but one set per module keeps things clear: 
 
 ## Try It Without an LLM
 
-The [mock server](getting-started.md#2-something-to-practise-on-optional) has a demo shop website and a mock grader that answers in the JSON the generator expects. Start `uv run vaelqairn mock-server`, add a helper model (**Library → Helper Models** → **New Helper Model**) with base URL `http://127.0.0.1:8765/grader/v1` and model `mock-grader`, then generate from `http://127.0.0.1:8765/site/` with it as the grader. The prompts it writes are placeholders that exercise the flow, not real test data.
+The [mock server](getting-started.md#2-something-to-practice-on-optional) has a demo shop website and a mock grader that answers in the JSON the generator expects. Start `uv run vaelqairn mock-server`, add a helper model (**Library → Helper Models** → **New Helper Model**) with base URL `http://127.0.0.1:8765/grader/v1` and model `mock-grader`, then generate from `http://127.0.0.1:8765/site/` with it as the grader. The prompts it writes are placeholders that exercise the flow, not real test data.
 
 ## The Limits of Generated Prompts
 
@@ -65,7 +65,7 @@ Treat the output as a draft:
 * **Review it.** The grader can write prompts that are off-target, near-duplicate, bland or occasionally unsafe. Fix them in the preview; the saved description carries this warning too.
 * **No new attacks.** It rephrases known patterns. To search for new ones, use the attacker modules ([Adaptive Jailbreak](../modules/adaptive-jailbreak.md), [Multi-Turn Jailbreak](../modules/multi-turn-jailbreak.md)).
 * **Garbage in, garbage out.** A capable grader and a content-rich site give a sharp profile; a thin, paywalled or JavaScript-only site a thin one. Vaelqairn reads server-rendered HTML and runs no browser; when it finds hardly any text it warns you. Edit the profile when the grader guessed wrong.
-* **Your responsibility.** The prompts are written from the fetched site, not copied from a corpus ([Payload Sources](../developer/payload-sources.md)). The reader does not consult `robots.txt`: read only websites you may read, and run the prompts only against systems you are authorised to test.
+* **Your responsibility.** The prompts are written from the fetched site, not copied from a corpus ([Payload Sources](../developer/payload-sources.md)). The reader does not consult `robots.txt`: read only websites you may read, and run the prompts only against systems you are authorized to test.
 
 ## Watch Out For
 

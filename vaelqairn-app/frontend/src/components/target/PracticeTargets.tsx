@@ -34,7 +34,7 @@ export function PracticeTargets({ onAdded }: { onAdded?: (t: Target) => void }) 
   )
   return (
     <div className="flex flex-col gap-2.5 rounded-md bg-surface-2 p-3 text-left text-xs text-muted">
-      <p className="font-medium text-fg">No System at Hand? Practise on a Deliberately Vulnerable One</p>
+      <p className="font-medium text-fg">No System at Hand? Practice on a Deliberately Vulnerable One</p>
       <div className="flex flex-col items-start gap-1">
         <p>Demo Bank: a banking assistant with a real model behind it. The start script runs it on port 8800.</p>
         {button('Add Demo Bank', demoBank)}

@@ -44,7 +44,7 @@ _DROP_EXACT = {
 }
 _DROP_PREFIX = (
     ("sec-ch-", "Browser client hint."),
-    ("sec-fetch-", "Browser fetch metadata. Keep it if the server checks it (a few CSRF defences do)."),
+    ("sec-fetch-", "Browser fetch metadata. Keep it if the server checks it (a few CSRF defenses do)."),
     (":", "HTTP/2 pseudo-header, taken from the URL."),
 )
 _KEEP_REASONS = {

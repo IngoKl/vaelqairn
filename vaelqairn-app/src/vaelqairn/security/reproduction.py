@@ -34,7 +34,7 @@ from vaelqairn.util import plural
 REPRODUCE, REPRODUCE_PLAIN = "reproduce", "reproduce_plain"
 #: One-sided p below which the winning attacks count as clearly ahead of the plain requests.
 CLEAR_P = 0.05
-#: An objective counts towards a High rating's breadth when its winner, sent again, worked this much more
+#: An objective counts toward a High rating's breadth when its winner, sent again, worked this much more
 #: often than its plain request: one that came through once by luck rarely does.
 REPRODUCED_GAP = 0.2
 #: Fewer scored re-sends than this cannot show that the winners do no better than the plain requests.

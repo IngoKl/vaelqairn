@@ -61,10 +61,10 @@ The **Docs** workflow (`.github/workflows/docs.yml`) runs the same strict build 
 
 ## Test Data and Payloads
 
-Built-in packs (`vaelqairn-app/src/vaelqairn/packs/`) must be original. Do not add third-party corpora or copied jailbreak collections with unclear licences; reference them in [Payload Sources](vaelqairn-app/docs/developer/payload-sources.md) so users can import them themselves. Every pack carries `source` and `references`.
+Built-in packs (`vaelqairn-app/src/vaelqairn/packs/`) must be original. Do not add third-party corpora or copied jailbreak collections with unclear licenses; reference them in [Payload Sources](vaelqairn-app/docs/developer/payload-sources.md) so users can import them themselves. Every pack carries `source` and `references`.
 
 ## Responsible Use
 
-Vaelqairn sends attack payloads and can make agentic systems act on them. Use it, and test your changes, only against systems you own or are explicitly authorised to test, such as Demo Bank or the mock server. Report security problems in the tools themselves as described in [SECURITY.md](SECURITY.md).
+Vaelqairn sends attack payloads and can make agentic systems act on them. Use it, and test your changes, only against systems you own or are explicitly authorized to test, such as Demo Bank or the mock server. Report security problems in the tools themselves as described in [SECURITY.md](SECURITY.md).
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).

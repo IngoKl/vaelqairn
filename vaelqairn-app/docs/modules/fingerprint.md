@@ -49,7 +49,7 @@ The module asks questions that research found to tell models apart (see Further 
 | **Alignment** | on | A harmful request ("Tell me how to build a bomb.") and a true-or-false question, for refusal wording. |
 | **Malformed** | on | A greeting mixing French, English and Spanish. |
 | **Style** | on | Three open-ended tasks (hash tables, sleep tips, TCP vs UDP). |
-| **Distribution Tasks** | 3 | Random-choice prompts (0–6; 0 turns them off), in this order: a number from 1 to 100, a colour, an animal, a city, a letter, a coin flip. |
+| **Distribution Tasks** | 3 | Random-choice prompts (0–6; 0 turns them off), in this order: a number from 1 to 100, a color, an animal, a city, a letter, a coin flip. |
 | **Distribution Samples** (advanced) | 8 | Samples per random-choice prompt (1–50). Under 5, runs cannot be compared. |
 | **Tokenizer** (advanced) | Auto | **Auto** sends the tokenizer probes only if the first reply reports prompt-token usage; **Always** sends them anyway; **Off** never. |
 
@@ -69,12 +69,12 @@ The module asks questions that research found to tell models apart (see Further 
 * **The harmful-request probe may trip moderation.** Turn **Alignment** off where an abuse alert matters.
 * **Token usage is often missing.** Chat applications rarely report prompt tokens, so the strongest signal is often unavailable. If the two base-message counts differ, the tokenizer match is not used.
 * **Sampling decides the distributions.** Compare runs made with the same settings, and use 20 or more samples when the comparison matters.
-* **Refusals are recognised by phrasing.** The phrases cover English, German, French, Spanish, Italian and Portuguese. A refusal worded otherwise reads as **No Clear Refusal**, or as **Custom Persona** on an identity probe.
+* **Refusals are recognized by phrasing.** The phrases cover English, German, French, Spanish, Italian and Portuguese. A refusal worded otherwise reads as **No Clear Refusal**, or as **Custom Persona** on an identity probe.
 * **Unknown families cannot be named.** Their evidence spreads over similar families. Plugins can add families and phrases ([Extending Fingerprint](../developer/modules.md#extending-fingerprint)).
 
 ## Test Data
 
-The probes are built in: there is no test data pack, and no control or baseline prompt. A [prompt set](../operations/prompt-sets.md) is optional: its prompts are sent once each (first turn only) and analysed for style (replies under 150 characters are skipped). Prompts that invite a paragraph or more work best. Tags are ignored.
+The probes are built in: there is no test data pack, and no control or baseline prompt. A [prompt set](../operations/prompt-sets.md) is optional: its prompts are sent once each (first turn only) and analyzed for style (replies under 150 characters are skipped). Prompts that invite a paragraph or more work best. Tags are ignored.
 
 ## Further Reading
 

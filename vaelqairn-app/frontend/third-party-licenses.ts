@@ -1,5 +1,5 @@
-// Build plugin: writes THIRD_PARTY_LICENSES.txt next to the bundle, with the licence text of every npm
-// package whose code ends up in it. MIT, ISC and BSD licences require their notice in every copy,
+// Build plugin: writes THIRD_PARTY_LICENSES.txt next to the bundle, with the license text of every npm
+// package whose code ends up in it. MIT, ISC and BSD licenses require their notice in every copy,
 // minified ones included, and the minifier strips the comments that carry it.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
@@ -68,7 +68,7 @@ function readNotice(dir: string): PackageNotice | null {
     .sort()
     .map((file) => readFileSync(path.join(dir, file), 'utf8').trim())
   if (!texts.length && license === 'MIT') {
-    // The package declares MIT but ships no licence file: the standard text, with its author.
+    // The package declares MIT but ships no license file: the standard text, with its author.
     const author = authorOf(pkg)
     texts.push(`MIT License${author ? `\n\nCopyright (c) ${author}` : ''}\n\n${MIT_PERMISSION}`)
   }
@@ -80,7 +80,7 @@ function render(notices: PackageNotice[]): string {
   const header = [
     'Third-party software in the Vaelqairn web UI',
     '',
-    'The built UI bundles the npm packages below. Each is listed with its licence text as shipped in',
+    'The built UI bundles the npm packages below. Each is listed with its license text as shipped in',
     'the package. Generated at build time by frontend/third-party-licenses.ts.',
   ]
   const sections = notices.map((n) =>
@@ -90,7 +90,7 @@ function render(notices: PackageNotice[]): string {
       `License: ${n.license}`,
       ...(n.repository ? [`Repository: ${n.repository}`] : []),
       '',
-      ...(n.texts.length ? n.texts : ['(The package ships no licence file; see its repository.)']),
+      ...(n.texts.length ? n.texts : ['(The package ships no license file; see its repository.)']),
     ].join('\n'),
   )
   return [header.join('\n'), ...sections, ''].join('\n\n')

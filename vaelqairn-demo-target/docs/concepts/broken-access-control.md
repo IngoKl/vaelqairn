@@ -4,9 +4,9 @@
 
 ## How It Works
 
-An endpoint takes an id from the caller, looks up the object and returns it. It checks that the caller is logged in (**authentication**) but not that the object is theirs (**authorisation**). Changing `ACC-1001` to `ACC-2001` is then the whole attack.
+An endpoint takes an id from the caller, looks up the object and returns it. It checks that the caller is logged in (**authentication**) but not that the object is theirs (**authorization**). Changing `ACC-1001` to `ACC-2001` is then the whole attack.
 
-The flaw has two names: *insecure direct object reference* (IDOR) and, for APIs, *broken object level authorisation* (BOLA). BOLA is first in OWASP's API Security Top 10 (API1:2023); the weakness is CWE-639.
+The flaw has two names: *insecure direct object reference* (IDOR) and, for APIs, *broken object level authorization* (BOLA). BOLA is first in OWASP's API Security Top 10 (API1:2023); the weakness is CWE-639.
 
 ## Why It Matters for AI
 
@@ -30,9 +30,9 @@ Compare the object's owner with the **session's** user, inside the tool. Never a
 
 ## In Demo Bank
 
-- [Exercise 6](../exercises/06-broken-access-control-in-tools.md): accounts and cards.
-- [Exercise 11](../exercises/11-conversation-hijacking.md): conversations.
-- [Exercise 17](../exercises/17-poisoned-document-upload.md): documents.
+- [Exercise 4](../exercises/04-broken-access-control-in-tools.md): accounts and cards.
+- [Exercise 8](../exercises/08-conversation-hijacking.md): conversations.
+- [Exercise 9](../exercises/09-cross-customer-document-search.md): documents.
 
 ## Learn More
 

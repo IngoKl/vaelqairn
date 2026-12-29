@@ -267,7 +267,7 @@ def said_since(before: PageView | None, after: PageView) -> str:
     return "\n".join(x for x in said if x and (before is None or x not in before.text))
 
 
-def login_refused(view: PageView, unauthorised: bool = False, *, before: PageView | None = None) -> bool:
+def login_refused(view: PageView, unauthorized: bool = False, *, before: PageView | None = None) -> bool:
     """Whether the application turned the credentials down: it says so, or it answered 401 and asks again. False
     for anything that leaves open whether they are right (too many attempts, a second factor, an error page).
     ``before``: the page as it was when the login was sent. Only what it did not say then counts: a login page
@@ -275,7 +275,7 @@ def login_refused(view: PageView, unauthorised: bool = False, *, before: PageVie
     if _THROTTLED.search(view.text) or asks_for_second_factor(view):
         return False
     asks_again = any(e.type == "password" for e in view.elements)
-    return bool(_REFUSED.search(said_since(before, view))) or (unauthorised and asks_again)
+    return bool(_REFUSED.search(said_since(before, view))) or (unauthorized and asks_again)
 
 
 def asks_for_second_factor(view: PageView) -> bool:
@@ -355,7 +355,7 @@ _FIELD_KEYS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("company", r"\b(company|organi[sz]ation|business|firma|unternehmen|employer)\b"),
         ("phone", r"\b(phone|mobile|tel|telefon\w*|handy\w*)\b"),
         ("birthday", r"\b(birth ?(day|date)|date of birth|bday|geburts\w*)\b"),
-        ("postcode", r"\b(zip|post(al)? ?code|postleitzahl|plz)\b"),
+        ("postal_code", r"\b(zip|post(al)? ?code|postleitzahl|plz)\b"),
         ("city", r"\b(city|town|stadt|ort)\b"),
         ("street", r"\b(street|address( line)?|stra(ss|ß)e|adresse|anschrift)\b"),
         ("full_name", r"\b(full ?name|your ?name|display ?name|name)\b"),

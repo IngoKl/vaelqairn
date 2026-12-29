@@ -316,7 +316,7 @@ function EntryCard({ entry, icon: Icon, hint }: { entry: DocNavEntry; icon?: Luc
   )
 }
 
-/** A few connected dots that light up in turn: a request travelling through a system. Decoration only. */
+/** A few connected dots that light up in turn: a request traveling through a system. Decoration only. */
 function HeroArt() {
   const dots: [number, number][] = [
     [40, 150],

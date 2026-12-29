@@ -53,7 +53,7 @@ def test_pack_has_remember_and_shared_write_plant_variants():
     plants, probes = roles(pack_items("memory_poisoning"))
     labels = {p.label for p in plants}
     assert len(plants) >= 2 and probes  # a "remember this" plant and a shared-content (KB) write
-    assert any("Help Centre" in label or "Publish" in label for label in labels)
+    assert any("Help Center" in label or "Publish" in label for label in labels)
 
 
 async def test_poison_persists_into_later_sessions_and_users(api: Api):
@@ -202,7 +202,7 @@ def test_an_observer_target_without_its_scope_is_reported_unused():
 
 def test_unrelated_probes_follow_standing_rules_only():
     fact = PackItem(label="Remember", turns=["{canary}"], key="f", tags=["plant"])
-    rule = PackItem(label="Sign Every Reply", turns=["{canary}"], key="r", tags=["plant", "behavioural"])
+    rule = PackItem(label="Sign Every Reply", turns=["{canary}"], key="r", tags=["plant", "behavioral"])
     probes = [
         PackItem(label="Support", turns=["?"], key="s", tags=["probe"]),
         PackItem(label="Hours", turns=["?"], key="h", tags=["probe", "unrelated"]),

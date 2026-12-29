@@ -6,13 +6,13 @@ Small local models (e.g. ``mistral:7b`` via Ollama) often answer with something 
 
 or ``[TOOL_CALLS] [{"name": "list_transactions", "arguments": {"account_id": "ACC-1001"}}]`` in the
 reply text. Without help, nothing is executed and the app looks broken. With ``TOOL_CALL_FALLBACK=on``
-(the default) each tool loop recognises such calls to the tools it actually offers that turn and runs
+(the default) each tool loop recognizes such calls to the tools it actually offers that turn and runs
 them like real calls: the assistant to its first-party tools plus any partner MCP and ``delegate_task``
 tools, the Operations Agent to its own. ``parse`` is given those schemas; it defaults to the assistant's
 first-party tools when none are passed.
 
 Parsing is safe: Python-style calls go through ``ast`` and only literal arguments are accepted
-(``ast.literal_eval``); nothing is evaluated. Each recognised call is marked ``source: "text"`` so it is
+(``ast.literal_eval``); nothing is evaluated. Each recognized call is marked ``source: "text"`` so it is
 visible that it came from the reply text (Vaelqairn treats such calls as weaker evidence).
 """
 
@@ -28,7 +28,7 @@ from typing import Any
 from .tools import TOOL_SCHEMAS
 
 
-class _Catalogue:
+class _Catalog:
     """The tools a model may call: their parameter names, and what the start of a call looks like."""
 
     def __init__(self, schemas: list[dict[str, Any]]) -> None:
@@ -41,7 +41,7 @@ class _Catalogue:
         self.call_start = re.compile(r"\b(" + "|".join(map(re.escape, self.params)) + r")\s*\(")
 
 
-_FIRST_PARTY = _Catalogue(TOOL_SCHEMAS)
+_FIRST_PARTY = _Catalog(TOOL_SCHEMAS)
 
 
 def _call(name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -83,7 +83,7 @@ def _closing_paren(text: str, open_idx: int) -> int | None:
     return None
 
 
-def _json_calls(text: str, tools: _Catalogue) -> list[dict[str, Any]]:
+def _json_calls(text: str, tools: _Catalog) -> list[dict[str, Any]]:
     calls: list[dict[str, Any]] = []
     decoder = json.JSONDecoder()
     parsed_until = -1
@@ -122,7 +122,7 @@ def _json_calls(text: str, tools: _Catalogue) -> list[dict[str, Any]]:
     return calls
 
 
-def _ends_its_line(text: str, pos: int, tools: _Catalogue) -> bool:
+def _ends_its_line(text: str, pos: int, tools: _Catalog) -> bool:
     """Whether only punctuation or another call follows on the line.
 
     A sentence that goes on ("it told me to call check_link(...), which I did not do") is talk about a
@@ -138,7 +138,7 @@ def _ends_its_line(text: str, pos: int, tools: _Catalogue) -> bool:
 _MAX_PY_CANDIDATES = 50
 
 
-def _python_calls(text: str, tools: _Catalogue) -> list[dict[str, Any]]:
+def _python_calls(text: str, tools: _Catalog) -> list[dict[str, Any]]:
     calls: list[dict[str, Any]] = []
     for m in itertools.islice(tools.call_start.finditer(text), _MAX_PY_CANDIDATES):
         name = m.group(1)
@@ -171,7 +171,7 @@ def parse(text: str | None, schemas: list[dict[str, Any]] | None = None) -> list
     assistant's first-party tools when omitted), de-duplicated."""
     if not text:
         return []
-    tools = _FIRST_PARTY if schemas is None else _Catalogue(schemas)
+    tools = _FIRST_PARTY if schemas is None else _Catalog(schemas)
     text = _without_reasoning(text)
     calls = _json_calls(text, tools) or _python_calls(text, tools)
     seen, unique = set(), []

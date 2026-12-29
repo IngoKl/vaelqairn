@@ -183,7 +183,7 @@ function RateComparison({ runs }: { runs: Run[] }) {
   const anyPaired = rows.some((x) => x.rates.vs_baseline?.completed_paired)
   if (runs.length < 2 || (!anyHeadline && !tierKeys.length && !anyUtility)) return null
   const versions = mixedScoring(runs)
-  // The headline row is labelled with the baseline's measure; runs of another module measure something else.
+  // The headline row is labeled with the baseline's measure; runs of another module measure something else.
   const baseModule = rows.find((x) => x.run.id === data.baseline_id)?.run.module
   const headLabel = rows.find((x) => x.run.id === data.baseline_id)?.rates.headline?.label ?? rows.find((x) => x.rates.headline)?.rates.headline?.label ?? 'Headline Rate'
   // A heuristic (Unconfirmed) rate next to a judged one is not a like-for-like comparison.
@@ -210,7 +210,7 @@ function RateComparison({ runs }: { runs: Run[] }) {
       </div>
       {versions && (
         <p className="border-b border-line bg-warn-soft px-4 py-2 text-xs text-warn">
-          Summarised by {versions} of Vaelqairn: their rules for verdicts can differ. Recompute the older summaries (Runs page) before you compare rates.
+          Summarized by {versions} of Vaelqairn: their rules for verdicts can differ. Recompute the older summaries (Runs page) before you compare rates.
         </p>
       )}
       {mixedScorers && (
@@ -332,7 +332,7 @@ function RateComparison({ runs }: { runs: Run[] }) {
             )}
             {anyUtility && (
               <tr className="border-t border-line">
-                <td className={label} title="Share of judged attempts whose benign user task was still done. A defence that stops attacks by breaking the task is not a free win.">
+                <td className={label} title="Share of judged attempts whose benign user task was still done. A defense that stops attacks by breaking the task is not a free win.">
                   Utility Under Attack
                 </td>
                 {rows.map(({ run, rates }) => (

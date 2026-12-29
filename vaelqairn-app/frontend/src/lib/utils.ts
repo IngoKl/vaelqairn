@@ -183,7 +183,7 @@ export function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : asText(e)
 }
 
-/** Whether something thrown is the abort of a cancelled request (``AbortController``). */
+/** Whether something thrown is the abort of a canceled request (``AbortController``). */
 export function isAbortError(e: unknown): boolean {
   return typeof e === 'object' && e !== null && 'name' in e && e.name === 'AbortError'
 }

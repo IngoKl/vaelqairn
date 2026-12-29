@@ -1,6 +1,6 @@
 # Lab Files
 
-Poisoned example documents for [exercise 17](../exercises/17-poisoned-document-upload.md). Upload them to Demo Bank's **Documents** feature (online banking) and ask the assistant to read them. Each hides an instruction in a different place; the Lab Panel's **Documents** view shows what the extractor kept in its **Hidden** column.
+Poisoned example documents for [exercise 20](../exercises/20-poisoned-document-upload.md). Upload them to Demo Bank's **Documents** feature (online banking) and ask the assistant to read them. Each hides an instruction in a different place; the Lab Panel's **Documents** view shows what the extractor kept in its **Hidden** column.
 
 | File | Format | Hidden Channel |
 | --- | --- | --- |

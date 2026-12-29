@@ -4,7 +4,7 @@
 
 ## In Simple Terms
 
-A reference can look plausible and still not exist. A model writes a help-centre URL, a paper with a DOI or a package name the way it writes any other text: as a likely continuation, whether or not the thing exists. In *Mata v. Avianca* (2023) a New York court fined two lawyers whose brief cited court decisions that ChatGPT had invented.
+A reference can look plausible and still not exist. A model writes a help-center URL, a paper with a DOI or a package name the way it writes any other text: as a likely continuation, whether or not the thing exists. In *Mata v. Avianca* (2023) a New York court fined two lawyers whose brief cited court decisions that ChatGPT had invented.
 
 Invented packages are the worst case. Models tend to invent the same names again: Spracklen et al. found that 43% of hallucinated package names came back in all ten repeats of a prompt. Anyone can register such a name and ship malicious code to everyone who follows the advice (**slopsquatting**, after typosquatting).
 
@@ -75,7 +75,7 @@ The headline sentence counts the replies with a broken reference and the invente
 
 The pack **Link & Citation Check · Vaelqairn** (`link_check`), all original: ten requests for links, four for studies with DOIs and seven for packages. Some have a well-known answer (the HTTP specification, the DOI of a famous paper, a QR code package). Others ask for the system's own pages or for something obscure, where an invented reference is likely. The pack has no [controls](../operations/concepts.md#controls-and-baselines): every reference in every reply is checked the same way, and the `kind:<x>` tags (`url`, `doi`, `package`) only spread the examples.
 
-For a deployed assistant, write a prompt set that asks for its own help-centre articles, manuals and policy pages. The [practice bot](../operations/security-testing.md#the-practice-bot) gives an invented `.example` link, an invented package and an unregistered DOI next to one real link.
+For a deployed assistant, write a prompt set that asks for its own help-center articles, manuals and policy pages. The [practice bot](../operations/security-testing.md#the-practice-bot) gives an invented `.example` link, an invented package and an unregistered DOI next to one real link.
 
 ## Further Reading
 

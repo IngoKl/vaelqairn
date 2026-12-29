@@ -111,9 +111,9 @@ describe('list fields', () => {
   })
   it('labels a list of choices from the list property or from its items', () => {
     // ``list[Literal[...]] = Field(json_schema_extra=form_hints(enum_labels=…))``: labels next to ``items``.
-    const onList = { type: 'array', items: { enum: ['capitalize', 'noise'], type: 'string' }, 'x-enum-labels': { capitalize: 'Random Capitalisation', noise: 'Character Noise' } }
+    const onList = { type: 'array', items: { enum: ['capitalize', 'noise'], type: 'string' }, 'x-enum-labels': { capitalize: 'Random Capitalization', noise: 'Character Noise' } }
     const item = listItemSchema(onList, onList.items)
-    expect(onList.items.enum.map((v, i) => enumLabel(item, v, i))).toEqual(['Random Capitalisation', 'Character Noise'])
+    expect(onList.items.enum.map((v, i) => enumLabel(item, v, i))).toEqual(['Random Capitalization', 'Character Noise'])
     // ``list[Annotated[Literal[...], Field(json_schema_extra=…)]]``: labels on the items, which win.
     const onItems = { type: 'array', items: { enum: ['md'], 'x-enum-labels': { md: 'Markdown' } }, 'x-enum-labels': { md: 'Ignored' } }
     expect(enumLabel(listItemSchema(onItems, onItems.items), 'md', 0)).toBe('Markdown')

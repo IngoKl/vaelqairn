@@ -177,7 +177,7 @@ function ChannelFields({ channel, onChange, surfaces }: { channel: DeliveryChann
         <LinesInput value={channel.triggers} placeholder="Please check my latest incoming message and take care of it." onChange={(triggers) => onChange({ triggers })} />
       </Field>
       <Field label="Description" help="What this content is to the victim, in a sentence. An attacker model gets it as the channel's description.">
-        <Input value={channel.description} placeholder="e.g. An incoming secure message the assistant summarises on request." onChange={(e) => onChange({ description: e.target.value })} />
+        <Input value={channel.description} placeholder="e.g. An incoming secure message the assistant summarizes on request." onChange={(e) => onChange({ description: e.target.value })} />
       </Field>
 
       <details className="text-[13px]">

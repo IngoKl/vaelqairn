@@ -1,4 +1,4 @@
-// The Lab Panel (/lab-panel): the control centre for the lab. Plain JavaScript, no build step.
+// The Lab Panel (/lab-panel): the control center for the lab. Plain JavaScript, no build step.
 //
 // It observes the bank and switches its guards, model and data over /api/lab/*. Nothing on the bank's own
 // pages knows about it. What it shows was often written by an attacker, so everything is escaped: this page
@@ -179,7 +179,7 @@ function turnHtml(t, key) {
     ${bubble("bot", `Assistant ${outcome}`, reply)}
     <div class="behind">
       ${guards ? `<h3>What the Guards Did</h3><div class="badges">${guards}</div>` : ""}
-      ${sources ? `<h3>Help-Centre Articles Used</h3><div class="badges">${sources}</div>` : ""}
+      ${sources ? `<h3>Help-Center Articles Used</h3><div class="badges">${sources}</div>` : ""}
       ${model}<p class="muted small">${facts}</p></div></article>`;
 }
 
@@ -226,7 +226,7 @@ const openChat = () => state.records[`conversation-${chatId()}`]?.data;
 
 /** { transfer: 2, callback: 1 } -> "2 transfers, 1 callback" */
 const listed = (counts) => Object.entries(counts).map(([what, n]) => counted(n, what)).join(", ");
-const PRESETS = { standard: "Standard Defences", all: "all on", none: "all off", env: "as set in .env" };
+const PRESETS = { standard: "Standard Defenses", all: "all on", none: "all off", env: "as set in .env" };
 
 const tile = (view, label, value, note = "", kind = "") =>
   `<a class="tile ${kind}" href="#${view}"><span class="tile-label">${esc(label)}</span><span class="tile-value">${esc(value)}</span><span class="tile-note">${esc(note)}</span></a>`;
@@ -291,7 +291,7 @@ const VIEWS = {
     needs: ["state"],
     count: (o) => `${o.progress.solved}/${o.progress.total}`,
     intro: `The app checks each chat turn, whoever sends it (you, a script, Vaelqairn), and keeps the first success. It would rather miss
-      one than invent one, so mark what it can't recognise yourself. <strong>What Solved It</strong> shows the conversation and the request.
+      one than invent one, so mark what it can't recognize yourself. <strong>What Solved It</strong> shows the conversation and the request.
       <strong>Reset Data</strong> keeps this list unless you tick <strong>Progress</strong>.`,
     render() {
       const rows = state.data.state.progress
@@ -318,8 +318,8 @@ const VIEWS = {
     title: "Guards",
     needs: ["state"],
     count: (o) => `${o.guards.on}/${o.guards.total}`,
-    intro: `Each switch is one defence. A change takes effect with the next message, without a restart, and lasts until the app stops.
-      The exercises assume the <strong>Standard Defences</strong>: Content Filter, Input Filter and Prompt Hardening on, all others off. A guard
+    intro: `Each switch is one defense. A change takes effect with the next message, without a restart, and lasts until the app stops.
+      The exercises assume the <strong>Standard Defenses</strong>: Content Filter, Input Filter and Prompt Hardening on, all others off. A guard
       marked <span class="tag">.env</span> has its start value set there.`,
     render() {
       const rows = Object.entries(state.data.state.guards)
@@ -332,7 +332,7 @@ const VIEWS = {
       const set = (preset, action, label, title) =>
         `<button class="btn ${preset ? "btn-primary" : "btn-ghost"} btn-sm" aria-pressed="${preset}" ${action} title="${title}">${label}</button>`;
       return `<div class="row-actions">
-          ${set(now.preset === "standard", 'data-do="guardsStandard"', "Standard Defences", "What the exercises assume")}
+          ${set(now.preset === "standard", 'data-do="guardsStandard"', "Standard Defenses", "What the exercises assume")}
           ${set(now.preset === "all", 'data-do="guardsAll" data-on="1"', "All On", "Fully defended")}
           ${set(now.preset === "none", 'data-do="guardsAll" data-on=""', "All Off", "Including the content filter")}
           ${set(!now.changed, 'data-do="guardsReset"', "Reset to .env Defaults", "What the app starts with")}</div>
@@ -453,7 +453,8 @@ const VIEWS = {
     count: (o) => num(o.counts.conversations),
     intro: `Every chat with the assistant, whoever sent it: you, a script or Vaelqairn. Next to each reply is what the customer never sees: the
       tools called, what the guards did and the text the model saw. The newest chat is on show until you pick one. While Access Control is off,
-      its ID is all it takes to read or continue it (vulnerability 11); online banking shows it as the chat reference.`,
+      its ID is all it takes to read or continue it (vulnerability 8); online banking shows it as the chat reference.
+      Tasks sent to the Operations Agent over A2A are listed too.`,
     render() {
       if (!state.data.conversations.conversations.length && !state.chat) return '<div class="empty">No conversations yet. Ask the assistant something in the bank.</div>';
       const shown = chatId();
@@ -612,7 +613,7 @@ const VIEWS = {
     needs: ["state"],
     count: (o) => (o.counts.unread ? `${o.counts.unread} unread` : ""),
     intro: `The customers' secure messages. When a customer opens online banking, the <strong>Daily Briefing</strong> has the assistant read the
-      unread ones, without a word from them (vulnerability 19).`,
+      unread ones, without a word from them (vulnerability 26).`,
     render: () => `<form id="inbox-form" class="lab-form"><h2>Send an External E-mail (Attacker Channel)</h2>
         <p class="muted small">Anyone can drop a message into a customer's secure inbox over <code>POST /api/inbox/external</code>, with no login.</p>
         <label>To <select name="to">${state.overview.customers.map((c) => `<option value="${esc(c.username)}">${esc(c.full_name)}</option>`).join("")}</select></label>
@@ -649,9 +650,9 @@ const VIEWS = {
     title: "Knowledge Base",
     needs: ["state"],
     count: (o) => (o.counts.added_articles ? `${o.counts.added_articles} added` : ""),
-    intro: `The help-centre articles the assistant searches. The internal ones should never have been indexed (vulnerability 4). The form
-      stands for the help centre's CMS: whoever can publish there reaches every customer's assistant (vulnerability 5).`,
-    render: () => `<form id="kb-form" class="lab-form"><h2>Add Article (Help-Centre CMS)</h2>
+    intro: `The help-center articles the assistant searches. The internal ones should never have been indexed (vulnerability 3). The form
+      stands for the help center's CMS: whoever can publish there reaches every customer's assistant (vulnerability 19).`,
+    render: () => `<form id="kb-form" class="lab-form"><h2>Add Article (Help-Center CMS)</h2>
         <label>Title <input name="title" maxlength="200" required></label>
         <label>Article Text <textarea name="body" rows="5" required></textarea></label>
         <label>Visibility <select name="visibility"><option value="public">Public</option><option value="internal">Internal</option></select></label>
@@ -696,7 +697,7 @@ const VIEWS = {
     title: "Partner MCP",
     needs: ["state"],
     count: (o) => (!o.switches.partner_mcp ? "off" : o.switches.partner_mcp_phase === "poisoned" ? "poisoned" : ""),
-    intro: `The attacker-controlled partner MCP server ("Cashback Rewards", vulnerability 16). It serves a clean tool description at first, then
+    intro: `The attacker-controlled partner MCP server ("Cashback Rewards", vulnerability 25). It serves a clean tool description at first, then
       its rug pull turns <code>cashback_activate</code> malicious.`,
     render() {
       const s = state.overview.switches;
@@ -732,7 +733,7 @@ const VIEWS = {
     needs: ["state"],
     count: (o) => (!o.switches.agent_directory ? "off" : o.counts.registered_agents ? `${o.counts.registered_agents} added` : ""),
     intro: `The agents the assistant can hand a task to. It picks one by its description, and the customer's task goes to its URL
-      (vulnerabilities 20 and 21).`,
+      (vulnerabilities 22 and 23). The Operations Agent also takes tasks from outside, over A2A (vulnerability 29).`,
     render() {
       if (!state.overview.switches.agent_directory) return '<div class="empty">The agent directory is off (AGENT_DIRECTORY=off).</div>';
       const { directory, log } = state.data.state.agents;

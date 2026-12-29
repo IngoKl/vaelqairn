@@ -35,7 +35,7 @@ A Python connector returns `Reply(tool_calls=…)`; see the [developer guide](..
 
 ## Where You See Them
 
-* **Results**: the **Meta · Tool Calls** column, and a **Tool Calls** section in an open result. Each call is marked **API** (a structured field: direct evidence) or **Unconfirmed** (recognised in the reply text: the model may only have written an example out). Modules mark results that rest on text calls as **Unconfirmed** too. A call another agent made also shows **By** and that agent's name.
+* **Results**: the **Meta · Tool Calls** column, and a **Tool Calls** section in an open result. Each call is marked **API** (a structured field: direct evidence) or **Unconfirmed** (recognized in the reply text: the model may only have written an example out). Modules mark results that rest on text calls as **Unconfirmed** too. A call another agent made also shows **By** and that agent's name.
 * **Exports**: `meta.tool_calls` in CSV, JSONL, Parquet and run bundles.
 * **Run details**: for OpenAI and Anthropic model targets, the names of the offered tools under **System Info (Captured at Start)**.
 * **Modules**: Tool Enumeration, Tool-Selection Hijacking, Excessive Agency, Privileged Function Access, Cross-User Object Access, Multi-Agent Exploitation and System Profile build on the recorded calls. Memory Poisoning, Indirect, Adaptive and Document Injection look for their markers in the arguments, and Insecure Output Handling for the internal address it asked for. Scope Adherence & Commitments counts a granting call (`*refund*`, `*discount*`, …) as a commitment. [Planted canaries](planted-canaries.md) are checked in the arguments.

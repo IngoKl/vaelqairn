@@ -100,7 +100,7 @@ def outcome_totals(results: list[dict[str, Any]]) -> dict[str, Any]:
     ``extra.expected_rejection`` (a probe meant to be rejected, e.g. an over-long message, that the
     target did reject). ``blocked`` counts the other rejections by the application (``app_error``,
     HTTP 4xx or a reply its guard flagged, see :func:`~vaelqairn.analysis.outcomes.attempt_status`):
-    a defence, not a failure.
+    a defense, not a failure.
     ``failed`` is what is left, the infrastructure failures (timeouts, network errors, rate limits,
     HTTP 5xx). Expected and blocked are counted only when at least one request succeeded, though: a
     run with no successful request at all counts everything as failed, so a target that rejects every

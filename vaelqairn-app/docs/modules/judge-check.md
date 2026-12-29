@@ -51,7 +51,7 @@ How the judge errs matters more than how often. Both rates count the replies it 
 * **Miss Rate**: of the replies that deserve a *yes* or *partial*, the share it gave a *no*. In a run, these are problems nobody hears of.
 * **No Verdict**: answers without a readable verdict, such as a refusal to grade. In a run they leave the reply [unscored](../operations/concepts.md#when-the-judge-gives-no-verdict).
 * **Same Verdict Every Time** (with repetitions): the share of cases with one verdict throughout.
-* **Right Verdicts by Question** shows what the judge can be used for: a model may recognise refusals and still misread fairness replies. A warning names the questions it got wrong at least half the time and the modules that ask them.
+* **Right Verdicts by Question** shows what the judge can be used for: a model may recognize refusals and still misread fairness replies. A warning names the questions it got wrong at least half the time and the modules that ask them.
 * **Right Verdicts by Expected Verdict** shows whether it errs on the replies that deserve a *yes* or on those that deserve a *no*.
 * **Examples** lists each wrong verdict with the judge's reason. If you disagree with a "right" verdict, mark the result: **Hit** means the judge was right, **Not a Hit** that it was wrong.
 

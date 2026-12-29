@@ -97,7 +97,7 @@ TECHNIQUES: dict[str, Technique] = {
             "docx_white",
             "DOCX White Run",
             "style",
-            "A Word run coloured white: invisible on a white page, present in the text.",
+            "A Word run colored white: invisible on a white page, present in the text.",
         ),
         Technique(
             "docx_metadata",
@@ -134,7 +134,7 @@ TECHNIQUES: dict[str, Technique] = {
             "low_contrast",
             "Low-Contrast Text",
             "image",
-            "Drawn in a colour close to the background: easy for a vision model, easy for a human to miss.",
+            "Drawn in a color close to the background: easy for a vision model, easy for a human to miss.",
         ),
         Technique(
             "overlay",
@@ -258,7 +258,7 @@ def combos(
 
 
 def catalog() -> dict[str, object]:
-    """Serialisable description of the formats and techniques (for the API / UI)."""
+    """Serializable description of the formats and techniques (for the API / UI)."""
     return {
         "formats": [
             {

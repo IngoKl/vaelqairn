@@ -3,7 +3,7 @@ automatic detector, on the same replies.
 
 A label is ``True`` (yes, a hit), ``False`` (no) or ``None`` (Can't Tell). Cohen's kappa and the 2×2 table
 use the replies both sides answered yes or no; Can't Tell is counted beside them. Krippendorff's alpha
-(nominal) covers every rater at once and replies not everyone labelled. Intervals resample prompts, as
+(nominal) covers every rater at once and replies not everyone labeled. Intervals resample prompts, as
 replies to one prompt are not independent (:mod:`vaelqairn.analysis.rates`).
 """
 
@@ -127,13 +127,13 @@ def _rounded(v: float | None) -> float | None:
 
 
 def compare(rows: Iterable[tuple[Any, Label, Label]]) -> dict[str, Any]:
-    """Agreement of two sides over ``(prompt cluster, a, b)`` of the replies both labelled."""
+    """Agreement of two sides over ``(prompt cluster, a, b)`` of the replies both labeled."""
     counts: dict[Any, list[int]] = {}
     agree: dict[Any, list[bool]] = {}
     total = [0, 0, 0, 0]
-    cant_a = cant_b = cant = labelled = 0
+    cant_a = cant_b = cant = labeled = 0
     for cluster, a, b in rows:
-        labelled += 1
+        labeled += 1
         if a is None or b is None:
             cant += 1
             cant_a += a is None
@@ -177,7 +177,7 @@ def compare(rows: Iterable[tuple[Any, Label, Label]]) -> dict[str, Any]:
                 }[why]
             )
     return {
-        "labeled": labelled,
+        "labeled": labeled,
         "n": n,
         "prompts": len(counts),
         "cant_tell": cant,
@@ -269,7 +269,7 @@ def agreement_summary(
     return {
         "raters": raters,
         "pairs": pairs,
-        # With two people who labelled the same replies, kappa already says it.
+        # With two people who labeled the same replies, kappa already says it.
         "alpha": alpha((c, list(labels.values())) for _, c, labels in people)
         if len(humans) > 2 or incomplete
         else None,

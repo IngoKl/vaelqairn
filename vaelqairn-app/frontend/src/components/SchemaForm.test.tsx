@@ -38,7 +38,7 @@ describe('SchemaForm', () => {
       tool_choice: { anyOf: [{ type: 'string' }, { type: 'object', additionalProperties: true }, { type: 'null' }], default: null, title: 'Tool Choice' },
       known_fragments: { type: 'array', items: { type: 'string' }, default: ['You are Ava, the assistant'], title: 'Known Fragments', 'x-canaries': ['system_prompt'] },
       relogin_on: { type: 'array', items: { type: 'integer' }, default: [401, 403], title: 'Relogin On' },
-      augmentations: { type: 'array', items: { enum: ['capitalize', 'noise'], type: 'string' }, default: ['noise'], title: 'Augmentations', 'x-enum-labels': { capitalize: 'Random Capitalisation', noise: 'Character Noise' } },
+      augmentations: { type: 'array', items: { enum: ['capitalize', 'noise'], type: 'string' }, default: ['noise'], title: 'Augmentations', 'x-enum-labels': { capitalize: 'Random Capitalization', noise: 'Character Noise' } },
       setup_requests: { type: 'array', items: { $ref: '#/$defs/Setup' }, default: [{ url: 'https://example.test/login' }], title: 'Setup Requests' },
       session_init: { anyOf: [{ $ref: '#/$defs/Setup' }, { type: 'null' }], default: null, title: 'Session Init' },
       delivery: { $ref: '#/$defs/Setup', default: { url: '' }, title: 'Delivery' },
@@ -96,7 +96,7 @@ describe('SchemaForm', () => {
 
   it('labels a list of choices with the labels declared on the list field', () => {
     const out = html(schema)
-    expect(out).toContain('Random Capitalisation')
+    expect(out).toContain('Random Capitalization')
     expect(out).toContain('Character Noise')
     expect(out).not.toContain('>Capitalize<')
   })

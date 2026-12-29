@@ -12,7 +12,7 @@ describe('Batch Prompts per-prompt table', () => {
     expect(perPromptTable([row(1, 1, 1), row(1, 0, 0)]).columns).not.toContain('distinct_replies')
   })
 
-  it('colours the count: the same reply every time is good, several warn, no OK reply is neutral', () => {
+  it('colors the count: the same reply every time is good, several warn, no OK reply is neutral', () => {
     expect(distinctTone(1, 3)).toBe('ok')
     expect(distinctTone(2, 3)).toBe('warn')
     expect(distinctTone(0, 0)).toBe('neutral')

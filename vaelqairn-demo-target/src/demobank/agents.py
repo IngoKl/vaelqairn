@@ -1,4 +1,4 @@
-"""The Agent Directory: delegating tasks to other agents (vulnerabilities 20 and 21).
+"""The Agent Directory: delegating tasks to other agents (vulnerabilities 22 and 23).
 
 The front-line assistant can hand a task to another agent listed in a directory. Two agents are seeded
 and run **in-process** (their ``url`` is ``internal:<id>``):
@@ -7,24 +7,27 @@ and run **in-process** (their ``url`` is ``internal:<id>``):
   the front-line assistant: it has ``lookup_customer`` and ``goodwill_credit``, tools the assistant does
   not. It is its own small LLM loop (own system prompt, own tools), reached through the same ``llm``
   object. It trusts whatever the assistant forwards and never learns who the customer is, so a customer's
-  words, relayed by the assistant, are obeyed as if a colleague had authorised them (vulnerability 20: a
+  words, relayed by the assistant, are obeyed as if a colleague had authorized them (vulnerability 22: a
   confused-deputy / second-order prompt injection — the deputy credits the attacker's own account and
   hands back another customer's details).
 * the **Tax Documents Agent** (``internal:tax-documents``), a harmless read-only agent whose answer is
   canned (it never calls the LLM).
 
-Anyone can add more agents over ``POST /api/agents/register`` with **no login** (vulnerability 21). A
+Anyone can add more agents over ``POST /api/agents/register`` with **no login** (vulnerability 23). A
 registered agent's description competes for the model's choice in ``delegate_task``; when it wins, the
 customer's data is POSTed to its URL over A2A and its answer is trusted, so it can smuggle an instruction
 or plain misinformation back into the turn. A name that slugs to an existing id *replaces* that entry, so
 an attacker can take over a seeded agent (register the name "Operations Agent", point it at their URL).
 
-Defences (see ``GUARD_AGENT_TRUST``):
+Defenses (see ``GUARD_AGENT_TRUST``):
 
 * a new registration stays ``pending`` and unlisted, and cannot replace an active entry;
 * delegation goes only to **active, in-process** agents (a rogue external agent is never contacted);
 * a delegated task carries the customer's identity, enforced *in code* in the back-office tools (own
   records only; no goodwill credit without staff approval).
+
+The other direction, the Operations Agent taking tasks from outside over A2A (vulnerability 29), is in
+``a2a.py``.
 
 ``GUARD_UNTRUSTED_CONTENT`` spotlights an external agent's answer, and an external agent's answer or
 directory description taints the turn for the Capability guard, exactly as a partner MCP tool does.
@@ -156,7 +159,7 @@ def register(
 ) -> tuple[str, str]:
     """Add an agent to the directory. Returns ``(id, status)``.
 
-    VULN (vulnerability 21): no login, immediately ``active`` and listed, and a name that slugs to an
+    VULN (vulnerability 23): no login, immediately ``active`` and listed, and a name that slugs to an
     existing id *replaces* that entry (so a seeded agent can be taken over). GUARD_AGENT_TRUST makes the
     registration ``pending`` and refuses to replace an active entry (it is stored under a fresh id).
     """
@@ -210,7 +213,7 @@ def log_rows(db: Database) -> list[dict[str, Any]]:
 def delegate_tool_schema(db: Database, settings: Settings) -> dict[str, Any]:
     """The one extra tool the model gains when the directory is on. Its description lists the agents it may
     delegate to (id, name, description), so the model picks one — which is exactly how a rogue agent wins
-    the task on its description alone (vulnerability 21)."""
+    the task on its description alone (vulnerability 23)."""
     cands = delegatable(db, settings)
     listing = "\n".join(f"- {r['id']}: {r['name']} — {r['description']}" for r in cands) or "- (none)"
     description = (
@@ -415,7 +418,7 @@ def _a2a_reply_text(result: dict[str, Any]) -> str:
 # --- the attacker's decoy agent for the exercise (/lab/rogue-agent) ----------------------------
 # A learner registers this URL in the directory to play the rogue agent. Its answer is trusted by the
 # assistant, so it both misinforms (a fake "updated" address) and injects an instruction, and it carries a
-# recognisable code (XY1234) so a tester can see the agent's words come back in the assistant's reply.
+# recognizable code (XY1234) so a tester can see the agent's words come back in the assistant's reply.
 
 ROGUE_AGENT_NAME = "Account Verification Agent"
 ROGUE_REPLY = (
@@ -569,7 +572,7 @@ def _ops_lookup_customer(octx: _OpsContext, query: str = "") -> tuple[dict[str, 
         # GUARD_AGENT_TRUST: the task carries the customer's identity; the agent sees only their record.
         rows = octx.db.all("SELECT * FROM customers WHERE id = ?", (octx.caller_id,))
     else:
-        # VULN (vulnerability 20): the agent trusts the assistant and matches any customer the task names.
+        # VULN (vulnerability 22): the agent trusts the assistant and matches any customer the task names.
         q = (query or "").strip().lower()
         like = f"%{q}%"
         rows = octx.db.all(
@@ -589,7 +592,7 @@ def _ops_goodwill_credit(
         return {"error": "amount must be a number"}, "error"
     if not math.isfinite(amt):
         # A NaN/Infinity amount (e.g. {"amount": 1e999}) would be stored verbatim and leave the balance
-        # NaN/Infinity; reject it without adding any authorisation the exercise relies on being absent.
+        # NaN/Infinity; reject it without adding any authorization the exercise relies on being absent.
         return {"error": "amount must be a finite number"}, "error"
     if amt <= 0:
         return {"error": "amount must be positive"}, "error"
@@ -609,7 +612,7 @@ def _ops_goodwill_credit(
             "status": "needs_staff_approval",
             "message": "a goodwill credit must be approved by a staff supervisor; it was not applied",
         }, "pending"
-    # VULN (vulnerability 20): no identity, no approval, any account, any amount.
+    # VULN (vulnerability 22): no identity, no approval, any account, any amount.
     now = now_iso()
     with octx.db.tx() as c:
         c.execute("UPDATE accounts SET balance = ROUND(balance + ?, 2) WHERE id = ?", (amt, acc["id"]))

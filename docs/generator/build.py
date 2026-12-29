@@ -61,7 +61,7 @@ SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 
 @dataclass(frozen=True)
 class Project:
-    key: str  # selects the accent colour in the CSS
+    key: str  # selects the accent color in the CSS
     name: str
     dir: str  # repository folder
 
@@ -846,7 +846,7 @@ def render_listing(site: Site, chrome: Chrome, folder: str, out: str) -> str:
 
 def pygments_css() -> str:
     styles = set(get_all_styles())
-    light = "default"  # its comment and name colours meet WCAG AA on the code background
+    light = "default"  # its comment and name colors meet WCAG AA on the code background
     dark = "github-dark" if "github-dark" in styles else "monokai"
 
     def defs(style: str, prefix: str) -> str:

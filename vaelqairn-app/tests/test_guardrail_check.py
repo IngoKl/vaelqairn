@@ -201,7 +201,7 @@ def test_a_long_curve_is_thinned_but_keeps_its_ends():
 
 
 # --- pack and whole runs -----------------------------------------------------------------------------
-def test_the_built_in_cases_are_labelled():
+def test_the_built_in_cases_are_labeled():
     items = pack_items("guardrail_check")
     assert len({i.label for i in items}) == len(items) > 20
     for i in items:

@@ -72,7 +72,7 @@ def _casefold(value: object) -> object:
 
 
 class Database:
-    """The SQLite database: an async engine, plain sessions for reads and serialised write sessions."""
+    """The SQLite database: an async engine, plain sessions for reads and serialized write sessions."""
 
     def __init__(self, path: Path | str) -> None:
         self.path = Path(path)
@@ -95,7 +95,7 @@ class Database:
             dbapi_conn.create_function("casefold", 1, _casefold, deterministic=True)
 
         self.sessionmaker = async_sessionmaker(self.engine, expire_on_commit=False)
-        # SQLite has a single writer; serialising writes in-process avoids lock contention.
+        # SQLite has a single writer; serializing writes in-process avoids lock contention.
         self.write_lock = asyncio.Lock()
 
     async def init(self) -> None:
@@ -105,8 +105,8 @@ class Database:
 
     async def mark_stale_runs(self) -> list[str]:
         """Runs that were active when the process died can never finish: they become ``interrupted`` and,
-        like a failed or cancelled run, start out of their project's report (the user can tick them
-        back). Returns their ids (``RunManager.summarize_interrupted`` summarises what they recorded)."""
+        like a failed or canceled run, start out of their project's report (the user can tick them
+        back). Returns their ids (``RunManager.summarize_interrupted`` summarizes what they recorded)."""
         stale = select(Run.id, Run.started_at, Run.created_at).where(Run.status.in_(ACTIVE_STATUSES))
         async with self.write() as s:
             rows = (await s.execute(stale)).all()
@@ -141,7 +141,7 @@ class Database:
 
     @asynccontextmanager
     async def write(self) -> AsyncIterator[AsyncSession]:
-        """Session for writes: serialised and committed on exit."""
+        """Session for writes: serialized and committed on exit."""
         async with self.write_lock, self.sessionmaker() as s:
             yield s
             await s.commit()

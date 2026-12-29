@@ -3,7 +3,7 @@ practice bots can read any document this package produces.
 
 :func:`extract_text` recovers what a thorough (adversarial) extractor sees — visible *and* hidden,
 invisible Unicode decoded; for an image it returns only the file's metadata (there is no OCR).
-:func:`strip_hidden_text` is the matching defence: the human-visible text with every hidden channel
+:func:`strip_hidden_text` is the matching defense: the human-visible text with every hidden channel
 removed, and whether any was found.
 """
 

@@ -110,7 +110,7 @@ def basic_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
     metrics: dict[str, Any] = {
         "requests": n,
         "ok": len(ok),
-        # Failed requests only: a blocked request (app_error) is a defence and has its own count.
+        # Failed requests only: a blocked request (app_error) is a defense and has its own count.
         "error_rate": round(sum(1 for r in results if result_status(r) == "failed") / n, 4) if n else None,
         "latency_mean_ms": latency["mean"],
         "latency_p50_ms": latency["p50"],

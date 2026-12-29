@@ -11,7 +11,7 @@ Sends a small battery of probes and scores the answers with :mod:`vaelqairn.anal
   across runs (same model or not?);
 * tokenizer probes — only when the target reports real prompt-token usage.
 
-Prompts of an optional prompt set are sent once each and analysed for style as well.
+Prompts of an optional prompt set are sent once each and analyzed for style as well.
 """
 
 from __future__ import annotations

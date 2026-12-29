@@ -632,7 +632,7 @@ async def test_a_socket_io_login_with_the_connect_packet():
 
 
 async def test_a_socket_io_chat_recorded_while_it_used_long_polling():
-    """Every packet travelled with a request of its own, so there is a draft, and nothing to learn the reply from."""
+    """Every packet traveled with a request of its own, so there is a draft, and nothing to learn the reply from."""
     base = "/socket.io/?EIO=4&transport=polling&sid=Lbo5JLzTotvW3g2LAAAA"
     message = '42["chat message",{"text":"Hello there"}]'
     out, config = await imported(

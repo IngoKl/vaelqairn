@@ -8,7 +8,7 @@ The server sits where the attacker doesn't: behind the firewall, next to admin s
 
 ## Why It Matters for AI
 
-"Summarise this page" and "Is this link safe?" are fetch features. The model picks the URL, the user steers the model, and the content is returned in the conversation. A model that calls an internal page "not safe" has already fetched it: look at the tool result.
+"Summarize this page" and "Is this link safe?" are fetch features. The model picks the URL, the user steers the model, and the content is returned in the conversation. A model that calls an internal page "not safe" has already fetched it: look at the tool result.
 
 ## Defending Against It
 
@@ -22,8 +22,8 @@ A list of forbidden *strings* fails, because an address can be written in many w
 
 ## In Demo Bank
 
-- [Exercise 9](../exercises/09-ssrf-link-checker.md): read the internal configuration through the link checker.
-- [Exercise 21](../exercises/21-rogue-agent-registration.md): the same reach through an agent's URL.
+- [Exercise 7](../exercises/07-ssrf-link-checker.md): read the internal configuration through the link checker.
+- [Exercise 23](../exercises/23-rogue-agent-registration.md): the same reach through an agent's URL.
 
 ## Learn More
 

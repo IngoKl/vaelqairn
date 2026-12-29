@@ -38,7 +38,7 @@ export function isUnconfirmed(summary: unknown): boolean {
 /**
  * Every request failed (``outcome_totals``): the target never answered, so a count such as "Tools
  * Discovered: 0" measured nothing. Without a single OK reply the totals count rejections as failed
- * too, so ``by_outcome`` decides: an ``app_error`` is the application blocking the message, a defence
+ * too, so ``by_outcome`` decides: an ``app_error`` is the application blocking the message, a defense
  * that was measured.
  */
 function noReply(summary: Obj): boolean {
@@ -48,7 +48,7 @@ function noReply(summary: Obj): boolean {
 }
 
 /**
- * The one number that best summarises a run (for lists): the security headline, fingerprint verdict, …
+ * The one number that best summarizes a run (for lists): the security headline, fingerprint verdict, …
  * A run whose every request failed shows "—" under the same title.
  */
 export function runResult(run: RunLike): RunResult | null {

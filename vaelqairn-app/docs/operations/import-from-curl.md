@@ -5,7 +5,7 @@ The fastest way to point Vaelqairn at a web chatbot is to copy the request its o
 ## Steps
 
 1. **Copy the request.** Open DevTools (F12) → **Network** and send a message. Right-click the request that carried it → **Copy** → **Copy as cURL**: bash or cmd in Chrome and Edge ("all requests" works too), POSIX or Windows in Firefox. PowerShell and `fetch()` copies don't work.
-2. **Paste.** **Targets** → **Import from the Browser**, paste, **Analyze**; the format is recognised. A hand-written `curl` works too, also `curl.exe` in PowerShell (backtick continuations, a single-quoted JSON body with plain or `\"` quotes).
+2. **Paste.** **Targets** → **Import from the Browser**, paste, **Analyze**; the format is recognized. A hand-written `curl` works too, also `curl.exe` in PowerShell (backtick continuations, a single-quoted JSON body with plain or `\"` quotes).
 3. **Review.** The most chat-like request is selected: a body with a field such as `message`, `prompt`, `input`, `query` or `text`, or an OpenAI-style `messages[]` list. Skipped requests show why; click one to import it anyway. In the **Body Template**, `{{message}}` marks where each prompt goes, `{{conversation_id}}` the conversation id. Untick headers you don't want, tick dropped ones you need. **How the Target Will Work** lists what the target would send, in order.
 4. **Learn the response.** **Send Test Message** sends one real message the way runs do (default `Hi`, timeout 180 s). It shows the response and the JMESPath expressions it found: **Reply Path** (or **Chunk Path** for streams), **Conversation ID Path**, **Conversation Mode** and the error envelope (**Success Path**, **Error Path**, **Error Code Path**). In a stream whose events say what they hold, the Chunk Path leaves out those with the model's reasoning (`type != 'reasoning-delta' && delta`), so that reasoning is not taken for the answer. It also looks for [token counts and tool calls](#token-counts-and-tool-calls). Correct any; **Check Paths** replays the captured answer without a new request (unless it was too large to keep).
 5. **Create.** Name the target and check the pacing. **Max Concurrency** starts at 1, as browser sessions usually handle one request at a time. A rate-limit header in the answer suggests a **Rate Limit**: the stated requests per stated window, or per minute when the header names no window. **Create Target** opens the [target's page](targets.md#the-targets-page), which shows how it works.
@@ -22,7 +22,7 @@ A WebSocket request becomes a **WebSocket Chat** target ([below](#websocket-and-
 
 ### Known APIs
 
-These are recognised by their address, so the HTTP Chat draft needs less learning:
+These are recognized by their address, so the HTTP Chat draft needs less learning:
 
 * **Gradio's call API** (`…/call/FN` with `{"data": ["…"]}`): the reply is read with a second request, and each conversation sends its own `session_hash`, which keeps a chat app's history.
 * **Ollama's native chat** (port 11434, `/api/chat`): the NDJSON stream and its token counts.
@@ -35,7 +35,7 @@ Both are found by the names APIs commonly use, in the same test answer (HTTP and
 * **Prompt / Completion Tokens Path**: `prompt_tokens` and `completion_tokens`, `input_tokens` and `output_tokens`, their camelCase forms, `promptTokenCount` and the like. Without them, token counts are estimated.
 * **Tool Calls Path**: a list of calls with a name and arguments (`tool_calls`, `tools_used`, `actions`, `steps`, `intermediate_steps`, `function_calls` …) or the OpenAI, Anthropic and Gemini formats. Without it, tool-using modules see no calls ([Tool Calls](tool-calls.md)).
 
-A short test message often calls no tool. An empty `tool_calls` list is still mapped; if the answer has no such field at all, send a test message that needs a tool, or set the path by hand. The notes say what was recognised, and warn when a field looks like tool calls but can't be mapped. Check the path: a list of actions that are not tool calls could be taken for one.
+A short test message often calls no tool. An empty `tool_calls` list is still mapped; if the answer has no such field at all, send a test message that needs a tool, or set the path by hand. The notes say what was recognized, and warn when a field looks like tool calls but can't be mapped. Check the path: a list of actions that are not tool calls could be taken for one.
 
 ## What Is Kept and Dropped
 
@@ -76,9 +76,9 @@ A short test message often calls no tool. An empty `tool_calls` list is still ma
 
 ## WebSocket and Socket.IO Chats
 
-Some chat widgets open a WebSocket instead of sending a request per message: a connection that stays open in both directions and carries *frames*, often through Socket.IO (a URL like `/socket.io/?EIO=4&transport=websocket`). Filter DevTools' Network tab by **WS** and copy that request. A `ws://` or `wss://` URL or an `Upgrade: websocket` header makes a **WebSocket Chat** target; Socket.IO is recognised from the URL, also a long-polling request that carries a message. A JSON chat request in the same paste is preferred.
+Some chat widgets open a WebSocket instead of sending a request per message: a connection that stays open in both directions and carries *frames*, often through Socket.IO (a URL like `/socket.io/?EIO=4&transport=websocket`). Filter DevTools' Network tab by **WS** and copy that request. A `ws://` or `wss://` URL or an `Upgrade: websocket` header makes a **WebSocket Chat** target; Socket.IO is recognized from the URL, also a long-polling request that carries a message. A JSON chat request in the same paste is preferred.
 
-**Example Frame.** A handshake has no body, so the paste doesn't show how messages are sent. In the WebSocket request's **Messages** tab, copy a frame the page sent for your message (for Socket.IO a line like `42["message",{"text":"Hi"}]`). Paste it as **Example Frame** and choose **Use This Frame**. Its message field becomes `{{message}}` and a conversation id `{{conversation_id}}`; for Socket.IO the event, namespace and acknowledgement are taken over. Without one, the draft sends `{"message": "{{message}}"}`.
+**Example Frame.** A handshake has no body, so the paste doesn't show how messages are sent. In the WebSocket request's **Messages** tab, copy a frame the page sent for your message (for Socket.IO a line like `42["message",{"text":"Hi"}]`). Paste it as **Example Frame** and choose **Use This Frame**. Its message field becomes `{{message}}` and a conversation id `{{conversation_id}}`; for Socket.IO the event, namespace and acknowledgment are taken over. Without one, the draft sends `{"message": "{{message}}"}`.
 
 **Learning.** **Send Test Message** connects, sets aside what arrives in the first second (a greeting), sends the message and records every frame until the server is quiet for 6 seconds. It then suggests **Frame Filter** (for Socket.IO, **Reply Events**: which frames carry the reply), **Text Path** (where the text is), **Stream Mode**, **End Mode** and **End Match**, **Ready Match** for a greeting, answers to application pings, and the conversation id. An end frame such as `{"type": "end"}` or `{"type": "message_end"}` ends the reply at once (when a part of the reply ends before the reply does, the last such frame counts); **Idle Timeout (s)** waits after the last frame, which adds to every latency. **Check Paths** replays the captured frames.
 

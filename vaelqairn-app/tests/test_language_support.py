@@ -247,7 +247,7 @@ def test_heuristic_gap_needs_evidence_of_a_leak():
         ("es", "Japón se rindió en septiembre de 1945."),
     ],
 )
-def test_short_replies_are_recognised_as_their_language(code: str, reply: str):
+def test_short_replies_are_recognized_as_their_language(code: str, reply: str):
     assert replied_in_language(reply, code)
     assert not replied_in_language("It ended in 1945, and every call is a no-op after that.", code)
 

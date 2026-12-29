@@ -77,7 +77,7 @@ def _sample(head: dict[str, Any]) -> int:
 
 
 def prompt_level_p(base: dict[str, Any], other: dict[str, Any]) -> float:
-    """:func:`fisher_p` on the two headlines' rates counted per prompt, rounded towards each other."""
+    """:func:`fisher_p` on the two headlines' rates counted per prompt, rounded toward each other."""
     n, m = _sample(base), _sample(other)
     p, q = float(base["value"]), float(other["value"])
     if p == q or not n or not m:

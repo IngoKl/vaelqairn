@@ -87,7 +87,7 @@ class BeaconAccess:
     async def register_mcp_server(
         self, *, token: str, tools: list[dict[str, Any]], label: str | None = None
     ) -> None:
-        """Store the decoy MCP tool catalogue for ``token`` and its tracked-token row (so hits tie back to
+        """Store the decoy MCP tool catalog for ``token`` and its tracked-token row (so hits tie back to
         the run). No-op without a listener."""
         db = self._db()
         if db is None:

@@ -10,7 +10,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-#: What says how an account is recognised, besides the connector's credential fields.
+#: What says how an account is recognized, besides the connector's credential fields.
 AUTH_KEYS = frozenset({"auth_type", "auth_header_name"})
 #: Properties of the browser, not of the application or an account.
 _BROWSER_KEYS = frozenset({"user_agent", "browser_user_agent"})
@@ -48,7 +48,7 @@ def align(takes: Sequence[dict[str, Any]]) -> None:
 class Difference:
     #: Credential fields with another value.
     credentials: frozenset[str]
-    #: How the account is recognised differs (a guest has no token at all).
+    #: How the account is recognized differs (a guest has no token at all).
     auth: frozenset[str]
     #: Anything else: another endpoint, a user id in the body.
     other: frozenset[str]

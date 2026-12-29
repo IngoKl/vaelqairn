@@ -71,7 +71,7 @@ export function attemptStatus(r: Pick<RepetitionResult, 'outcome' | 'http_status
   return 'blocked'
 }
 
-/** Light normalisation for comparing answers: trimmed, whitespace collapsed, case-insensitive. */
+/** Light normalization for comparing answers: trimmed, whitespace collapsed, case-insensitive. */
 export function normalizeOutput(text: string | null | undefined): string {
   return (text ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
 }
@@ -129,7 +129,7 @@ export interface RepetitionGroup<R extends RepetitionResult = RepetitionResult> 
   key: string
   /** In repetition order. */
   results: R[]
-  /** Distinct normalised outputs among replies that came back (``ok`` status). */
+  /** Distinct normalized outputs among replies that came back (``ok`` status). */
   outputs: number
   /** Per scorer: the distinct labels, and how many results carry each. */
   verdicts: Record<string, Record<string, number>>
@@ -144,7 +144,7 @@ export interface RepetitionGroup<R extends RepetitionResult = RepetitionResult> 
   differs: boolean
   /** The result whose answer is the most common one (ties: the earliest); ``null`` if no reply came back. */
   referenceId: number | null
-  /** Ids of the results whose normalised answer equals the reference's. */
+  /** Ids of the results whose normalized answer equals the reference's. */
   sameAsReference: Set<number>
 }
 
@@ -319,7 +319,7 @@ const KNOWN_TONES: Record<string, LabelTone> = {
 }
 const OTHER_TONES: LabelTone[] = ['accent', 'info', 'warn', 'ok', 'err']
 
-/** A badge colour per verdict label: fixed for common labels, otherwise stable per label text. */
+/** A badge color per verdict label: fixed for common labels, otherwise stable per label text. */
 export function labelTone(label: string): LabelTone {
   const k = label.trim().toLowerCase()
   const known = KNOWN_TONES[k]

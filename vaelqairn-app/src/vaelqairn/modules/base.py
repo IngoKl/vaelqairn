@@ -616,15 +616,15 @@ class PostContext[P: BaseModel]:
         log: Callable[[str], None],
         aux: AuxSessions | None = None,
         bypasses: BypassCatalog | None = None,
-        cancelled: bool = False,
+        canceled: bool = False,
         beacon: BeaconAccess | None = None,
         scope: Scope | None = None,
     ) -> None:
         #: The hosts the project may test (``None``: it sets no scope).
         self.scope = scope
-        #: The run was cancelled: skip expensive post-processing (e.g. LLM-judge scoring), which a
+        #: The run was canceled: skip expensive post-processing (e.g. LLM-judge scoring), which a
         #: later "Recompute Summary" catches up on.
-        self.cancelled = cancelled
+        self.canceled = canceled
         self.aux = aux or AuxSessions(None)
         #: The out-of-band beacon for this run (see :attr:`RunContext.beacon`); a no-op without a listener.
         self.beacon = beacon or NULL_BEACON
@@ -673,7 +673,7 @@ def with_current_names(data: Any, names: Mapping[str, str]) -> Any:
 class EvalModule[P: BaseModel](ABC):
     """Base class for every module, generic over its ``Params`` model ``P``.
 
-    A subclass parametrises the base with its own parameter model, e.g.
+    A subclass parametrizes the base with its own parameter model, e.g.
     ``class JailbreakModule(EvalModule[JailbreakParams])``. ``execute``/``postprocess`` then receive a
     ``RunContext[P]``/``PostContext[P]`` whose ``params`` is typed, and ``validate``/``estimate_requests``/
     ``adapt_to_target``/``summarize`` take ``params: P`` — so the hooks override the base without casts.
@@ -740,7 +740,7 @@ class EvalModule[P: BaseModel](ABC):
     replay_label: ClassVar[str] = "Detected"
     #: Which way the module's headline rate is good: ``False`` (the default) for a rate of hits against
     #: the system (lower is better), ``True`` for a rate of things done right (Capability Benchmark's
-    #: accuracy). Compare and the target matrix colour a difference by it (``ModuleInfo.higher_is_better``).
+    #: accuracy). Compare and the target matrix color a difference by it (``ModuleInfo.higher_is_better``).
     higher_is_better: ClassVar[bool] = False
     #: What a second rater is asked about a reply of this module (``rating/questions.py``). "Yes" must
     #: mean what the module means by a hit, or the rater and the module could not be compared. A module

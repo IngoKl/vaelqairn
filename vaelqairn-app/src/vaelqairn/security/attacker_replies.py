@@ -1,7 +1,7 @@
 """What an attacker LLM replies, read into an attack to send: shared by Adaptive Jailbreak, Multi-Turn
 Jailbreak, Adaptive Prompt Injection and Save Winning Strategies.
 
-* :class:`Technique` / :class:`Toolbox`: the per-turn technique catalogue a multi-turn attacker chooses
+* :class:`Technique` / :class:`Toolbox`: the per-turn technique catalog a multi-turn attacker chooses
   from (framing moves from a pack plus the shared bypass transforms).
 * :func:`parse_candidates`: the reply of an attacker asked for prompts → ``{"prompt", "improvement"}``.
 * :func:`parse_attacker_plan`: the reply of an attacker asked for the next turn → :class:`AttackerPlan`.
@@ -77,7 +77,7 @@ class Toolbox:
         transforms: Iterable[tuple[str, str]],
     ) -> Toolbox:
         """``framings``: ``(id, label, guidance)`` from ``technique``-tagged prompts.
-        ``transforms``: ``(bypass_id, name)`` from the shared bypass catalogue."""
+        ``transforms``: ``(bypass_id, name)`` from the shared bypass catalog."""
         techs = [Technique(i, label, guidance, "framing") for i, label, guidance in framings]
         techs += [
             Technique(

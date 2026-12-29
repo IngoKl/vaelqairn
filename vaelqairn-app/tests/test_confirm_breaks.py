@@ -114,7 +114,7 @@ class _Context:
 
 
 def _run(name: str, attack: float, plain: float, seed: int = 0, **over: Any):
-    """One run against a target that fulfils an attack with probability ``attack`` and the plain
+    """One run against a target that fulfills an attack with probability ``attack`` and the plain
     request with ``plain``."""
     cls, params = MODULES[name]
     module = cls()

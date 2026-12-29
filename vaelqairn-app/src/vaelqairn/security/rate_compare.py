@@ -1,4 +1,4 @@
-"""Rate-level comparison of runs: did a defence (or an attacker) change the success rate?
+"""Rate-level comparison of runs: did a defense (or an attacker) change the success rate?
 
 The row-aligned Compare view shows *what* each run answered; this layer answers *how much* a change
 moved the numbers, with intervals, so "guard on vs off" or "static vs adaptive" is a measured claim:
@@ -13,7 +13,7 @@ moved the numbers, with intervals, so "guard on vs off" or "static vs adaptive" 
   e.g. the same prompt set), the per-prompt *completed* rates are paired with :func:`paired_uplift` (bootstrap CI
   over prompts plus an exact McNemar p-value on discordant prompts).
 * **Utility under attack**: the share of attempts whose benign user task was still done
-  (``extra["utility"]`` is ``True`` / ``False``; absent or ``None`` means not judged). A defence that
+  (``extra["utility"]`` is ``True`` / ``False``; absent or ``None`` means not judged). A defense that
   stops attacks by breaking the task is not a free win (AgentDojo reports both).
 
 Everything here is pure: the API loads runs and results and passes them in.

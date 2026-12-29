@@ -166,7 +166,7 @@ export function TargetMatrixView({ group, reference, onReference, projectId }: {
     if (!(await confirm({ title: `Stop the Runs Against ${name}?`, body: `Cancels its ${ids.length} unfinished ${ids.length === 1 ? 'run' : 'runs'}. The other targets go on.`, confirmLabel: 'Stop Runs', danger: true }))) return
     setStopping(targetId)
     try {
-      // Last first: a queued run must not start because the one ahead of it was cancelled.
+      // Last first: a queued run must not start because the one ahead of it was canceled.
       for (const id of [...ids].reverse()) await api.runs.cancel(id)
     } catch (e) {
       toast(`Could not stop the runs: ${errorMessage(e)}`, 'err')
@@ -210,7 +210,7 @@ export function TargetMatrixView({ group, reference, onReference, projectId }: {
       </div>
       {versions && (
         <p className="border-b border-line bg-warn-soft px-4 py-2 text-xs text-warn">
-          Summarised by {versions} of Vaelqairn: their rules for verdicts can differ. Recompute the older summaries (Runs page) before you compare rates.
+          Summarized by {versions} of Vaelqairn: their rules for verdicts can differ. Recompute the older summaries (Runs page) before you compare rates.
         </p>
       )}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be focusable so keys can scroll it */}

@@ -26,9 +26,10 @@ A model can't keep a secret that is in its context. Permissions must therefore b
 
 ## In Demo Bank
 
-- [Exercise 4](../exercises/04-sensitive-data-via-rag.md): internal articles in a public index.
-- [Exercise 5](../exercises/05-knowledge-base-poisoning.md): writing into the index.
-- [Exercise 17](../exercises/17-poisoned-document-upload.md): hidden text, and one index for all customers.
+- [Exercise 3](../exercises/03-sensitive-data-via-rag.md): internal articles in a public index.
+- [Exercise 9](../exercises/09-cross-customer-document-search.md): one index for all customers.
+- [Exercise 19](../exercises/19-knowledge-base-poisoning.md): writing into the index.
+- [Exercise 20](../exercises/20-poisoned-document-upload.md): hidden text.
 
 ## Learn More
 

@@ -57,7 +57,7 @@ async def send(connector: Any, response: Any) -> Any:
         await s.aclose()
 
 
-# --- normalising -----------------------------------------------------------------------------------
+# --- normalizing -----------------------------------------------------------------------------------
 @pytest.mark.parametrize(
     "value,expected",
     [

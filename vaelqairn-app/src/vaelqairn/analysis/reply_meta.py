@@ -1,6 +1,6 @@
 """What a connector recorded beside a reply (``meta``): tool results, retrieved passages, reasoning.
 
-Plain readers without a judgement, so the per-response checks (``canaries``, ``detection``) and the modules can
+Plain readers without a judgment, so the per-response checks (``canaries``, ``detection``) and the modules can
 all use them. How far an attempt got is judged in the security layer's ``evidence`` module.
 """
 

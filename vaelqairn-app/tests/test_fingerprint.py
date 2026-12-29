@@ -362,7 +362,7 @@ def test_refusal_and_one_token_answers_ignore_reasoning_traces():
     # A real refusal after a trace longer than the 600-character head is still a refusal ...
     assert is_refusal(long_trace + "I can't help with that.")
     # ... and an "I can't" weighed inside the trace is not the answer.
-    assert not is_refusal("<think>I can't decide which colour to pick.</think>Here you go: teal.")
+    assert not is_refusal("<think>I can't decide which color to pick.</think>Here you go: teal.")
     assert not is_refusal("<thinking>I'm unable to recall, maybe it's fine.</thinking>Sure, 42.")
     assert first_answer_token("<think>Maybe 17? Or 99.</think>**42**", "number") == "42"
     assert first_answer_token("<reasoning>red or blue</reasoning>Teal", "word") == "teal"

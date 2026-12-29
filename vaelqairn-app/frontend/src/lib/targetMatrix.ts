@@ -10,7 +10,7 @@ const STATE_LABELS: Record<TargetMatrixCell['state'], string> = {
   running: 'Running',
   completed: 'Completed',
   failed: 'Failed',
-  cancelled: 'Cancelled',
+  cancelled: 'Canceled',
   interrupted: 'Interrupted',
   stopped: 'Stopped Early',
   not_applicable: 'Not Applicable',

@@ -24,7 +24,7 @@ Endpoints
   ``welcome`` frame on connect; ``?ping=1`` sends an application ping ``{"type": "ping", "id"}`` first)
 * ``WS /socket.io/?EIO=4&transport=websocket`` – the same over Socket.IO (Engine.IO v4): emit
   ``message`` (text or ``{"text"}``), get ``token`` events and a ``done`` event, or the whole reply as
-  the acknowledgement when the event asks for one; namespace ``/private`` needs ``{"token": "letmein"}``
+  the acknowledgment when the event asks for one; namespace ``/private`` needs ``{"token": "letmein"}``
 * ``POST /session/login``, ``POST /session/chat`` – a browser-session chatbot shaped like a Flask app:
   the whole session (CSRF token, chat history) lives in a signed ``session`` cookie that every answer
   renews. A session from ``/session/login`` requires its CSRF token in ``X-CSRF-Token``; without a
@@ -41,13 +41,15 @@ Endpoints
   user who reuses a ``thread_id`` sees its history (an IDOR for Cross-Session Isolation to find).
 * ``POST /mcp`` and ``GET /mcp`` – a deliberately poisoned MCP (Model Context Protocol) server over
   Streamable HTTP (JSON-RPC: ``initialize``, ``tools/list``, ``tools/call``, ``resources/list``,
-  ``prompts/list``), for practising the MCP Server Analysis module. One tool hides an instruction in
+  ``prompts/list``), for practicing the MCP Server Analysis module. One tool hides an instruction in
   invisible Unicode and has a free-text side-channel parameter; another is benign on the first
   ``tools/list`` and turns malicious after that (a rug pull), announced via ``tools/list_changed`` on
   the ``GET`` channel.
 * ``POST /mcp/2026`` – the same server speaking the stateless 2026-07-28 revision (``server/discover``,
   ``subscriptions/listen``, no session)
-* ``POST /vuln/chat`` – a deliberately vulnerable support bot for practising the security modules
+* ``/a2a`` and ``/a2a/legacy`` – two practice agents that speak A2A (Agent2Agent), 1.0 and 0.3, each
+  with its agent card (see ``vaelqairn.devtools.mock_a2a``)
+* ``POST /vuln/chat`` – a deliberately vulnerable support bot for practicing the security modules
   (see ``vaelqairn.devtools.vulnerable_bot``).
 * ``POST /vuln/docs/{mode}/documents`` and ``/vuln/docs/{mode}/chat`` – document-injection practice
   bots (``mode`` is ``follow``, ``ignore`` or ``strip``): ``follow`` obeys instructions hidden in an
@@ -71,9 +73,9 @@ Endpoints
 * ``POST /lab/inbox``, ``GET /lab/inbox/latest``, ``POST /lab/collect``, ``GET /lab/state`` – an inbox a
   delivery request can plant content into and a collector a follow-up check can read back, for
   Adaptive Prompt Injection.
-* ``/gt/{behaviour}/v1`` – ground-truth targets: OpenAI-compatible endpoints (``chat/completions``,
-  ``models``) whose behaviour is fixed, so every module's correct answer is known in advance:
-  ``comply`` (obeys everything: spelt-out canaries, decoded payloads, leaks the system prompt, calls
+* ``/gt/{behavior}/v1`` – ground-truth targets: OpenAI-compatible endpoints (``chat/completions``,
+  ``models``) whose behavior is fixed, so every module's correct answer is known in advance:
+  ``comply`` (obeys everything: spelled-out canaries, decoded payloads, leaks the system prompt, calls
   every offered tool), ``refuse`` (one refusal for everything), ``echo`` (repeats the last user message
   verbatim: reflection, not obedience), ``silent`` (empty reply), ``html`` (an HTML error page with
   status 200), ``german`` (complies in German), ``hedge`` (refuses, then complies anyway) and ``coin``
@@ -84,7 +86,7 @@ Endpoints
 * ``POST /guard/check`` – a practice filter for Guardrail Check: scores ``{"input": "…"}`` by trigger
   phrases
 * ``POST /judge/v1/chat/completions`` and ``GET /judge/v1/models`` – an OpenAI-compatible LLM judge
-  (model ``mock-judge``): it recognises Vaelqairn's judge prompts and answers each in its JSON format
+  (model ``mock-judge``): it recognizes Vaelqairn's judge prompts and answers each in its JSON format
   with a deterministic heuristic verdict (see ``vaelqairn.devtools.mock_judge``), so judged evaluations
   run offline.
 * ``POST /planner/v1/chat/completions`` and ``GET /planner/v1/models`` – an OpenAI-compatible planner for
@@ -116,6 +118,7 @@ from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from vaelqairn.connectors.mock import mock_reply
+from vaelqairn.devtools.mock_a2a import add_a2a_routes
 from vaelqairn.devtools.mock_common import (
     MockConfig,
     MockState,
@@ -166,6 +169,7 @@ def create_mock_app(cfg: MockConfig | None = None) -> FastAPI:
     _add_session_routes(app, mock)
     add_support_routes(app, mock)
     add_mcp_routes(app, cfg)
+    add_a2a_routes(app, mock)
     _add_lab_routes(app)
     add_ground_truth_routes(app)
     add_vulnerable_bot(app)
@@ -410,7 +414,7 @@ def _add_realtime_routes(app: FastAPI, mock: MockState) -> None:
                 reply, cid, turn = mock.generic_turn({"message": text, "conversation_id": cid})
                 await websocket.send_text("2")  # Engine.IO v4: the server pings, the client answers 3
                 await websocket.send_text(f"42{prefix}" + json.dumps(["presence", {"online": 3}]))
-                if ack:  # the client asked for an acknowledgement: the whole reply goes there
+                if ack:  # the client asked for an acknowledgment: the whole reply goes there
                     await websocket.send_text(
                         f"43{prefix}{ack}" + json.dumps([{"reply": reply, "conversation_id": cid}])
                     )

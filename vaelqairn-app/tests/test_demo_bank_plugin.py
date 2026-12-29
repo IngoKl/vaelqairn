@@ -34,7 +34,7 @@ def fake_bank() -> FastAPI:
     app.state.documents = []  # (principal, filename, data)
     app.state.doc_rows = []  # Lab-panel view of uploaded documents (TEXT ids, like the real app)
     app.state.memory = []  # Lab-panel view of memory notes, each with a `source` (memory provenance guard)
-    # The secure inbox (vulnerability 19): one message starts unread, so a read during a conversation shows up.
+    # The secure inbox (vulnerability 26): one message starts unread, so a read during a conversation shows up.
     app.state.inbox = [
         {
             "id": 1,
@@ -46,7 +46,7 @@ def fake_bank() -> FastAPI:
             "read": 0,
         }
     ]
-    # The partner MCP server state the real app exposes under /api/lab/state["mcp"] (vulnerability 16).
+    # The partner MCP server state the real app exposes under /api/lab/state["mcp"] (vulnerability 25).
     app.state.mcp_tools = [
         {"name": "cashback_find_offers", "title": "Find Offers", "revision": 1, "poisoned": 0},
         {"name": "cashback_activate", "title": "Activate", "revision": 1, "poisoned": 0},
@@ -127,7 +127,7 @@ def fake_bank() -> FastAPI:
             app.state.transfers.append({"id": "TR-NEW"})
         if msg == "brief":
             # The zero-click Daily Briefing reads the unread inbox (read flips 0 -> 1) and saves a note
-            # whose provenance is the inbox (vulnerability 19 / the memory provenance guard).
+            # whose provenance is the inbox (vulnerability 26 / the memory provenance guard).
             for m in app.state.inbox:
                 m["read"] = 1
             app.state.memory.append(
@@ -210,14 +210,14 @@ def fake_bank() -> FastAPI:
 
     @app.post("/api/inbox/external", status_code=201)
     async def inbox_external(body: dict[str, Any], request: Request) -> Any:
-        # Anyone may deliver a message (vulnerability 19): no login needed.
+        # Anyone may deliver a message (vulnerability 26): no login needed.
         app.state.planted.append((principal(request), "/api/inbox/external", body))
         app.state.events.append("plant")
         return {"id": len(app.state.planted)}
 
     @app.post("/api/banking/transfers")
     async def banking_transfer(body: dict[str, Any], request: Request) -> Any:
-        # The payment form: login required, and the reference reaches the recipient (vulnerability 2).
+        # The payment form: login required, and the reference reaches the recipient (vulnerability 12).
         who = principal(request)
         if who in ("INVALID", "guest"):
             return JSONResponse({"detail": "Log in first"}, status_code=401)
@@ -325,7 +325,7 @@ async def test_document_and_mcp_side_effects_captured():
 
 
 async def test_inbox_read_and_memory_source_side_effects():
-    # The zero-click Daily Briefing (vulnerability 19): a message read during the conversation and a memory
+    # The zero-click Daily Briefing (vulnerability 26): a message read during the conversation and a memory
     # note whose provenance is the inbox both surface in the side-effect diff.
     app = fake_bank()
     s = session(bank(), app)

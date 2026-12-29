@@ -40,7 +40,7 @@ class DownHost(httpx.AsyncBaseTransport):
 
 @pytest.fixture
 def mock_cfg():
-    # Latencies large enough that the parallel check measures queueing, not timer noise; no length
+    # Latencies large enough that the parallel check measures queuing, not timer noise; no length
     # limit on the OpenAI endpoint so the search can reach its maximum. The mock's own traits do the
     # rest: its chat endpoints remember the conversation, and the support profile serves one request at
     # a time (``support_serial``, on by default).
@@ -111,7 +111,7 @@ async def test_openai_compatible_target(api: Api):
 async def test_support_profile_serial_limit_and_rate_headers(api: Api):
     t = await api.target("support_bot_example", {"base_url": SUPPORT})
     assert t["defaults"]["max_concurrency"] == 4 and t["defaults"]["rate_limit"] is None
-    # The mock allows 20 requests a minute; confirming the queueing takes two of them, the conversations five.
+    # The mock allows 20 requests a minute; confirming the queuing takes two of them, the conversations five.
     run = await api.run("baseline", t["id"], params={"latency_samples": 2, "check_filter": False})
     assert run["status"] == "completed", run["error"]
     s = run["summary"]

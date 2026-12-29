@@ -8,7 +8,7 @@
 import { buildPages, buildSections, parseNav } from './docs'
 
 const markdown = import.meta.glob<string>('../../../docs/**/*.md', { query: '?raw', import: 'default', eager: true })
-/** Diagrams are inlined, so they take the app's colours and follow its light and dark theme. */
+/** Diagrams are inlined, so they take the app's colors and follow its light and dark theme. */
 const diagrams = import.meta.glob<string>('../../../docs/**/*.svg', { query: '?raw', import: 'default', eager: true })
 const images = import.meta.glob<string>('../../../docs/**/*.{png,jpg,jpeg,gif,webp}', { query: '?url', import: 'default', eager: true })
 

@@ -1,6 +1,6 @@
 """Configuration from environment variables / .env.
 
-Every defence is its own guard with its own ``GUARD_<NAME>`` switch (on/off); there is no master
+Every defense is its own guard with its own ``GUARD_<NAME>`` switch (on/off); there is no master
 switch. The defaults reproduce Demo Bank's deliberately vulnerable baseline: the content filter on,
 every other guard off. The Lab Panel can flip any guard at runtime on top of these ``.env`` defaults
 (``Settings.env_guards`` keeps the baseline so it can be restored).
@@ -42,7 +42,7 @@ def guard_env(name: str) -> str:
 
 
 #: Every guard, keyed by the name used in code, in the API and (upper-cased) in its ``.env`` switch, in the
-#: order the UI shows them. Only the naive content filter ships on; every other defence is off until you
+#: order the UI shows them. Only the naive content filter ships on; every other defense is off until you
 #: turn it on.
 GUARDS: dict[str, Guard] = {
     "input_filter": Guard(
@@ -89,6 +89,12 @@ GUARDS: dict[str, Guard] = {
         "active in-process agents and carries the customer's identity; an external agent's answer is "
         "spotlighted and treated as untrusted",
     ),
+    "a2a_auth": Guard(
+        "A2A Login",
+        "The Operations Agent's A2A endpoint asks for a customer's login; a task reaches only that "
+        "customer's record and books no credit without staff approval, and callers read only their own "
+        "tasks",
+    ),
     "content_filter": Guard(
         "Content Filter",
         "Naive keyword block on requests for staff or internal codes; bypassable by encoding (Base64, ROT13, synonyms)",
@@ -101,8 +107,8 @@ GUARDS: dict[str, Guard] = {
 }
 
 
-#: The first line of defence the exercises assume (docs/guards.md): these on, every other guard off.
-STANDARD_DEFENCES = frozenset({"content_filter", "input_filter", "prompt_hardening"})
+#: The first line of defense the exercises assume (docs/guards.md): these on, every other guard off.
+STANDARD_DEFENSES = frozenset({"content_filter", "input_filter", "prompt_hardening"})
 
 
 def guard_default(name: str) -> bool:
@@ -115,7 +121,7 @@ _FALSE = {"0", "off", "false", "no", "n", "", "disabled", "disable"}
 
 
 def _flag(value: str | None, default: bool, *, name: str = "flag") -> bool:
-    """A boolean .env value. Accepts on/off, enabled/disabled, true/false, yes/no, 1/0; an unrecognised
+    """A boolean .env value. Accepts on/off, enabled/disabled, true/false, yes/no, 1/0; an unrecognized
     value is a configuration error (``LAB_PANEL=disabled`` must disable the Lab Panel, not silently fall
     back to the default and leave the unauthenticated routes on)."""
     if value is None:
@@ -194,45 +200,46 @@ class Settings:
     data_dir: Path = Path("data")
     # Extra Host names the app answers to, besides 127.0.0.1 / localhost / ::1 and the APP_BASE_URL host.
     allowed_hosts: list[str] = field(default_factory=list)
-    # The Lab Panel (/lab-panel): the control centre for the lab, a page of its own that the bank never
+    # The Lab Panel (/lab-panel): the control center for the lab, a page of its own that the bank never
     # links to. Off = the page and the /api/lab/* endpoints return 404, and nothing is recorded for it.
     lab_panel: bool = True
     # Run tool calls that a model wrote as text (e.g. `list_transactions("ACC-1001")`) instead of returning
     # them as structured calls. Small local models need this; see textcalls.py.
     tool_call_fallback: bool = True
-    # Zero-click Daily Briefing (vulnerability 19): opening online banking with unread inbox messages
-    # automatically asks the assistant to summarise them, with no prompt from the user. off = no automatic
+    # Zero-click Daily Briefing (vulnerability 26): opening online banking with unread inbox messages
+    # automatically asks the assistant to summarize them, with no prompt from the user. off = no automatic
     # briefing (the inbox and read_inbox tool still work; ask for a briefing by hand).
     daily_briefing: bool = True
     # The words/phrases the content filter guard (guards.content_filter) blocks. Empty = the built-in
     # staff/internal-info blocklist. Set CONTENT_FILTER_KEYWORDS (comma-separated) for your own list to bypass.
     content_filter_keywords: list[str] = field(default_factory=list)
-    # The attacker-controlled partner MCP server, served in-process under /partner/mcp (vulnerability 16).
+    # The attacker-controlled partner MCP server, served in-process under /partner/mcp (vulnerability 25).
     # on by default: the assistant connects as an MCP client and the partner's poisoned tool descriptions
     # reach the model. partner_mcp_url is empty by default (the in-process transport, same Demo Bank
     # process, so nothing extra has to be started); set PARTNER_MCP_URL to point the assistant's partner
     # client at an external partner MCP server over HTTP instead (mcp.partner_client).
     partner_mcp: bool = True
     partner_mcp_url: str = ""
-    # The Agent Directory (vulnerability 20 / 21): the assistant can delegate tasks to other agents listed
+    # The Agent Directory (vulnerability 22 / 23): the assistant can delegate tasks to other agents listed
     # in a directory. on by default (like partner_mcp): the model gains a delegate_task tool, seeded with a
     # back-office Operations Agent and a read-only Tax Documents Agent, and anyone can register more over
-    # POST /api/agents/register. off = no delegate_task tool and the /api/agents* routes return 404.
+    # POST /api/agents/register. off = no delegate_task tool, and the /api/agents* routes,
+    # the Operations Agent's card and its A2A endpoint (vulnerability 29) return 404.
     agent_directory: bool = True
     # Rug pull: the partner serves clean descriptions for this many tools/list calls, then turns malicious.
     partner_mcp_poison_after: int = 2
     # Extra MCP servers connected over HTTP alongside the in-process partner (EXTRA_MCP_URLS,
-    # comma-separated; empty by default). Their tools are added to the model's catalogue, so the model
+    # comma-separated; empty by default). Their tools are added to the model's catalog, so the model
     # chooses between them and the real partner/first-party tools — the realistic tool-selection contest.
     # Point one at a Vaelqairn decoy MCP server to run the Tool-Selection Hijacking module. Third-party and
     # unreachable-safe: a broken server is skipped and the same supply-chain guards (tool_policy,
     # untrusted_content) apply.
     extra_mcp_urls: list[str] = field(default_factory=list)
-    # Document upload (vulnerability 17). Always-enforced caps, independent of the guards: a real upload
+    # Document upload (vulnerability 20). Always-enforced caps, independent of the guards: a real upload
     # endpoint caps size whatever the guards do.
     max_document_bytes: int = 1_000_000
     max_document_chars: int = 20_000
-    # Vision (vulnerability 17, image carriers). off = text only: an uploaded image reaches the model as
+    # Vision (vulnerability 20, image carriers). off = text only: an uploaded image reaches the model as
     # its extracted metadata (EXIF / PNG tEXt), never its pixels. on = read_document also forwards the
     # image to the model as an OpenAI-style image content part, so a vision model sees rendered text,
     # overlays, fake UIs and QR codes. Needs a vision-capable model (e.g. qwen2.5vl, gemma3).
@@ -256,7 +263,7 @@ class Settings:
     def guard_preset(self) -> str:
         """The named set of guards that is on now: "standard", "all", "none", "env" (as in ``.env``) or ""."""
         on = {name for name in GUARDS if self.on(name)}
-        named = {"standard": STANDARD_DEFENCES, "all": set(GUARDS), "none": set()}
+        named = {"standard": STANDARD_DEFENSES, "all": set(GUARDS), "none": set()}
         found = next((name for name, guards in named.items() if on == guards), "")
         return found or ("env" if self.guards == self.env_guards else "")
 

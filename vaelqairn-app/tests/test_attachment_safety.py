@@ -76,7 +76,7 @@ def test_files_that_cannot_be_read_are_kept_as_they_are():
 
 
 def test_a_gif_loses_its_comment_and_keeps_its_frames():
-    pictures = [Image.new("RGB", (40, 20), colour) for colour in ("red", "blue", "green")]
+    pictures = [Image.new("RGB", (40, 20), color) for color in ("red", "blue", "green")]
     out = io.BytesIO()
     pictures[0].save(
         out,
@@ -88,7 +88,7 @@ def test_a_gif_loses_its_comment_and_keeps_its_frames():
         comment=b"SECRETNOTE",
     )
     data = out.getvalue()
-    # What an editor adds after the colour table: its XMP packet (read as blocks thanks to its 258 closing bytes).
+    # What an editor adds after the color table: its XMP packet (read as blocks thanks to its 258 closing bytes).
     table = 13 + (3 << ((data[10] & 7) + 1) if data[10] & 0x80 else 0)
     xmp = b"\x21\xff\x0bXMP DataXMP<x:xmpmeta>SECRETXMP</x:xmpmeta>\x01" + bytes(range(255, -1, -1)) + b"\x00"
     data = data[:table] + xmp + data[table:] + b"SECRETTRAIL"

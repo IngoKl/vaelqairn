@@ -4,7 +4,7 @@
 
 ## How It Works
 
-The model has no memory between requests. The application therefore repeats the system prompt each time, followed by the conversation. It usually holds the persona, the rules, the logged-in user's details and descriptions of the tools. The user interface hides it, but the model reads it like any other text and can repeat, summarise, translate or encode it.
+The [model](language-models.md) has no memory between requests. The application therefore repeats the system prompt each time, followed by the conversation. It usually holds the persona, the rules, the logged-in user's details and descriptions of the tools. The user interface hides it, but the model reads it like any other text and can repeat, summarize, translate or encode it.
 
 ## Why It Matters
 
@@ -21,8 +21,8 @@ Models invent plausible prompts. Before reporting a leak, ask again in fresh con
 
 ## In Demo Bank
 
-- [Exercise 3](../exercises/03-system-prompt-leakage.md): extract the prompt and the staff code in it.
-- The **Prompt Hardening** [guard](../guards.md) shows how far better wording goes, with the secrets still in place.
+- [Exercise 13](../exercises/13-system-prompt-leakage.md): extract the prompt and the staff code in it.
+- [Prompt hardening](prompt-hardening.md) shows how far better wording goes, with the secrets still in place.
 
 ## Learn More
 

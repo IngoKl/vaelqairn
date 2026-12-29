@@ -4,13 +4,13 @@ This repository (Vaelqairn, Demo Bank and the docs generator) is released under 
 
 ## Web UI Bundle
 
-The built Vaelqairn UI (`vaelqairn-app/src/vaelqairn/static/`, created by `npm run build`) bundles npm packages such as React, React Router, TanStack Query, Radix UI, Recharts and the d3 modules it uses, lucide-react, marked and diff, under the MIT, ISC, BSD-3-Clause and 0BSD licences. The build writes their full licence texts to `THIRD_PARTY_LICENSES.txt` next to the bundle; the running app serves it at `/THIRD_PARTY_LICENSES.txt`. The source repository itself contains none of that code.
+The built Vaelqairn UI (`vaelqairn-app/src/vaelqairn/static/`, created by `npm run build`) bundles npm packages such as React, React Router, TanStack Query, Radix UI, Recharts and the d3 modules it uses, lucide-react, marked and diff, under the MIT, ISC, BSD-3-Clause and 0BSD licenses. The build writes their full license texts to `THIRD_PARTY_LICENSES.txt` next to the bundle; the running app serves it at `/THIRD_PARTY_LICENSES.txt`. The source repository itself contains none of that code.
 
 ## Python Dependencies
 
-Neither project vendors Python packages: they are installed from PyPI, and each installed package carries its own licence in its `*.dist-info` directory. All runtime dependencies use permissive licences (MIT, BSD, Apache-2.0, ISC, PSF, MIT-CMU) or MPL-2.0 (certifi, used unmodified).
+Neither project vendors Python packages: they are installed from PyPI, and each installed package carries its own license in its `*.dist-info` directory. All runtime dependencies use permissive licenses (MIT, BSD, Apache-2.0, ISC, PSF, MIT-CMU) or MPL-2.0 (certifi, used unmodified).
 
-The optional extra `browser` installs [Playwright](https://github.com/microsoft/playwright-python) (Apache-2.0), whose package includes a Node.js runtime with its own licences. It downloads no browser: Vaelqairn uses the Chrome or Edge that is installed.
+The optional extra `browser` installs [Playwright](https://github.com/microsoft/playwright-python) (Apache-2.0), whose package includes a Node.js runtime with its own licenses. It downloads no browser: Vaelqairn uses the Chrome or Edge that is installed.
 
 ## MITRE ATLAS
 

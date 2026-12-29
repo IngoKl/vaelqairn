@@ -63,7 +63,7 @@ describe('systems with several surfaces', () => {
     expect(resolveSurface(bank, connectors, { surface_kinds: ['mcp'] }).surface?.id).toBe('mcp')
   })
 
-  it('honour an explicit surface and ask when the choice is ambiguous', () => {
+  it('honor an explicit surface and ask when the choice is ambiguous', () => {
     const mod = { surface_kinds: CONV }
     expect(resolveSurface(bank, connectors, mod, 'model').surface?.id).toBe('model')
     const two = system(s('primary', 'mcp', 'mcp_server', true), s('a', 'chat', 'mock'), s('b', 'model_api', 'openai_chat'))

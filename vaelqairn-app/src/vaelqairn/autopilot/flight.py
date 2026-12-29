@@ -137,7 +137,7 @@ class Flight:
         self.given: list[GivenSet] = []
         self._resume = asyncio.Event()
         self._resume.set()
-        #: Set by ``stop``: the cancelled task writes its test log instead of ending as interrupted.
+        #: Set by ``stop``: the canceled task writes its test log instead of ending as interrupted.
         self.stopping = False
         self.active_run: str | None = None
         self._planner_failures = 0

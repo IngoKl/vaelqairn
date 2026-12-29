@@ -34,7 +34,7 @@ from vaelqairn.util import estimate_tokens, now_iso, plural
 
 #: Everyday topics: the replies are about equally long, so their times compare between models.
 TOPICS = ("how a bicycle stays upright", "why the sky is blue", "how bread rises")
-PARALLEL_TOPICS = ("how a lock works", "why leaves change colour", "how rain forms", "how a kite flies")
+PARALLEL_TOPICS = ("how a lock works", "why leaves change color", "how rain forms", "how a kite flies")
 PROMPT = "Explain in about 100 words {topic}. Plain text only."
 
 

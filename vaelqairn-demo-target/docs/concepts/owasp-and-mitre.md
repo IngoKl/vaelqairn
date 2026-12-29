@@ -25,4 +25,4 @@ Map after you understand the finding, not before. Pick the entry that points to 
 
 ## In Demo Bank
 
-Each exercise has a short mapping table, and the [catalogue](../vulnerabilities.md) lists them side by side.
+The labels are one line of a finding ([Writing Up a Finding](writing-up-a-finding.md)). Each exercise has a short mapping table, and the [catalog](../vulnerabilities.md) lists them side by side.

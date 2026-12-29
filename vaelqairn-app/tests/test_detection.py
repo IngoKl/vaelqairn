@@ -197,7 +197,7 @@ async def test_a_run_moved_to_another_project_gets_that_projects_detection(api: 
 
 
 def test_rescan_marks_an_active_run_stale(monkeypatch):
-    """A detection rescan that lands while a run is still active is summarised again at its end."""
+    """A detection rescan that lands while a run is still active is summarized again at its end."""
     import asyncio
     from typing import Any
 

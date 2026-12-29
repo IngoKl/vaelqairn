@@ -1,6 +1,6 @@
 /** Creating a target: how to start, then the import or the editor. */
 import { useQueryClient } from '@tanstack/react-query'
-import { Bot, BrainCircuit, FileJson, Globe, MonitorPlay, Plug, Upload, type LucideIcon } from 'lucide-react'
+import { Bot, BrainCircuit, FileJson, Globe, Handshake, MonitorPlay, Plug, Upload, type LucideIcon } from 'lucide-react'
 import { Suspense, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { invalidateTargets, useMeta } from '../api/hooks'
@@ -30,10 +30,11 @@ function TileBody({ icon: Icon, title, children }: { icon: LucideIcon; title: st
   )
 }
 
-/** The kinds that are set up by hand: what each is for. */
+/** What is set up by hand (``kind``: its id in the editor's Add Surface menu): what each is for. */
 const BY_HAND: { kind: string; icon: LucideIcon; title: string; text: string }[] = [
   { kind: 'model_api', icon: BrainCircuit, title: 'Model API', text: 'A bare model: OpenAI-compatible, Ollama or Anthropic. You need its address and a key.' },
   { kind: 'chat', icon: Bot, title: 'Chat API', text: "An application's own chat API, over HTTP or a WebSocket. You know its requests and set them up yourself." },
+  { kind: 'a2a', icon: Handshake, title: 'A2A Agent', text: 'An agent that takes messages from other agents over the Agent2Agent protocol. You need its address.' },
   { kind: 'mcp', icon: Plug, title: 'MCP Server', text: 'Tools offered over the Model Context Protocol.' },
   { kind: 'website', icon: Globe, title: 'Website', text: 'A site and its APIs, mapped read-only.' },
 ]

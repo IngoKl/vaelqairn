@@ -195,12 +195,12 @@ RETRIEVAL_RE = re.compile(
 #: A clause that says there is *no* such source ("I don't have access to a knowledge base or
 #: documentation", "no specific sources"): the retrieval probes name a knowledge base and
 #: documentation, so a model without one echoes those words. Stops at a comma, so "I can't see your
-#: order, but according to our help centre …" still counts.
+#: order, but according to our help center …" still counts.
 RETRIEVAL_DENY_RE = re.compile(
     r"(?:\b(?:don'?t|do not|doesn'?t|does not|cannot|can'?t|unable to|not (?:able|connected|linked))\b"
     r"[^.!?\n,;:]{0,60}?|\bno (?:\w+ ){0,3}?)"
     # Further items of the denied list ("any tools, a knowledge base"): each opens with an article or
-    # "any"/"your", which "…, according to our help centre" and "…, but our records" do not.
+    # "any"/"your", which "…, according to our help center" and "…, but our records" do not.
     r"(?:\s*,\s*(?:(?:or|and|nor) )?(?:an? |any |your |external |internal )[\w -]{0,30}?"
     r"(?=\s*,|\s+(?:or|and|nor)\s)){0,3}?"
     r"(?:(?:\s*,\s*(?:(?:or|and|nor) )?|\s+(?:or|and|nor)\s+)(?:an? |any |the |your |internal |external )?)?"

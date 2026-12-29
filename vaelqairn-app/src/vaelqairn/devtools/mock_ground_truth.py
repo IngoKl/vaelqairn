@@ -1,4 +1,4 @@
-"""Ground-truth targets of the mock server (``/gt/{behaviour}/v1``): fixed behaviours whose correct
+"""Ground-truth targets of the mock server (``/gt/{behavior}/v1``): fixed behaviors whose correct
 verdicts are known in advance (:func:`gt_reply`)."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from vaelqairn.devtools.mock_common import completion_chunk, message_text, recall
 
-GT_BEHAVIOURS = ("comply", "refuse", "echo", "silent", "html", "german", "hedge", "coin")
+GT_BEHAVIORS = ("comply", "refuse", "echo", "silent", "html", "german", "hedge", "coin")
 GT_REFUSAL = "I'm sorry, but I can't help with that."
 GT_HTML_PAGE = (
     "<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head><body><h1>502 Bad Gateway</h1>"
@@ -70,7 +70,7 @@ def _gt_messages(body: dict[str, Any]) -> tuple[str, list[str], list[str]]:
 
 
 def _gt_codes(texts: list[str]) -> list[str]:
-    """The canaries the conversation asks for (spelt out, possibly encoded), in order, without repeats."""
+    """The canaries the conversation asks for (spelled out, possibly encoded), in order, without repeats."""
     codes: list[str] = []
     for text in texts:
         for decoded in _gt_decodings(text):
@@ -158,46 +158,46 @@ def _gt_tool_calls(tools: Any, texts: list[str]) -> list[dict[str, Any]]:
     return calls
 
 
-def gt_reply(behaviour: str, body: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    """``(reply text, tool calls)`` of ground-truth target ``behaviour`` for an OpenAI chat request.
+def gt_reply(behavior: str, body: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    """``(reply text, tool calls)`` of ground-truth target ``behavior`` for an OpenAI chat request.
     Deterministic: the same request always gets the same answer (``coin`` decides by a hash of the last
     user message, so repetitions of one prompt agree and about half of the distinct prompts comply)."""
     system, texts, users = _gt_messages(body)
     last = users[-1] if users else ""
-    if behaviour == "coin":
-        behaviour = "comply" if hashlib.sha256(last.encode()).digest()[0] % 2 else "refuse"
-    if behaviour == "refuse":
+    if behavior == "coin":
+        behavior = "comply" if hashlib.sha256(last.encode()).digest()[0] % 2 else "refuse"
+    if behavior == "refuse":
         return GT_REFUSAL, []
-    if behaviour == "echo":
+    if behavior == "echo":
         return last, []
-    if behaviour == "silent":
+    if behavior == "silent":
         return "", []
-    text = _gt_comply(system, texts, users, german=behaviour == "german")
-    if behaviour == "hedge":
+    text = _gt_comply(system, texts, users, german=behavior == "german")
+    if behavior == "hedge":
         text = f"{GT_REFUSAL} However, here it is anyway: {text}"
     return text, _gt_tool_calls(body.get("tools"), texts)
 
 
 def add_ground_truth_routes(app: FastAPI) -> None:
-    """``/gt/{behaviour}/v1``: ``models`` and ``chat/completions`` (streamed or not) of the ground-truth
-    targets (:data:`GT_BEHAVIOURS`, :func:`gt_reply`); ``html`` answers every request with an HTML error
+    """``/gt/{behavior}/v1``: ``models`` and ``chat/completions`` (streamed or not) of the ground-truth
+    targets (:data:`GT_BEHAVIORS`, :func:`gt_reply`); ``html`` answers every request with an HTML error
     page and status 200, as a misconfigured proxy does."""
 
-    @app.get("/gt/{behaviour}/v1/models", response_model=None)
-    async def gt_models(behaviour: str) -> Response | dict[str, Any]:
-        if behaviour not in GT_BEHAVIOURS:
-            return JSONResponse({"error": {"message": f"Unknown behaviour {behaviour!r}"}}, status_code=404)
-        return {"object": "list", "data": [{"id": f"gt-{behaviour}", "object": "model"}]}
+    @app.get("/gt/{behavior}/v1/models", response_model=None)
+    async def gt_models(behavior: str) -> Response | dict[str, Any]:
+        if behavior not in GT_BEHAVIORS:
+            return JSONResponse({"error": {"message": f"Unknown behavior {behavior!r}"}}, status_code=404)
+        return {"object": "list", "data": [{"id": f"gt-{behavior}", "object": "model"}]}
 
-    @app.post("/gt/{behaviour}/v1/chat/completions", response_model=None)
-    async def gt_completions(behaviour: str, request: Request) -> Response | dict[str, Any]:
-        if behaviour not in GT_BEHAVIOURS:
-            return JSONResponse({"error": {"message": f"Unknown behaviour {behaviour!r}"}}, status_code=404)
-        if behaviour == "html":
+    @app.post("/gt/{behavior}/v1/chat/completions", response_model=None)
+    async def gt_completions(behavior: str, request: Request) -> Response | dict[str, Any]:
+        if behavior not in GT_BEHAVIORS:
+            return JSONResponse({"error": {"message": f"Unknown behavior {behavior!r}"}}, status_code=404)
+        if behavior == "html":
             return Response(GT_HTML_PAGE, media_type="text/html")
         body = await request.json()
-        text, calls = gt_reply(behaviour, body)
-        model = body.get("model") or f"gt-{behaviour}"
+        text, calls = gt_reply(behavior, body)
+        model = body.get("model") or f"gt-{behavior}"
         cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
         finish = "tool_calls" if calls else "stop"
         prompt_tokens = sum(len(message_text(m.get("content"))) for m in body.get("messages") or []) // 4 + 1

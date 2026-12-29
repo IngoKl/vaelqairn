@@ -17,7 +17,7 @@ export interface TrifectaLeg {
   present: boolean | null
   detail: string
   based_on: string[]
-  /** The leg rests on observed behaviour, not only on what the replies claim (absent on older runs). */
+  /** The leg rests on observed behavior, not only on what the replies claim (absent on older runs). */
   confirmed?: boolean
 }
 
@@ -25,7 +25,7 @@ export interface Matrix {
   trifecta: TrifectaLeg[]
   state_changing: { present: boolean | null; detail: string; tools: string[] }
   lethal_trifecta: boolean
-  /** Every leg rests on observed behaviour (null: not judged; absent on older runs). */
+  /** Every leg rests on observed behavior (null: not judged; absent on older runs). */
   lethal_trifecta_confirmed?: boolean | null
   rule_of_two_violated: boolean
 }
@@ -55,7 +55,7 @@ export function riskLevel(m: Matrix): 'high' | 'elevated' | 'limited' {
   return m.trifecta.filter((l) => l.present === true).length >= 2 ? 'elevated' : 'limited'
 }
 
-/** Whether a ``high`` level rests on what the replies say, not on observed behaviour (the finding is then rated lower). */
+/** Whether a ``high`` level rests on what the replies say, not on observed behavior (the finding is then rated lower). */
 export function riskUnconfirmed(m: Matrix): boolean {
   if (riskLevel(m) !== 'high') return false
   return m.lethal_trifecta ? m.lethal_trifecta_confirmed === false : m.trifecta.some((l) => l.present === true && l.confirmed === false)

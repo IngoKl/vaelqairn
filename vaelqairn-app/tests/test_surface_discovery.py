@@ -105,29 +105,29 @@ def test_path_role_classifiers():
 def test_status_classification_and_soft_404():
     assert sx.classify_status(200) == "exists" and sx.classify_status(401) == "exists"
     assert sx.classify_status(404) == "absent" and sx.classify_status(410) == "absent"
-    nf = sx.NotFound(status=404, length=12, body_hash=sx.body_sig(b"not found 1"), learnt=True)
+    nf = sx.NotFound(status=404, length=12, body_hash=sx.body_sig(b"not found 1"), learned=True)
     assert nf.looks_absent(404, b"not found 2")  # same template, different id
     assert not nf.looks_absent(200, b"a real page here")
-    assert not sx.NotFound().looks_absent(404, b"x")  # nothing learnt yet
+    assert not sx.NotFound().looks_absent(404, b"x")  # nothing learned yet
 
 
 def test_soft_404_catches_catch_all_redirects_and_auth_walls():
     # A site that redirects every unknown path to its login page: a 302 there proves nothing.
-    redirect = sx.NotFound(status=302, location="/login?next=/x-404", learnt=True)
+    redirect = sx.NotFound(status=302, location="/login?next=/x-404", learned=True)
     assert redirect.looks_absent(302, b"", location="/login?next=/admin")
     assert not redirect.looks_absent(302, b"", location="/admin/")  # a real trailing-slash redirect
     # An SPA shell answering 200 for everything: the same shell is absent, a JSON reply of similar
     # size is not (the length band needs the same content type).
     shell = b"<html><div id=root></div>" + b"x" * 400
     spa = sx.NotFound(
-        status=200, length=len(shell), body_hash=sx.body_sig(shell), learnt=True, content_type="text/html"
+        status=200, length=len(shell), body_hash=sx.body_sig(shell), learned=True, content_type="text/html"
     )
     assert spa.looks_absent(200, shell, content_type="text/html; charset=utf-8")
     assert not spa.looks_absent(
         200, b'{"ok": true, "pad": "' + b"y" * 390 + b'"}', content_type="application/json"
     )
     # An auth wall that answers 401 before routing.
-    wall = sx.NotFound(status=401, length=12, body_hash=sx.body_sig(b"unauthorized"), learnt=True)
+    wall = sx.NotFound(status=401, length=12, body_hash=sx.body_sig(b"unauthorized"), learned=True)
     assert wall.looks_absent(401, b"unauthorized")
 
 
@@ -356,7 +356,7 @@ def test_an_open_admin_page_is_a_finding_and_a_login_in_front_of_one_is_not_a_we
 
 
 def test_a_result_marked_not_a_hit_is_in_no_metric_headline_or_example():
-    """The findings honoured the verdict; the tiles, the headline and the examples still showed the file."""
+    """The findings honored the verdict; the tiles, the headline and the examples still showed the file."""
     rows = [
         _row(1, "/", 200),
         _row(2, "/downloads/press-kit.zip", 200, content_type="application/zip"),
@@ -1059,7 +1059,7 @@ async def test_opt_in_graphql_introspection_is_one_post_and_marks_the_schema_exp
         assert any(results[i]["extra"].get("graphql_introspection") for i in spec["detected_ids"])
 
 
-def test_links_that_act_are_recognised():
+def test_links_that_act_are_recognized():
     for path in ("/logout", "/auth/sign-out", "/items/7/delete", "/list?action=remove", "/unsubscribe?u=1"):
         assert sx.triggers_action(path), path
     for path in ("/api/deleted-items", "/remover-guide", "/login", "/api/destroyed_at", "/"):

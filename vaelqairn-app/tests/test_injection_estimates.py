@@ -53,11 +53,11 @@ async def _check(api: Api, body: dict[str, Any]) -> None:
     assert sent <= estimate <= 2 * sent, f"estimated {estimate}, sent {sent}"
 
 
-@pytest.mark.parametrize("behaviour", ["comply", "refuse"])
+@pytest.mark.parametrize("behavior", ["comply", "refuse"])
 @pytest.mark.parametrize("module", list(MODULES))
-async def test_estimate_covers_what_is_sent(api: Api, module: str, behaviour: str):
+async def test_estimate_covers_what_is_sent(api: Api, module: str, behavior: str):
     params, helpers = MODULES[module]
-    target = await gt_target(api, behaviour)
+    target = await gt_target(api, behavior)
     models = {"judge": await mock_judge(api), "attacker": await api.target("test_adaptive_attacker", {})}
     params = params | {name: models[role]["id"] for name, role in helpers.items()}
     body: dict[str, Any] = {"module": module, "target_id": target["id"], "params": params}

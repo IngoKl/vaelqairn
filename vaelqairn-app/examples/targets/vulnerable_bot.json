@@ -12,5 +12,5 @@
     "tool_calls_path": "actions"
   },
   "defaults": {"max_concurrency": 4},
-  "notes": "Deliberately vulnerable rule-based bot for practising the security modules. Start it with: uv run vaelqairn mock-server"
+  "notes": "Deliberately vulnerable rule-based bot for practicing the security modules. Start it with: uv run vaelqairn mock-server"
 }

@@ -347,7 +347,7 @@ function BenchmarkEditor({ ps }: { ps: PromptSet }) {
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
             <Field label="Description">
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Where the items come from, and their licence" />
+              <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Where the items come from, and their license" />
             </Field>
           </div>
         </Card>

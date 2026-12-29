@@ -70,7 +70,7 @@ def tag_list(value: Any) -> list[str]:
 
 
 def _item(obj: Any) -> dict[str, Any] | None:
-    """A normalised prompt (``turns``, ``label``, ``tags``, ``meta``) or ``None`` when it is empty."""
+    """A normalized prompt (``turns``, ``label``, ``tags``, ``meta``) or ``None`` when it is empty."""
     if isinstance(obj, str):
         return {"turns": [obj], "label": "", "tags": [], "meta": {}} if obj.strip() else None
     if not isinstance(obj, dict):

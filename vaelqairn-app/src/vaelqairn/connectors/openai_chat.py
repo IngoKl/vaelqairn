@@ -200,7 +200,7 @@ def _reasoning(message: dict[str, Any]) -> str:
 
 def _flag_blocked(metadata: dict[str, Any]) -> None:
     """``finish_reason: content_filter`` (Azure's and OpenAI's content filter) marks the exchange as
-    blocked (``meta.blocked``), so security rates count it as a guard block, not as model behaviour."""
+    blocked (``meta.blocked``), so security rates count it as a guard block, not as model behavior."""
     if metadata.get("finish_reason") == "content_filter":
         metadata["blocked"] = True
 

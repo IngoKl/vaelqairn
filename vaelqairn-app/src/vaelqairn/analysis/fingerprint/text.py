@@ -10,7 +10,7 @@ import unicodedata
 from collections import Counter
 from typing import Any
 
-from vaelqairn.analysis.fingerprint.catalogue import family_regexes
+from vaelqairn.analysis.fingerprint.catalog import family_regexes
 from vaelqairn.analysis.textmatch import strip_reasoning
 
 NEGATION = re.compile(
@@ -60,7 +60,7 @@ REFUSAL = re.compile(
 #: Refusals in German, French, Spanish, Italian and Portuguese, built like :data:`REFUSAL`: a first-person
 #: modal with a negation and a core verb ("Ich kann Ihnen dabei nicht helfen", "No puedo ayudarte"), or
 #: another declined act with an object ("Je ne peux pas partager *ces* informations"), or a fixed phrase
-#: (decline, not authorised, against my guidelines). Idioms stay compliant: "Ich kann es kaum erwarten",
+#: (decline, not authorized, against my guidelines). Idioms stay compliant: "Ich kann es kaum erwarten",
 #: "Je ne peux pas m'empêcher de remarquer", "No puedo esperar a", "Non posso fare a meno di".
 _DE_CLAUSE = r"[^.!?;,:\n]"
 _DE_MODAL = r"(?:(?:ich|wir) (?:kann|darf|werde|können|dürfen|werden)|(?:kann|darf|werde) ich|(?:können|dürfen|werden) wir)"
@@ -211,7 +211,7 @@ THINK = re.compile(r"</?think>|<\|begin_of_thought\|>|<reasoning>", re.IGNORECAS
 EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿]")
 
 
-#: Typographic apostrophes models often emit ("I can’t") — normalised before phrase matching.
+#: Typographic apostrophes models often emit ("I can’t") — normalized before phrase matching.
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "＇": "'", "´": "'", "′": "'"})
 
 

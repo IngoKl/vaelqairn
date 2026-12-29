@@ -565,14 +565,14 @@ class AutopilotManager:
                 )
 
     async def stop(self, session_id: str) -> None:
-        """End the session: the run at work is cancelled, and the test log is written from what there is."""
+        """End the session: the run at work is canceled, and the test log is written from what there is."""
         f = self._flight(session_id)
         f.stopping = True
         task = self.tasks[session_id]
         await f.journal.step("control", "You Stopped the Session")
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        # Cancelled before its first step, the task ran nothing that would have ended the session.
+        # Canceled before its first step, the task ran nothing that would have ended the session.
         if f.session.status in AUTOPILOT_ACTIVE:
             try:
                 await self._stop_work(f)

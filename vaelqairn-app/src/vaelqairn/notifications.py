@@ -2,7 +2,7 @@
 listed in the morning; the UI also shows new ones as they arrive.
 
 * A run started by itself gets one when it ends; an assessment (several runs started together) gets one at the
-  end. A run the user cancelled gets none, nor do the runs of an Autopilot session: the session gets its own.
+  end. A run the user canceled gets none, nor do the runs of an Autopilot session: the session gets its own.
 * An Autopilot session that waits for the user (a login, the plan) says so.
 * A benchmark of helper models gets one when the queue is done."""
 
@@ -74,7 +74,7 @@ async def assessment_finished(db: Database, run_ids: list[str]) -> None:
     async with db.session() as s:
         runs = list((await s.execute(select(Run).where(Run.id.in_(run_ids)))).scalars())
     counts = {status: sum(r.status == status for r in runs) for status in ("completed", "failed", "stopped")}
-    if not any(counts.values()):  # cancelled as a whole
+    if not any(counts.values()):  # canceled as a whole
         return
     found = sum(len(d.findings) for r in runs if (d := run_digest(r)))
     parts = [f"{counts['completed']} of {plural(len(runs), 'run')} completed"]

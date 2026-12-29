@@ -104,7 +104,7 @@ _MAX_VERDICTS = 4096
 
 
 def _probe(patterns: list[str]) -> str:
-    """The first of ``patterns`` that takes too long ("" when none); remembers what it learnt."""
+    """The first of ``patterns`` that takes too long ("" when none); remembers what it learned."""
     proc = subprocess.Popen(  # noqa: S603  this interpreter and a constant program; patterns are data on stdin
         [sys.executable, "-I", "-S", "-c", _PROBE],
         stdin=subprocess.PIPE,

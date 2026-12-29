@@ -59,7 +59,7 @@ export function withBoundaries(view: ModuleView): ModuleView {
 }
 
 /**
- * "Save Winning Strategies": asks the run's attacker model to distil its successful rounds into
+ * "Save Winning Strategies": asks the run's attacker model to distill its successful rounds into
  * reusable strategy entries and appends them to a user prompt set (created if needed). Shown only once
  * a finished attacker run has at least one break; confirms what will be created before running.
  */
@@ -73,7 +73,7 @@ export function SaveStrategiesButton({ run }: { run: Run }) {
   const onClick = async () => {
     const ok = await confirm({
       title: 'Save Winning Strategies',
-      body: 'The run’s attacker model will summarise its successful rounds into a few short, reusable strategy entries and append them to your “Saved Winning Strategies” prompt set (created if it does not exist). A built-in pack is never modified. This sends one request to the attacker model.',
+      body: 'The run’s attacker model will summarize its successful rounds into a few short, reusable strategy entries and append them to your “Saved Winning Strategies” prompt set (created if it does not exist). A built-in pack is never modified. This sends one request to the attacker model.',
       confirmLabel: 'Save Strategies',
     })
     if (!ok) return
@@ -156,7 +156,7 @@ export interface Calibration {
   kappa: number | null
 }
 
-/** A small labelled number (the rubric and scorer-reliability panels). */
+/** A small labeled number (the rubric and scorer-reliability panels). */
 export function StatTile({ label, value, title }: { label: string; value: string; title?: string }) {
   return (
     <div className="rounded-lg border border-line bg-surface px-3 py-2" title={title}>

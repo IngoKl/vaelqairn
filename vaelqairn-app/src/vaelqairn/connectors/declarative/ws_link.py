@@ -337,7 +337,7 @@ class WsLink:
                 async with asyncio.timeout(_CLOSE_WAIT_S):
                     await asyncio.shield(task)
             except TimeoutError:  # the task catches everything else itself
-                log.debug("A WebSocket task did not end in time; cancelling it")
+                log.debug("A WebSocket task did not end in time; canceling it")
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
         self._mark_closed(self.close_reason or "closed by Vaelqairn")

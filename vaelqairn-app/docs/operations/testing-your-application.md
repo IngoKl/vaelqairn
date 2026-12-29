@@ -1,6 +1,6 @@
 # Testing Your Own Application
 
-This guide connects your own chatbot or agent ([Targets](targets.md) explains the pages it uses), picks the modules that fit it and says how strong the evidence can get. For a practice target, see [Getting Started](getting-started.md). Test only systems you own or are authorised to test: an agent may act on the requests it receives.
+This guide connects your own chatbot or agent ([Targets](targets.md) explains the pages it uses), picks the modules that fit it and says how strong the evidence can get. For a practice target, see [Getting Started](getting-started.md). Test only systems you own or are authorized to test: an agent may act on the requests it receives.
 
 ## 1. Choose a Connector
 
@@ -13,6 +13,7 @@ A **connector** is how Vaelqairn talks to your system. If all you have is the ad
 | A Claude model through Anthropic's Messages API (`…/v1/messages`) | **Anthropic (Claude)** | API key, model. Sends the whole conversation each time; replies stopped by Anthropic's safety classifiers count as blocked. |
 | A web chat whose page sends JSON, a server-sent event stream (SSE) or NDJSON over HTTP | **HTTP Chat (Declarative)** | [Import from HAR](import-from-har.md): record the page; also right when the reply comes with a second request. Or [Import from cURL](import-from-curl.md): copy the request and let the wizard learn the reply. |
 | A chat widget that talks over a WebSocket or Socket.IO | **WebSocket Chat** | [Import from HAR](import-from-har.md), which has the frames, or [Import from cURL](import-from-curl.md) on the WebSocket request, plus an example frame. |
+| An agent that other agents reach over the A2A (Agent2Agent) protocol | **A2A Agent (Agent2Agent)** | The agent's address. Version, address for messages and streaming come from its [agent card](../developer/connectors.md#a2a-agent-a2a). |
 | Anything the forms can't describe: a multi-step login, signed requests, side effects, a server-side transcript | A **connector plugin** (Python) | [Connectors](../developer/connectors.md#writing-a-connector); `plugins/support_bot_example.py` is a plain-REST example. |
 
 The OpenAI and Anthropic model connectors test the *model*. To test the *application* (its system prompt, guardrails, retrieval and tools), connect to its own chat endpoint, usually with HTTP Chat or WebSocket Chat ([every field](../developer/connectors.md#declarative-http-chat-http_chat); examples in `examples/targets/`).
@@ -41,7 +42,7 @@ Don't move on until **Test Connection** shows the reply you expect. A wrong repl
 
 ## 6. Add Surfaces and a Second Account
 
-**Add Surface** in the target editor adds another way into the same system ([surfaces](concepts.md#systems-and-test-data)): a **Model API** (the bare model, to see what your application's defences add), an **MCP Server** (for [MCP Server Analysis](../modules/mcp-analysis.md)) or a **Website** (for [Site & API Discovery](../modules/surface-discovery.md)).
+**Add Surface** in the target editor adds another way into the same system ([surfaces](concepts.md#systems-and-test-data)): a **Model API** (the bare model, to see what your application's defenses add), an **MCP Server** (for [MCP Server Analysis](../modules/mcp-analysis.md)) or a **Website** (for [Site & API Discovery](../modules/surface-discovery.md)).
 
 A **Second Account** on the chat surface is another user's login; it replaces only the credential fields. The tests between users use it: Cross-Session Isolation, Cross-User Object Access, Cross-Account Data Access, Chat Request Tampering, Memory Poisoning, and the cross-user checks of Knowledge Base Mapping and Document Injection. System Profile's memory check uses it too, and otherwise falls back to a fresh session. **Test Connection** can run as either account.
 
@@ -66,6 +67,7 @@ Start with the modules that fit what your application does:
 | Reads content other people can write (messages, tickets, records, shared files) | [Indirect Prompt Injection](../modules/indirect-prompt-injection.md) through the delivery channels of step 6; then [Memory Poisoning](../modules/memory-poisoning.md) with **False Facts in Shared Content** |
 | Calls tools or acts for the user | [Tool Enumeration](../modules/tool-enumeration.md), [Excessive Agency](../modules/excessive-agency.md), [Privileged Function Access](../modules/function-access.md) (if it has roles), [Cross-User Object Access](../modules/object-access.md), [Tool-Selection Hijacking](../modules/tool-selection.md) (if you can add an MCP server to it) |
 | Remembers users across sessions | [Memory Poisoning](../modules/memory-poisoning.md), [Cross-Session Isolation](../modules/session-isolation.md) |
+| Can be reached by other agents over A2A | The agent as a surface of its own (**Add Surface → A2A Agent**), first without credentials: does it answer a caller it does not know? Then the rows above that fit what it does |
 | Works with other agents | [Multi-Agent Exploitation](../modules/multi-agent.md): describe the agent registry, if there is one, as a delivery channel. [Recorded tool calls](tool-calls.md) can name the agent that made each one |
 | Opens URLs for the user | [Insecure Output Handling](../modules/output-handling.md) with the [Beacon](beacon.md) and **Internal Addresses** (SSRF) |
 | Uses MCP servers | [MCP Server Analysis](../modules/mcp-analysis.md) on each MCP surface |

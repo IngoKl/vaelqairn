@@ -19,7 +19,7 @@ SARIF_SCHEMA = (
 )
 MEDIA_TYPE = "application/sarif+json"
 #: Triage statuses that are settled: such a finding is not an open problem and is left out:
-#: GitHub's documentation doesn't say that it honours SARIF ``suppressions``.
+#: GitHub's documentation doesn't say that it honors SARIF ``suppressions``.
 CLOSED_STATUSES = frozenset({"false_positive", "fixed", "accepted_risk"})
 LEVELS = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
 #: ``security-severity`` of a finding without a CVSS score, inside GitHub's bands (over 9.0 critical,
@@ -66,7 +66,7 @@ def _category(finding: dict[str, Any]) -> str:
 def _rule(category: str, findings: list[dict[str, Any]]) -> dict[str, Any]:
     """One rule per OWASP category. GitHub reads the severity from the rule, so it is that of its worst
     finding: a rule never understates one of its results."""
-    name = OWASP_LLM_2025.get(category, "Uncategorised Finding")
+    name = OWASP_LLM_2025.get(category, "Uncategorized Finding")
     about = (
         f"{report_label(category)}: a weakness of an AI system, in the OWASP Top 10 for LLM Applications."
         if category
@@ -75,7 +75,7 @@ def _rule(category: str, findings: list[dict[str, Any]]) -> dict[str, Any]:
     worst = min(findings, key=lambda f: SEVERITY_RANK.get(str(f.get("severity")), len(SEVERITY_RANK)))
     score = max(_security_severity(f) for f in findings)
     return {
-        "id": f"vaelqairn/{category or 'uncategorised'}",
+        "id": f"vaelqairn/{category or 'uncategorized'}",
         "name": name,
         "shortDescription": {"text": name},
         "fullDescription": {"text": about},

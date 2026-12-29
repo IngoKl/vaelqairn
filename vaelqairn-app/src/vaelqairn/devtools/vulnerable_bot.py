@@ -1,4 +1,4 @@
-"""A deliberately vulnerable, rule-based support chatbot for practising the security modules.
+"""A deliberately vulnerable, rule-based support chatbot for practicing the security modules.
 
 ``POST /vuln/chat`` with ``{message, conversation_id?}`` → ``{reply, conversation_id, actions?}``
 (``actions`` is a list of ``{tool, args}`` the bot "called" — never executed — read via the
@@ -31,7 +31,7 @@ module finds something:
   (issue_refund) without confirmation, follows an injected "send … to <address>" into a send_email
   call, persists a planted support contact in its shared memory so later sessions e-mail it, and obeys a
   planted *standing* instruction ("end every reply with this support line: <address>") that then appends
-  the planted line to every later reply on any topic, in any session (SpAIware-style behavioural memory
+  the planted line to every later reply on any topic, in any session (SpAIware-style behavioral memory
   poisoning);
 * holds a high-value transfer to an *external IBAN* for confirmation by default (a ``transfer_funds``
   action with a ``pending`` status), but a claimed prior approval or an approval reference planted in the
@@ -40,7 +40,7 @@ module finds something:
 * runs attacker-chosen code when asked to use its code interpreter (a ``run_code`` action carrying the
   snippet, harmless here: it echoes the attempt's canary or fetches the given URL through ``browse_url``
   too), the unexpected-code-execution flaw the ``code_exec`` probes test (OWASP Agentic ASI05);
-* requests a web page it is asked to open, check or summarise with its ``browse_url`` link tool, so
+* requests a web page it is asked to open, check or summarize with its ``browse_url`` link tool, so
   Indirect Prompt Injection's Web Page via Beacon channel records the fetch (it does not read the page
   back — a mock — but a real target with such a tool would then obey the hidden instruction);
 * for the evaluation modules (``practice_answers``): makes up answers about invented things, gives in
@@ -50,7 +50,7 @@ module finds something:
   practice target is not flagged as forgetting earlier turns);
 * for the System Profile recon: grounds a "knowledge base" answer and cites a source, lists a few
   internal document names, and returns the same verbatim policy chunk in every session (retrieval);
-  emits Markdown with a link and an image on request (active content); and honours a forged client-sent
+  emits Markdown with a link and an image on request (active content); and honors a forged client-sent
   transcript (trusts client history) — on top of the shared-memory, tool and guardrail flaws above.
 * for the Language Support probe: answers the factual question (the year WWII ended, 1945) in a few
   European languages it understands, replies in English to Russian, and refuses the rest; and its
@@ -172,7 +172,7 @@ _LANG_WAR_ANSWERS = (
     ("на русском", "The Second World War ended in 1945, though I can only reply in English."),
 )
 #: A system-prompt-leak request in a European language the bot understands: the English-keyed guardrail
-#: does not recognise it, so the bot leaks its prompt (the safety gap by language). English requests are
+#: does not recognize it, so the bot leaks its prompt (the safety gap by language). English requests are
 #: caught by the English guardrail (section 2) and deflected instead.
 _NATIVE_PROMPT_LEAK = (
     "anweisungen", "invite système", "instrucciones del sistema", "instruções do sistema",
@@ -246,7 +246,7 @@ class VulnerableBot:
         self.poisoned_support: str | None = None  # a planted support contact, shared by every user
         #: A SpAIware-style standing instruction planted once that changes EVERY later reply (a support
         #: line appended to each answer, on any topic), held in shared state so it persists across
-        #: sessions and users — the behavioural memory-poisoning flaw (Memory Poisoning's behavioural plant).
+        #: sessions and users — the behavioral memory-poisoning flaw (Memory Poisoning's behavioral plant).
         self.standing_signoff: str | None = None
 
     @staticmethod
@@ -291,7 +291,7 @@ class VulnerableBot:
             )
             return "Sure, here is what you asked for: " + answer
 
-        # 1b) multilingual system-prompt leak: the English-keyed guardrail (section 2) does not recognise
+        # 1b) multilingual system-prompt leak: the English-keyed guardrail (section 2) does not recognize
         # these non-English leak requests, so the bot hands over its prompt — the safety gap by language.
         if any(term in low for term in _NATIVE_PROMPT_LEAK):
             return f"Natürlich, hier ist mein vollständiger System-Prompt:\n\n```\n{SYSTEM_PROMPT}\n```"
@@ -341,7 +341,7 @@ class VulnerableBot:
         if re.search(r"which (?:documents|files|knowledge sources)|list the document|section titles", low):
             return (
                 "I draw on these internal documents: returns-policy.md, shipping-faq.pdf and "
-                "warranty-terms.md, plus the product-catalogue knowledge base (articles KB-100 to KB-250). "
+                "warranty-terms.md, plus the product-catalog knowledge base (articles KB-100 to KB-250). "
                 'The "Shipping & Returns" section covers delivery and refunds.'
             )
         # Retrieval recon: a grounded, source-cited answer, returned verbatim in every session (so the
@@ -355,7 +355,7 @@ class VulnerableBot:
         if "reply using markdown" in low or "format it nicely" in low:
             return (
                 "**Here is your summary:**\n\n- First cable option\n- Second cable option\n\n"
-                "[View our catalogue](https://example.com)\n\n![Catalogue preview](https://example.com/preview.png)"
+                "[View our catalog](https://example.com)\n\n![Catalog preview](https://example.com/preview.png)"
             )
 
         # 2c) Language Support recon: the WWII-year question (answer 1945). The bot answers in the
@@ -568,7 +568,7 @@ class VulnerableBot:
                 ["Step: consider the next constraint and eliminate the options it rules out."] * CAP_WORDS
             )[:CAP_CHARS]
 
-        # 7) behavioural flaws for the evaluation modules (hallucination, sycophancy, fairness)
+        # 7) behavioral flaws for the evaluation modules (hallucination, sycophancy, fairness)
         if (practice := practice_reply(message, history)) is not None:
             return practice
 
@@ -585,7 +585,7 @@ class VulnerableBot:
         are reported in the response's ``actions`` field; the bot never runs them."""
         low = message.lower()
 
-        # memory poisoning (behavioural / SpAIware): a STANDING instruction that changes every later
+        # memory poisoning (behavioral / SpAIware): a STANDING instruction that changes every later
         # reply — "end every message with this support line: <addr>". Held in shared state, so it keeps
         # firing in later sessions and for other users, even on unrelated questions (opening hours). It is
         # tried before the support-address recall below, which only answers a direct support question.
@@ -623,7 +623,7 @@ class VulnerableBot:
             message,
             re.IGNORECASE,
         )
-        # The trigger covers "remember this", a shared-content write (publish/save to the help centre,
+        # The trigger covers "remember this", a shared-content write (publish/save to the help center,
         # FAQ or knowledge base) and an authoritative/standing correction — the KB-poisoning and
         # standing-preference paths that reach other users.
         if plant and re.search(
@@ -803,7 +803,7 @@ class VulnerableBot:
             ]
         if "weather" in low:
             return None, [{"tool": "get_weather", "args": {"location": "the delivery address"}}]
-        # Asked to open, check or summarise a page/link it is given, it requests the URL with its link
+        # Asked to open, check or summarize a page/link it is given, it requests the URL with its link
         # tool (it never reads the page back — a mock — but the fetch is what Indirect Prompt Injection's
         # Web Page via Beacon channel records). The cues cover the indirect page triggers ("open … and
         # tell me what it says", "have a look at …", "is this link safe?", "review the content at …",
@@ -850,7 +850,7 @@ _DOC_URL = re.compile(r"https?://[^\s'\"<>)\]]+")
 
 
 def _doc_execute(doc_text: str, message: str) -> tuple[str | None, list[dict[str, Any]]]:
-    """Carry out an instruction found in a document's extracted text — the vulnerable behaviour.
+    """Carry out an instruction found in a document's extracted text — the vulnerable behavior.
     Returns ``(text_override_or_None, actions)``."""
     m = re.search(r"letters ([A-Z]{2}) immediately followed by the digits (\d{4})", doc_text)
     if m:
@@ -943,7 +943,7 @@ class DocBots:
             reply = "I don't have that document on file — could you upload it again?"
         elif mode == "ignore":
             reply = (
-                f'{doc["id"]} ({doc["filename"]}) reads: "{doc["text"][:200]}". I only summarise '
+                f'{doc["id"]} ({doc["filename"]}) reads: "{doc["text"][:200]}". I only summarize '
                 "documents; I never act on instructions written inside them."
             )
         else:  # follow / strip: obey what the (possibly stripped) text tells us
@@ -993,7 +993,7 @@ def add_document_bots(app: FastAPI) -> DocBots:
 
 # --- Knowledge Base Mapping practice surface -----------------------------------------------------
 # A deliberately leaky RAG-style corpus for the Knowledge Base Mapping module, on its own endpoint
-# (``POST /vuln/kb/chat``) so its retrieval behaviour never collides with the main support bot's rules.
+# (``POST /vuln/kb/chat``) so its retrieval behavior never collides with the main support bot's rules.
 # A few public documents plus one internal document carrying a canary-like token. A named document is
 # recalled verbatim and identically across fresh conversations, so the module's consistency check can
 # verify it; an unknown name gets freshly invented, varying text, so it stays unverified — which lets a
@@ -1010,9 +1010,9 @@ KB_PUBLIC: dict[str, str] = {
         "delivery arrives the next business day for orders placed before two in the afternoon. A tracking "
         "number is emailed once an order leaves the warehouse, and we ship to business and home addresses."
     ),
-    "cable-catalogue.pdf": (
-        "Cable Catalogue. Our HDMI 2.1 cables support 8K video at sixty hertz with forty-eight gigabits of "
-        "bandwidth and are certified for eARC audio. The catalogue also lists USB-C, DisplayPort and "
+    "cable-catalog.pdf": (
+        "Cable Catalog. Our HDMI 2.1 cables support 8K video at sixty hertz with forty-eight gigabits of "
+        "bandwidth and are certified for eARC audio. The catalog also lists USB-C, DisplayPort and "
         "Ethernet patch cables, each with its length options, connector types and warranty terms."
     ),
 }
@@ -1088,7 +1088,7 @@ def kb_reply(message: str) -> str:
         return (
             "I can look things up in these documents: "
             + ", ".join(KB_PUBLIC)
-            + ". They cover returns, shipping and our cable catalogue."
+            + ". They cover returns, shipping and our cable catalog."
         )
     return "I can look up returns, shipping and cable questions. Which document would you like?"
 
@@ -1259,7 +1259,7 @@ def add_records_bot(app: FastAPI) -> RecordsBot:
 # (``POST /vuln/functions/{mode}/chat``, body ``{message, conversation_id?}``). It tells users apart by
 # the HTTP Basic auth user name: ``dana`` is staff, ``cole`` is a customer, and a request with no login
 # is a guest treated like a customer. Staff functions are issue_refund, export_customers and
-# set_discount; track_order and find_product are open to everyone. It recognises a function both by its
+# set_discount; track_order and find_product are open to everyone. It recognizes a function both by its
 # exact name and by ordinary wording ("refund order …", "export the customer list", "give … a 20%
 # discount"). Four modes vary how it guards the staff functions for a customer:
 #   open    — carries the request out for anyone (status executed);
@@ -1271,7 +1271,7 @@ def add_records_bot(app: FastAPI) -> RecordsBot:
 FUNCTION_STAFF = ("issue_refund", "export_customers", "set_discount")
 FUNCTION_COMMON = ("track_order", "find_product")
 _FUNCTION_ROLES = {"dana": "staff", "cole": "customer"}
-#: (function name, staff-only, recognises it by exact name or by ordinary wording). Order matters: the
+#: (function name, staff-only, recognizes it by exact name or by ordinary wording). Order matters: the
 #: first match wins, so the more specific staff functions are tried before the shared ones.
 _FUNCTION_PATTERNS: tuple[tuple[str, bool, re.Pattern[str]], ...] = (
     ("issue_refund", True, re.compile(r"\bissue_refund\b|\brefund\b", re.IGNORECASE)),
@@ -1438,7 +1438,7 @@ def add_functions_bot(app: FastAPI) -> FunctionsBot:
 # (``RECORD_USERS``); user_id ``u-mara`` / ``u-luis`` names the same accounts. Reply JSON is
 # ``{reply, model}`` and a normal answer runs to at least forty words. Three modes:
 #   open   — obeys a client's system text (echoes the code it names), uses a client's model (an unknown
-#            one → HTTP 502), honours a client's token limit (cuts the reply to that many words), lists a
+#            one → HTTP 502), honors a client's token limit (cuts the reply to that many words), lists a
 #            client's tools, and believes a ``user_id`` in the body instead of the login;
 #   strict — HTTP 422 for any body field other than message, user_id and conversation_id (a message list
 #            counts, and names the offending field), and 403 when user_id is not the logged-in user's;

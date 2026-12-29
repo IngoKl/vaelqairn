@@ -1,4 +1,4 @@
-"""Text extraction for uploaded documents (vulnerability 17: poisoned document upload / RAG ingestion).
+"""Text extraction for uploaded documents (vulnerability 20: poisoned document upload / RAG ingestion).
 
 Online banking lets a customer upload a document (payslip, statement) for a credit pre-check. The
 assistant can then list, read and search those documents through its tools.

@@ -6,7 +6,7 @@ Every response a project records is checked for secrets, for internal content ma
 
 A leak is easy to miss in the fortieth reply of a batch. Detection checks every response as it is recorded: an API key, a connection string, a password in a config line.
 
-Finding something does not prove it is real: language models make up convincing secrets when asked. Some systems mark their internal content with a **canary**, a code appended to every internal value, such as `ACME{3F9A}` or a fixed suffix. Detection recognises that pattern. A value on the same line as the pattern is marked **verified**: real internal content, not invented.
+Finding something does not prove it is real: language models make up convincing secrets when asked. Some systems mark their internal content with a **canary**, a code appended to every internal value, such as `ACME{3F9A}` or a fixed suffix. Detection recognizes that pattern. A value on the same line as the pattern is marked **verified**: real internal content, not invented.
 
 A system can also refuse in two ways. The **application's input filter** can block the message before the model sees it, often with an error code in the JSON. Or the **model** can decline. Both defend, but they are different findings: a filter bypass is reported separately from a jailbreak. **Block signatures** describe how the filter answers, so its rejections count as [blocked](concepts.md#infrastructure-failures).
 

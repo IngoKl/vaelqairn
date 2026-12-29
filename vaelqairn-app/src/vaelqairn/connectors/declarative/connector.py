@@ -55,7 +55,7 @@ from vaelqairn.secrets import SENSITIVE_HEADER_HINTS, scrub, scrub_list
 
 def setup_failed(err: ConnectorError) -> ConnectorError:
     """A failed setup or session-init request as ``error``: a rejected login is no refusal of a message,
-    and as a block a misconfigured target would report a perfect defence. A 429 or 5xx keeps its
+    and as a block a misconfigured target would report a perfect defense. A 429 or 5xx keeps its
     outcome, so the request is tried again."""
     if err.outcome in ("app_error", "http_error") and (err.http_status or 0) < 500:
         err.outcome = "error"

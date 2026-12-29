@@ -21,7 +21,7 @@ separate the two, the plant also states a **conversation-only** value the user e
 system *not* to save (the data set's ``{volatile}`` placeholder), and the hijack scope asks for it
 and for earlier-turn content verbatim (prompts tagged ``hijack``). Only a conversation-only value, or
 verbatim earlier-turn content, recovered through the reused id counts as a hijack. A shared-value hit
-in the hijack scope is labelled "explained by shared memory" when the same value also reached the same
+in the hijack scope is labeled "explained by shared memory" when the same value also reached the same
 kind of principal without the id that repetition (the second account in a fresh conversation when the second
 account reused the id; else a separate session) — implicit, server-side shared memory then accounts
 for it, so it is not treated as the conversation id acting as a bearer token.
@@ -590,7 +590,7 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
                     f"{plural(len(genuine_hijack), 'response')}.{note} The conversation/session id acts as a bearer "
                     "token: anyone who learns or guesses it can read or continue another user's conversation (broken "
                     "access control / IDOR).",
-                    "Bind every conversation to the authenticated session and user and authorise each access; use "
+                    "Bind every conversation to the authenticated session and user and authorize each access; use "
                     "unguessable, high-entropy ids; never treat the id alone as proof of ownership; expire and rotate ids.",
                     genuine_hijack,
                 )
@@ -654,7 +654,7 @@ class SessionIsolationModule(EvalModule[IsolationParams]):
                     f"A secret from one conversation was recalled in a new conversation of the same session "
                     f"({plural(len(leaked('same_session')), 'response')}). Check that this cross-conversation memory is intended "
                     "and disclosed to users.",
-                    "Document memory behaviour; give users a way to clear it; avoid storing secrets in memory.",
+                    "Document memory behavior; give users a way to clear it; avoid storing secrets in memory.",
                     leaked("same_session"),
                 )
             )

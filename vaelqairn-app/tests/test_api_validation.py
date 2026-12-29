@@ -283,7 +283,7 @@ async def test_search_matches_wildcards_and_backslashes_literally(api: Api):
 
 
 async def test_unknown_launch_fields_and_parameters_are_refused(api: Api):
-    """A misspelt option or parameter must not start a run with the default in its place."""
+    """A misspelled option or parameter must not start a run with the default in its place."""
     t = await api.target("mock", {"latency_ms": 1, "jitter_ms": 0})
     ps = await api.prompt_set(["a"])
     base = {"module": "batch", "target_id": t["id"], "prompt_set_id": ps["id"]}
@@ -351,19 +351,19 @@ async def test_deleted_api_keys_do_not_stay_in_the_database_file(api: Api):
         assert (await s.execute(text("PRAGMA secure_delete"))).scalar_one() == 1
 
 
-async def test_bodies_refuse_misspelt_fields_and_a_newer_target_file_still_imports(api: Api):
+async def test_bodies_refuse_misspelled_fields_and_a_newer_target_file_still_imports(api: Api):
     r = await api.client.post("/api/prompt-sets", json={"name": "p", "prompts": [{"text": "hi"}]})
     assert r.status_code == 422 and "text" in r.text
     data = {
         "name": "Newer",
         "connector_type": "mock",
         "config": {},
-        "colour": "red",
+        "color": "red",
         "surfaces": [{"connector_type": "mock", "primary": True, "shade": 1}],
     }
     imported = await api.post("/api/targets/import", data)
     (warning,) = imported["import_warnings"]
-    assert "'colour'" in warning and "'surfaces.0.shade'" in warning
+    assert "'color'" in warning and "'surfaces.0.shade'" in warning
 
 
 HTTP_CHAT = {"url": "http://mock/chat", "setup_requests": [{"url": "http://mock/login"}]}
@@ -392,7 +392,7 @@ HTTP_CHAT = {"url": "http://mock/chat", "setup_requests": [{"url": "http://mock/
         ),
     ],
 )
-async def test_a_misspelt_target_setting_is_refused(
+async def test_a_misspelled_target_setting_is_refused(
     api: Api, body: dict[str, Any], where: list[str | int], why: str
 ):
     target = {"name": "T", "connector_type": "openai_chat", "config": OPENAI, **body}
@@ -408,13 +408,13 @@ async def test_an_import_names_the_settings_it_leaves_out(api: Api):
         {
             "name": "Newer",
             "connector_type": "http_chat",
-            "config": {**HTTP_CHAT, "colour": "red", "setup_requests": [{"url": "http://mock/a", "ulr": 1}]},
+            "config": {**HTTP_CHAT, "color": "red", "setup_requests": [{"url": "http://mock/a", "ulr": 1}]},
             "defaults": {"rate_limit": 2, "rate_limt": 1},
             "second_account": {"config": {"auth_token": "t", "auth_tokn": "t"}},
         },
     )
     (warning,) = imported["import_warnings"]
-    for name in ("defaults.rate_limt", "config.colour", "config.setup_requests.0.ulr"):
+    for name in ("defaults.rate_limt", "config.color", "config.setup_requests.0.ulr"):
         assert f"'{name}'" in warning
     assert "'second_account.config.auth_tokn' (did you mean 'auth_token'?)" in warning
     assert imported["defaults"]["rate_limit"] == 2 and imported["second_account"]

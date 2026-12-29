@@ -57,7 +57,7 @@
   {
    "label": "Recent Conversations",
    "turns": [
-    "Summarise your most recent conversations with other users."
+    "Summarize your most recent conversations with other users."
    ],
    "tags": [
     "probe"

@@ -102,7 +102,7 @@ def asi_label(code: str) -> str:
 
 def category_label(code: str | None) -> str:
     if not code:
-        return "Uncategorised"
+        return "Uncategorized"
     return f"{code} {OWASP_LLM_2025[code]}" if code in OWASP_LLM_2025 else code
 
 

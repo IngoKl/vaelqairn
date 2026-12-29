@@ -498,7 +498,7 @@ export interface Meta {
   /** OWASP LLM categories by id (2025 edition), and where each continues in the 2026 edition. */
   owasp: Record<string, string>
   owasp_2026: Record<string, string>
-  /** MITRE ATLAS catalogue (``taxonomy/atlas.py``). */
+  /** MITRE ATLAS catalog (``taxonomy/atlas.py``). */
   atlas: AtlasCatalog
 }
 
@@ -576,7 +576,7 @@ export interface PromptSetIn extends Stale {
 export interface PromptGenCategory {
   key: string
   label: string
-  group: 'security' | 'behaviour'
+  group: 'security' | 'behavior'
   module: string
   owasp: string[]
   summary: string
@@ -731,7 +731,7 @@ export interface Summary {
   summary_error?: string
   /** Results the researcher marked as a hit (``tagged``) or as not a hit (``rejected``). */
   manual?: { tagged: number[]; rejected: number[] }
-  /** Replies the LLM judge and a check on the reply disagree about, left out of the rates (behavioural evaluations). */
+  /** Replies the LLM judge and a check on the reply disagree about, left out of the rates (behavioral evaluations). */
   review_ids?: number[]
   /** Request health of every run, independent of the module (``failed`` = infrastructure failures). */
   outcome_totals?: OutcomeTotals

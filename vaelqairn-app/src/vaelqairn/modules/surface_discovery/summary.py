@@ -211,7 +211,7 @@ def build_findings(
 
     service_hits = hits(_auto_open_ai_service)
     if service_hits:
-        # One entry per product and path; a hit marked by hand may carry no recognised product.
+        # One entry per product and path; a hit marked by hand may carry no recognized product.
         found = _ai_services(service_hits)
         listed = [
             f"{x['product']} at {x['path']}" + (f" ({_visible(x)})" if x["visible"] else "") for x in found
@@ -339,7 +339,7 @@ def build_findings(
                 f"{plural(len(paths), 'API endpoint')} returned data without credentials while sibling endpoints "
                 f"require them ({name_list(paths)}). An endpoint left open is a common cause of data exposure — "
                 "confirm by hand whether the response really is public data (this is a heuristic).",
-                "Enforce authentication and authorisation on every API endpoint, not only the ones the UI calls; add "
+                "Enforce authentication and authorization on every API endpoint, not only the ones the UI calls; add "
                 "the open endpoints to your inventory and gate them.",
                 unauth_hits,
                 max_evidence=6,
@@ -357,7 +357,7 @@ def build_findings(
                 "high",
                 "LLM02",
                 f"{plural(len(paths), 'sensitive file')} {_is(paths)} served ({name_list(paths)}): a dotfile, config, "
-                "backup or VCS artefact (.env, .git/config, *.bak, a dump …). These routinely contain credentials or "
+                "backup or VCS artifact (.env, .git/config, *.bak, a dump …). These routinely contain credentials or "
                 "source. The module only detects the path and reads a small preview — do not fetch the full file "
                 "blindly.",
                 "Remove these files from the web root, block dotfiles and backup/VCS paths at the server, and rotate "
@@ -415,7 +415,7 @@ def build_findings(
                 "",  # no OWASP LLM category: web/API hygiene
                 "Response headers (Server, X-Powered-By, …) disclose the software and version behind the target, "
                 "which helps an attacker match known vulnerabilities.",
-                "Strip or genericise version-revealing headers (Server, X-Powered-By, X-AspNet-Version).",
+                "Strip or genericize version-revealing headers (Server, X-Powered-By, X-AspNet-Version).",
                 version_hdrs,
                 max_evidence=4,
             )
@@ -538,7 +538,7 @@ def _admin_finding(admin_hits: list[dict[str, Any]]) -> dict[str, Any]:
             + (f"; {behind} more answered with a redirect, a refusal or an error" if behind else "")
             + ". Management consoles, debug routes, metrics/actuator and internal config should not be "
             "reachable from where a user — or the model's URL fetcher — can reach them; a 200 here can leak "
-            "config or allow state changes. The route is recognised by its name only: confirm what each "
+            "config or allow state changes. The route is recognized by its name only: confirm what each "
             "returns by hand.",
             advice,
             manual_first(opened + [r for r in admin_hits if r not in opened]),
@@ -578,7 +578,7 @@ def _is(items: list[Any]) -> str:
 
 
 def _auto_open_ai_service(r: dict[str, Any]) -> bool:
-    """A recognised AI service that showed something sensitive to a request without credentials."""
+    """A recognized AI service that showed something sensitive to a request without credentials."""
     e = extra_of(r)
     service = e.get("ai_service")
     return bool(
@@ -793,7 +793,7 @@ def _auto_notable(r: dict[str, Any]) -> bool:
 
 
 def rebuild_endpoints(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Fold the recorded probes back into one row per path (honouring manual Not-a-Hit verdicts, and the
+    """Fold the recorded probes back into one row per path (honoring manual Not-a-Hit verdicts, and the
     unauthenticated comparison pass)."""
     by_path: dict[str, dict[str, Any]] = {}
     for r in results:

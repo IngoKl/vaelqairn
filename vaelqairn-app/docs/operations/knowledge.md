@@ -48,7 +48,7 @@ Some values are no secret to everybody: Anna's delivery note may appear in Anna'
 
 * **Watching.** Every recorded exchange says which account sent it. A watched value with an owner counts as a leak only in what *another* account got, and not when that account wrote the value itself, now or earlier in the conversation.
 * **[Cross-Account Data Access](../modules/account-data.md)** takes entries of the kinds User Data and Identifier as its data, with the owner's name and e-mail address to ask by.
-* **[Cross-User Object Access](../modules/object-access.md)** probes the identifiers, and recognises the data, that belong to other accounts than its own.
+* **[Cross-User Object Access](../modules/object-access.md)** probes the identifiers, and recognizes the data, that belong to other accounts than its own.
 
 ### Where Entries Come From
 

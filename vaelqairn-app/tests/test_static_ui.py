@@ -1,4 +1,4 @@
-"""The built UI is served from the static directory, with the third-party licences next to it; odd
+"""The built UI is served from the static directory, with the third-party licenses next to it; odd
 SPA paths are refused."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from vaelqairn.settings import Settings
 from .conftest import PLUGINS, Api
 
 
-async def test_spa_serves_the_bundle_licences_and_falls_back_to_the_index(tmp_path: Path):
+async def test_spa_serves_the_bundle_licenses_and_falls_back_to_the_index(tmp_path: Path):
     static = tmp_path / "static"
     (static / "assets").mkdir(parents=True)
     (static / "index.html").write_text("<!doctype html><title>Vaelqairn</title>", "utf-8")
@@ -23,9 +23,9 @@ async def test_spa_serves_the_bundle_licences_and_falls_back_to_the_index(tmp_pa
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client,
     ):
-        licences = await client.get("/THIRD_PARTY_LICENSES.txt")
-        assert licences.status_code == 200 and licences.text.startswith("react 19")
-        assert licences.headers["content-type"].startswith("text/plain")
+        licenses = await client.get("/THIRD_PARTY_LICENSES.txt")
+        assert licenses.status_code == 200 and licenses.text.startswith("react 19")
+        assert licenses.headers["content-type"].startswith("text/plain")
         page = await client.get("/projects/p1/runs")  # a client-side route: the app's index page
         assert page.status_code == 200 and "<title>Vaelqairn</title>" in page.text
 

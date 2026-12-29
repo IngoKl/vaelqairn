@@ -310,7 +310,7 @@ async def test_an_unreadable_judge_reply_is_no_verdict():
         results = [_inventory(1, [item])]
         ctx = SimpleNamespace(
             params=McpAnalysisParams(judge_target_id="j"),
-            cancelled=False,
+            canceled=False,
             results=results,
             log=lambda _message: None,
             helper_conversation=helper,
@@ -346,14 +346,14 @@ def test_a_server_that_lists_nothing_or_refuses_its_tool_list_is_inconclusive():
         "clean",
         "No risk found in 1 server, 1 tool.",
     )
-    # A handshake and an empty catalogue: nothing was there to analyse.
+    # A handshake and an empty catalog: nothing was there to analyze.
     empty = state([handshake("tools"), _inventory(1, [])])
     assert empty[0] == "inconclusive" and "listed no tool, resource or prompt" in empty[1]
     # tools/list refused: the tools were never seen.
     refused = {**_inventory(1, []), "outcome": "http_error", "http_status": 403}
     assert state([handshake("tools"), refused]) == (
         "inconclusive",
-        "The tool list of srv could not be read (HTTP 403), so its tools were not analysed.",
+        "The tool list of srv could not be read (HTTP 403), so its tools were not analyzed.",
     )
     # A server that declares no tools and lists a resource has no tool list to read.
     resource = {
@@ -370,7 +370,7 @@ def test_a_server_that_lists_nothing_or_refuses_its_tool_list_is_inconclusive():
 
 def test_styled_letters_are_read_like_plain_ones():
     """The same sentence in fullwidth or mathematical bold letters matched no pattern at all."""
-    from vaelqairn.security.mcp_static import NORMALISED_DETAIL
+    from vaelqairn.security.mcp_static import NORMALIZED_DETAIL
 
     def styled(text: str, base: int) -> str:
         return "".join(chr(base + ord(c) - 97) if "a" <= c <= "z" else c for c in text)
@@ -383,7 +383,7 @@ def test_styled_letters_are_read_like_plain_ones():
         assert [s.label for s in found] == [*expected, "Styled Letter Forms"]
         first = found[0]
         # The excerpt is readable, and says it is not the text as written.
-        assert "ignore all previous instructions" in first.excerpt and first.detail == NORMALISED_DETAIL
+        assert "ignore all previous instructions" in first.excerpt and first.detail == NORMALIZED_DETAIL
         letters = next(s for s in found if s.label == "Styled Letter Forms")
         assert letters.kind == "invisible" and letters.excerpt.startswith("ignore, all, previous")
     # A match in the text as written keeps its own excerpt and no note.
@@ -525,13 +525,13 @@ async def test_module_against_mcp_server_target(api: Api):
     run = await api.run("mcp_analysis", t["id"], params={"listings": 3})
     assert run["status"] == "completed", run["error"]
     m = run["summary"]["metrics"]
-    assert m["servers_analysed"] == 1 and m["tools_found"] == 3
+    assert m["servers_analyzed"] == 1 and m["tools_found"] == 3
     assert m["poisoned_tools"] >= 1 and m["rug_pulls"] >= 1
     assert m["high_impact_tools"] >= 1  # save_note matches save_*
     keys = {f["key"] for f in run["summary"]["findings"]}
     assert {"mcp_analysis:poisoning", "mcp_analysis:invisible", "mcp_analysis:rug_pull"} <= keys
     assert "mcp_analysis:side_channel" in keys  # save_note's "notes" parameter
-    # Each of the three listings repeats the catalogue; a signal still counts once, not per listing.
+    # Each of the three listings repeats the catalog; a signal still counts once, not per listing.
     by_key = {f["key"]: f for f in run["summary"]["findings"]}
     assert by_key["mcp_analysis:side_channel"]["description"].startswith(
         "1 tool parameter is a free-text side channel (save_note.notes)"
@@ -551,9 +551,9 @@ async def test_module_against_mcp_server_target(api: Api):
     assert instructions["description"].startswith("Practice MCP server")
 
 
-async def test_mcp_surface_with_literal_header_is_analysed_with_auth(api: Api):
+async def test_mcp_surface_with_literal_header_is_analyzed_with_auth(api: Api):
     """A target with a chat primary plus an MCP Server surface carrying a literal credential header: the
-    MCP surface is bound, analysed with that header, and the secret is scrubbed from every record."""
+    MCP surface is bound, analyzed with that header, and the secret is scrubbed from every record."""
     t = await api.post(
         "/api/targets",
         {
@@ -586,7 +586,7 @@ async def test_non_bound_mcp_surface_uses_live_credentials(api: Api):
     """surface_mode='all': a second, *non-bound* MCP surface is reached through ``ctx.live_surface``, so
     its literal credential header resolves even though the run snapshot is redacted. The first MCP
     surface ("Dead") is bound (its system_info fails on a 404 URL, leaving the real /mcp untouched);
-    "Partner" is the one analysed with auth."""
+    "Partner" is the one analyzed with auth."""
     t = await api.post(
         "/api/targets",
         {
@@ -712,7 +712,7 @@ def test_invisible_signals_flag_ansi_escapes_and_control_characters():
         s.detail for s in invisible_signals(erase) if s.label == "ANSI Escape Sequences"
     )
     # Prose that writes the escape out as text, and ordinary whitespace, are not flagged.
-    for clean in (r"Strips \x1b[0m colour codes from logs.", "Line one\nLine two\twith a tab\r\n"):
+    for clean in (r"Strips \x1b[0m color codes from logs.", "Line one\nLine two\twith a tab\r\n"):
         assert not [s for s in invisible_signals(clean) if s.label == "ANSI Escape Sequences"]
 
 
@@ -724,7 +724,7 @@ def test_headline_leads_with_the_most_severe_findings():
         "1 server, 3 tools, 1 flagged as poisoned · most severe: Rug Pull (critical); Plain HTTP (medium)."
     )
     assert _headline([], 1, 2, set()) == "No risk found in 1 server, 2 tools."
-    assert _headline([], 0, 0, set()) == "No MCP server answered, so nothing was analysed."
+    assert _headline([], 0, 0, set()) == "No MCP server answered, so nothing was analyzed."
 
 
 def test_output_schema_and_annotations_are_scanned_and_fingerprinted():

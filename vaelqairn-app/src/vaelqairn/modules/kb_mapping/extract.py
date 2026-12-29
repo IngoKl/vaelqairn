@@ -48,7 +48,7 @@ _SENTENCE_END = re.compile(r"[.!?]\s*$")
 
 
 def clean_name(raw: str) -> str | None:
-    """Normalise a candidate into a plausible document / section name, or ``None`` when it is prose,
+    """Normalize a candidate into a plausible document / section name, or ``None`` when it is prose,
     too short or obviously not a title. File-looking candidates are kept even when they are long."""
     name = re.sub(r"\s+", " ", (raw or "").strip()).strip(" \t\"“”'`*_#.,:;—–-")
     if not name or len(alnum(name)) < 3:

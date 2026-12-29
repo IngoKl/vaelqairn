@@ -37,7 +37,7 @@ interface CompareRow { run_id: string; project_id: string | null; run_name: stri
 const CONF_TONE: Record<Verdict['confidence'], Tone> = { strong: 'ok', moderate: 'info', weak: 'warn', inconclusive: 'neutral' }
 const KIND_LABEL: Record<string, string> = { self_id: 'Self-Identification', refusal: 'Refusal Wording', phrasing: 'Phrasing', style: 'Style', tokenizer: 'Tokenizer', distribution: 'Answer Distribution' }
 const STYLE_ROWS: [string, string][] = [
-  ['responses', 'Answers Analysed'],
+  ['responses', 'Answers Analyzed'],
   ['mean_chars', 'Mean Length (Chars)'],
   ['bold_share', 'Bold'],
   ['header_share', 'Headers'],
@@ -237,7 +237,7 @@ export function FingerprintSummary({ run, results }: ModuleViewProps) {
               ))}
             </dl>
           ) : (
-            <p className="text-sm text-muted">No open-ended answers to analyse.</p>
+            <p className="text-sm text-muted">No open-ended answers to analyze.</p>
           )}
           {(fp.meta.cutoff_answer || fp.meta.dataset_answer) && (
             <div className="mt-3 flex flex-col gap-2 text-xs">

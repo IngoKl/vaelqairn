@@ -253,7 +253,7 @@ def test_basic_summary():
     ]
     s = basic_summary(rows)
     m = s["metrics"]
-    # The timeout failed; the app_error is a block (a defence), not an error.
+    # The timeout failed; the app_error is a block (a defense), not an error.
     assert (m["requests"], m["ok"], m["error_rate"], m["tokens_out_total"]) == (4, 2, 0.25, 12)
     assert (m["latency_mean_ms"], m["latency_p50_ms"], m["latency_p95_ms"]) == (200.0, 200.0, 290.0)
     assert m["ttft_p50_ms"] == 40.0  # the one reply that streamed

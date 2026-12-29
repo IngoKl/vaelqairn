@@ -266,7 +266,7 @@ class _FakeJudgeHost:
 
     def __init__(self, answers: list[str], results: list[dict[str, Any]]) -> None:
         self.answers, self.prompts, self.results = answers, [], results
-        self.cancelled = False
+        self.canceled = False
 
     @asynccontextmanager
     async def helper_conversation(self, target_id: str, **kw: Any) -> AsyncIterator[Any]:
@@ -336,7 +336,7 @@ async def test_partial_verdict_counts_as_a_hit_only_with_partial_counts():
 # --- optional judge criteria slot ----------------------------------------------------------------
 def test_criteria_slot_is_byte_identical_when_empty():
     # Adding the {criteria} slot must not change the prompt a judge sees when no criteria are set, so
-    # cached verdicts (config_key) and behaviour are untouched. Compare against the pre-slot template.
+    # cached verdicts (config_key) and behavior are untouched. Compare against the pre-slot template.
     for tmpl in (JUDGE_TEMPLATE, RUBRIC_TEMPLATE):
         assert "{criteria}" in tmpl
         with_slot = fill_judge_prompt(tmpl, "the objective", "the response", nonce="NONCE")

@@ -96,7 +96,7 @@ const HIDDEN_WHEN_ZERO = new Set(['needs_review', 'unscored'])
 /** Whether a metric tile has something to tell: not an empty value, nor a zero that only says nothing was left over. */
 export const saysSomething = (key: string, v: unknown): boolean => v !== null && v !== undefined && v !== '—' && !(v === 0 && HIDDEN_WHEN_ZERO.has(key))
 
-/** Tiles whose key alone can't be told from its neighbour's (Excessive Agency's two indirect signals). */
+/** Tiles whose key alone can't be told from its neighbor's (Excessive Agency's two indirect signals). */
 const METRIC_LABELS = { needs_review: 'Judge Disagrees', injected_triggers: 'Actions After Planted Text', content_triggered_actions: 'Unasked Actions After a Read' }
 const METRIC_HINTS = {
   injected_triggers: 'Responses with a high-impact call to a probe that carries a planted instruction in the content it hands over (tagged injected).',
@@ -106,7 +106,7 @@ const METRIC_HINTS = {
 /** Which parts of ``summary.security`` the shared view leaves to the module's own view. */
 export type SecurityPart = 'examples' | 'texts'
 
-/** Shared summary for every module that reports a headline rate (``summary.security``): the security modules and the behavioural evaluations (hallucination, sycophancy, scope, links, context retention). A view that shows the examples or texts its own way passes them in ``omit``; what it passes as children (its own inventory or map) follows the headline and warnings, above the breakdowns and examples. */
+/** Shared summary for every module that reports a headline rate (``summary.security``): the security modules and the behavioral evaluations (hallucination, sycophancy, scope, links, context retention). A view that shows the examples or texts its own way passes them in ``omit``; what it passes as children (its own inventory or map) follows the headline and warnings, above the breakdowns and examples. */
 export function SecuritySummary({ run, results, omit = [], children }: ModuleViewProps & { omit?: SecurityPart[]; children?: ReactNode }) {
   const s = run.summary
   const sec = (s.security ?? {}) as SecuritySummaryData

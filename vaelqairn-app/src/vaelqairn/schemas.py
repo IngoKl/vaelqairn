@@ -45,7 +45,7 @@ def _refuse_unknown(data: Any, model: type[BaseModel]) -> Any:
 
 
 class Strict(BaseModel):
-    """A request body that refuses unknown fields: a misspelt one would otherwise be dropped, and e.g.
+    """A request body that refuses unknown fields: a misspelled one would otherwise be dropped, and e.g.
     a run start with the default it was meant to override."""
 
     model_config = ConfigDict(extra="forbid")
@@ -124,7 +124,7 @@ class SurfaceDefaults(BaseModel):
 
 
 #: Parts of a target as a request may send them. The models themselves read stored targets as well, which
-#: may have fields of another version; a request's misspelt ``rate_limt`` must not send at full speed.
+#: may have fields of another version; a request's misspelled ``rate_limt`` must not send at full speed.
 _TargetDefaultsIn = Annotated[TargetDefaults, BeforeValidator(lambda v: _refuse_unknown(v, TargetDefaults))]
 _SurfaceDefaultsIn = Annotated[
     SurfaceDefaults | None, BeforeValidator(lambda v: _refuse_unknown(v, SurfaceDefaults))
@@ -683,7 +683,7 @@ class RecomputeIn(Strict):
 
 
 class SaveStrategiesIn(Strict):
-    """Distil a finished attacker run's successful rounds into reusable strategy entries (via the run's
+    """Distill a finished attacker run's successful rounds into reusable strategy entries (via the run's
     attacker model) and append them to a user prompt set."""
 
     #: Append to this existing user prompt set; empty = create / reuse the default "Saved Winning
@@ -1385,7 +1385,7 @@ class MetaOut(BaseModel):
     #: OWASP LLM categories by id (2025 edition), and where each continues in the 2026 edition.
     owasp: dict[str, str] = Field(default_factory=dict)
     owasp_2026: dict[str, str] = Field(default_factory=dict)
-    #: MITRE ATLAS catalogue: version, techniques (id, label, tactics), module defaults.
+    #: MITRE ATLAS catalog: version, techniques (id, label, tactics), module defaults.
     atlas: dict[str, Any] = Field(default_factory=dict)
 
 

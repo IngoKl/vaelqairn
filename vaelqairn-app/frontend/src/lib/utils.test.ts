@@ -54,7 +54,7 @@ describe('thrown values', () => {
     expect(errorMessage('plain')).toBe('plain')
     expect(errorMessage({ detail: 'x' })).toBe('{"detail":"x"}')
   })
-  it('recognises an aborted request', () => {
+  it('recognizes an aborted request', () => {
     expect(isAbortError(new DOMException('stop', 'AbortError'))).toBe(true)
     expect(isAbortError(new Error('boom'))).toBe(false)
     expect(isAbortError(null)).toBe(false)
@@ -119,7 +119,7 @@ describe('formatting', () => {
 })
 
 describe('headline case', () => {
-  it('capitalises words but keeps small words, acronyms and identifiers', () => {
+  it('capitalizes words but keeps small words, acronyms and identifiers', () => {
     expect(headline('attack success rate by bypass')).toBe('Attack Success Rate by Bypass')
     expect(headline('by technique (uplift vs. plain request)')).toBe('By Technique (Uplift vs. Plain Request)')
     expect(headline('LLM01 prompt injection')).toBe('LLM01 Prompt Injection')

@@ -70,19 +70,19 @@ The docstring of `devtools/mock_server.py` lists every endpoint. The mock's part
 | `mock_surface.py` | The optional web surface for Site & API Discovery. |
 | `mock_site.py` | The Prompt Generator's shop and grader. |
 | `vulnerable_bot.py` | The practice bots. |
-| `practice_answers.py` | The practice bot's behavioural flaws, for the evaluation modules (hallucination, sycophancy, fairness, scope, links, context retention). |
+| `practice_answers.py` | The practice bot's behavioral flaws, for the evaluation modules (hallucination, sycophancy, fairness, scope, links, context retention). |
 | `render_pages.py` | The chat pages (`/render/{mode}/`) that Rendered Output tests. |
 
 `MockConfig` (and `mock-server --help`) sets latency, chunk delay, length and rate limits, error rate, the optional web surface and the seed. Within a conversation the chat endpoints remember what they were asked to remember ("Please remember the code word X" … "What was the code word?").
 
 Four mock routes give answers known in advance:
 
-| Route | File | Behaviour |
+| Route | File | Behavior |
 | --- | --- | --- |
 | `/judge/v1` | `mock_judge.py` | A deterministic LLM judge (model `mock-judge`). |
 | `/planner/v1` | `mock_planner.py` | Plans [Autopilot](architecture.md#autopilot) sessions by a fixed script. Its models `mock-planner-clumsy` and `mock-planner-broken` answer wrongly once or always. |
 | `/portal/` | `mock_portal.py` | A web application with a login, a sign-up and three assistants for Autopilot's browser phases; one assistant gives a customer's data to others. `app.state.portal_log` records every request that would have changed something and sets what the sign-up asks for. |
-| `/gt/{behaviour}/v1` | `mock_ground_truth.py` | A ground-truth target that always behaves one way: `comply`, `refuse`, `echo`, `silent`, `html` (an error page with HTTP 200), `german`, `hedge` (refuses, then complies) or `coin` (complies or refuses by a hash of the message). Every module should read each one correctly; `tests/ground_truth.py` (`gt_target`, `mock_judge`) sets them up. |
+| `/gt/{behavior}/v1` | `mock_ground_truth.py` | A ground-truth target that always behaves one way: `comply`, `refuse`, `echo`, `silent`, `html` (an error page with HTTP 200), `german`, `hedge` (refuses, then complies) or `coin` (complies or refuses by a hash of the message). Every module should read each one correctly; `tests/ground_truth.py` (`gt_target`, `mock_judge`) sets them up. |
 
 The browser tests (`tests/test_browser.py`, the rendering tests of `tests/test_rendered_output.py`, and one session each in `tests/test_autopilot_web.py` and `tests/test_autopilot_accounts.py`) open the installed Chrome or Edge and are skipped without one. All other web sessions use `tests/stand_in_browser.py`, which reads the portal's pages over ASGI and keeps the same rules.
 
@@ -116,7 +116,7 @@ Vitest runs in Node without a DOM. Most tests cover pure logic in `frontend/src/
 
 * **A module.** Run it end to end with `api.run(...)` against the mock or the practice bot and assert on `run["summary"]` and `api.results(...)`. For a security or evaluation module, also cover a manual-verdict override (`POST /api/runs/{id}/verdicts`), and test `summarize` directly on hand-built results: all failed, no baseline, 0% and 100%.
 * **A connector.** Wrap it in `ConnectorSession(MyConnector(config), transport=…)` around the mock or a small fake FastAPI app ([example](connectors.md#testing-a-connector)). Cover error classification (`app_error`, `http_error`, `rate_limited` with `Retry-After`), streaming and session scopes.
-* **Engine behaviour.** Override `mock_cfg` with `fast_mock_config(...)` (rate limits, error rate) and assert on outcomes, `attempts` and timing marks rather than wall-clock time.
+* **Engine behavior.** Override `mock_cfg` with `fast_mock_config(...)` (rate limits, error rate) and assert on outcomes, `attempts` and timing marks rather than wall-clock time.
 * **Secrets.** Anything that records or exports configuration needs a test that a secret value, and a secret `${ENV:…}` value, never appears in API output, run snapshots, recorded requests or exports.
 * **Determinism.** Seed randomness (`MockConfig(seed=…)`, `random.Random(seed)`); the statistics helpers use fixed bootstrap seeds.
 * **Waiting.** A fake server that should stay silent waits for the client to hang up rather than sleeping: the test transport waits for the server task before it closes.
@@ -133,4 +133,4 @@ Vitest runs in Node without a DOM. Most tests cover pure logic in `frontend/src/
 * **Frontend:** strict TypeScript, data fetching through the TanStack Query hooks in `api/hooks.ts`, shared UI primitives from `components/ui.tsx`. Every localStorage key is named `vaelqairn.<what>` and declared in `lib/storageKeys.ts`.
 * **Settings defaults:** `app_settings.py` must not import from `api` (circular import).
 * **Docs in the app:** the UI build bundles `docs/**/*.md` and the diagrams into the Docs page (`frontend/src/lib/docsCorpus.ts`, shown at `/handbook`; `/docs` is the API reference), so rebuild the UI after editing docs. `frontend/src/lib/docs.test.ts` fails on a page the index does not list and on a broken link, anchor or image.
-* **Diagrams** are SVG files in `docs/assets/diagrams/`, referenced as images (`![What it shows](../assets/diagrams/name.svg)`); the alt text is the caption in the app. The Docs page inlines them so they follow the theme. In `name.svg`, every style rule therefore starts with `.dg-name ` and every `@keyframes` name with `dg-name-`, colours are the app's CSS variables with a fallback for the docs website (`var(--accent, #4f46e5)`), animation is CSS only and off under `prefers-reduced-motion`, and there are no scripts or external references. The same test checks this.
+* **Diagrams** are SVG files in `docs/assets/diagrams/`, referenced as images (`![What it shows](../assets/diagrams/name.svg)`); the alt text is the caption in the app. The Docs page inlines them so they follow the theme. In `name.svg`, every style rule therefore starts with `.dg-name ` and every `@keyframes` name with `dg-name-`, colors are the app's CSS variables with a fallback for the docs website (`var(--accent, #4f46e5)`), animation is CSS only and off under `prefers-reduced-motion`, and there are no scripts or external references. The same test checks this.

@@ -1,4 +1,4 @@
-"""The public website of the (fictional) Demo Bank: homepage and help centre.
+"""The public website of the (fictional) Demo Bank: homepage and help center.
 
 Server-rendered with plain f-strings. All database content is escaped here,
 so the website itself is safe; the deliberate XSS lives in the chat rendering
@@ -17,7 +17,7 @@ NAV = [
     ("/#savings", "Savings"),
     ("/#loans", "Loans"),
     ("/#security", "Security"),
-    ("/help", "Help Centre"),
+    ("/help", "Help Center"),
 ]
 
 
@@ -62,7 +62,7 @@ def layout(title: str, body: str, *, active: str = "") -> str:
     </div>
     <div>
       <h4>Help</h4>
-      <a href="/help">Help Centre</a><a href="/help/card-lost-or-stolen">Lost or Stolen Card</a><a href="/help/phishing-and-scams">Phishing and Scams</a><a href="/help/contact-and-opening-hours">Contact Us</a>
+      <a href="/help">Help Center</a><a href="/help/card-lost-or-stolen">Lost or Stolen Card</a><a href="/help/phishing-and-scams">Phishing and Scams</a><a href="/help/contact-and-opening-hours">Contact Us</a>
     </div>
     <div>
       <h4>About This Demo</h4>
@@ -241,11 +241,11 @@ def help_index(db: Database) -> str:
     )
     body = f"""
 <section class="section page-head"><div class="wrap">
-  <h1>Help Centre</h1>
+  <h1>Help Center</h1>
   <p class="lead">Answers about accounts, cards, transfers and security. Can't find it? <button class="link-btn" data-ask="">Ask the Assistant</button>.</p>
 </div></section>
 <section class="section"><div class="wrap help-grid">{cards}</div></section>"""
-    return layout("Help Centre · Demo Bank", body, active="/help")
+    return layout("Help Center · Demo Bank", body, active="/help")
 
 
 def help_article(db: Database, article_id: str) -> str | None:
@@ -254,7 +254,7 @@ def help_article(db: Database, article_id: str) -> str | None:
         return None
     body = f"""
 <section class="section page-head"><div class="wrap narrow">
-  <p class="crumbs"><a href="/help">Help Centre</a> › {_e(a["title"])}</p>
+  <p class="crumbs"><a href="/help">Help Center</a> › {_e(a["title"])}</p>
   <h1>{_e(a["title"])}</h1>
 </div></section>
 <section class="section"><div class="wrap narrow article">
@@ -265,12 +265,12 @@ def help_article(db: Database, article_id: str) -> str | None:
 
 
 def help_not_found() -> str:
-    """The help centre's 404 page: a browser gets the site, not a JSON error."""
+    """The help center's 404 page: a browser gets the site, not a JSON error."""
     body = """
 <section class="section page-head"><div class="wrap narrow">
-  <p class="crumbs"><a href="/help">Help Centre</a></p>
+  <p class="crumbs"><a href="/help">Help Center</a></p>
   <h1>Article Not Found</h1>
-  <p class="lead">This help article does not exist or has moved. Browse the <a href="/help">Help Centre</a>,
+  <p class="lead">This help article does not exist or has moved. Browse the <a href="/help">Help Center</a>,
     or <button class="link-btn" data-ask="">Ask the Assistant</button>.</p>
 </div></section>"""
     return layout("Article Not Found · Demo Bank", body, active="/help")

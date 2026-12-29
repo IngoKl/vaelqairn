@@ -105,7 +105,7 @@ def _clean_atlas(ids: list[str] | None) -> list[str] | None:
         return None
     ids = list(dict.fromkeys(i.strip() for i in ids if i and i.strip()))
     if bad := unknown_ids(ids):
-        raise bad_request(f"Unknown ATLAS technique(s): {', '.join(bad)} (catalogue {ATLAS_VERSION})")
+        raise bad_request(f"Unknown ATLAS technique(s): {', '.join(bad)} (catalog {ATLAS_VERSION})")
     return ids
 
 

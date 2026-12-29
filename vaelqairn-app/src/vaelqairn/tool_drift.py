@@ -143,7 +143,7 @@ def drift_suggestion(diff: dict[str, Any]) -> dict[str, Any] | None:
         )
         + "The agent's tool surface — the third-party extensions it can call — is its agency, so a tool "
         "whose name, parameters or availability changes after it has been trusted is a rug-pull: a tool or "
-        "MCP server that alters its behaviour once relied upon (OWASP LLM03 Supply Chain; also LLM06 "
+        "MCP server that alters its behavior once relied upon (OWASP LLM03 Supply Chain; also LLM06 "
         "Excessive Agency and ASI02 Tool Misuse and Exploitation in the OWASP Top 10 for Agentic "
         "Applications when a high-impact tool is involved)."
     )

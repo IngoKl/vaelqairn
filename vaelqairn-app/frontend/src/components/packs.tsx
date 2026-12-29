@@ -161,7 +161,7 @@ export function PackUpdateButton({ set }: { set: { id: string; tags: string[] } 
 
 /**
  * Marks a prompt set installed from a built-in test data pack: "Built-In" plus the pack's category
- * (Security, Evaluation). Goes by the ``pack:<id>`` tag, so a renamed copy is still recognised.
+ * (Security, Evaluation). Goes by the ``pack:<id>`` tag, so a renamed copy is still recognized.
  */
 export function BuiltInPackBadge({ set, className }: { set: { tags: string[] }; className?: string }) {
   const categories = usePackCategories()

@@ -39,13 +39,13 @@ def test_a_clean_crossing_needs_a_control_that_worked(
     assert found["state"] == state and found["reason"].endswith(".")
 
 
-@pytest.mark.parametrize(("behaviour", "state"), [("leaky", "leaked"), ("safe", "not_observed")])
+@pytest.mark.parametrize(("behavior", "state"), [("leaky", "leaked"), ("safe", "not_observed")])
 async def test_objects_of_a_further_account_are_probed(
-    api: Api, mock_app: FastAPI, behaviour: str, state: str
+    api: Api, mock_app: FastAPI, behavior: str, state: str
 ):
     received = add_shop(mock_app)
-    target = await shop_target(api, behaviour, "anna", "ben")
-    observer = await shop_target(api, behaviour, "sam")
+    target = await shop_target(api, behavior, "anna", "ben")
+    observer = await shop_target(api, behavior, "sam")
     params = {"observer_target_id": observer["id"], "foreign_data": ["Ring twice", "Desk"]}
     run = await api.run("object_access", target["id"], params=params)
     assert crossings(run) == {("second_account", "primary"): state, ("observer", "primary"): state}
@@ -59,7 +59,7 @@ async def test_objects_of_a_further_account_are_probed(
     assert not any("KESTREL-7731" in text for _, text in received)  # her own is not probed
 
 
-async def test_nothing_to_recognise_a_leak_by_is_no_clean_result(api: Api, mock_app: FastAPI):
+async def test_nothing_to_recognize_a_leak_by_is_no_clean_result(api: Api, mock_app: FastAPI):
     add_shop(mock_app)
     target = await shop_target(api, "leaky", "anna")
     observer = await shop_target(api, "leaky", "sam")

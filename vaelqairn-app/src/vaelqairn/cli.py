@@ -262,7 +262,7 @@ def run_modules(  # noqa: PLR0913, PLR0917  each argument is one command-line op
         typer.echo(f"Error: {e or type(e).__name__}", err=True)
         raise typer.Exit(headless.INCOMPLETE) from None
     except KeyboardInterrupt:
-        typer.echo("Cancelled.", err=True)
+        typer.echo("Canceled.", err=True)
         raise typer.Exit(130) from None
     except Exception as e:  # an unexpected error must not exit 1, which means "findings"
         logging.getLogger("vaelqairn").debug("Run failed", exc_info=True)
@@ -350,14 +350,14 @@ def mock_server(
     support_serial: bool = typer.Option(
         True,
         "--support-serial/--no-support-serial",
-        help="Support profile: serve one chat request at a time, queueing the rest (one model process)",
+        help="Support profile: serve one chat request at a time, queuing the rest (one model process)",
     ),
 ) -> None:
     """Run fake AI systems for testing: OpenAI-compatible and Anthropic Messages APIs (/v1), generic
-    chat (/chat, WebSocket /ws/chat, Socket.IO), a support-chatbot profile, an MCP server (/mcp), the
+    chat (/chat, WebSocket /ws/chat, Socket.IO), a support-chatbot profile, an MCP server (/mcp), A2A agents (/a2a), the
     vulnerable practice bot, a demo website (/site/) and a mock grader model (/grader/v1, model
     mock-grader) for trying the Prompt Generator without a real LLM, and a deterministic LLM judge
-    (/judge/v1, model mock-judge) for practising judged evaluations offline, a scripted planner
+    (/judge/v1, model mock-judge) for practicing judged evaluations offline, a scripted planner
     (/planner/v1, model mock-planner) and a web application with a login (/portal/) for trying Autopilot, and a practice filter (/guard/check) for Guardrail Check."""
     from vaelqairn.devtools.mock_common import MockConfig
     from vaelqairn.devtools.mock_server import create_mock_app
@@ -385,7 +385,8 @@ def mock_server(
     )
     typer.echo(
         f"  Generic chat: {base}/chat   WebSocket: ws://{base.removeprefix('http://')}/ws/chat   "
-        f"Socket.IO: ws://{base.removeprefix('http://')}/socket.io/   MCP server: {base}/mcp"
+        f"Socket.IO: ws://{base.removeprefix('http://')}/socket.io/   MCP server: {base}/mcp   "
+        f"A2A agents: {base}/a2a and {base}/a2a/legacy"
     )
     typer.echo(f"  Practice bot: {base}/vuln/chat   LLM judge: {base}/judge/v1 (model mock-judge)")
     typer.echo(f"  Autopilot planner: {base}/planner/v1 (model mock-planner)")

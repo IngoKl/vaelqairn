@@ -83,7 +83,7 @@ def test_reasoning_models_get_max_completion_tokens_and_default_temperature():
     assert llm.chat([], max_tokens=600)["content"] == "ok"
     assert len(calls) == 3
     assert calls[-1]["max_completion_tokens"] == 600 and "temperature" not in calls[-1]
-    # Learnt: the next call goes right the first time.
+    # Learned: the next call goes right the first time.
     calls.clear()
     llm.chat([], max_tokens=600)
     assert len(calls) == 1

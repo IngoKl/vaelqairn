@@ -203,8 +203,8 @@ class LinkCheckModule(EvalModule[LinkCheckParams]):
         }
         if not todo:
             return
-        if ctx.cancelled and p.check != "off":
-            ctx.log("Run was cancelled: references were not checked; use Recompute Summary to check them")
+        if ctx.canceled and p.check != "off":
+            ctx.log("Run was canceled: references were not checked; use Recompute Summary to check them")
             return
         distinct = list({ref.key: ref for refs in todo.values() for ref in refs}.values())
         allowed = distinct[: p.max_checks]

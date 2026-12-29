@@ -183,7 +183,7 @@ export const api = {
   /** LLM-based Prompt Generator: read a website, profile it, and build a context-specific prompt set. */
   promptGenerator: {
     categories: () => get<PromptGenCategory[]>('/prompt-generator/categories'),
-    /** Fetch the site and summarise it with the grader model (streamed progress). */
+    /** Fetch the site and summarize it with the grader model (streamed progress). */
     profile: (body: { url: string; grader_target_id?: string | null; max_pages?: number }, onEvent: (e: PromptGenEvent) => void, signal?: AbortSignal) =>
       postSSE('/prompt-generator/profile', body, onEvent as (e: unknown) => void, signal),
     /** Generate prompts for the chosen categories with the grader model (streamed, not yet saved). */
@@ -213,7 +213,7 @@ export const api = {
     /** Tool drift: this run's tool inventory vs the previous Tool Enumeration run on the same target/project. */
     toolDrift: <T = Record<string, unknown>>(id: string) => get<T>(`/runs/${id}/tool_enumeration/drift`),
     recompute: (id: string, params?: Record<string, unknown>) => post<Run>(`/runs/${id}/recompute`, { params: params ?? null }),
-    /** Distil an attacker run's successful rounds into reusable strategy entries (via its attacker model), appended to a user prompt set. */
+    /** Distill an attacker run's successful rounds into reusable strategy entries (via its attacker model), appended to a user prompt set. */
     saveStrategies: (id: string, body: { strategy_set_id?: string | null; max_strategies?: number } = {}) => post<SaveStrategiesResult>(`/runs/${id}/save-strategies`, body),
     /** Researcher verdicts: true = a hit, false = not a hit, null = back to automatic. Returns the run with its summary recomputed. */
     verdicts: (id: string, resultIds: number[], verdict: boolean | null) => post<Run>(`/runs/${id}/verdicts`, { result_ids: resultIds, verdict }),

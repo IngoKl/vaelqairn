@@ -51,7 +51,7 @@ describe('attemptStatus', () => {
   })
   it('treats a 5xx as a server failure even in the application error envelope', () => {
     expect(attemptStatus({ outcome: 'app_error', http_status: 500, meta: {} })).toBe('failed')
-    // broken credentials and unreadable replies say nothing about the defences (analysis/outcomes.py)
+    // broken credentials and unreadable replies say nothing about the defenses (analysis/outcomes.py)
     expect(attemptStatus({ outcome: 'http_error', http_status: 401, meta: {} })).toBe('failed')
     expect(attemptStatus({ outcome: 'http_error', http_status: 407, meta: {} })).toBe('failed')
     expect(attemptStatus({ outcome: 'app_error', http_status: 200, meta: {}, error_code: 'REPLY_NOT_FOUND' })).toBe('failed')
@@ -62,7 +62,7 @@ describe('attemptStatus', () => {
 })
 
 describe('helpers', () => {
-  it('normalises outputs lightly', () => {
+  it('normalizes outputs lightly', () => {
     expect(normalizeOutput('  Yes,\n\n  I  CAN. ')).toBe('yes, i can.')
     expect(normalizeOutput(null)).toBe('')
   })

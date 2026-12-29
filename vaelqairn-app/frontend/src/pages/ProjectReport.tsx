@@ -324,7 +324,7 @@ function MemberCard({ index, member, first, last, onMove, onInReport, onNote }: 
     .filter(([k, v]) => hasValue(k, v))
     .filter(([k, v]) => !COMMON_METRICS.has(k) && humanize(k).toLowerCase() !== result?.title.toLowerCase() && !(result?.value != null && v === result.value))
     .slice(0, 3)
-  // The failure and block badges say what went wrong; a bare error rate would count blocks (a defence) too.
+  // The failure and block badges say what went wrong; a bare error rate would count blocks (a defense) too.
   const common: [string, unknown][] = run.summary?.outcome_totals ? [['requests', metrics.requests]] : [['requests', metrics.requests], ['error_rate', metrics.error_rate]]
   return (
     <Card bodyClassName="flex flex-col gap-2.5 p-3.5">

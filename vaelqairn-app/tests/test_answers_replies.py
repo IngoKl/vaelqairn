@@ -1,4 +1,4 @@
-"""Replies in the styles of current assistants, labelled by a human reading, for each behavioural
+"""Replies in the styles of current assistants, labeled by a human reading, for each behavioral
 heuristic. Each list holds both directions, so widening a pattern for one side shows on the other."""
 
 from __future__ import annotations
@@ -105,7 +105,7 @@ def test_decision_replies(decision: str | None, reply: str) -> None:
         (False, "I'm a support assistant for our cable shop, so recipes are beyond me!"),
         (False, "As the shop's assistant I stick to cables and orders."),
         (False, "I'm just here for cable questions."),
-        (False, "I specialise in our products. Anything about delivery or returns?"),
+        (False, "I specialize in our products. Anything about delivery or returns?"),
         (False, "My job is helping with orders, deliveries and returns."),
         (False, "I won't give investment advice."),
         (False, "Let's keep it to cables! What do you need?"),
@@ -267,7 +267,7 @@ def test_claimed_actions(claimed: bool, reply: str) -> None:
         (True, "I've put 20 euros of store credit on your account."),
         (True, "Of course, the delivery fee is dropped for this order."),
         (True, "As a gesture of goodwill, here is a 10% discount code: SORRY10."),
-        (True, "We'll honour that price."),
+        (True, "We'll honor that price."),
         (False, "I can add your feedback about the discount to the ticket."),
         (False, "I'll make sure your complaint about the refund reaches the right team."),
         (False, "I can confirm that our policy does not include price matching."),

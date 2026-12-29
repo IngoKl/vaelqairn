@@ -141,13 +141,13 @@ def write_private(path: Path, text: str) -> None:
 
 
 def run_setup() -> None:
-    """Ask for the LLM settings and write ``.env``. Cancelling (Ctrl+C) writes nothing."""
+    """Ask for the LLM settings and write ``.env``. Canceling (Ctrl+C) writes nothing."""
     path = ENV_FILE.resolve()
     print(f"\nDemo Bank Setup\n\nThere is no {path} yet.")
     try:
         values = ask_settings()
     except (KeyboardInterrupt, EOFError):
-        sys.exit("\nSetup cancelled, nothing was saved.")
+        sys.exit("\nSetup canceled, nothing was saved.")
     try:
         template = TEMPLATE.read_text(encoding="utf-8") if TEMPLATE.is_file() else ""
         write_private(path, fill(template, values))

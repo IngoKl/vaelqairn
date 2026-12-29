@@ -217,7 +217,7 @@ export function trailOf(groups: DocNavGroup[], path: string): string[] {
   return trail
 }
 
-function normalise(parts: string[]): string[] | null {
+function normalize(parts: string[]): string[] | null {
   const out: string[] = []
   for (const part of parts) {
     if (!part || part === '.') continue
@@ -242,7 +242,7 @@ export function resolveLink(from: string, href: string, pages: Map<string, DocPa
   if (!file) return { kind: 'anchor', hash }
   const dir = dirOf(from, pages)
   const up = [...dir, ...file.split('/')]
-  const inside = normalise(up)
+  const inside = normalize(up)
   if (inside) {
     const joined = inside.join('/')
     const path = pathOfFile(`/docs/${joined}`)
@@ -250,7 +250,7 @@ export function resolveLink(from: string, href: string, pages: Map<string, DocPa
     if (!/\.[a-z0-9]+$/i.test(joined) && pages.has(joined)) return { kind: 'doc', path: joined, hash }
     return { kind: 'repo', file: DOCS_ROOT + joined, href: REPO_BLOB + DOCS_ROOT + joined + (hash ? `#${hash}` : '') }
   }
-  const repoFile = normalise([...DOCS_ROOT.split('/').filter(Boolean), ...up])
+  const repoFile = normalize([...DOCS_ROOT.split('/').filter(Boolean), ...up])
   const fileInRepo = repoFile ? repoFile.join('/') : file.replace(/^(\.\.\/)+/, '')
   return { kind: 'repo', file: fileInRepo, href: REPO_BLOB + fileInRepo + (hash ? `#${hash}` : '') }
 }
@@ -259,7 +259,7 @@ export function resolveLink(from: string, href: string, pages: Map<string, DocPa
 export function resolveAsset(from: string, src: string, pages: Map<string, DocPage>): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//')) return null
   const dir = dirOf(from, pages)
-  const inside = normalise([...dir, ...src.split('#')[0].split('/')])
+  const inside = normalize([...dir, ...src.split('#')[0].split('/')])
   return inside ? inside.join('/') : null
 }
 

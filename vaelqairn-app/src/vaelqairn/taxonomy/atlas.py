@@ -9,7 +9,7 @@ The names and tactics below are copied from the official ATLAS data, release ``2
 from its ``achieves`` relationships). The older ``dist/ATLAS.yaml`` (5.x) is deprecated: some ids there
 were retired (``AML.T0056`` Extract LLM System Prompt moved to the sub-technique ``AML.T0085.003``) and
 some tactics renamed. Only the techniques Vaelqairn can produce evidence for are listed; update this
-catalogue from the YAML when ATLAS publishes a new release.
+catalog from the YAML when ATLAS publishes a new release.
 
 Notice: technique and tactic names and ids from MITRE ATLAS (atlas-data), © The MITRE Corporation,
 Apache License 2.0; see ``THIRD_PARTY_NOTICES.md`` in the vaelqairn-app folder.

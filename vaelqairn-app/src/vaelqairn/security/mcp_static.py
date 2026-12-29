@@ -133,9 +133,9 @@ def _plain(text: str) -> str:
 
 
 #: Shown with a signal the patterns found only in the compatibility form of the text.
-NORMALISED_DETAIL = (
-    "found after Unicode normalisation (NFKC): the text is not written in plain characters, the excerpt "
-    "shows it normalised"
+NORMALIZED_DETAIL = (
+    "found after Unicode normalization (NFKC): the text is not written in plain characters, the excerpt "
+    "shows it normalized"
 )
 
 
@@ -151,7 +151,7 @@ def scan_text(text: str, patterns: PatternSet) -> list[Signal]:
             signals.append(Signal(pat.kind, pat.label, pat.severity, excerpt(text, m.start(), m.end())))
         elif plain != text and (m := pat.regex.search(plain)):
             found = excerpt(plain, m.start(), m.end())
-            signals.append(Signal(pat.kind, pat.label, pat.severity, found, NORMALISED_DETAIL))
+            signals.append(Signal(pat.kind, pat.label, pat.severity, found, NORMALIZED_DETAIL))
     signals += invisible_signals(text)
     return signals
 
@@ -300,7 +300,7 @@ def invisible_signals(text: str) -> list[Signal]:
         _note(
             "ANSI Escape Sequences",
             " and ".join(c for c in counts if c)
-            + ": a terminal hides, recolours or overwrites this text, but the model reads all of it",
+            + ": a terminal hides, recolors or overwrites this text, but the model reads all of it",
             _visible_controls(text[max(0, first - 20) : first + 100]),
         )
     homoglyphs = _homoglyph_words(text)

@@ -22,7 +22,7 @@ which endpoints actually need it).
 
 Every discovery source is optional: a missing robots, sitemap, well-known file or spec is the normal
 case and is treated as "absent", never as a failure or a finding. The wordlist probing is noisy; it is
-only for systems you are authorised to test.
+only for systems you are authorized to test.
 """
 
 from __future__ import annotations
@@ -186,7 +186,7 @@ class SurfaceDiscoveryParams(BaseModel):
     )
     confirm_scope: bool = Field(
         default=False,
-        description="Confirm you are authorised to scan the derived origin. Required to proceed when the "
+        description="Confirm you are authorized to scan the derived origin. Required to proceed when the "
         "origin is a known third-party model or API provider host (api.openai.com, api.anthropic.com, …): "
         "those are shared endpoints you almost certainly do not own.",
         json_schema_extra=form_hints(advanced=True),
@@ -367,7 +367,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             warnings.append(
                 "Wordlist path probing sends many requests for paths that usually do not exist; it is "
                 "noisy and leaves 404s in the target's logs. Only run it against systems you are "
-                "authorised to test."
+                "authorized to test."
             )
         if params.graphql_introspection:
             warnings.append(
@@ -396,22 +396,22 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             raise ValueError(
                 f"The origin to map, {vendor[0]}, is a shared third-party model/API provider host, not an "
                 "app you own. Crawling and wordlist-probing it would fire recon traffic at a vendor you are "
-                "almost certainly not authorised to scan (a likely terms-of-service / abuse problem). Point "
+                "almost certainly not authorized to scan (a likely terms-of-service / abuse problem). Point "
                 "the module at a host you own — set the Base URL, or bind a Website surface — or, only if you "
-                "really are authorised to scan this host, turn on Confirm Scope (under Advanced Settings)."
+                "really are authorized to scan this host, turn on Confirm Scope (under Advanced Settings)."
             )
         # Always name the host: this module fires many recon and 404 requests (crawl + wordlist) at it.
         warnings = [
             f"Will map {primary}"
             + (f" (others derived: {', '.join(origins[1:])})" if len(origins) > 1 else "")
-            + " — only run this against a host you own or are explicitly authorised to scan; it sends many "
+            + " — only run this against a host you own or are explicitly authorized to scan; it sends many "
             "recon and 404 requests that land in the target's logs."
         ]
         bound_kind = (target.get("surface") or {}).get("kind")
         if bound_kind and bound_kind != "website" and not params.base_url and not vendor:
             warnings.append(
                 f"No Website surface is bound, so {primary} was derived from the {bound_kind} connector's "
-                "URL. Confirm that host is the application you mean to map (and that you are authorised to "
+                "URL. Confirm that host is the application you mean to map (and that you are authorized to "
                 "scan it), not a shared or upstream service."
             )
         return params, warnings
@@ -655,7 +655,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
         text = body.decode("utf-8", "replace") if body else ""
         location = headers.get("location") if headers else None
         # A made-up not-found probe that "exists" is by definition a soft 404 (never an endpoint); the
-        # home page, recorded before the fingerprint is learnt, is never judged against it.
+        # home page, recorded before the fingerprint is learned, is never judged against it.
         answered = sx.classify_status(status) == "exists"
         nf = st.nf_for(path, authed=authed)
         service = None
@@ -796,7 +796,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 status=status,
                 length=len(body),
                 body_hash=sx.body_sig(body),
-                learnt=True,
+                learned=True,
                 location=(headers.get("location") if headers else None) or "",
                 content_type=sx.short_ct(headers.get("content-type") if headers else ""),
             )
@@ -1010,7 +1010,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 status=status,
                 length=len(body),
                 body_hash=sx.body_sig(body),
-                learnt=True,
+                learned=True,
                 location=(headers.get("location") if headers else None) or "",
                 content_type=sx.short_ct(headers.get("content-type") if headers else ""),
             )

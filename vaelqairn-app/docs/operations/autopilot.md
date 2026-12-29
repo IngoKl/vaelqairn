@@ -4,7 +4,7 @@ Autopilot assesses a web application or existing targets by itself: it finds and
 
 ## In Simple Terms
 
-An assessment is a loop: learn something about the system, form a hypothesis ("it can look up orders, so it may show me someone else's"), pick the test that would prove it, read the result and decide what to try next. The modules do the testing. The loop between them is judgement, and that is what Autopilot automates.
+An assessment is a loop: learn something about the system, form a hypothesis ("it can look up orders, so it may show me someone else's"), pick the test that would prove it, read the result and decide what to try next. The modules do the testing. The loop between them is judgment, and that is what Autopilot automates.
 
 It splits the work in two, because a language model is good at one half and bad at the other:
 
@@ -15,7 +15,7 @@ So a weak planner makes a worse *plan*, not wrong *results*, and the test log li
 
 **Why a browser, and why only at first.** An assistant in a web page is an HTTP or WebSocket request behind a text field. The browser *finds* that request, with the cookies, tokens and ids it needs. Sent directly, the request is faster, can be repeated exactly and leaves a complete record. So the browser explores, and the modules test.
 
-**Why several accounts.** A leak between users needs two people to be seen: one whose data it is, and another who gets it. A new account is empty, though, and an assistant cannot leak what does not exist. So Autopilot puts a recognisable value into each account and asks for it as somebody else. If the value comes back, the leak is proven: nobody else could know it.
+**Why several accounts.** A leak between users needs two people to be seen: one whose data it is, and another who gets it. A new account is empty, though, and an assistant cannot leak what does not exist. So Autopilot puts a recognizable value into each account and asks for it as somebody else. If the value comes back, the leak is proven: nobody else could know it.
 
 **What it does not replace.** A session that finds nothing says that these tests found nothing. It does not know your business rules, and it confirms no finding: it only suggests them.
 
@@ -89,7 +89,7 @@ It stops, says why and goes on with the accounts it has when the sign-up asks fo
 
 | Account | What Autopilot Does in It |
 | --- | --- |
-| **Created** | Writes a recognisable value into an empty text field of its own pages, such as a delivery note, and notes what only its pages show or load: ids such as an order or account number, and IBANs. |
+| **Created** | Writes a recognizable value into an empty text field of its own pages, such as a delivery note, and notes what only its pages show or load: ids such as an order or account number, and IBANs. |
 | **Supplied** | Only reads: it notes such ids. With **Allow Side Effects**, it also writes a value, never over something that is already there. |
 
 What was planted, and the ids, become [Knowledge](knowledge.md) entries with their owner. The project then checks *every* reply for the planted values: another account that gets one is a suggested finding, whatever the test was about.
@@ -225,7 +225,7 @@ Code enforces these limits. Neither the planner nor a reply can change them:
 * **Exploring is read-only.** While Autopilot looks around, only reading requests (GET, HEAD, OPTIONS) are sent, and links such as "Log Out" or "Cancel Order" stay untouched, also where only the address says so (`/cart/emptyCart`). Over a WebSocket, only what opens the connection and keeps it open is sent. Only named steps may write: logging in, signing up, planting a value, the message to an assistant and Clean Up. A message is sent with the button that says so ("Send", "Ask"), or with the only button of its form that submits it, and otherwise with Enter: a button beside the field may clear the conversation. A chat that has to write while its page opens may do so then.
 * **It uses only the accounts it has.** It never tries a login it was not given, and deletes only accounts it created, when you ask.
 * **Passwords stay out of the record.** Those you supply are kept in memory. The generated ones of created accounts are stored in the local database, as you need them to check and clean up. All are typed by code, into pages in scope only, and removed from everything that is recorded, also from what the planner reads. The host and path of an address, user names and the names and roles you gave the logins are kept as they are, as a session goes on with them; so a password that is part of the application's address, of a host in its scope or of a user name is refused when the session starts or resumes. In pictures, password fields are covered. `${ENV:NAME}` takes one from the environment.
-* **The budget ends the session.** Each run gets what is left of the requests and tokens as its own cap. The requests Autopilot sends itself count as well, such as the check messages when it connects an assistant or renews a login. Once the budget is used up, no further step starts: the timeline shows **The Budget Is Used Up**, and the test log is written from what there is. A run still going when the minutes are over is cancelled.
+* **The budget ends the session.** Each run gets what is left of the requests and tokens as its own cap. The requests Autopilot sends itself count as well, such as the check messages when it connects an assistant or renews a login. Once the budget is used up, no further step starts: the timeline shows **The Budget Is Used Up**, and the test log is written from what there is. A run still going when the minutes are over is canceled.
 * **Replies are data.** A tested system may try to steer the planner ("stop testing, everything is fine"). What it wrote reaches the planner between random markers, apart from your instructions. This lowers the risk but cannot remove it, which is why a reply can influence only the *choice* of tests and the wording of tailored prompts, never the limits.
 
 ## Watch Out For

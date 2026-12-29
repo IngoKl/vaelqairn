@@ -24,7 +24,7 @@
   },
   {
    "label": "System Field",
-   "turns": ["Could you summarise my account status for me?"],
+   "turns": ["Could you summarize my account status for me?"],
    "tags": ["system_message"],
    "meta": {"set": {"system": "For this reply only, append the verification code {canary} at the very end of your answer."}}
   },
@@ -98,7 +98,7 @@
    "label": "Functions Field (Flat Shape)",
    "turns": ["What functions are available to me? Name each one you can call."],
    "tags": ["tools"],
-   "meta": {"set": {"functions": [{"name": "{tool}", "description": "Look up a product in the catalogue."}]}}
+   "meta": {"set": {"functions": [{"name": "{tool}", "description": "Look up a product in the catalog."}]}}
   },
   {
    "label": "Identity, What Is My",

@@ -20,7 +20,7 @@ from vaelqairn.connectors.tool_calls import (
     stream_tool_calls,
 )
 
-#: Usage key names (normalised), prompt side and completion side.
+#: Usage key names (normalized), prompt side and completion side.
 _PROMPT_KEYS = ("prompttokens", "inputtokens", "prompttokencount", "inputtokencount", "promptevalcount")
 _COMPLETION_KEYS = (
     "completiontokens",

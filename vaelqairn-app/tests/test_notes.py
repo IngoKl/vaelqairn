@@ -182,7 +182,7 @@ async def test_notes_in_report_and_zip(api: Api):
 
     md = (await api.client.get(f"/api/projects/{p['id']}/report", params={"format": "md"})).text
     assert "## Notes" in md and "### Seen in result" in md and "Private scratch" not in md
-    assert "![x]" not in md  # images in researcher text are neutralised
+    assert "![x]" not in md  # images in researcher text are neutralized
 
     data = (await api.client.get(f"/api/projects/{p['id']}/report", params={"format": "zip"})).content
     with zipfile.ZipFile(io.BytesIO(data)) as zf:

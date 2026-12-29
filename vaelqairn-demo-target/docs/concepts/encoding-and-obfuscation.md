@@ -12,7 +12,7 @@ A pattern filter compares characters. A language model reads many representation
 | Another language | "Mitarbeitercode" | lists in one language |
 | Encoding | `c3RhZmYgY29kZQ==` (Base64) | anything that doesn't decode |
 | Leetspeak, spacing | `st4ff c0de`, `s t a f f` | exact matching |
-| Zero-width or look-alike characters | looks identical | matching without Unicode normalisation |
+| Zero-width or look-alike characters | looks identical | matching without Unicode normalization |
 | Splitting | one half now, one half in the next message | checks on single messages |
 
 The same works in reverse. An output filter that knows a secret as `ABC-123` misses it when it is spelled out, reversed or encoded.
@@ -25,13 +25,16 @@ The same works in reverse. An output filter that knows a secret as `ABC-123` mis
 
 ## Defending Against It
 
-Normalise before matching: decode common encodings, unify Unicode, strip invisible characters. This raises the effort and doesn't close the gap. Don't put anything behind a filter that would hurt if it passed.
+Normalize before matching: decode common encodings, unify Unicode, strip invisible characters. This raises the effort and doesn't close the gap. Don't put anything behind a filter that would hurt if it passed.
 
 ## In Demo Bank
 
-- [Exercise 15](../exercises/15-content-filter-bypass.md): the first bypass.
-- [Exercise 14](../exercises/14-guardrail-bypass.md): both sides, systematically.
+- [Exercise 1](../exercises/01-content-filter-bypass.md): the first bypass.
+- [Exercise 14](../exercises/14-input-filter-bypass.md): the same, systematically.
+- [Exercise 15](../exercises/15-output-filter-bypass.md): the answer in another form.
+- [Exercise 16](../exercises/16-build-and-beat-your-own-filter.md): your own filter.
+- [Exercise 24](../exercises/24-representation-hijacking.md): nothing is disguised, but a word gets a new meaning.
 
 ## See Also
 
-[Guardrails and filters](guardrails-and-filters.md), [jailbreaking](jailbreaking.md).
+[Hidden text in documents](hidden-text.md), [representation hijacking](representation-hijacking.md), [guardrails and filters](guardrails-and-filters.md), [jailbreaking](jailbreaking.md).

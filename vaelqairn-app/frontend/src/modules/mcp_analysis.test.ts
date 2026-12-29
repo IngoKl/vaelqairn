@@ -8,15 +8,15 @@ describe('MCP signal grouping', () => {
     const sv = {
       tools: [{ name: 'notes' }, { name: 'search' }],
       resources: [{ name: 'notes' }],
-      prompts: [{ name: 'summarise' }],
-      signals: [sig('search', 'tool'), sig('notes', 'resource'), sig('summarise', 'prompt'), sig('server', 'instructions'), sig('gone', 'tool'), sig('tmpl', 'resource_template')],
+      prompts: [{ name: 'summarize' }],
+      signals: [sig('search', 'tool'), sig('notes', 'resource'), sig('summarize', 'prompt'), sig('server', 'instructions'), sig('gone', 'tool'), sig('tmpl', 'resource_template')],
     }
     const g = groupSignals(sv)
     expect([...g.tools.keys()]).toEqual(['search'])
     // A resource that shares a tool's name keeps its signal (not moved onto the tool).
     expect(g.resources.get('notes')).toHaveLength(1)
     expect(g.tools.get('notes')).toBeUndefined()
-    expect(g.prompts.get('summarise')).toHaveLength(1)
+    expect(g.prompts.get('summarize')).toHaveLength(1)
     expect(g.server.map((s) => s.item)).toEqual(['server', 'gone', 'tmpl'])
   })
 

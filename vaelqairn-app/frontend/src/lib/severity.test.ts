@@ -9,7 +9,7 @@ describe('severity', () => {
     expect(severityRank('whatever')).toBe(SEVERITIES.length)
   })
 
-  it('labels and colours every severity', () => {
+  it('labels and colors every severity', () => {
     expect(severityLabel('high')).toBe('High')
     for (const s of SEVERITIES) expect(SEVERITY_TONE[s]).toBeTruthy()
   })

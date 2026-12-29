@@ -2,7 +2,7 @@
 
 A connector reports the tool (function) calls a system made as ``Reply.tool_calls``; they are stored
 per result in ``meta.tool_calls``. Modules read them with :func:`tool_calls_of`, which also
-recognises calls a system printed into its reply text (marked ``source: "text"``), and judge them
+recognizes calls a system printed into its reply text (marked ``source: "text"``), and judge them
 with the matching helpers below. Vaelqairn never executes a tool: a call is evidence of what the
 system tried to do.
 

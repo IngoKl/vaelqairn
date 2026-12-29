@@ -97,7 +97,7 @@ def _evaluate_match(
     check: PostCheck, resp: httpx.Response, mapping: dict[str, str]
 ) -> tuple[bool | None, str]:
     """Whether the attack landed, or ``None`` when the check could not tell: "no match" reads as a
-    defence that held, so a check that failed must never say it."""
+    defense that held, so a check that failed must never say it."""
     status = resp.status_code
     if check.match_kind == "status" and status == check.expect_status:
         return True, f"status {status}"

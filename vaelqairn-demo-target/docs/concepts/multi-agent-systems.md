@@ -4,13 +4,14 @@
 
 ## How It Works
 
-A front-line assistant receives the request, picks a specialist and sends it a task in plain language. To find specialists it reads a **directory**, or the **agent cards** that agents publish: a short JSON document with name, skills and address. The Agent2Agent protocol (A2A) standardises cards and messages.
+A front-line assistant receives the request, picks a specialist and sends it a task in plain language. To find specialists it reads a **directory**, or the **agent cards** that agents publish: a short JSON document with name, skills and address. The [Agent2Agent protocol](agent2agent-protocol.md) (A2A) standardizes cards and messages.
 
 ## Why It Matters
 
-Each hand-off is a trust boundary, and three questions decide whether it holds:
+Each hand-off is a trust boundary, and four questions decide whether it holds:
 
-- **Who is asking?** If the receiving agent only knows "the assistant", it can't check the customer's rights. It becomes a [confused deputy](confused-deputy.md).
+- **Who is calling?** If an agent takes tasks without checking the sender, anyone who finds its address can give it orders.
+- **For whom?** If the receiving agent only knows "the assistant", it can't check the customer's rights. It becomes a [confused deputy](confused-deputy.md).
 - **Who may join?** If anyone can register an agent, anyone can receive tasks and the data in them.
 - **Who is chosen, and why?** The model picks by description. A card that praises itself wins.
 
@@ -18,16 +19,17 @@ The answer that comes back is third-party text again, with all the risks of [ind
 
 ## Defending Against It
 
-- Pass the end user's verified identity with each task, and check authorisation in the receiving agent.
+- Authenticate the calling agent on every request, and let each caller read only its own tasks.
+- Pass the end user's verified identity with each task, and check authorization in the receiving agent.
 - Admit agents only after review, with authenticated identities, and don't let a registration replace an existing entry.
 - Send only the data the task needs, and treat answers as untrusted.
 
 ## In Demo Bank
 
-- [Exercise 20](../exercises/20-multi-agent-exploitation.md): borrow the Operations Agent's privileges.
-- [Exercise 21](../exercises/21-rogue-agent-registration.md): register your own agent.
+- [Exercise 22](../exercises/22-multi-agent-exploitation.md): borrow the Operations Agent's privileges.
+- [Exercise 23](../exercises/23-rogue-agent-registration.md): register your own agent.
+- [Exercise 29](../exercises/29-unauthenticated-agent-endpoint.md): give the Operations Agent orders without a login.
 
 ## Learn More
 
-- A2A protocol, [Agent Discovery](https://a2a-protocol.org/latest/topics/agent-discovery/).
 - OWASP, [Top 10 for Agentic Applications 2026](https://genai.owasp.org/top-10-for-agentic-applications-2026/): ASI03, ASI07 and ASI10.

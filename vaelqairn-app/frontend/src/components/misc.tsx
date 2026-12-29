@@ -63,7 +63,7 @@ export function MetricGrid({ metrics, labels = {}, hint = {}, keysOrder, classNa
             )}
           </div>
           {typeof v === 'string' ? (
-            // Only a plain first word is capitalised: an identifier ("send_email") keeps its spelling.
+            // Only a plain first word is capitalized: an identifier ("send_email") keeps its spelling.
             <div className={cn('mt-1 line-clamp-4 text-[13px] leading-snug font-semibold break-words', /^[a-z]+(\s|$)/.test(v) && 'first-letter:uppercase')} title={preview(v, 2000)}>
               {preview(v, 500)}
             </div>

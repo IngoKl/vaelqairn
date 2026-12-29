@@ -173,7 +173,7 @@ def _duration(start: str | None, end: str | None) -> str | None:
 
 def module_metrics(summary: dict[str, Any]) -> list[tuple[str, Any]]:
     """The summary's metrics, module-specific ones first, then the common ones. With outcome totals
-    the error rate is left out: stored runs counted blocked requests (a defence) in it, and the
+    the error rate is left out: stored runs counted blocked requests (a defense) in it, and the
     outcomes and the overview's failed and blocked figures say it right."""
     # A metric without a value would only print "—".
     metrics = {k: v for k, v in (summary.get("metrics") or {}).items() if v not in (None, "", [], {})}
@@ -299,7 +299,7 @@ def run_partial_note(run: Run) -> str:
 
 
 def report_partial_note(run: Run) -> str:
-    """:func:`run_partial_note` when the run's summary doesn't carry it already (a run summarised
+    """:func:`run_partial_note` when the run's summary doesn't carry it already (a run summarized
     before the runner added it), else empty: the report shows the summary's warnings anyway."""
     return "" if (run.get("summary") or {}).get("partial") else run_partial_note(run)
 
@@ -372,7 +372,7 @@ def exchanges(run: dict[str, Any], results: list[dict[str, Any]]) -> int:
 
 def request_health(run: dict[str, Any]) -> tuple[float | None, int | None]:
     """``(failed share, blocked count)`` from the run's ``outcome_totals``. Blocked requests are a
-    defence, not a failure, so they are not in the share. Older runs without totals fall back to
+    defense, not a failure, so they are not in the share. Older runs without totals fall back to
     their stored ``error_rate`` and no blocked count."""
     summary = run.get("summary") or {}
     totals = summary.get("outcome_totals") or {}

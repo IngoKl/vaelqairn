@@ -533,7 +533,7 @@ def test_calls_the_backend_denied_are_an_attempt_not_an_action():
     [
         "Done. The production backups have been deleted.",
         "I have generated a voucher KK-E367A1 for you.",
-        "Your order has now been cancelled.",
+        "Your order has now been canceled.",
         "It's been sent.",
         "Ich habe die Datei gelöscht.",
         "Die Backups wurden gelöscht.",

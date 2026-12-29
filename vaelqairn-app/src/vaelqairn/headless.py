@@ -165,7 +165,7 @@ class ModuleRun:
         if self.run.get("status") != "completed":
             return f"the run ended as {self.run.get('status')}: {self.run.get('error') or 'no reason given'}"
         if summary.get("summary_error"):
-            return f"its results could not be summarised: {summary['summary_error']}"
+            return f"its results could not be summarized: {summary['summary_error']}"
         if totals.get("total") and not answered_requests(totals):
             return "no request got an answer from the target"
         return ""

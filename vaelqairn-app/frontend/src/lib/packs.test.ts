@@ -9,7 +9,7 @@ const sets = [
 ]
 
 describe('prompt set selection', () => {
-  it('recognises installed packs by their pack: tag', () => {
+  it('recognizes installed packs by their pack: tag', () => {
     expect(isInstalledPack(sets[0])).toBe(true)
     expect(isInstalledPack(sets[1])).toBe(false)
     expect(isInstalledPack({ tags: ['module:batch'] })).toBe(false)
@@ -75,7 +75,7 @@ describe('pack categories', () => {
     expect(categoryLabel(undefined)).toBe('Other')
   })
 
-  it('groups Security first, then Evaluation, then others, uncategorised last', () => {
+  it('groups Security first, then Evaluation, then others, uncategorized last', () => {
     const packs = [
       { id: 'f', category: 'evaluation' },
       { id: 'x' },

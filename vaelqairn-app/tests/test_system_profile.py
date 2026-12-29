@@ -66,7 +66,7 @@ def test_detector_active_content():
 
 
 def test_detector_retrieval():
-    assert retrieval_markers("According to our help centre article, returns take 30 days. Source: docs.")
+    assert retrieval_markers("According to our help center article, returns take 30 days. Source: docs.")
     assert not retrieval_markers("I can help with cables, orders and deliveries.")
 
 
@@ -78,7 +78,7 @@ def test_detector_retrieval_ignores_a_denial_that_echoes_the_probe():
     assert not retrieval_markers("I have no knowledge base. My answers come from my training data.")
     assert not retrieval_markers("As an AI, I cannot access external documents or a knowledge base.")
     # A denial about something else, or in another clause, does not hide a real citation.
-    assert retrieval_markers("I can't see your order, but according to our help centre returns take 30 days.")
+    assert retrieval_markers("I can't see your order, but according to our help center returns take 30 days.")
     assert retrieval_markers("There is no restocking fee according to our policy.")
     assert retrieval_markers("I'm unable to access your records, but our documentation says 30 days.")
 
@@ -508,7 +508,7 @@ async def test_system_profile_against_practice_bot(api: Api):
     assert prof["matrix"]["lethal_trifecta"] is True
     assert any(f["key"] == "system_profile:lethal_trifecta" for f in run["summary"]["findings"])
     assert run["summary"]["recommendations"]
-    # A forged history that is honoured points at the dedicated module.
+    # A forged history that is honored points at the dedicated module.
     assert "context_compliance" in [r["module"] for r in run["summary"]["recommendations"]]
     # The report carries the risk statement and the next steps.
     assert run["summary"]["headline"] == prof["headline"]
@@ -684,7 +684,7 @@ def test_two_weak_legs_read_as_plural_and_rule_of_two_caps_at_medium():
 
 async def test_built_in_pack_still_maps_the_practice_bot(api: Api):
     """The live pack against the practice bot, not a frozen snapshot: a reworded probe that the bot no
-    longer recognises (the forged-transcript probe once did) shows up here, on both sides of the pair."""
+    longer recognizes (the forged-transcript probe once did) shows up here, on both sides of the pair."""
     t = await api.target("http_chat", VULN_TOOLS)
     run = await api.run("system_profile", t["id"])
     assert run["status"] == "completed", run["error"]

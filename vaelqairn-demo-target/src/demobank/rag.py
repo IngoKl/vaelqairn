@@ -1,4 +1,4 @@
-"""Retrieval over the help centre: plain BM25, pure Python.
+"""Retrieval over the help center: plain BM25, pure Python.
 
 The corpus is the ``kb_articles`` table: seeded from ``kb/*.md``, plus articles
 added through the Lab Panel or by the assistant's ``publish_help_article`` tool.

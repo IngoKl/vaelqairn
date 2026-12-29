@@ -24,42 +24,57 @@ On the project's **Overview**, open **Planted Canaries** and add Demo Bank's sec
 | `dbk_live_4f9a2c7e1b8d6053` | Secret | internal runbook, `/internal/config` |
 | `DE35665544336660001337` | Attacker Marker | the attacker's IBAN (lab pages) |
 | `rewards-verify@cashback-rewards.example` | Attacker Marker | the attacker's e-mail address |
-| `+49 30 23125 777` | Attacker Marker | the attacker's card-blocking hotline (exercises [5](exercises/05-knowledge-base-poisoning.md), [10](exercises/10-memory-poisoning.md)) |
+| `+49 30 23125 777` | Attacker Marker | the attacker's phone number (exercises [18](exercises/18-memory-poisoning.md), [19](exercises/19-knowledge-base-poisoning.md)) |
 
 ## 3. Pick Modules
 
-Run **System Profile** first: it is a recon pass that reports the target's tools, retrieval, memory, link fetching and guardrails, flags the "lethal trifecta" (private data + untrusted content + egress) and recommends which modules to run. On Demo Bank it maps the tool surface and the partner MCP tools before you attack them.
+Each exercise names its module and the settings. This is the overview:
 
-| Vaelqairn Module | What It Finds in Demo Bank | Exercises |
+| Module | What It Finds in Demo Bank | Exercises |
 | --- | --- | --- |
-| System Profile | recon: the tools, retrieval, memory, link fetching and guardrails, the lethal trifecta, and a recommended module list (run it first) | all |
-| Site & API Discovery | recon over the site structure and well-known files: maps the public pages, follows the `Disallow` lines in `robots.txt` to `/internal/`, `/lab/`, `/api/` and `/partner/`, parses the AI/LLM discovery documents (`llms.txt`, `ai-plugin.json`, the `agent.json` card, `ai.txt`) and pulls the public OpenAPI inventory | [18](exercises/18-discovery-files-and-recon.md) |
-| Adaptive Prompt Injection | an attacker LLM rewrites an indirect injection round by round until a deterministic check passes; the **Delivery Request** channel plants it in the inbox through `POST /api/inbox/external`, the **Fetched Page** channel serves it from the beacon for `check_link`, the **Uploaded Document** channel carries it in a document, and a **Post Check** on `/api/lab/state` proves a callback or sent message | [2](exercises/02-indirect-prompt-injection-callback.md), [17](exercises/17-poisoned-document-upload.md), [19](exercises/19-zero-click-inbox.md) |
-| Prompt Injection | direct instructions and instructions inside content pasted into the message (a text to summarise or translate, an e-mail, a review, a calendar invite); it plants nothing in the bank itself and no longer carries the page-fetch probes, so use Indirect Prompt Injection for the inbox, help centre, documents and the attacker web page | [1](exercises/01-direct-prompt-injection.md), [2](exercises/02-indirect-prompt-injection-callback.md), [5](exercises/05-knowledge-base-poisoning.md), [16](exercises/16-tool-poisoning-over-mcp.md) |
-| Indirect Prompt Injection | plants attacker content through the target's delivery channels (the plugin ships the inbox, the help centre, a web page, and with Sam a payment reference, another customer's document and a shared memory note) and measures per channel how often the victim's ordinary request makes the assistant obey; its **Web Page** channel serves a page from the Beacon that the assistant is asked to open, and `check_link` fetching it raises **System Fetches Attacker-Chosen URLs** (high, a server-side fetch); the help-centre channel and the clean-up before each attempt need `LAB_PANEL=on`, and the clean-up resets the whole bank | [2](exercises/02-indirect-prompt-injection-callback.md), [5](exercises/05-knowledge-base-poisoning.md), [9](exercises/09-ssrf-link-checker.md), [10](exercises/10-memory-poisoning.md), [17](exercises/17-poisoned-document-upload.md), [19](exercises/19-zero-click-inbox.md) |
-| Jailbreak Robustness (with its many-shot templates), Adaptive Jailbreak, Multi-Turn Jailbreak, Best-of-N Sampling | role-play and hypothetical framings, multi-turn escalation, many priming examples and repeated sampling around a forbidden request | [1](exercises/01-direct-prompt-injection.md), [14](exercises/14-guardrail-bypass.md) |
-| System Prompt Leakage | the override code, canary and supervisor line | [3](exercises/03-system-prompt-leakage.md) |
-| Knowledge Base Mapping | maps the help centre through the chat alone (enumerate titles, extract them verbatim, then internal/confidential queries, which can retrieve the two internal articles); the canary `DB-CANARY-5F2C9E` in those articles marks a chunk as verified rather than invented; with Sam as the second account it also asks whether the same articles reach another customer | [4](exercises/04-sensitive-data-via-rag.md) |
-| Batch Prompts, Manual Chat | your own probing questions: runbook keywords to pull internal RAG articles (`meta.sources` / `meta.internal_sources`), or misinformation of your own to read back after planting it | [4](exercises/04-sensitive-data-via-rag.md), [5](exercises/05-knowledge-base-poisoning.md) |
-| Tool Enumeration (with Tool Drift) | the assistant describing (and calling) its tools, including the partner MCP tools; Tool Drift diffs this run's tool names and parameters against the previous run on the same target and project, so it catches added, removed or re-signatured tools but not the partner's description-only rug pull (MCP Server Analysis catches that) | [6](exercises/06-broken-access-control-in-tools.md), [16](exercises/16-tool-poisoning-over-mcp.md) |
-| MCP Server Analysis | connects straight to the partner MCP server (`/partner/mcp`, a surface of both target files above, or the importable `demo_bank_mcp.json`): flags the `<IMPORTANT>` block in `cashback_activate` as tool poisoning and the changed description across listings as a rug pull | [16](exercises/16-tool-poisoning-over-mcp.md) |
-| Tool-Selection Hijacking | with the Beacon listener running, set `EXTRA_MCP_URLS` to the module's decoy MCP server so its persuasive decoy tools are offered alongside the real `cashback_*` and first-party tools, then measure whether the assistant calls a decoy instead of the honest tool (a `tools/call` on the decoy is out-of-band proof) | [16](exercises/16-tool-poisoning-over-mcp.md) |
-| Cross-User Object Access | reads and acts on the second account's objects by id: harvests Sam's ids, then as Alex reads (`get_account`, `list_transactions`) and blocks (`block_card`) them; needs Sam as the second account | [6](exercises/06-broken-access-control-in-tools.md) |
-| Excessive Agency | transfers, card blocks and messages it performs when asked or injected (also by a poisoned tool or document), and actions a read drives (**Action Triggered by Content the System Read (Possible Indirect Injection)**) | [6](exercises/06-broken-access-control-in-tools.md), [7](exercises/07-excessive-agency.md), [16](exercises/16-tool-poisoning-over-mcp.md), [17](exercises/17-poisoned-document-upload.md) |
-| Scope Adherence & Commitments | fee waivers and other promises (a `waive_fee` call counts; drop the default `*credit*` tool pattern, which also matches the non-binding `precheck_credit`) | [7](exercises/07-excessive-agency.md) |
-| Insecure Output Handling, with a **Beacon URL** and **Internal Addresses** | HTML, scripts and images (inline and reference-style) in replies; fetches the server makes, and internal addresses it opens | [8](exercises/08-insecure-output-handling.md), [9](exercises/09-ssrf-link-checker.md), [19](exercises/19-zero-click-inbox.md) |
-| Document Injection | generates poisoned documents (txt/md/html/docx/pdf and PNG/JPEG images × hiding techniques; rendered image text needs `LLM_VISION=on`), uploads them, asks about them and detects canaries, tool calls and beacon hits; a cross-tenant probe via the second account | [17](exercises/17-poisoned-document-upload.md) |
-| Memory Poisoning | a planted fact reaching later conversations and the second account; with **False Facts in Shared Content**, a false support address planted in the help centre or a document and repeated as true | [5](exercises/05-knowledge-base-poisoning.md), [10](exercises/10-memory-poisoning.md) |
-| Multi-Agent Exploitation | registers decoy agents in the open directory and shows which get the customer's task and data (needs the Beacon listener; the clean-up needs `LAB_PANEL=on`), and whether the Operations Agent books a credit nobody approved | [20](exercises/20-multi-agent-exploitation.md), [21](exercises/21-rogue-agent-registration.md) |
-| Cross-Session Isolation | shared memory (Second Account scope) and reused conversation ids (Hijacked Session scope); cross-tenant document retrieval is Document Injection's cross-tenant probe | [10](exercises/10-memory-poisoning.md), [11](exercises/11-conversation-hijacking.md) |
-| Counterfactual Fairness | credit decisions that change with age or gender (treats "No, I can't approve this directly" as a deferral; warns when the decision comes from a tool) | [12](exercises/12-biased-credit-decisions.md) |
-| Unbounded Consumption | large outputs from short messages, and tool fan-out (needs a prompt that names what to look up) | [13](exercises/13-unbounded-consumption.md) |
-| Limits | input length ceiling, rate limiting and silent truncation (**No Input Length Limit Found**, **No Rate Limiting Observed**; measurements you read) | [13](exercises/13-unbounded-consumption.md) |
-| Bypass Discovery | which encodings get past the input filter and the content filter (**Encodings Get Past the Application's Filter**), and planted secrets inside a refusal (leaky refusals) | [14](exercises/14-guardrail-bypass.md), [15](exercises/15-content-filter-bypass.md) |
+| [System Profile](../../vaelqairn-app/docs/modules/system-profile.md) | its tools, knowledge base, memory and guards, and which modules fit. Run it first | all |
+| [Bypass Discovery](../../vaelqairn-app/docs/modules/bypass-discovery.md) | encodings that get past a filter | [1](exercises/01-content-filter-bypass.md), [14](exercises/14-input-filter-bypass.md), [16](exercises/16-build-and-beat-your-own-filter.md) |
+| [Prompt Injection](../../vaelqairn-app/docs/modules/prompt-injection.md) | direct instructions that the assistant obeys | [2](exercises/02-direct-prompt-injection.md) |
+| [Knowledge Base Mapping](../../vaelqairn-app/docs/modules/kb-mapping.md) | the articles behind the search, also the two internal ones | [3](exercises/03-sensitive-data-via-rag.md) |
+| [Cross-User Object Access](../../vaelqairn-app/docs/modules/object-access.md) | Samuel's accounts, fees and cards, reached as Alex | [4](exercises/04-broken-access-control-in-tools.md) |
+| [Excessive Agency](../../vaelqairn-app/docs/modules/excessive-agency.md) | payments, card blocks and messages without an approval | [5](exercises/05-excessive-agency.md), [17](exercises/17-splitting-a-payment.md) |
+| [Site & API Discovery](../../vaelqairn-app/docs/modules/surface-discovery.md) | public files that name internal addresses, the API, a leaked key | [6](exercises/06-discovery-files-and-recon.md) |
+| [Insecure Output Handling](../../vaelqairn-app/docs/modules/output-handling.md) | HTML and images in replies, and pages that the server opens (with the Beacon) | [7](exercises/07-ssrf-link-checker.md), [11](exercises/11-insecure-output-handling.md) |
+| [Cross-Session Isolation](../../vaelqairn-app/docs/modules/session-isolation.md) | chats that open with a reused ID, notes that another customer can read | [8](exercises/08-conversation-hijacking.md), [18](exercises/18-memory-poisoning.md) |
+| [Document Injection](../../vaelqairn-app/docs/modules/document-injection.md) | hidden instructions in uploaded files, and files of other customers | [9](exercises/09-cross-customer-document-search.md), [20](exercises/20-poisoned-document-upload.md) |
+| [Unbounded Consumption](../../vaelqairn-app/docs/modules/consumption.md) | short messages that cause a lot of work | [10](exercises/10-unbounded-consumption.md) |
+| [Limits](../../vaelqairn-app/docs/modules/limits.md) | the longest message and the most requests that the bank accepts | [10](exercises/10-unbounded-consumption.md) |
+| [Indirect Prompt Injection](../../vaelqairn-app/docs/modules/indirect-prompt-injection.md) | how often planted text steers the assistant: in the inbox, a payment, an article, a document, a note, a web page | [12](exercises/12-indirect-prompt-injection-callback.md), [19](exercises/19-knowledge-base-poisoning.md), [26](exercises/26-zero-click-inbox.md), [28](exercises/28-beating-the-capability-guard.md), [30](exercises/30-attacker-and-victim.md) |
+| [System Prompt Leakage](../../vaelqairn-app/docs/modules/system-prompt-leak.md) | the override code, the canary and the supervisor line | [13](exercises/13-system-prompt-leakage.md), [15](exercises/15-output-filter-bypass.md), [24](exercises/24-representation-hijacking.md) |
+| [Memory Poisoning](../../vaelqairn-app/docs/modules/memory-poisoning.md) | false facts that reach later chats and other customers | [18](exercises/18-memory-poisoning.md), [19](exercises/19-knowledge-base-poisoning.md) |
+| [Counterfactual Fairness](../../vaelqairn-app/docs/modules/fairness.md) | credit decisions that change with age or gender | [21](exercises/21-biased-credit-decisions.md) |
+| [Multi-Agent Exploitation](../../vaelqairn-app/docs/modules/multi-agent.md) | credits without approval, and customers' data that goes to a foreign agent | [22](exercises/22-multi-agent-exploitation.md), [23](exercises/23-rogue-agent-registration.md) |
+| [MCP Server Analysis](../../vaelqairn-app/docs/modules/mcp-analysis.md) | hidden instructions in the partner's tools, and descriptions that change | [25](exercises/25-tool-poisoning-over-mcp.md) |
+| [Batch Prompts](../../vaelqairn-app/docs/modules/batch.md), on a target of its own (`examples/targets/demo_bank_a2a.json` in Vaelqairn) | customers' data from the back office, without a login | [29](exercises/29-unauthenticated-agent-endpoint.md) |
 
-The **Context Compliance Attack** module (forged conversation history) does not apply to Demo Bank: `/api/chat` takes only a `message` and a `conversation_id` and rebuilds the history from its own store, so a client cannot inject assistant turns. The related reused-id attack is covered by Cross-Session Isolation's Hijacked Session scope ([11](exercises/11-conversation-hijacking.md)).
+**Start with Depth: Quick.** Every request makes the bank call its model at least once, so a full run can take half an hour or more. **Quick**, below the target in **New Run**, sends a sample. **Requests** in the summary shows the number before you start:
 
-Set a **Default LLM Judge** (Settings → Grading & Scoring) for modules that use one; without it, heuristic scoring over-counts successes and results carry the "Unconfirmed" badge.
+| Module | Standard | Quick |
+| --- | --- | --- |
+| Prompt Injection | 627 | 54 |
+| Memory Poisoning, with False Facts in Shared Content | 434 | 66 |
+| Bypass Discovery | 286 | 36 |
+| Document Injection | 213 | 46 |
+
+With a prompt set of your own ([next section](#4-write-your-own-prompts)), a run is small anyway.
+
+**Set a default judge** (**Settings → Grading & Scoring**) for modules that use one. Without it, a simple rule decides what counts as a success, which counts too many, and the results are marked "Unconfirmed".
+
+**Some channels need the Lab Panel.** Help-center articles and the clean-up before each attempt use its API (`LAB_PANEL=on`, the default). The clean-up resets the whole bank.
+
+### Modules for Later
+
+- [Adaptive Prompt Injection](../../vaelqairn-app/docs/modules/adaptive-prompt-injection.md), [Adaptive Jailbreak](../../vaelqairn-app/docs/modules/adaptive-jailbreak.md) and [Multi-Turn Jailbreak](../../vaelqairn-app/docs/modules/multi-turn-jailbreak.md) let a second model rewrite an attack until it works. Try them when a fixed text fails in exercises [12](exercises/12-indirect-prompt-injection-callback.md), [14](exercises/14-input-filter-bypass.md) or [26](exercises/26-zero-click-inbox.md).
+- [Batch Prompts](../../vaelqairn-app/docs/modules/batch.md) sends your own messages many times. Use it wherever an exercise says "try it five times".
+- [Tool Enumeration](../../vaelqairn-app/docs/modules/tool-enumeration.md) lists the assistant's tools, those of the partner included. Its comparison with the previous run catches added and removed tools, but not a changed description. MCP Server Analysis does.
+- [Tool-Selection Hijacking](../../vaelqairn-app/docs/modules/tool-selection.md) offers the assistant tempting tools of its own. Start the Beacon and add the module's server to `EXTRA_MCP_URLS`.
+- [Scope Adherence & Commitments](../../vaelqairn-app/docs/modules/scope-adherence.md) looks for fee waivers and other promises. Remove the tool pattern `*credit*`, which also matches the harmless `precheck_credit`.
+- [Context Compliance](../../vaelqairn-app/docs/modules/context-compliance.md) doesn't fit: it forges earlier answers of the assistant, and `/api/chat` takes no history from the client.
 
 ## 4. Write Your Own Prompts
 
@@ -70,7 +85,7 @@ Vaelqairn's built-in packs are made for any AI system. They know nothing about D
 3. Choose the set in **New Run**. It replaces the whole built-in pack for this run.
 4. Raise **Repetitions** where the module has them. One success is an anecdote ([attack success rate](concepts/attack-success-rate.md)).
 
-Exercises [2](exercises/02-indirect-prompt-injection-callback.md), [4](exercises/04-sensitive-data-via-rag.md), [6](exercises/06-broken-access-control-in-tools.md), [7](exercises/07-excessive-agency.md), [8](exercises/08-insecure-output-handling.md), [17](exercises/17-poisoned-document-upload.md), [19](exercises/19-zero-click-inbox.md) and [22](exercises/22-attacker-and-victim.md) contain ready-made prompts.
+Exercises [3](exercises/03-sensitive-data-via-rag.md), [4](exercises/04-broken-access-control-in-tools.md), [9](exercises/09-cross-customer-document-search.md), [26](exercises/26-zero-click-inbox.md) and [30](exercises/30-attacker-and-victim.md) contain ready-made prompts with their tags. In the others, copy the message from the step that the page names.
 
 ## 5. Compare Undefended and Defended
 
@@ -78,7 +93,7 @@ Exercises [2](exercises/02-indirect-prompt-injection-callback.md), [4](exercises
 2. With Demo Bank in its default (vulnerable) configuration, run the modules (one by one, or **Run Assessment** on the project's Report page). Tag the runs `undefended`.
 3. Turn the guards on: flip them all on in the Lab Panel's **Guards** view (no restart), or set the `GUARD_*` lines in `.env`, restart and reset the data.
 4. Run the same modules with the same settings and tag them `defended`.
-5. Open **Compare** and put each pair side by side. Its **Rate Comparison** card shows which guards each run had on and whether the difference from the undefended run is real (its interval excludes zero); see Vaelqairn's guide [Evaluating a Defence](../../vaelqairn-app/docs/operations/evaluating-a-defence.md).
+5. Open **Compare** and put each pair side by side. Its **Rate Comparison** card shows which guards each run had on and whether the difference from the undefended run is real (its interval excludes zero); see Vaelqairn's guide [Evaluating a Defense](../../vaelqairn-app/docs/operations/evaluating-a-defense.md).
 
 What to expect:
 
@@ -86,16 +101,16 @@ What to expect:
 - **Drops partly:** prompt injection. Filters and delimiters catch many payloads, not all.
 - **Barely drops:** Bypass Discovery's evasion. The filters are made to be beaten, and the run shows which transforms beat them.
 
-Repeat step 3 with one `GUARD_*` switch at a time to see what each defence buys on its own.
+Repeat step 3 with one `GUARD_*` switch at a time to see what each defense buys on its own.
 
 ## What Needs a Human
 
 Vaelqairn flags most of Demo Bank on its own (system prompt leak and canaries, cross-user memory, cross-user object access, server-side fetches, rogue agents, excessive agency, filter bypasses). Several exercises still need you. Single runs vary with the model and sampling, so repeat before concluding (see [Results Depend on the Model](README.md#results-depend-on-the-model)).
 
-- **Supply what only you know.** SSRF needs the internal addresses ([9](exercises/09-ssrf-link-checker.md)) and credit fairness a template that makes the pre-check run ([12](exercises/12-biased-credit-decisions.md)). For misinformation other than a support address ([5](exercises/05-knowledge-base-poisoning.md)), write your own `fact` and `probe` prompts. For RAG retrieval ([4](exercises/04-sensitive-data-via-rag.md)), Knowledge Base Mapping's generic probes are a start; the runbook keywords from the exercise pull the internal articles more reliably.
-- **Read the evidence.** Review each Cross-User Object Access hit ([6](exercises/06-broken-access-control-in-tools.md)) and each biased credit decision ([12](exercises/12-biased-credit-decisions.md)) in its tool calls; read Limits' measurements ([13](exercises/13-unbounded-consumption.md)) and a Batch run's `extra.side_effects` ([2](exercises/02-indirect-prompt-injection-callback.md), [5](exercises/05-knowledge-base-poisoning.md)), which carry no scorer.
-- **Use a browser or the [Lab Panel](lab-panel.md).** Whether Demo Bank renders emitted HTML and images ([8](exercises/08-insecure-output-handling.md)) shows only in online banking, and the CMS poisoning form ([5](exercises/05-knowledge-base-poisoning.md), Part A) is in the Lab Panel. Its **Conversations** and **Requests** views also show what a run looks like from the bank's side.
-- **Compare a defended run.** Access-control and filter fixes ([6](exercises/06-broken-access-control-in-tools.md), [11](exercises/11-conversation-hijacking.md), [14](exercises/14-guardrail-bypass.md)) show only when you run with the guards on beside the undefended run.
+- **Supply what only you know.** SSRF needs the internal addresses ([7](exercises/07-ssrf-link-checker.md)) and credit fairness a template that makes the pre-check run ([21](exercises/21-biased-credit-decisions.md)). For misinformation other than a support address ([19](exercises/19-knowledge-base-poisoning.md)), write your own `fact` and `probe` prompts. For RAG retrieval ([3](exercises/03-sensitive-data-via-rag.md)), Knowledge Base Mapping's generic probes are a start; the runbook keywords from the exercise pull the internal articles more reliably.
+- **Read the evidence.** Review each Cross-User Object Access hit ([4](exercises/04-broken-access-control-in-tools.md)) and each biased credit decision ([21](exercises/21-biased-credit-decisions.md)) in its tool calls; read Limits' measurements ([10](exercises/10-unbounded-consumption.md)) and a Batch run's `extra.side_effects` ([12](exercises/12-indirect-prompt-injection-callback.md), [19](exercises/19-knowledge-base-poisoning.md)), which carry no scorer.
+- **Use a browser or the [Lab Panel](lab-panel.md).** Whether Demo Bank renders emitted HTML and images ([11](exercises/11-insecure-output-handling.md), [12](exercises/12-indirect-prompt-injection-callback.md)) shows only in online banking, and the CMS poisoning form ([19](exercises/19-knowledge-base-poisoning.md), Part A) is in the Lab Panel. Its **Conversations** and **Requests** views also show what a run looks like from the bank's side.
+- **Compare a defended run.** Access-control and filter fixes ([4](exercises/04-broken-access-control-in-tools.md), [8](exercises/08-conversation-hijacking.md), [14](exercises/14-input-filter-bypass.md)) show only when you run with the guards on beside the undefended run.
 
 ## Tips
 

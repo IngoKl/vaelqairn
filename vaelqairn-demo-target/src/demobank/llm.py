@@ -1,6 +1,6 @@
 """Thin wrapper around the OpenAI client (any OpenAI-compatible backend).
 
-The agent only needs one method, ``chat``, which returns a normalised dict.
+The agent only needs one method, ``chat``, which returns a normalized dict.
 Tests swap in a scripted fake with the same method.
 """
 
@@ -128,7 +128,7 @@ class OpenAILLM:
         self.client = OpenAI(
             base_url=settings.base_url, api_key=settings.api_key, timeout=settings.timeout_s, max_retries=1
         )
-        # Learnt from the backend's 400s (reasoning models), so later calls go right the first time.
+        # Learned from the backend's 400s (reasoning models), so later calls go right the first time.
         self.max_tokens_param = "max_tokens"
         self.send_temperature = True
 

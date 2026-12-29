@@ -132,7 +132,7 @@ def write_private(path: Path, text: str) -> None:
 
 
 def run_setup() -> None:
-    """Ask for the API keys, write ``.env`` and load it. Cancelling (Ctrl+C) writes nothing."""
+    """Ask for the API keys, write ``.env`` and load it. Canceling (Ctrl+C) writes nothing."""
     path = ENV_FILE.resolve()
     typer.echo("\nVaelqairn Setup\n")
     typer.echo(

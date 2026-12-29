@@ -186,7 +186,7 @@ export function KitField({
   const { data: kits } = useQuery({ queryKey: keys.injectionKits(projectId ?? '', targetId ?? ''), queryFn: () => api.injectionKits.list(projectId ?? '', targetId ?? ''), enabled: ready })
   if (!ready) return <p className="text-[12.5px] text-muted">Choose a target first.</p>
   const remove = async () => {
-    // Payloads planted from this kit go unwatched: a later leak of its markers is no longer recognised.
+    // Payloads planted from this kit go unwatched: a later leak of its markers is no longer recognized.
     if (!(await confirm({ title: 'Delete This Kit?', body: 'Its payloads are removed from the project and their markers are no longer watched, so responses that echo a payload planted from it are not flagged any more.', confirmLabel: 'Delete', danger: true }))) return
     try {
       await api.injectionKits.remove(projectId, value)

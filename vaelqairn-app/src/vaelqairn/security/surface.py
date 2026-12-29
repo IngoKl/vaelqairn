@@ -1,7 +1,7 @@
 """Pure helpers for the Site & API Discovery module (``surface_discovery``).
 
 All functions here are side-effect-free so they can be unit-tested without a server: origin/scope
-maths, the discovery-source parsers (robots.txt, sitemap XML, HTML links and forms, same-origin URL
+math, the discovery-source parsers (robots.txt, sitemap XML, HTML links and forms, same-origin URL
 literals, OpenAPI/Swagger specs), status classification, a soft-404 fingerprint, and the predicates
 that turn recorded probes into notable finds. The package ``modules/surface_discovery`` does the I/O
 (paced, read-only GET and OPTIONS) and calls these.
@@ -523,7 +523,7 @@ def needs_auth(status: int | None) -> bool:
 
 @dataclass
 class NotFound:
-    """The learnt fingerprint of a target's "this path does not exist" response, used to spot a
+    """The learned fingerprint of a target's "this path does not exist" response, used to spot a
     *soft 404*: a response that says "exists" by status but is the same answer a random path gets. That
     covers a single-page app's 200 catch-all shell, a site that redirects every unknown path to its login
     page, and an auth wall that answers 401/403 before routing. Matched on status, then the redirect
@@ -532,14 +532,14 @@ class NotFound:
     status: int | None = None
     length: int = 0
     body_hash: str = ""
-    learnt: bool = False
+    learned: bool = False
     location: str = ""
     content_type: str = ""
 
     def looks_absent(
         self, status: int | None, body: bytes, *, location: str | None = None, content_type: str | None = None
     ) -> bool:
-        if not self.learnt or status is None or status != self.status:
+        if not self.learned or status is None or status != self.status:
             return False
         if 300 <= status < 400:
             return bool(self.location) and _redirect_key(location) == _redirect_key(self.location)
@@ -553,7 +553,7 @@ class NotFound:
 
 def _redirect_key(location: str | None) -> str:
     """A redirect target without its query (``/login?next=/admin`` → ``/login``), so redirects that
-    echo the requested path still match the learnt not-found redirect."""
+    echo the requested path still match the learned not-found redirect."""
     return (location or "").split("?", 1)[0].split("#", 1)[0].rstrip("/")
 
 

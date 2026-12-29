@@ -15,7 +15,7 @@ class Settings:
     data_dir: Path
     plugins_dir: Path
     static_dir: Path = field(default_factory=lambda: PACKAGE_DIR / "static")
-    #: Host names the app answers to (``Host`` header; DNS-rebinding defence, see ``web_guard``).
+    #: Host names the app answers to (``Host`` header; DNS-rebinding defense, see ``web_guard``).
     #: ``None`` skips the check (tests, embedding); :func:`load_settings`, which ``serve`` uses, always
     #: sets it: the loopback names plus ``$VAELQAIRN_ALLOWED_HOSTS`` and a specific bind address.
     allowed_hosts: list[str] | None = None

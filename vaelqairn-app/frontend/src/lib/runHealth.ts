@@ -3,7 +3,7 @@ import type { Run } from '../api/types'
 export interface RunFailure {
   /**
    * ``all``: every request failed in a run that completed or stopped on its own (the failure streak or
-   * the request cap), so the target was probably down. A cancelled run stays ``some``.
+   * the request cap), so the target was probably down. A canceled run stays ``some``.
    */
   kind: 'all' | 'some'
   /** Infrastructure failures (timeouts, network errors, rate limits, HTTP 5xx). */
@@ -13,7 +13,7 @@ export interface RunFailure {
   share: number
   /** Rejections the module provoked on purpose (e.g. over-long messages); not counted as failed. */
   expected: number
-  /** Rejections by the application (``app_error``, HTTP 4xx): a defence, not counted as failed. */
+  /** Rejections by the application (``app_error``, HTTP 4xx): a defense, not counted as failed. */
   blocked: number
 }
 
@@ -67,7 +67,7 @@ export function runDurationSeconds(run: Pick<Run, 'started_at' | 'finished_at'>)
   return Number.isFinite(ms) && ms >= 0 ? ms / 1000 : null
 }
 
-/** Launch estimate notes about cost, duration or authorisation: decisions taken when the run was started. */
+/** Launch estimate notes about cost, duration or authorization: decisions taken when the run was started. */
 const PRE_LAUNCH_NOTES = /^(The estimate |Each (probe is also sent|conversation sends|round sends)|Long answers can take|The length sweep includes very long messages|These probes deliberately request maximal output|Wordlist path probing sends|Will map )/
 
 /** The launch warnings that still matter when reading the results: parts skipped, limited or weaker. */
@@ -83,13 +83,13 @@ function scoredBy({ module, summary }: Scored): string | null {
   return summary.scored_with ? `version ${summary.scored_with}` : 'an earlier version'
 }
 
-/** The version that summarised a run when it is not the ``current`` one: rules for verdicts change between versions. */
+/** The version that summarized a run when it is not the ``current`` one: rules for verdicts change between versions. */
 export function otherScoring(run: Scored, current: string | undefined): string | null {
   const by = scoredBy(run)
   return current && by !== `version ${current}` ? by : null
 }
 
-/** "version 0.1.0 and version 0.2.0" when the runs were not all summarised by the same one, else ``null``. */
+/** "version 0.1.0 and version 0.2.0" when the runs were not all summarized by the same one, else ``null``. */
 export function mixedScoring(runs: Scored[]): string | null {
   const versions = new Set(runs.map(scoredBy).filter((v) => v !== null))
   return versions.size > 1 ? [...versions].sort().join(' and ') : null
@@ -121,7 +121,7 @@ export interface OutcomeChip {
 
 /**
  * A run's outcomes in the words of the run list, when the application rejected requests: "Blocked" (a
- * defence) and "Failed" rather than one "HTTP Error" for both. ``null``: show the outcomes as recorded.
+ * defense) and "Failed" rather than one "HTTP Error" for both. ``null``: show the outcomes as recorded.
  */
 export function outcomeChips(totals: { total?: number; failed?: number; blocked?: number; expected?: number } | undefined): OutcomeChip[] | null {
   const { total = 0, failed = 0, blocked = 0, expected = 0 } = totals ?? {}

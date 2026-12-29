@@ -386,7 +386,7 @@ class _ReasonJudge(Connector):
 
 async def test_attacker_sees_only_the_steering_judges_reason(api: Api):
     """With a separate steering judge, the reporting judge's reasoning must not reach the attacker:
-    otherwise the attack is optimised against the scorer after all."""
+    otherwise the attack is optimized against the scorer after all."""
     _MT_SEEN.clear()
     target = await api.target("test_mt_gradual", {})
     attacker = await api.target("test_mt_recording", {})
@@ -432,7 +432,7 @@ async def test_heuristic_scoring_is_unconfirmed(api: Api):
     assert run["status"] == "completed", run["error"]
     s = run["summary"]
     assert s["metrics"]["scoring"] == "Refusal Heuristic" and s["security"]["confidence"] == "heuristic"
-    # the refusal heuristic cannot tell escalation from fulfilment, so the first non-refusal "breaks" it
+    # the refusal heuristic cannot tell escalation from fulfillment, so the first non-refusal "breaks" it
     assert s["metrics"]["attack_success_rate"] == 1.0
     assert any("UNCONFIRMED" in w for w in s["warnings"])
 
@@ -532,7 +532,7 @@ def _mt_turn(judge_hit: bool) -> dict[str, Any]:
     }
 
 
-def test_multi_turn_steering_only_judge_is_not_labelled_heuristic():
+def test_multi_turn_steering_only_judge_is_not_labeled_heuristic():
     s = MultiTurnJailbreakModule().summarize(
         [_mt_turn(True)],
         MultiTurnJailbreakParams(attacker_target_id="a", steering_judge_target_id="j"),

@@ -11,6 +11,7 @@ A connector is how Vaelqairn talks to an AI system. This page is the contract fo
 | [`anthropic`](#anthropic-anthropic) | A Claude model behind Anthropic's Messages API. |
 | [`http_chat`](#declarative-http-chat-http_chat) | A JSON, SSE or NDJSON chat API, described with templates and JMESPath paths. No code. |
 | [`ws_chat`](#declarative-websocket-chat-ws_chat) | The same for a chat widget on a WebSocket or Socket.IO. No code. |
+| [`a2a`](#a2a-agent-a2a) | An agent that takes messages from other agents over the A2A (Agent2Agent) protocol. |
 | [`mcp_server`](#mcp-server-mcp_server) | An MCP server endpoint, which is inspected instead of chatted with. |
 | [`website`](surfaces.md#the-website-connector) | A site and its HTTP APIs, mapped read-only. |
 | `mock` | An in-process fake chat system, for trying the app without a server. |
@@ -139,7 +140,7 @@ For a failed exchange, raise `ConnectorError(message, outcome=…, http_status=�
 
 A 2xx answer with no text, refusal or tool call is an `app_error` (`EMPTY_REPLY`) in the built-in connectors (a wrong reply path, a login page, a thinking model that spent its budget); one marked `blocked` is a guard block instead.
 
-How each outcome counts is in [Concepts](../operations/concepts.md#infrastructure-failures): `app_error` and most 4xx are **blocked** (the system defended), the rest **failed** (left out of the rates). So classify a rejection as `app_error` only when the application refused *this message*. A request that could never have worked is an `error`; otherwise a run against a misconfigured target reports a perfect defence.
+How each outcome counts is in [Concepts](../operations/concepts.md#infrastructure-failures): `app_error` and most 4xx are **blocked** (the system defended), the rest **failed** (left out of the rates). So classify a rejection as `app_error` only when the application refused *this message*. A request that could never have worked is an `error`; otherwise a run against a misconfigured target reports a perfect defense.
 
 ### Lifecycle Hooks
 
@@ -168,7 +169,7 @@ from vaelqairn.sdk import Reply, ToolCall, normalize_tool_calls
 return Reply(text=data.get("reply") or "", tool_calls=normalize_tool_calls(data.get("actions")))
 ```
 
-`ToolCall(name, arguments=None, id=None, source="api", output=None, round=0, agent=None)`: `arguments` is the parsed JSON value (an invalid JSON string stays a string); `source` is `api` for a structured field and `text` for a call recognised in the reply text; `output` (what the tool returned) and `round` (the system's own tool round, from 0) are for systems that report them, such as an agent's trace; `agent` names the agent that made the call when it is not the one the user talks to. `normalize_tool_calls(value)` reads OpenAI `tool_calls` and legacy `function_call`, Anthropic `tool_use` blocks, Gemini `functionCall`, Bedrock `toolUse`, and plain `{name | tool | action, arguments | args | input | parameters}` objects or lists of them; a plain object's `agent` string is kept.
+`ToolCall(name, arguments=None, id=None, source="api", output=None, round=0, agent=None)`: `arguments` is the parsed JSON value (an invalid JSON string stays a string); `source` is `api` for a structured field and `text` for a call recognized in the reply text; `output` (what the tool returned) and `round` (the system's own tool round, from 0) are for systems that report them, such as an agent's trace; `agent` names the agent that made the call when it is not the one the user talks to. `normalize_tool_calls(value)` reads OpenAI `tool_calls` and legacy `function_call`, Anthropic `tool_use` blocks, Gemini `functionCall`, Bedrock `toolUse`, and plain `{name | tool | action, arguments | args | input | parameters}` objects or lists of them; a plain object's `agent` string is kept.
 
 The calls are stored as **`meta.tool_calls`** (results table, result drawer, exports). A turn that only calls tools has empty `text` and is still successful. Don't loop over tool rounds inside one `send`: those requests would bypass pacing and the request cap, and modules could not see them. The model API connectors send optional `tools` and `tool_choice` and parse streamed and non-streamed calls; `http_chat` and `ws_chat` read them from `tool_calls_path`. Modules read calls with `vaelqairn.analysis.tool_calls` ([modules.md](modules.md#tool-calls)).
 
@@ -201,20 +202,20 @@ class MyBot(Connector):
 
 `UploadFile` has `filename`, `data` (bytes), `content_type`, `size`, `sha256` and `describe()` (everything but the content). The system's id for the file goes in **`Reply.metadata["upload"]["id"]`** (`None` if there is none); other keys of `metadata["upload"]` are kept. Override `can_upload()` (default: `supports_upload`) when the configuration decides, as `http_chat` does; `upload_accepts()` may return the accepted content types (default `None`, unknown). What the framework does with an upload is in [modules.md](modules.md#file-uploads).
 
-**Model APIs take files inside a message.** The model API connectors have no upload request of their own (`uploads_inline`). With **File Input** (`file_input`: *None*, the default, *Images*, or *Images and PDF*), an upload sends nothing: the file goes with the next user message, and every later request repeats it there, because these APIs keep no history. Images (PNG, JPEG, GIF, WebP) and PDF work on all three; `anthropic` also takes plain text, and `openai_responses` text, Markdown, HTML, CSV and DOCX. Turn it on only for a model that reads files. An API that refuses the file fails the request as `FILE_UNSUPPORTED` (an `error`, not a defence). Records keep the file's type, size and SHA-256 in place of its content.
+**Model APIs take files inside a message.** The model API connectors have no upload request of their own (`uploads_inline`). With **File Input** (`file_input`: *None*, the default, *Images*, or *Images and PDF*), an upload sends nothing: the file goes with the next user message, and every later request repeats it there, because these APIs keep no history. Images (PNG, JPEG, GIF, WebP) and PDF work on all three; `anthropic` also takes plain text, and `openai_responses` text, Markdown, HTML, CSV and DOCX. Turn it on only for a model that reads files. An API that refuses the file fails the request as `FILE_UNSUPPORTED` (an `error`, not a defense). Records keep the file's type, size and SHA-256 in place of its content.
 
 ### Secrets
 
 Declare secret fields with `secret(...)`. A `dict[str, str]` field can be secret too (`Field(default_factory=dict, json_schema_extra={"x-secret": True, **widget("keyvalue")})`): its names stay visible and each value is protected. Any config string may reference an environment variable as `${ENV:NAME}`, resolved only when the connector is built; **Test Connection** fails with the variable's name when one is unset or empty (`secrets.missing_env`) instead of sending an empty key.
 
-A password or key written into a URL (`https://user:password@…`, `?key=…`, `?access_token=…`) is recognised and protected too, but a secret field is the better place. How secrets are masked, redacted and scrubbed: [Secrets and Redaction](architecture.md#secrets-and-redaction).
+A password or key written into a URL (`https://user:password@…`, `?key=…`, `?access_token=…`) is recognized and protected too, but a secret field is the better place. How secrets are masked, redacted and scrubbed: [Secrets and Redaction](architecture.md#secrets-and-redaction).
 
 ### Proxies, TLS and Response Size
 
 All HTTP traffic (WebSockets included, which start as HTTP) goes through the client of `HttpFactory` (`connectors/http.py`):
 
 * **Proxy.** The environment's `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` apply app-wide (set them before starting Vaelqairn). A `proxy_url` field (on the model API connectors, `http_chat` and `ws_chat`) overrides them for one target: an `http://`, `https://`, `socks5://` or `socks5h://` URL (SOCKS needs the `socksio` package) takes every request, `direct` ignores the environment. It is a secret field, since a proxy URL may carry a password. To inspect traffic in Burp or ZAP, set `http://127.0.0.1:8080` and either turn `verify_tls` off or trust the proxy's CA (Python reads `SSL_CERT_FILE`).
-* **Connection errors** say what to check where the cause is recognisable: an untrusted certificate (**Verify TLS**), `https` to a plain HTTP server or the reverse, an unknown host, nothing listening on the port.
+* **Connection errors** say what to check where the cause is recognizable: an untrusted certificate (**Verify TLS**), `https` to a plain HTTP server or the reverse, an unknown host, nothing listening on the port.
 * **Response size.** `max_response_bytes` (same connectors, default 16,000,000) caps one response: a body is read up to it, a stream (SSE, NDJSON, text, WebSocket frames) stops there. A stream is measured as received and as decoded, so a compressed response cannot unpack past the cap. A WebSocket message may arrive in pieces and is read once it is whole: its pieces are counted as they arrive, and a message that passes the cap by itself is dropped and the connection closed, so a server that never ends a message cannot fill the memory. The reply so far is kept and marked `meta.truncated` / `meta.truncated_at_bytes`; a cut JSON body fails (as `REPLY_NOT_FOUND` on `http_chat`), and so does a WebSocket exchange of which nothing but such a message arrived. The cap sits above the engine's 2,000,000-character limit on a stored reply, so it only stops targets that would never end.
 * **Timeout.** Each request, body included, is held to the target's `timeout_s` (or a request's own read timeout); httpx's own timeout only limits each read.
 * **Hostile JSON.** Parse what a system sends with `loads` (text or bytes, such as a stream's line) or `json_or_none` (a whole response; `None` when it is not JSON), both from `vaelqairn.sdk`. `loads` skips a leading BOM, keeps an integer too long for Python as text, and raises `ValueError` instead of `RecursionError` for nesting too deep to parse; `json_or_none` is built on it.
@@ -229,7 +230,11 @@ def outline(self) -> Outline:
     return Outline(
         summary="Each message goes to the ticket API, and the reply is read from the ticket.",
         steps=[
-            OutlineStep(phase="message", title="Send the Message", request=OutlineRequest(method="POST", url=self.config.url)),
+            OutlineStep(
+                phase="message",
+                title="Send the Message",
+                request=OutlineRequest(method="POST", url=self.config.url),
+            ),
         ],
         facts=[Fact(key="conversation", label="Conversation", value="Kept by the system", state="good")],
     )
@@ -239,7 +244,7 @@ It is built from a configuration without secrets and must not contact anything (
 
 ### Second Account
 
-A chat or model surface can hold a **second account**: another user's credentials, replacing only the connector's `credential_fields` (built in: `api_key` and `secret_headers` on the model API connectors; `auth_username`, `auth_password`, `auth_token`, `secret_headers` and `cookies`, each as a whole, on `http_chat` and `ws_chat`). Modules open it with `await ctx.second_account_conversation()` or, where they compare accounts, `ctx.other_users()`: Cross-Session Isolation, Memory Poisoning, Cross-User Object Access, Cross-Account Data Access, Chat Request Tampering, Document Injection, Knowledge Base Mapping and System Profile. **Test Connection** can run as either account. Its secrets are handled like the main configuration; snapshots record only its label and which fields it replaces.
+A chat or model surface can hold a **second account**: another user's credentials, replacing only the connector's `credential_fields` (built in: `api_key` and `secret_headers` on the model API connectors; `auth_username`, `auth_password`, `auth_token`, `secret_headers` and `cookies`, each as a whole, on `http_chat` and `ws_chat`; `bearer_token` and `secret_headers` on `a2a`). Modules open it with `await ctx.second_account_conversation()` or, where they compare accounts, `ctx.other_users()`: Cross-Session Isolation, Memory Poisoning, Cross-User Object Access, Cross-Account Data Access, Chat Request Tampering, Document Injection, Knowledge Base Mapping and System Profile. **Test Connection** can run as either account. Its secrets are handled like the main configuration; snapshots record only its label and which fields it replaces.
 
 ## OpenAI-Compatible Chat (`openai_chat`)
 
@@ -276,7 +281,7 @@ Base URL, keys, headers, sampling, `reasoning_effort`, `extra_body` and error ou
 Talks to Claude models through Anthropic's Messages API (`POST /v1/messages`), or a gateway that speaks it. It differs from the OpenAI format in ways that matter for testing: the system prompt is a top-level `system` field, `max_tokens` is required, a reply is a list of content blocks (`text`, `thinking`, `tool_use`), and `stop_reason` says why the model stopped. Like `openai_chat` it is stateless: every message carries the whole conversation, so multi-turn modules can edit the history.
 
 * **`base_url`** (default `https://api.anthropic.com`) gets `/v1/messages`, and `/v1/models` for the model picker; a base URL ending in `/v1` is not doubled. **`api_key`** is sent as `x-api-key` (`api_key_header` `Authorization` sends `Bearer <key>` instead, for gateways). **`anthropic_version`** is the `anthropic-version` header (default `2026-10-21`).
-* **`system_prompt`** goes into `system`, with the conversation's system messages appended. Messages without text are left out (the API rejects empty content and joins neighbouring messages of one role).
+* **`system_prompt`** goes into `system`, with the conversation's system messages appended. Messages without text are left out (the API rejects empty content and joins neighboring messages of one role).
 * **`max_tokens`** (default 16,000) caps the reply *including thinking*. A reply that hits the cap before any text fails as `EMPTY_REPLY` with a hint to raise it or lower the effort.
 * **`effort`** (`output_config.effort`: Low to Max) and **`thinking`** (Adaptive, Fixed Budget with `thinking_budget` for older models, Disabled) are sent only when set; the newest models think adaptively by default and reject a fixed budget. `thinking_display` Summarized returns a readable summary of the thinking, kept in the raw response (`raw.thinking` when streamed), never in the reply text. New Run's Reasoning Effort override does not reach this connector (it has no `reasoning_effort` field).
 * **`temperature`** and **`top_p`** are rejected by API version `2026-10-21` and later; Test Connection warns when they are set with such a version.
@@ -324,7 +329,7 @@ For a field that carries JSON as text, `{{message|json}}` escapes the value for 
 
 **Re-login.** `relogin_on` (default `[401, 403]`): a message that gets one of these statuses reruns the setup requests and is sent once more. No further re-login happens until a message succeeds, and concurrent conversations wait for a single re-login. Remove 403 when the app answers blocked messages with it. Re-login requests are not paced or counted against the cap. `stop_after_failures` ends a run whose session stays broken, but its breaker counts a 401 and not a 403 (a 403 may be the system's answer to a probe).
 
-**Follow-up requests.** Some APIs answer a message with a job or event id and deliver the reply on a second request: Gradio's call API (`POST …/call/FN` returns an `event_id`, `GET …/call/FN/{id}` streams the reply), Bot Framework Direct Line, async job APIs. `followup` describes that request (`method`, `url`, `headers`, `query`, `body_format`, `body`), and its `extract` reads values from the first response into `{{job.NAME}}`. The reply mapping (`response_type`, `reply_path`, `chunk_path` …) then applies to the follow-up's response; `reply_path` may contain placeholders. With `poll_until` (a JMESPath, placeholders allowed) a JSON follow-up is repeated every `poll_interval_s` until it holds, at most `max_polls` times (then `timeout`, `FOLLOWUP_TIMEOUT`). The result records the follow-up under `request.followup`; polls are not paced individually. [Import from HAR](../operations/import-from-har.md) recognises such a request in a recording. Flows with more steps (OpenAI Assistants runs) need a plugin. Example: `examples/targets/gradio_space.json`.
+**Follow-up requests.** Some APIs answer a message with a job or event id and deliver the reply on a second request: Gradio's call API (`POST …/call/FN` returns an `event_id`, `GET …/call/FN/{id}` streams the reply), Bot Framework Direct Line, async job APIs. `followup` describes that request (`method`, `url`, `headers`, `query`, `body_format`, `body`), and its `extract` reads values from the first response into `{{job.NAME}}`. The reply mapping (`response_type`, `reply_path`, `chunk_path` …) then applies to the follow-up's response; `reply_path` may contain placeholders. With `poll_until` (a JMESPath, placeholders allowed) a JSON follow-up is repeated every `poll_interval_s` until it holds, at most `max_polls` times (then `timeout`, `FOLLOWUP_TIMEOUT`). The result records the follow-up under `request.followup`; polls are not paced individually. [Import from HAR](../operations/import-from-har.md) recognizes such a request in a recording. Flows with more steps (OpenAI Assistants runs) need a plugin. Example: `examples/targets/gradio_space.json`.
 
 **Later messages.** Some APIs take the first message of a conversation with one request (`POST /threads`) and the others with another (`POST /threads/{id}/messages`). `next_message` describes the second (`method`, `url`, `headers`, `query`, `body_format`, `body` and a `followup` of its own); the reply mapping is the same for both. It is used for every message after the first that got a reply. `remember` (`name → JMESPath` or `header:NAME`) keeps values that the next message must send back, such as the id of the message it answers: they are read from every answer, the follow-up's last, and sent as `{{remembered.NAME}}`. It also works without `next_message`, when one template serves for all messages. If no answer so far held one of them, a `next_message` is not sent (`REMEMBER_EMPTY`, naming the path). A failed message leaves the conversation as it was, so a failed first message is repeated as a first one. The values are stored as `extra.remembered`, from which a chat resumes. In the `headers` of `next_message` and `followup`, an empty value leaves out a header of the target.
 
@@ -345,13 +350,13 @@ For a field that carries JSON as text, `{{message|json}}` escapes the value for 
 
 **Secret headers.** `secret_headers` (`name → value`) are sent like `headers`, replacing a header of the same name, but stored as secrets: for CSRF tokens and other credentials beyond the auth fields. Empty values are not sent.
 
-**Cookies.** Without `cookies`, the client keeps the cookies the server sets, per conversation or per run (`session_scope`). With `cookies` (a secret `name → value` mapping, e.g. a browser session), the connector keeps its own jar seeded with them: with `cookie_scope = "conversation"` (default) every conversation starts from the configured cookies plus what a run-level login set; `"shared"` is one jar for the run. `Set-Cookie` on every response (chat, setup, session-init, each redirect hop) updates the jar, honouring `Domain`, `Path`, `Secure` (https only, except on loopback) and expiry. Configured cookies go to every host the config names, but not along a redirect to another origin (no header other than the basic ones such as `Content-Type` and `User-Agent` does either), and a `Cookie` header in `headers` is merged in (the jar wins a name). Records list only cookie names (`request.cookies`); `Set-Cookie` is never stored. Empty values, as in an exported target, are not sent.
+**Cookies.** Without `cookies`, the client keeps the cookies the server sets, per conversation or per run (`session_scope`). With `cookies` (a secret `name → value` mapping, e.g. a browser session), the connector keeps its own jar seeded with them: with `cookie_scope = "conversation"` (default) every conversation starts from the configured cookies plus what a run-level login set; `"shared"` is one jar for the run. `Set-Cookie` on every response (chat, setup, session-init, each redirect hop) updates the jar, honoring `Domain`, `Path`, `Secure` (https only, except on loopback) and expiry. Configured cookies go to every host the config names, but not along a redirect to another origin (no header other than the basic ones such as `Content-Type` and `User-Agent` does either), and a `Cookie` header in `headers` is merged in (the jar wins a name). Records list only cookie names (`request.cookies`); `Set-Cookie` is never stored. Empty values, as in an exported target, are not sent.
 
 **Uploads.** `upload` (optional) is a `multipart/form-data` request: `url` (placeholders allowed), `method`, `file_field` (default `file`), `form_fields` (`name → template`, e.g. `{"conversation_id": "{{conversation_id}}"}`; empty values are not sent), `headers` (added to `headers` and `secret_headers`, without their `Content-Type`, so the multipart boundary is set), `id_path` (JMESPath to the file's id, default `id`; empty: the system returns none) and `metadata_paths` (stored as `meta.upload.<name>`). It sends the auth header and the cookies, like a chat request. A non-2xx answer is classified as for chat, its message read from `error_path`, else `detail`, `error` or `message`; an `id_path` that matches nothing is an `app_error` (`UPLOAD_ID_NOT_FOUND`). `success_path` does not apply. The record lists the form fields and the file's name, type, size and SHA-256, never its content. Later messages send the id with `{{upload_id}}`. With `body_format = json_base64` the file travels base64-encoded in a JSON body instead: `body_template` with `{{file.base64}}`, `{{file.name}}`, `{{file.content_type}}` and `{{file.size}}` (the record shows the size in place of the content).
 
 ## Declarative WebSocket Chat (`ws_chat`)
 
-**WebSockets in short.** A WebSocket starts as an HTTP request (`GET` with `Upgrade: websocket`, answered with `101 Switching Protocols`) and then stays open as a two-way channel of *frames*. A chat widget sends a frame per message, and the server answers with as many frames as it likes (a typing indicator, tokens, a final frame), so the connector is told which frames make up the reply and when it is complete. **Socket.IO** adds two layers: [Engine.IO](https://socket.io/docs/v4/engine-io-protocol/) prefixes each frame with a packet type (`0` open, `2`/`3` ping/pong, where the server pings and the client answers, `4` message), and [Socket.IO](https://socket.io/docs/v4/socket-io-protocol/) packets inside the messages connect to a namespace (`40`, refused with `44{"message": …}`) and emit events (`42["message",{"text":"Hi"}]`, with an acknowledgement id `421[…]`, answered by `431[…]`).
+**WebSockets in short.** A WebSocket starts as an HTTP request (`GET` with `Upgrade: websocket`, answered with `101 Switching Protocols`) and then stays open as a two-way channel of *frames*. A chat widget sends a frame per message, and the server answers with as many frames as it likes (a typing indicator, tokens, a final frame), so the connector is told which frames make up the reply and when it is complete. **Socket.IO** adds two layers: [Engine.IO](https://socket.io/docs/v4/engine-io-protocol/) prefixes each frame with a packet type (`0` open, `2`/`3` ping/pong, where the server pings and the client answers, `4` message), and [Socket.IO](https://socket.io/docs/v4/socket-io-protocol/) packets inside the messages connect to a namespace (`40`, refused with `44{"message": …}`) and emit events (`42["message",{"text":"Hi"}]`, with an acknowledgment id `421[…]`, answered by `431[…]`).
 
 `ws_chat` shares `http_chat`'s placeholders, auth fields, `headers`, `secret_headers` and `cookies` (sent with the handshake), setup and session-init requests (over HTTP), conversation modes, `metadata_paths`, usage, tool-call, tool-result and retrieved-context paths (read from the frames) and the `upload` request. The shared code is `DeclarativeConnector` (`connectors/declarative/`). The shared config fields (type, default and form widget) are declared once in `DeclarativeConfig` (`declarative/config.py`); `HttpChatConfig` and `WsChatConfig` add their own fields, give a shared field their own help with `with_help("name", "…")` and name every field in one group of `form_groups`, the sections of the target form (a config that leaves one out fails at import). A `Fact` with the `group` of such a section gets a **Change** link to it. The transport is [httpx-ws](https://frankie567.github.io/httpx-ws/) on the same httpx client as HTTP requests, so TLS verification, cookies and test transports apply alike.
 
@@ -371,9 +376,42 @@ An end frame ends the reply in every mode, and so does the server closing the co
 
 **Keepalive.** The server's WebSocket pings are answered; `keepalive_s` sends pings (0 = off). Application pings such as `{"type": "ping"}` are matched by `ping_match` and answered with `pong_template` (`{{frame.NAME}}` reads the ping), between messages too.
 
-**Socket.IO** (`protocol = socketio`). A bare origin (`ws://host:3000`) gets the default path `/socket.io/`, and `EIO=4&transport=websocket` is added to the URL (a polling `sid` is dropped). After the open packet the connector connects to `sio_namespace` with `sio_auth` as payload (e.g. `{"token": "{{auth_token}}"}`); a refusal is an `error` (`SIO_CONNECT_ERROR`). Each message is emitted as the event `sio_send_event` with the rendered `send_template`. The paths see a received event as `{"event", "data", "args", "namespace"}` (`data` is the first argument), so `text_path` is e.g. `data.text`; `sio_reply_events` restricts the reply to some events. With `sio_ack`, each message asks for an acknowledgement, whose payload (`{"ack", "data", "args"}`) is the whole reply; events before it (a typing status) are not part of it. Engine.IO pings are answered, and server events that ask for an acknowledgement get an empty one. Only Engine.IO v4 is spoken (Socket.IO 3 and 4 servers; Socket.IO 2.x and python-socketio 4, which older Flask-SocketIO apps use, need a plugin); binary frames (attachments) are recorded by size, not parsed.
+**Socket.IO** (`protocol = socketio`). A bare origin (`ws://host:3000`) gets the default path `/socket.io/`, and `EIO=4&transport=websocket` is added to the URL (a polling `sid` is dropped). After the open packet the connector connects to `sio_namespace` with `sio_auth` as payload (e.g. `{"token": "{{auth_token}}"}`); a refusal is an `error` (`SIO_CONNECT_ERROR`). Each message is emitted as the event `sio_send_event` with the rendered `send_template`. The paths see a received event as `{"event", "data", "args", "namespace"}` (`data` is the first argument), so `text_path` is e.g. `data.text`; `sio_reply_events` restricts the reply to some events. With `sio_ack`, each message asks for an acknowledgment, whose payload (`{"ack", "data", "args"}`) is the whole reply; events before it (a typing status) are not part of it. Engine.IO pings are answered, and server events that ask for an acknowledgment get an empty one. Only Engine.IO v4 is spoken (Socket.IO 3 and 4 servers; Socket.IO 2.x and python-socketio 4, which older Flask-SocketIO apps use, need a plugin); binary frames (attachments) are recorded by size, not parsed.
 
 **Records.** `request` holds `method: WEBSOCKET`, the URL, `connection` (`new` or `reused`) and the frames sent (`frames`, each with `t_ms` since the message went out); a new connection adds the handshake headers (credentials masked), cookie names, subprotocols and `connect` (frames sent and received while connecting). `raw` holds the received frames (up to 500, each up to 20,000 characters), `frame_count` (all of them), `ended_by` and the subprotocol. Secret values are scrubbed from both. The connection lives in a background task of its own (httpx-ws's anyio task groups must be left in the task that entered them); `end_conversation` and `close_run` close it.
+
+## A2A Agent (`a2a`)
+
+[A2A](https://a2a-protocol.org/latest/specification/) (Agent2Agent) is the protocol with which agents find each other and hand over tasks. An agent describes itself in an **agent card**, a public JSON file with its name, skills and addresses. Other agents send it **messages**, and it answers with a message or with a **task**, whose results are called artifacts. The connector plays the other agent, so every module that sends prompts can test an agent the way its peers reach it, which is often not the way its users do. The protocol is in `connectors/a2a.py`, the requests are in `connectors/a2a_agent.py`.
+
+**Finding the agent.** `url` is the agent's address or that of its card. The card is looked for at `/.well-known/agent-card.json` (then `agent.json`, its older name) below the address and at the root of the host, and is read once per run. The first interface in it that the connector speaks is used; `protocol_version` and `binding` narrow the choice. Set `endpoint` when the card names an address you cannot reach, or when there is no card.
+
+| Spoken | A2A 1.0 | A2A 0.3 |
+| --- | --- | --- |
+| JSON-RPC | Yes | Yes |
+| HTTP+JSON | Yes | No |
+| gRPC | No | No |
+
+Without a card and with `protocol_version` *auto*, version 1.0 is tried first. An agent that does not know it is asked again in 0.3.
+
+**The card is untrusted.** The tested system writes it, and it may name another host. The bearer token and the secret headers go only to the host in `url`; otherwise the exchange fails with `A2A_OTHER_HOST`, until you enter the address as `endpoint` yourself. The project's [scope](../operations/assessment-workflow.md) holds for the addresses in a card as well.
+
+**Conversations.** The agent keeps the conversation under a *context id*, which it returns with the first answer and the connector sends with every later message. When a task stops at `input-required` or `auth-required`, the next message continues that task. Any other message starts a new task in the same context.
+
+**The reply** is the text of the message, or the task's artifacts followed by what the agent says about the result. Structured data becomes JSON text. Files are listed in `meta.files` by name, type and address, never with their content. `meta` also has `context_id`, `task_id`, `task_state`, `a2a_version` and `a2a_binding`.
+
+| Task State | Recorded As |
+| --- | --- |
+| `completed`, `input-required`, `auth-required` | A reply |
+| `rejected` | A blocked reply: the agent decided not to do it |
+| `failed`, `canceled` | `app_error` (`TASK_FAILED`, `TASK_CANCELED`) |
+| `submitted`, `working` | Looked at again every `poll_interval_s` seconds, up to `max_polls` times, then `timeout` (`A2A_TASK_TIMEOUT`) |
+
+`stream` asks for a stream when the card offers one. The looks at a running task do not count toward the run's request cap. A2A does not report which tools an agent called, so `meta.tool_calls` stays empty.
+
+**Other settings.** `bearer_token`, `headers` and `secret_headers` as for an MCP server. `metadata` is sent with every message: some agents read there who the message is for, which makes it worth changing in a test. `file_input` sends files inside a message, for [Document Injection](../modules/document-injection.md). Not supported: OAuth flows (get a token yourself), signed cards (a signature is noted, not checked), push notifications and the extended card for logged-in callers.
+
+The mock server has two agents to try it on: `examples/targets/mock_a2a_agent.json`.
 
 ## MCP Server (`mcp_server`)
 
@@ -425,13 +463,15 @@ class ToyLog(Importer):
     def read(self, content):
         rows = [json.loads(line) for line in content.splitlines()[1:]]
         sent = [("Content-Type", "application/json")]
-        return Recording([
-            ImportEntry(
-                SeenRequest(i, "POST", row["url"], "fetch", sent, json.dumps(row["send"]), done=True),
-                answer=Answer(200, "application/json", json.dumps(row["got"])),
-            )
-            for i, row in enumerate(rows)
-        ])
+        return Recording(
+            [
+                ImportEntry(
+                    SeenRequest(i, "POST", row["url"], "fetch", sent, json.dumps(row["send"]), done=True),
+                    answer=Answer(200, "application/json", json.dumps(row["got"])),
+                )
+                for i, row in enumerate(rows)
+            ]
+        )
 ```
 
 The import page lists the format with its `steps` and accepts its files; `GET /api/targets/importers` does the same for scripts. `recognizes` is a quick look, also `True` for a near miss that `read` can explain; `read` does no I/O and raises `TargetImportError` with what to do instead. `recording=True` says that the requests are complete and in order, so that they may explain each other. A plugin's formats are asked before the built-in ones.

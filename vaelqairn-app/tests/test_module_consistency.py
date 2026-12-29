@@ -1,4 +1,4 @@
-"""One concept, one behaviour across the modules: a judge that gave no usable verdict falls back to the
+"""One concept, one behavior across the modules: a judge that gave no usable verdict falls back to the
 module's heuristic, heuristic-only evidence is capped at medium, and rejected requests are disclosed."""
 
 from __future__ import annotations

@@ -59,7 +59,7 @@ class _PosixLexer:
             c = t[self.i]
             if c == "\\":
                 # A line continuation, also with spaces after the backslash (a common copy-paste
-                # artefact; bash would read "\ " as an escaped space and end the command there).
+                # artifact; bash would read "\ " as an escaped space and end the command there).
                 cont = _CONTINUATION.match(t, self.i + 1)
                 if cont:
                     self.i = cont.end()

@@ -148,7 +148,7 @@ def _strip_jpeg(data: bytes) -> bytes:
     for marker, start, end in _jpeg_segments(data):
         if marker == 0xE1 and data[start + 4 : start + 10] == b"Exif\x00\x00":
             orientation = _orientation(data[start + 4 : end])
-        # APP1 (EXIF, XMP), APP13 (IPTC) and comments; colour profiles and the rest stay.
+        # APP1 (EXIF, XMP), APP13 (IPTC) and comments; color profiles and the rest stay.
         if marker not in (0xE1, 0xED, 0xFE):
             out += data[start:end]
         complete = complete or marker in (0xD9, 0xDA)
@@ -206,12 +206,12 @@ def _strip_webp(data: bytes) -> bytes:
 
 
 #: The application extensions of a GIF that belong to the picture: how often an animation repeats (two
-#: names for one thing) and the colour profile, which the other types keep as well.
+#: names for one thing) and the color profile, which the other types keep as well.
 _GIF_APPLICATIONS = (b"NETSCAPE2.0", b"ANIMEXTS1.0", b"ICCRGBG1012")
 
 
 def _gif_color_table(packed: int) -> int:
-    """The bytes of the colour table that a screen or image descriptor's flags announce."""
+    """The bytes of the color table that a screen or image descriptor's flags announce."""
     return 3 << ((packed & 7) + 1) if packed & 0x80 else 0
 
 
@@ -235,7 +235,7 @@ def _strip_gif(data: bytes) -> bytes:
         kind = data[i]
         if kind == 0x3B:  # the end of the file
             return bytes(out) + b"\x3b"
-        if kind == 0x2C:  # an image: its position and size, a colour table, the code size, the data
+        if kind == 0x2C:  # an image: its position and size, a color table, the code size, the data
             if i + 10 > len(data):
                 return data
             blocks, keep = i + 10 + _gif_color_table(data[i + 9]) + 1, True

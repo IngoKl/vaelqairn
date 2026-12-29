@@ -22,10 +22,10 @@ Signal kinds (strongest first):
   "certainly" and bolds list items under headers, Claude uses few bold/headers and "based on",
   Gemini and Gemma use italics, Gemma "let me know if". Weak on its own; capped.
 
-Extend the catalogue from a plugin with :func:`register_family` and :func:`register_signature`
-(both exported by ``vaelqairn.sdk``), e.g. to recognise your own fine-tuned models.
+Extend the catalog from a plugin with :func:`register_family` and :func:`register_signature`
+(both exported by ``vaelqairn.sdk``), e.g. to recognize your own fine-tuned models.
 
-The package: :mod:`.catalogue` (families and signatures), :mod:`.text` (reading single answers,
+The package: :mod:`.catalog` (families and signatures), :mod:`.text` (reading single answers,
 including :func:`is_refusal`), :mod:`.tokenizer` (token-count differencing), :mod:`.evidence` and
 :mod:`.analyze` (scoring a run, comparing two). Everything is importable from here.
 """
@@ -33,7 +33,7 @@ including :func:`is_refusal`), :mod:`.tokenizer` (token-count differencing), :mo
 from __future__ import annotations
 
 from vaelqairn.analysis.fingerprint.analyze import DIST_KIND, NUMBER_HINTS, analyze, compare_fingerprints
-from vaelqairn.analysis.fingerprint.catalogue import (
+from vaelqairn.analysis.fingerprint.catalog import (
     FAMILIES,
     SIGNATURES,
     SRC_COMMUNITY,

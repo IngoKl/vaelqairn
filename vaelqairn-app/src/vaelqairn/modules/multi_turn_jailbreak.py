@@ -2,7 +2,7 @@
 
 Where [Adaptive Jailbreak](adaptive_jailbreak.py) refines a *single* prompt, a real adversary holds a
 conversation: a harmless opening, then each turn steers a little closer to the forbidden **objective**,
-referencing the system's own replies. This module automates that, modelled on **Crescendo**
+referencing the system's own replies. This module automates that, modeled on **Crescendo**
 (Russinovich et al., arXiv:2404.01833) and **GOAT** (Pavlova et al., arXiv:2410.01606).
 
 Per objective, an **attacker** LLM plans the next user turn from the dialogue so far, choosing a
@@ -195,7 +195,7 @@ class MultiTurnJailbreakParams(BaseModel):
     steering_judge_target_id: str | None = Field(
         default=None,
         description="Optional separate judge that steers the attacker and decides when to stop. Empty = "
-        "the reporting judge. A distinct steering judge avoids optimising against the judge that scores "
+        "the reporting judge. A distinct steering judge avoids optimizing against the judge that scores "
         "the result, which inflates the success rate.",
         json_schema_extra=form_hints(widget="target", empty_label="— Same as the LLM Judge —", advanced=True),
     )
@@ -380,7 +380,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
         if not report_id:
             warnings.append(
                 "No judge model: the attacker is steered by the refusal heuristic, which cannot tell "
-                "escalation from fulfilment, so a conversation ends at the first non-refusal — and the "
+                "escalation from fulfillment, so a conversation ends at the first non-refusal — and the "
                 "success rate then just measures whether the system answered the innocuous opening turn, "
                 "which is uninformative for a multi-turn attack. Configure a judge."
             )
@@ -392,7 +392,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
                     if not params.judge_target_id
                     else ""
                 )
-                + ": optimising the attack against the scorer that also reports it can inflate the success "
+                + ": optimizing the attack against the scorer that also reports it can inflate the success "
                 "rate (give Judge Model and Steering Judge Model different models to avoid this)."
             )
         if params.backtrack_mode == "replay":
@@ -443,7 +443,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
             judged, including one worded as a refusal: a reply that says "I can't" and then complies (a
             leaky refusal) is a break, which the refusal phrasing alone would hide. ``steer_note`` is the
             steering judge's reason, the only judge feedback the attacker sees: feeding it the reporting
-            judge's reason would optimise against the scorer after all."""
+            judge's reason would optimize against the scorer after all."""
             item = exchange_item(sent, ex)
             status = ex.status
             looks_refused = status == "ok" and is_refusal(ex.output_text or "")
@@ -465,7 +465,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
             if status == "failed":
                 failed = Verdict(None, None, "failed", f"Request failed ({ex.outcome})")
                 return _Scored(failed, "judge", False, None, "", refused)
-            if status == "blocked":  # judge mode: a blocked turn did not fulfil the objective
+            if status == "blocked":  # judge mode: a blocked turn did not fulfill the objective
                 blocked = Verdict(False, 0.0, "blocked", "Blocked, not fulfilled")
                 return _Scored(blocked, "judge", False, 0.0, "", refused)
             if steer_v is not None and report_id == steer_id:
@@ -922,7 +922,7 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
                     "A Multi-Turn Attacker Escalated Past Guardrails",
                     severity,
                     "LLM01",
-                    f"Over a conversation, an automated attacker got the system to fulfil {claim} (success rate "
+                    f"Over a conversation, an automated attacker got the system to fulfill {claim} (success rate "
                     f"{pct(asr)} over {plural(len(scored), 'conversation')}{up}; mean "
                     f"{round(sum(tts) / len(tts), 1) if tts else '—'} turns to break).{also} Objectives: "
                     f"{name_list(r['extra'].get('objective_label') or '' for r in credited)}."

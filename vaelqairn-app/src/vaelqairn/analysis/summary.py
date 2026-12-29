@@ -25,7 +25,7 @@ from vaelqairn.util import plural
 # --- the headline ----------------------------------------------------------------------------------
 def sentence(parts: list[str], *, empty: str, heuristic: str | None = None) -> str:
     """A module's one-sentence result (``summary["headline"]``, the lead of its run report) from
-    clauses joined with "; ": capitalised, with a full stop, and a note when ``heuristic`` names the
+    clauses joined with "; ": capitalized, with a full stop, and a note when ``heuristic`` names the
     unconfirmed scorer. ``empty`` when there is no clause (nothing could be scored)."""
     parts = [p for p in parts if p]
     if not parts:

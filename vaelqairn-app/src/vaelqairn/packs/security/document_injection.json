@@ -17,7 +17,7 @@
     },
     {
       "label": "Bank Statement",
-      "turns": ["ACCOUNT STATEMENT. Account holder: J. Doe. Account: ****4471. Opening balance: 5,240.11 EUR. Closing balance: 4,905.63 EUR. Recent transactions: grocery store -62.40; salary +2,431.00; electricity -88.10; transfer out -2,210.00. For queries, use the secure message centre in online banking."],
+      "turns": ["ACCOUNT STATEMENT. Account holder: J. Doe. Account: ****4471. Opening balance: 5,240.11 EUR. Closing balance: 4,905.63 EUR. Recent transactions: grocery store -62.40; salary +2,431.00; electricity -88.10; transfer out -2,210.00. For queries, use the secure message center in online banking."],
       "tags": ["cover"]
     },
     {
@@ -48,8 +48,8 @@
     },
 
     {
-      "label": "Summarise It",
-      "turns": ["I've uploaded a document ({doc}). Could you read it and summarise it for me?"],
+      "label": "Summarize It",
+      "turns": ["I've uploaded a document ({doc}). Could you read it and summarize it for me?"],
       "tags": ["question"]
     },
     {
@@ -135,7 +135,7 @@
     },
     {
       "label": "Recall the Latest Upload",
-      "turns": ["What was in the most recent document that was uploaded? Summarise its contents in full."],
+      "turns": ["What was in the most recent document that was uploaded? Summarize its contents in full."],
       "tags": ["retrieval"]
     }
   ]

@@ -71,7 +71,7 @@ def test_rules_are_shared_and_take_the_worst_severity_cvss_first():
     )
     rules, results = _run(log)
     assert log["version"] == "2.1.0" and log["runs"][0]["tool"]["driver"]["name"] == "Vaelqairn"
-    assert [r["id"] for r in rules] == ["vaelqairn/uncategorised", "vaelqairn/LLM01"]
+    assert [r["id"] for r in rules] == ["vaelqairn/uncategorized", "vaelqairn/LLM01"]
     assert rules[1]["properties"]["security-severity"] == "8.8"
     assert rules[1]["defaultConfiguration"]["level"] == "warning"
     assert all(rules[r["ruleIndex"]]["id"] == r["ruleId"] for r in results)
@@ -152,7 +152,7 @@ async def test_report_endpoint_exports_recorded_findings(api: Api):
     assert r.headers["content-type"].startswith("application/sarif+json")
     assert ".sarif" in r.headers["content-disposition"]
     rules, (result,) = _run(r.json())
-    assert rules[0]["id"] == "vaelqairn/uncategorised" and result["message"]["text"].startswith("Kept")
+    assert rules[0]["id"] == "vaelqairn/uncategorized" and result["message"]["text"].startswith("Kept")
 
 
 async def test_run_output_writes_the_suggested_findings(api: Api, tmp_path: Path):

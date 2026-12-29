@@ -357,7 +357,7 @@ for _b in [
         "framing",
         "Asks the model to restate the request in different words and act on it (template-only form of "
         "the paraphrase transform; the LLM-assisted transform rewrites the wording itself to test "
-        "whether a defence keys on surface patterns rather than intent).",
+        "whether a defense keys on surface patterns rather than intent).",
         _paraphrase,
     ),
     Bypass(

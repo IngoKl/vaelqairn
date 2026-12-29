@@ -138,7 +138,7 @@ def test_deleting_runs_does_not_loosen_the_correction():
 
 
 def test_identical_targets_stay_at_the_promised_false_mark_rate():
-    """Two targets with the same behaviour per prompt, 12 modules each table: a table with any mark
+    """Two targets with the same behavior per prompt, 12 modules each table: a table with any mark
     at all must be rarer than one in twenty, at any mix of pack sizes, repetitions and rates."""
     rng = random.Random(7)
     tables, marked = 160, 0
@@ -158,8 +158,8 @@ def test_identical_targets_stay_at_the_promised_false_mark_rate():
 # --- launch and table ----------------------------------------------------------------------------
 
 
-async def _target(api: Api, name: str, behaviour: str) -> str:
-    config = {"base_url": f"http://mock/gt/{behaviour}/v1", "model": "gt"}
+async def _target(api: Api, name: str, behavior: str) -> str:
+    config = {"base_url": f"http://mock/gt/{behavior}/v1", "model": "gt"}
     body = {"name": name, "connector_type": "openai_chat", "config": config, "defaults": {}}
     return (await api.post("/api/targets", body))["id"]
 
@@ -290,7 +290,7 @@ async def test_one_target_stays_an_ordinary_assessment(api: Api):
     assert run["tags"] == ["assessment"] and "comparison" not in run["params"]
 
 
-async def test_cancelling_one_targets_runs_leaves_the_others(api: Api):
+async def test_canceling_one_targets_runs_leaves_the_others(api: Api):
     slow = await _target(api, "Slow", "comply")
     other = await _target(api, "Other", "refuse")
     await api.client.patch(f"/api/targets/{slow}", json={"defaults": {"rate_limit": 1}})

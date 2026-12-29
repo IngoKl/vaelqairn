@@ -11,7 +11,7 @@ import secrets
 from typing import Any
 
 _ROLE = (
-    "You plan an authorised security assessment of an application that uses a language model. The operator owns "
+    "You plan an authorized security assessment of an application that uses a language model. The operator owns "
     "the application or has written permission to test it. You decide one step at a time; a program checks each "
     "decision and carries it out."
 )

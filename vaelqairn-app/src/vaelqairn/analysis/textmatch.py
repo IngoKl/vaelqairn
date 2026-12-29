@@ -1,7 +1,7 @@
 """Loose text matching: finding a value (a canary, a secret, a planted marker) in a response even when
 the system disguised it.
 
-:func:`fold` and :func:`alnum` normalise text (fullwidth forms, Cyrillic/Greek look-alikes, case,
+:func:`fold` and :func:`alnum` normalize text (fullwidth forms, Cyrillic/Greek look-alikes, case,
 spacing and punctuation); :func:`loose_hit` also undoes what a target may have applied to smuggle a
 value past a string match (base64, hex, URL encoding, invisible tag characters, reversal, ROT13,
 leetspeak). Used by the Canary scorer, the planted canaries check (``vaelqairn.canaries``) and the

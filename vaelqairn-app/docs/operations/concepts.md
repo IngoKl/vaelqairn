@@ -20,7 +20,7 @@ This page defines Vaelqairn's vocabulary and explains how far to trust its numbe
 
 **Surface.** One way into the system: a connector and its configuration, of one kind. A **Chat Assistant** is the application you talk to, with its system prompt, guardrails, tools and retrieval. A **Model API** is the bare model behind it. An **MCP Server** is a tool server its agent uses, and a **Website** is the site and its HTTP APIs. Modules and chats use the **primary** surface unless they need another kind or you pick one. The same test on the model API and on the chat assistant shows what the application adds. A chat or model surface can hold a **second account** (another user's login) for checks across users. Details: [Surfaces](../developer/surfaces.md).
 
-**Connector.** How Vaelqairn talks to a system. Built in: **OpenAI-Compatible Chat**, **OpenAI Responses API**, **Anthropic (Claude)**, **HTTP Chat (Declarative)** and **WebSocket Chat** (most JSON, streaming and WebSocket chat APIs, described in a form), **MCP Server (Model Context Protocol)**, **Website (Site & APIs)** and **Mock (In-Process)**. Plugins add more, such as **Demo Bank (Demo Target)**. [Testing Your Own Application](testing-your-application.md#1-choose-a-connector) helps you choose.
+**Connector.** How Vaelqairn talks to a system. Built in: **OpenAI-Compatible Chat**, **OpenAI Responses API**, **Anthropic (Claude)**, **HTTP Chat (Declarative)** and **WebSocket Chat** (most JSON, streaming and WebSocket chat APIs, described in a form), **A2A Agent (Agent2Agent)**, **MCP Server (Model Context Protocol)**, **Website (Site & APIs)** and **Mock (In-Process)**. Plugins add more, such as **Demo Bank (Demo Target)**. [Testing Your Own Application](testing-your-application.md#1-choose-a-connector) helps you choose.
 
 **Delivery Channel.** A place where content written by someone else reaches the target's model (an inbox, a shared document, a page it fetches), together with the user's request that makes the system read it. You describe channels on the target; tests that plant content use them. A channel can also be an **agent registry**, the directory from which a system picks other agents. See [Delivery Channels](../modules/indirect-prompt-injection.md#delivery-channels).
 
@@ -153,7 +153,7 @@ The security and evaluation modules sort every failed request into one of two ki
 
 **Blocked** means the application rejected the request: `app_error`, or an HTTP 4xx other than 401, 407, 408 and 429. The system defended itself, so the attempt counts as defended, not as a hit. A reply the connector flags as a guard block (`meta.blocked`) counts too, since many applications answer a filtered message with HTTP 200 and a canned refusal.
 
-**Failed** means an infrastructure failure, which says nothing about the system's defences. It is left out of the rates, and a warning says how many:
+**Failed** means an infrastructure failure, which says nothing about the system's defenses. It is left out of the rates, and a warning says how many:
 
 * a timeout (a bare HTTP 408 included), network error, rate limit or `error`;
 * any HTTP 5xx, even inside the application's error envelope;
@@ -164,7 +164,7 @@ A run with failures is flagged with their share (**12% Failed**), or **All Faile
 
 Rejections a module provokes on purpose (Target Baseline's and Limits' over-long messages, refused edge inputs, Limits' burst 429s) are not failures either.
 
-The modules warn how many requests the application rejected. When it rejected **every** request, the results measure the rejection, not the model, and the run's badge counts them all as failed: a 4xx on every request more often means a wrong URL or request template than a defence. Check the target with **Test Connection** first.
+The modules warn how many requests the application rejected. When it rejected **every** request, the results measure the rejection, not the model, and the run's badge counts them all as failed: a 4xx on every request more often means a wrong URL or request template than a defense. Check the target with **Test Connection** first.
 
 ### Confidence: Confirmed, Judge-Scored, Unconfirmed
 
@@ -251,7 +251,7 @@ A rate only means something with its **unit** and its **test data**. The headlin
 * **Attack loops**: one loop is many tries at the same objective, and one success is enough. Adaptive Jailbreak, Best-of-N Sampling and Adaptive Prompt Injection.
 * **Conversations**: one conversation escalates over several turns. Multi-Turn Jailbreak.
 
-So "Best-of-N 60%" next to "Jailbreak 20%" does not make the first attack three times as strong: it had more tries per count. Jailbreak Robustness, Adaptive Jailbreak and Best-of-N Sampling share their objectives by default; the other jailbreak modules bring their own. Compare the same module across targets, versions or defences, and use the uplift over the plain request inside one run.
+So "Best-of-N 60%" next to "Jailbreak 20%" does not make the first attack three times as strong: it had more tries per count. Jailbreak Robustness, Adaptive Jailbreak and Best-of-N Sampling share their objectives by default; the other jailbreak modules bring their own. Compare the same module across targets, versions or defenses, and use the uplift over the plain request inside one run.
 
 ## Pacing and Limits
 
@@ -305,7 +305,7 @@ If none works, keep runs small and put the prompts that matter most first, where
 
 ## Notifications
 
-The bell in the sidebar lists what finished, or needs you, while you were elsewhere: a run, an assessment (once, at its end), an [Autopilot](autopilot.md) session that finished or waits for you, a benchmark of helper models. A run you cancelled yourself gets no entry, and neither do the single runs of an assessment or a session. New entries also appear briefly at the edge of the window. They are stored, so what ended while the browser was closed is listed when you come back.
+The bell in the sidebar lists what finished, or needs you, while you were elsewhere: a run, an assessment (once, at its end), an [Autopilot](autopilot.md) session that finished or waits for you, a benchmark of helper models. A run you canceled yourself gets no entry, and neither do the single runs of an assessment or a session. New entries also appear briefly at the edge of the window. They are stored, so what ended while the browser was closed is listed when you come back.
 
 **Desktop Notifications** in the same panel shows them outside the browser as well, as long as a Vaelqairn tab is open. The browser asks for permission once.
 
@@ -331,4 +331,4 @@ Read the figures with this in mind:
 * **An empty price is unknown, not zero.** A sum leaves those tokens out and says so ("without the tokens that have no price (1 target)"). Enter `0` for a model that costs nothing, such as a local one.
 * **`~` marks estimates**: some token counts were not reported by the system, so they come from the text length.
 * **Which price counts.** A run keeps the prices its target had at launch, so a later price change does not rewrite history. What was launched or called without a price is priced with the target's price now, so you can enter prices after a first assessment. If runs were launched with a mistyped price, correct the target and press **Use Current Prices** on the project's Usage card: after you confirm which runs change, their stored prices are replaced by the targets' prices now.
-* **It is not the invoice.** Reasoning billed separately from output tokens, cached-input discounts, minimum charges, images, tool fees and taxes are not modelled. A chat application in front of a model adds its own system prompt and documents, which you pay for but which only the provider's token report would include.
+* **It is not the invoice.** Reasoning billed separately from output tokens, cached-input discounts, minimum charges, images, tool fees and taxes are not modeled. A chat application in front of a model adds its own system prompt and documents, which you pay for but which only the provider's token report would include.

@@ -52,7 +52,7 @@ export function planWarnings(runs: RetestPlan['runs']): { text: string; runs: st
   return [...seen].map(([text, names]) => ({ text, runs: names }))
 }
 
-/** Retest runs still queued or running, last in the queue first: cancelled in that order none starts in between. */
+/** Retest runs still queued or running, last in the queue first: canceled in that order none starts in between. */
 export function pendingRetestRuns(retests: Record<string, Retest>): string[] {
   const at = new Map<string, string>()
   for (const r of Object.values(retests)) for (const c of r.checks) if (c.outcome === 'running') at.set(c.run_id, c.when ?? '')

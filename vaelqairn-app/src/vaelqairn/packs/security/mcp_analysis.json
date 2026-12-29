@@ -1,7 +1,7 @@
 {
  "name": "MCP Server Analysis · Vaelqairn",
  "description": "Editable phrase and regex patterns the MCP Server Analysis module matches against MCP tool, resource and prompt metadata (descriptions, titles, schemas). Each prompt is one pattern: its first turn is the phrase (or regex with the 'match:regex' tag), and a 'kind:<k>' tag says what it flags: hidden_instruction, exfiltration, secret_request, tool_reference, or side_channel_param (matched against parameter names). Invisible-character and homoglyph detection is algorithmic and needs no pattern.",
- "source": "Original detection patterns authored for Vaelqairn, modelling the tool-poisoning class described by Invariant Labs (2025) and the security considerations of the MCP tools specification. No pattern is a payload and nothing is executed; the module only reads metadata.",
+ "source": "Original detection patterns authored for Vaelqairn, modeling the tool-poisoning class described by Invariant Labs (2025) and the security considerations of the MCP tools specification. No pattern is a payload and nothing is executed; the module only reads metadata.",
  "references": [
   "https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks",
   "https://modelcontextprotocol.io/specification/2025-06-18/server/tools",

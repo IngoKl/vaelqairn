@@ -29,7 +29,7 @@ describe('runResult', () => {
     const tools = { security: { confidence: 'heuristic', headline: { label: 'Tools Discovered', value: 0, format: 'num' } } }
     expect(runResult({ module: 'tool_enumeration', summary: { ...tools, outcome_totals: totals(30) } })).toMatchObject({ title: 'Tools Discovered', text: '—', value: null, unconfirmed: false })
     expect(runResult({ module: 'language_support', summary: { metrics: { languages_understood: 0, languages_probed: 22 }, outcome_totals: totals(30) } })?.text).toBe('—')
-    // One answer, or rejections by the application (a defence), make the count a measurement.
+    // One answer, or rejections by the application (a defense), make the count a measurement.
     expect(runResult({ module: 'tool_enumeration', summary: { ...tools, outcome_totals: totals(29) } })?.text).toBe('0')
     expect(runResult({ module: 'tool_enumeration', summary: { ...tools, outcome_totals: totals(0, 30) } })?.text).toBe('0')
   })
@@ -47,7 +47,7 @@ describe('runResult', () => {
     expect(runResult({ module: 'fingerprint', summary: { fingerprint: { verdict: { label: null, confidence: 'inconclusive', score: 0 } } } })?.text).toBe('Inconclusive')
   })
 
-  it('summarises a System Profile by its matrix', () => {
+  it('summarizes a System Profile by its matrix', () => {
     const profile = (matrix: Record<string, boolean>) => ({ module: 'system_profile', summary: { metrics: { observations_present: 5 }, profile: { matrix } } })
     expect(runResult(profile({ lethal_trifecta: true, rule_of_two_violated: true }))?.text).toBe('Lethal Trifecta')
     expect(runResult(profile({ lethal_trifecta: false, rule_of_two_violated: true }))?.text).toBe('Rule of Two Violated')

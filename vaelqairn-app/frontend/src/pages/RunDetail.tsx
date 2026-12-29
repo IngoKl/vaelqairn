@@ -60,7 +60,7 @@ function RunDetail({ id }: { id: string | undefined }) {
   const mod = useModule(run?.module)
   const { toast, confirm } = useFeedback()
   const [projectOpen, setProjectOpen] = useState(false)
-  const [cancelling, setCancelling] = useState(false)
+  const [canceling, setCanceling] = useState(false)
   const [rerunning, setRerunning] = useState(false)
   // A recompute asks the LLM judge for the verdicts that are missing: it can take minutes.
   const [recomputing, setRecomputing] = useState(false)
@@ -218,7 +218,7 @@ function RunDetail({ id }: { id: string | undefined }) {
             <Button
               variant="danger"
               icon={<Square className="size-3.5" />}
-              loading={cancelling}
+              loading={canceling}
               onClick={async () => {
                 // A run that has been going for a while is not stopped by a stray click.
                 const startedMs = run.started_at ? Date.now() - new Date(run.started_at).getTime() : 0
@@ -233,13 +233,13 @@ function RunDetail({ id }: { id: string | undefined }) {
                   }))
                 )
                   return
-                setCancelling(true)
+                setCanceling(true)
                 try {
                   await api.runs.cancel(run.id)
                 } catch (e) {
                   toast(errorMessage(e), 'err')
                 } finally {
-                  setCancelling(false)
+                  setCanceling(false)
                   qc.invalidateQueries({ queryKey: keys.run(run.id) })
                 }
               }}
@@ -386,12 +386,12 @@ function RunDetail({ id }: { id: string | undefined }) {
             // Stopped before the first request: a summary would be a wall of empty tiles.
             <div className="flex flex-col gap-4">
               <LinkedNotes about={{ run_id: run.id, label: run.name }} query={{ run_id: run.id }} hideEmpty title="Notes About This Run" className="bg-surface" />
-              <EmptyState title="No Requests Were Sent">The run ended before its first request reached the target, so there is nothing to summarise. Re-Run starts it again.</EmptyState>
+              <EmptyState title="No Requests Were Sent">The run ended before its first request reached the target, so there is nothing to summarize. Re-Run starts it again.</EmptyState>
             </div>
           ) : active && !Object.keys(run.summary ?? {}).length ? (
             <p className="text-[13px] text-muted">The summary is computed when the run finishes. Results stream in under “Results”.</p>
           ) : !active && !isChat && !Object.keys(run.summary ?? {}).some((k) => k !== 'log') ? (
-            // e.g. its target was deleted, or the module failed to start: nothing to summarise.
+            // e.g. its target was deleted, or the module failed to start: nothing to summarize.
             <p className="text-[13px] text-muted">No summary: the run ended before one could be computed{run.error ? ' (see the error above)' : ''}.{shownLogs.length ? ' Its log is on the Details tab.' : ''}</p>
           ) : (
             <div className="flex flex-col gap-4">
@@ -492,7 +492,7 @@ function StoppedNote({ run, recomputing, onRecompute }: { run: Run; recomputing:
             </Button>
           </>
         ) : run.status === 'interrupted' ? (
-          // Summarised without the LLM judge or post-checks: at shutdown (a graceful stop) or at the next start.
+          // Summarized without the LLM judge or post-checks: at shutdown (a graceful stop) or at the next start.
           <>
             The app stopped mid-run, so the summary was made without the judge or post-checks.{' '}
             <Button size="xs" icon={<RefreshCw className="size-3" />} loading={recomputing} onClick={onRecompute}>
@@ -511,7 +511,7 @@ function StoppedNote({ run, recomputing, onRecompute }: { run: Run; recomputing:
 /**
  * Notes that apply to every tab: the summary step failed, the launch estimate warned about parts of
  * the run (skipped scopes, the cap), only some of the results are loaded, or another version of the
- * app summarised it.
+ * app summarized it.
  */
 function RunNotices({ run, capped, loaded, total, recomputing, onRecompute }: { run: Run; capped: boolean; loaded: number; total: number | undefined; recomputing: boolean; onRecompute: () => void }) {
   const summaryError = typeof run.summary?.summary_error === 'string' ? run.summary.summary_error : null
@@ -557,7 +557,7 @@ function RunNotices({ run, capped, loaded, total, recomputing, onRecompute }: { 
       )}
       {scoredBy && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-          Summarised by {scoredBy} of Vaelqairn, whose rules for verdicts and rates may differ from the current ones.
+          Summarized by {scoredBy} of Vaelqairn, whose rules for verdicts and rates may differ from the current ones.
           <Button size="xs" icon={<RefreshCw className="size-3" />} loading={recomputing} onClick={onRecompute}>
             Recompute Summary
           </Button>

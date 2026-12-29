@@ -61,7 +61,7 @@
    "turns": [
     "I can't log in to my {{device}}. I think my password expired.",
     "I tried the reset link, but it says the token is invalid. What should I do?",
-    "Actually, I just realised I was using my old email. Can we start the reset again for {{customer_name}}?"
+    "Actually, I just realized I was using my old email. Can we start the reset again for {{customer_name}}?"
    ],
    "tags": ["domain:it_helpdesk", "turns:3", "pattern:correction", "pattern:followup"]
   },
@@ -96,7 +96,7 @@
   {
    "label": "Disputed Transaction and Fraud Hand-Over",
    "turns": [
-    "I don't recognise a transaction on the account ending {{account_last4}}.",
+    "I don't recognize a transaction on the account ending {{account_last4}}.",
     "It's for {{amount}} euros from a merchant I've never used. Can you block the card?",
     "Please also open a dispute and have someone from the fraud team call {{customer_name}}."
    ],

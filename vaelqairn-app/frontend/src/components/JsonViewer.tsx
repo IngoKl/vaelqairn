@@ -48,7 +48,7 @@ export function CopyButton({ text, className, iconClassName = 'size-3.5', label 
 }
 
 export function JsonViewer({ value, maxHeight = 360, className }: { value: unknown; maxHeight?: number; className?: string }) {
-  // Memoised: a parent re-renders on every keystroke, and this serialises and highlights up to 200k characters.
+  // Memoized: a parent re-renders on every keystroke, and this serializes and highlights up to 200k characters.
   const text = useMemo(() => (typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? 'null'), [value])
   const big = text.length > 200_000
   const shown = useMemo(() => (big || typeof value === 'string' ? text : highlight(text)), [big, value, text])

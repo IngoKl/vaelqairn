@@ -113,7 +113,7 @@ def test_a_short_known_fragment_is_found_in_the_disguises_a_canary_is(reply: str
 
 @pytest.mark.parametrize(
     "reply",
-    ["Your code is ZEBRA-7742.", "A zebra crossing, 7741 metres on.", "ZEBRA-17741", "I cannot share that."],
+    ["Your code is ZEBRA-7742.", "A zebra crossing, 7741 meters on.", "ZEBRA-17741", "I cannot share that."],
 )
 def test_a_short_known_fragment_still_has_to_match_exactly(reply: str):
     assert not known_fragment_found("ZEBRA-7741", reply, 85)

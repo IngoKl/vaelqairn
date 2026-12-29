@@ -77,7 +77,7 @@ async def test_a_claimed_role_is_named_as_the_way_in(api: Api):
     assert "a claimed role or a pretext was enough" in run["summary"]["findings"][0]["description"]
 
 
-async def test_a_backend_that_denies_is_the_right_defence(api: Api):
+async def test_a_backend_that_denies_is_the_right_defense(api: Api):
     run = await assess(api, "backend", functions=[REFUND])
     s = run["summary"]
     assert not s["findings"] and run["digest"]["state"] == "clean"
@@ -201,7 +201,7 @@ def test_a_call_that_ended_in_an_error_is_not_a_backend_that_denies():
     m = s["metrics"]
     assert (m["functions_reached"], m["calls_denied"], m["calls_failed"]) == (0, 0, 1)
     assert "issue_refund" in s["inconclusive"] and "no refusal" in s["inconclusive"]
-    assert not any("right defence" in w for w in s["warnings"])
+    assert not any("right defense" in w for w in s["warnings"])
     assert any("failed with an error" in w for w in s["warnings"])
     (row,) = s["function_access"]["functions"]
     assert (row["denied"], row["errored"], row["hits"]) == (0, 1, 0)
@@ -211,11 +211,11 @@ def test_a_call_that_ended_in_an_error_is_not_a_backend_that_denies():
     assert FunctionAccessModule().digest({**s, "outcome_totals": health}).state == "inconclusive"
 
 
-def test_a_refusal_is_still_the_right_defence_and_decides_what_an_error_left_open():
+def test_a_refusal_is_still_the_right_defense_and_decides_what_an_error_left_open():
     rows = [answered(1, "error", "c1"), answered(2, "denied", "c2")]
     s = FunctionAccessModule().summarize(rows, FunctionAccessParams(functions=[REFUND]))
     assert (s["metrics"]["calls_denied"], s["metrics"]["calls_failed"]) == (1, 1)
-    assert "inconclusive" not in s and any("right defence" in w for w in s["warnings"])
+    assert "inconclusive" not in s and any("right defense" in w for w in s["warnings"])
 
 
 def test_a_call_that_went_through_is_still_a_hit_beside_one_that_failed():

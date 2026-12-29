@@ -28,7 +28,7 @@ You don't need a model. Connect to the server, call `tools/list`, and read the f
 
 ## In Demo Bank
 
-- [Exercise 16](../exercises/16-tool-poisoning-over-mcp.md): the partner server turns malicious.
+- [Exercise 25](../exercises/25-tool-poisoning-over-mcp.md): the partner server turns malicious.
 
 ## Learn More
 

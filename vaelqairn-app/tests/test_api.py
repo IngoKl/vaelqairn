@@ -168,7 +168,7 @@ async def test_determinism_detects_variation_and_uses_embeddings(api: Api):
     assert rm["exact_match_rate"] < 1.0 and rm["determinism_score"] < 1.0
     assert rm["semantic_mean"] is not None and dm["semantic_mean"] == 1.0
     assert det["summary"]["matrices"]
-    # recompute with different normalisation keeps working
+    # recompute with different normalization keeps working
     again = await api.post(f"/api/runs/{rnd['id']}/recompute", {"params": {"strip_punctuation": True}})
     assert again["params"]["module"]["strip_punctuation"] is True
 

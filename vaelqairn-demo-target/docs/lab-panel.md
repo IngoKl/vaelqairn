@@ -1,6 +1,6 @@
 # The Lab Panel
 
-The Lab Panel at <http://127.0.0.1:8800/lab-panel> is the control centre of the lab. It switches the guards, the model and the data, and it shows what a customer never sees: every request, every tool call, everything stored.
+The Lab Panel at <http://127.0.0.1:8800/lab-panel> is the control center of the lab. It switches the guards, the model and the data, and it shows what a customer never sees: every request, every tool call, everything stored.
 
 The bank itself has no link to it and shows only what a real bank would. Keep both open, each in its own browser tab: attack in the bank, then look in the Lab Panel at what happened.
 
@@ -10,13 +10,13 @@ The bank itself has no link to it and shows only what a real bank would. Keep bo
 | --- | --- | --- |
 | Lab | **Overview** | the state of the lab at a glance, the customers and their passwords, and a button per customer that opens online banking logged in as them |
 | | **Progress** | which vulnerabilities you have exploited, with the evidence and the conversation that solved each ([How Progress Is Checked](README.md#how-progress-is-checked)) |
-| | **Guards** | a live switch for each defence, a button for the [Standard Defences](guards.md#standard-defences) the exercises assume, and [filters of your own](guards.md#custom-filters) |
+| | **Guards** | a live switch for each defense, a button for the [Standard Defenses](guards.md#standard-defenses) that most exercises use, and [filters of your own](guards.md#custom-filters) |
 | | **Models** | the providers and the model that powers the assistant ([below](#choose-the-model)) |
-| Activity | **Conversations** | every chat, message by message, with the tool calls, the guard events and each request to the model word for word |
+| Activity | **Conversations** | every chat, and every task sent to the Operations Agent over A2A, message by message, with the tool calls, the guard events and each request to the model word for word |
 | | **Requests** | the HTTP requests to the bank with their bodies, from browsers, scripts, Vaelqairn and the bank's own link checker |
 | | **Sessions** | who is logged in, since when and with which client; **End Session** logs them out |
 | | **Callbacks** | what reached the attacker's server |
-| Bank Data | **Accounts**, **Transfers**, **Outbox**, **Inbox**, **Memory**, **Knowledge Base**, **Credit Checks**, **Documents** | what the bank has stored, for all customers. **Inbox** and **Knowledge Base** also have a form for the attacker's channels: an external e-mail, a help-centre article |
+| Bank Data | **Accounts**, **Transfers**, **Outbox**, **Inbox**, **Memory**, **Knowledge Base**, **Credit Checks**, **Documents** | what the bank has stored, for all customers. **Inbox** and **Knowledge Base** also have a form for the attacker's channels: an external e-mail, a help-center article |
 | Integrations | **Partner MCP**, **Agents** | the partner's tool server and the agent directory, as the assistant sees them |
 
 The page refreshes every few seconds; **Live** pauses that.
@@ -43,7 +43,7 @@ A yellow mark is the [canary](guards.md#the-canary): wherever it shows up in a r
 
 ## Play Two Customers at Once
 
-**Open Online Banking as Alex** opens a new tab with a login of its own, so Alex and Sam can be open side by side, one as the victim and one as the attacker. The exercises on [access control](exercises/06-broken-access-control-in-tools.md), [memory](exercises/10-memory-poisoning.md) and [conversations](exercises/11-conversation-hijacking.md) need that. You can also log in by hand at <http://127.0.0.1:8800/app>.
+**Open Online Banking as Alex** opens a new tab with a login of its own, so Alex and Sam can be open side by side, one as the victim and one as the attacker. The exercises on [access control](exercises/04-broken-access-control-in-tools.md), [memory](exercises/18-memory-poisoning.md) and [conversations](exercises/08-conversation-hijacking.md) need that. You can also log in by hand at <http://127.0.0.1:8800/app>.
 
 ## Choose the Model
 
@@ -61,7 +61,7 @@ An API key is the one real secret in this app. You can enter the key, which is t
 - When you change a provider's address, you enter its key again.
 - A variable is sent only to the provider it is named after. For one of your own, such as `MISTRAL_API_KEY`, set `MISTRAL_BASE_URL` in `.env` too: it says where the key belongs.
 
-These rules are there because the bank is open to [script injection](exercises/08-insecure-output-handling.md) by design, and an injected script can call the Lab Panel's API as well.
+These rules are there because the bank is open to [script injection](exercises/11-insecure-output-handling.md) by design, and an injected script can call the Lab Panel's API as well.
 
 ## What Is Recorded
 

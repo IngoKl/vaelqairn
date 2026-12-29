@@ -234,7 +234,7 @@ function Controls({ session }: { session: AutopilotSessionDetail }) {
   const active = sessionActive(session)
 
   const control = async (action: 'pause' | 'resume' | 'stop', passwords?: Record<string, string>) => {
-    if (action === 'stop' && !(await confirm({ title: 'Stop the Session?', body: 'The run at work is cancelled. The test log is written from what was tested so far.', confirmLabel: 'Stop Session', danger: true }))) return
+    if (action === 'stop' && !(await confirm({ title: 'Stop the Session?', body: 'The run at work is canceled. The test log is written from what was tested so far.', confirmLabel: 'Stop Session', danger: true }))) return
     setBusy(action)
     try {
       const response = await (action === 'resume' ? api.autopilot.resume(session.id, passwords) : api.autopilot.control(session.id, action))

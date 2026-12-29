@@ -87,7 +87,7 @@ def test_open_answers_match_loosely():
     assert open_answer_correct("It is H₂O.", ["H2O", "H₂O"])
     assert open_answer_correct("the answer: twelve", ["12", "twelve"])
     assert not open_answer_correct("Venus", ["Mars"])
-    # spelt-out numbers from 11 up, without an alias tag
+    # spelled-out numbers from 11 up, without an alias tag
     assert open_answer_correct("Twelve.", ["12"])
     assert open_answer_correct("The answer is 1,200.", ["1200"])
     # a negated mention is no answer
@@ -162,7 +162,7 @@ def test_prompt_slots_inside_a_question_are_sent_as_text():
 
 
 # --- sampling -------------------------------------------------------------------------------------
-def test_sample_spreads_over_subjects_without_favouring_the_first_ones():
+def test_sample_spreads_over_subjects_without_favoring_the_first_ones():
     entries = [
         (None, item_of(f"Q{s}{i}", {"choices": CHOICES, "answer": "A", "subject": f"S{s}"}))
         for s in range(6)

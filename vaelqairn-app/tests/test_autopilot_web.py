@@ -575,7 +575,7 @@ def test_one_page_of_a_kind_is_enough():
 
 
 def test_the_titles_of_the_pages_name_the_application():
-    named = ["Demo Bank · Banking, Made Light", "Online Banking · Demo Bank", "Help Centre | Demo Bank", ""]
+    named = ["Demo Bank · Banking, Made Light", "Online Banking · Demo Bank", "Help Center | Demo Bank", ""]
     assert reading.common_name(named) == "Demo Bank"
     assert reading.common_name(["Shop - Orders", "Shop: Help"]) == "Shop"
     assert reading.common_name(["Orders", "Help", "Orders and Returns"]) == ""

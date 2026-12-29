@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { hasDefaultName, withDistinctNames } from './runName'
 
 describe('default run names', () => {
-  it('recognises the server-made name, with or without surface and prompt set', () => {
+  it('recognizes the server-made name, with or without surface and prompt set', () => {
     expect(hasDefaultName('Jailbreak Robustness · Bot', 'Jailbreak Robustness', 'Bot')).toBe(true)
     expect(hasDefaultName('Batch Prompts · Bot · My Set', 'Batch Prompts', 'Bot')).toBe(true)
     expect(hasDefaultName('Batch Prompts · Bot › Website · My Set', 'Batch Prompts', 'Bot')).toBe(true)

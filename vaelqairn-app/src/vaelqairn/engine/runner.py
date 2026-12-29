@@ -93,19 +93,19 @@ def _uncancel() -> None:
 
 
 async def _uninterrupted[T](aw: Awaitable[T]) -> tuple[T, bool]:
-    """Await ``aw`` to its end even when the current task is cancelled meanwhile (``asyncio.shield``
+    """Await ``aw`` to its end even when the current task is canceled meanwhile (``asyncio.shield``
     alone protects the work but still raises in the waiter). Returns its result and whether a cancel
     arrived; the cancel is marked as handled."""
     fut = asyncio.ensure_future(aw)
-    cancelled = False
+    canceled = False
     while True:
         try:
-            return await asyncio.shield(fut), cancelled
+            return await asyncio.shield(fut), canceled
         except asyncio.CancelledError:
-            if fut.done():  # the work itself was cancelled (nothing else holds it, but be safe)
+            if fut.done():  # the work itself was canceled (nothing else holds it, but be safe)
                 _uncancel()
                 raise
-            cancelled = True
+            canceled = True
             _uncancel()
 
 
@@ -188,7 +188,7 @@ class DbRecorder(Recorder):
 
 
 class RunManager:
-    """Executes runs as background tasks: queueing, cancellation, recording, summaries and logs."""
+    """Executes runs as background tasks: queuing, cancellation, recording, summaries and logs."""
 
     def __init__(self, db: Database, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.db = db
@@ -214,7 +214,7 @@ class RunManager:
         self._open_groups: dict[str, set[str]] = {}
         #: Active runs whose results changed by hand (verdicts) after their summary may have been built.
         self._stale: set[str] = set()
-        #: Recomputes of a run read, summarise and store in turn, so the summary stored last was built
+        #: Recomputes of a run read, summarize and store in turn, so the summary stored last was built
         #: from the newest results. A lock lives only while a recompute holds or waits for it.
         self._recompute_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 
@@ -280,12 +280,12 @@ class RunManager:
         task = self.tasks.get(run_id)
         if task is None:
             # Stored but never launched (its creator was stopped in between): it must not stay queued.
-            await self._end_if_active(run_id, *self._cancelled("Cancelled before it started"))
+            await self._end_if_active(run_id, *self._canceled("Canceled before it started"))
             return False
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        # A task cancelled before its first step never ran its own bookkeeping.
-        await self._end_if_active(run_id, *self._cancelled("Cancelled before it started"))
+        # A task canceled before its first step never ran its own bookkeeping.
+        await self._end_if_active(run_id, *self._canceled("Canceled before it started"))
         return True
 
     async def shutdown(self) -> None:
@@ -295,12 +295,12 @@ class RunManager:
         for task in [*running.values(), *self._housekeeping]:
             task.cancel()
         await asyncio.gather(*running.values(), *self._housekeeping, return_exceptions=True)
-        for run_id in running:  # a task cancelled before its first step never ran its own bookkeeping
-            await self._end_if_active(run_id, *self._cancelled("Cancelled before it started"))
+        for run_id in running:  # a task canceled before its first step never ran its own bookkeeping
+            await self._end_if_active(run_id, *self._canceled("Canceled before it started"))
 
-    def _cancelled(self, message: str) -> tuple[str, str]:
+    def _canceled(self, message: str) -> tuple[str, str]:
         """The final status and error of a run stopped by a cancel: ``cancelled`` with ``message``, or
-        ``interrupted`` while the app shuts down (nobody cancelled it; Re-Run or Recompute later)."""
+        ``interrupted`` while the app shuts down (nobody canceled it; Re-Run or Recompute later)."""
         if self._stopping:
             return "interrupted", INTERRUPTED_ERROR
         return "cancelled", message
@@ -454,7 +454,7 @@ class RunManager:
         return self.pacing, f"application {application}" if application else f"{target.id}/{surface.id}"
 
     async def recompute(self, run_id: str, params_override: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Post-process and summarise a finished run again, optionally with changed module parameters."""
+        """Post-process and summarize a finished run again, optionally with changed module parameters."""
         module, params = await self._recompute_setup(run_id, params_override)
         try:
             # Outside the lock: an LLM judge can take minutes, and setting a verdict must not wait for it.
@@ -490,7 +490,7 @@ class RunManager:
     async def _store_recomputed(
         self, run_id: str, module: EvalModule, params: Any, entries: list[dict[str, Any]]
     ) -> dict[str, Any]:
-        summary = jsonable(await self._summarise(run_id, module, params))
+        summary = jsonable(await self._summarize(run_id, module, params))
         async with self.db.write() as s:
             run = await s.get(Run, run_id)
             if run is None:
@@ -547,7 +547,7 @@ class RunManager:
         task.add_done_callback(self._housekeeping.discard)
 
     async def summarize_interrupted(self, run_ids: list[str]) -> None:
-        """Summarise runs that ended ``interrupted`` because the process died while they ran
+        """Summarize runs that ended ``interrupted`` because the process died while they ran
         (``Database.mark_stale_runs``): the module's summary of what they recorded, without the
         post-processing (no LLM judge is called at start-up; Recompute Summary runs it). Without this the
         run view of such a run stays blank. Runs that already have a summary are left alone."""
@@ -568,15 +568,15 @@ class RunManager:
                     continue
                 module_cls = registry.get_module(run.module)
                 params = module_cls.Params.model_validate((run.params or {}).get("module") or {})
-                summary = await self._finalize(run_id, module_cls(), params, cancelled=True, post=False)
-                note = "Summarised at start-up from the recorded results; Recompute Summary runs the post-processing"
+                summary = await self._finalize(run_id, module_cls(), params, canceled=True, post=False)
+                note = "Summarized at start-up from the recorded results; Recompute Summary runs the post-processing"
                 summary["log"] = [*self.logs.pop(run_id, ()), {"ts": now_iso(), "message": note}]
                 await self._store_summary(run, summary, done=recorded)
             except asyncio.CancelledError:
                 raise
             except Exception:  # e.g. a plugin module no longer installed: Recompute shows the error
                 self.logs.pop(run_id, None)
-                log.warning("Could not summarise interrupted run %s", run_id, exc_info=True)
+                log.warning("Could not summarize interrupted run %s", run_id, exc_info=True)
 
     # --- execution -------------------------------------------------------------------------
     async def _set(self, run_id: str, **values: Any) -> None:
@@ -588,7 +588,7 @@ class RunManager:
             )
 
     async def _queued(self, run_id: str, prev: asyncio.Task[None] | None) -> None:
-        # Wait for the whole chain ahead: when the run just ahead was cancelled before it started,
+        # Wait for the whole chain ahead: when the run just ahead was canceled before it started,
         # the one ahead of it may still be running, and this run must not start next to it.
         try:
             while prev is not None:
@@ -605,8 +605,8 @@ class RunManager:
             ):
                 await self._execute(run_id)
         except asyncio.CancelledError:
-            # Like any cancelled run: a final status, its event, and out of the project's report.
-            await asyncio.shield(self._end_if_active(run_id, *self._cancelled("Cancelled before it started")))
+            # Like any canceled run: a final status, its event, and out of the project's report.
+            await asyncio.shield(self._end_if_active(run_id, *self._canceled("Canceled before it started")))
             self.logs.pop(run_id, None)
             raise
 
@@ -635,9 +635,9 @@ class RunManager:
             await self._run(run_id)
             while run_id in self._stale:  # a verdict may arrive during the refresh as well
                 await self._refresh_summary(run_id)
-        except asyncio.CancelledError:  # e.g. cancelled while closing its sessions
+        except asyncio.CancelledError:  # e.g. canceled while closing its sessions
             _uncancel()
-            await self._end_if_active(run_id, *self._cancelled("Cancelled"))
+            await self._end_if_active(run_id, *self._canceled("Canceled"))
         except Exception as e:
             log.exception("Run %s crashed", run_id)
             try:
@@ -649,14 +649,14 @@ class RunManager:
             self._stale.discard(run_id)
 
     async def _refresh_summary(self, run_id: str) -> None:
-        """Summarise a just-finished run again from its stored results, keeping its log."""
+        """Summarize a just-finished run again from its stored results, keeping its log."""
         self._stale.discard(run_id)
         try:
-            await self._resummarise(run_id)
+            await self._resummarize(run_id)
         except Exception:  # the stored summary stays; Recompute Summary shows the error
             log.warning("Could not refresh the summary of run %s", run_id, exc_info=True)
 
-    async def _resummarise(self, run_id: str) -> None:
+    async def _resummarize(self, run_id: str) -> None:
         async with self.db.session() as s:
             run = await s.get(Run, run_id)
             if run is None or run.status in ACTIVE_STATUSES:
@@ -664,7 +664,7 @@ class RunManager:
             module_cls = registry.get_module(run.module)
             params = module_cls.Params.model_validate((run.params or {}).get("module") or {})
         summary = await self._finalize(
-            run_id, module_cls(), params, cancelled=run.status in ("cancelled", "interrupted"), post=False
+            run_id, module_cls(), params, canceled=run.status in ("cancelled", "interrupted"), post=False
         )
         if log_entries := (run.summary or {}).get("log"):
             summary["log"] = log_entries
@@ -778,7 +778,7 @@ class RunManager:
             status, error = "stopped", str(e)
         except asyncio.CancelledError:
             _uncancel()
-            status, error = self._cancelled("Cancelled")
+            status, error = self._canceled("Canceled")
         except LaunchError as e:  # says what to fix in the target or the run: no traceback needed
             status, error = "failed", f"{type(e).__name__}: {e}"
             log.warning("Run %s failed: %s", run_id, e)
@@ -794,7 +794,7 @@ class RunManager:
                 for key, use in uses:
                     self.activity.leave(key, use)
         if late_cancel and status == "completed":
-            status, error = self._cancelled("Cancelled while finishing (Recompute runs the post-processing)")
+            status, error = self._canceled("Canceled while finishing (Recompute runs the post-processing)")
         if error and session is not None:  # e.g. a connector error that quotes a URL with a key
             error = session.scrub(error)
 
@@ -802,33 +802,31 @@ class RunManager:
         if module is not None and params is not None:
             post = not late_cancel
             if self._stopping:
-                # The app is shutting down: summarise what was recorded now, but don't hold the shutdown
+                # The app is shutting down: summarize what was recorded now, but don't hold the shutdown
                 # up with post-processing (an LLM judge over every result can take minutes).
                 post = False
                 self.log(run_id, "The app stopped: post-processing skipped (Recompute Summary runs it)")
             try:
                 summary = await self._finalize(
-                    run_id, module, params, cancelled=status in ("cancelled", "interrupted"), post=post
+                    run_id, module, params, canceled=status in ("cancelled", "interrupted"), post=post
                 )
             except asyncio.CancelledError:
-                # Cancelled while post-processing (e.g. LLM-judge scoring): still summarise what was
+                # Canceled while post-processing (e.g. LLM-judge scoring): still summarize what was
                 # recorded, without the post-processing, which "Recompute" catches up on.
                 _uncancel()
                 # The summary may hold partial verdicts: say so, whoever stopped it.
                 self.log(run_id, "Post-processing stopped before it finished (Recompute Summary runs it)")
                 if status == "completed":
-                    status, error = self._cancelled(
-                        "Cancelled during post-processing (Recompute finishes it)"
-                    )
+                    status, error = self._canceled("Canceled during post-processing (Recompute finishes it)")
                 try:
                     summary, _ = await _uninterrupted(
-                        self._finalize(run_id, module, params, cancelled=True, post=False)
+                        self._finalize(run_id, module, params, canceled=True, post=False)
                     )
                 except Exception as e:
-                    log.exception("Summarising cancelled run %s failed", run_id)
+                    log.exception("Summarizing canceled run %s failed", run_id)
                     summary = {"summary_error": f"{type(e).__name__}: {e}"}
             except Exception as e:
-                log.exception("Summarising run %s failed", run_id)
+                log.exception("Summarizing run %s failed", run_id)
                 summary = {"summary_error": f"{type(e).__name__}: {e}"}
         # Storing the outcome always finishes: a Cancel now must not lose a computed summary.
         others = list({o: v for _, u in uses for o, v in u.others.items()}.values())
@@ -927,7 +925,7 @@ class RunManager:
             self.hub.publish(run_id, {"type": "status", "status": status, "error": error})
 
     async def _reconcile_beacon(self, run_id: str, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Link beacon hits to this run's results from the ``beacon_hits`` table before summarising. A
+        """Link beacon hits to this run's results from the ``beacon_hits`` table before summarizing. A
         standalone ``beacon-server`` (another process) records hits on its own, and a server-side fetch
         can arrive before its result is saved; hits not yet linked to a result are linked here. Idempotent and
         a no-op for runs without beacon tokens; the system under test is not contacted."""
@@ -943,14 +941,14 @@ class RunManager:
         return await self.load_results(run_id) if updated else results
 
     async def _finalize(
-        self, run_id: str, module: EvalModule, params: Any, *, cancelled: bool = False, post: bool = True
+        self, run_id: str, module: EvalModule, params: Any, *, canceled: bool = False, post: bool = True
     ) -> dict[str, Any]:
         if post:
-            await self._post_process(run_id, module, params, cancelled=cancelled)
-        return await self._summarise(run_id, module, params)
+            await self._post_process(run_id, module, params, canceled=canceled)
+        return await self._summarize(run_id, module, params)
 
     async def _post_process(
-        self, run_id: str, module: EvalModule, params: Any, *, cancelled: bool = False
+        self, run_id: str, module: EvalModule, params: Any, *, canceled: bool = False
     ) -> None:
         """The module's ``postprocess`` over the stored results; a failure is logged on the run."""
         results = await self.load_results(run_id)
@@ -964,7 +962,7 @@ class RunManager:
             )
         embedded: dict[str, UsageLedger] = {}
         ctx = PostContext(
-            cancelled=cancelled,
+            canceled=canceled,
             run_id=run_id,
             params=params,
             results=results,
@@ -991,7 +989,7 @@ class RunManager:
                 spent.setdefault(tid, UsageLedger()).merge(ledger)
             await asyncio.shield(self.add_usage(run_id, spent))
 
-    async def _summarise(self, run_id: str, module: EvalModule, params: Any) -> dict[str, Any]:
+    async def _summarize(self, run_id: str, module: EvalModule, params: Any) -> dict[str, Any]:
         results = await self._reconcile_beacon(run_id, await self.load_results(run_id))
         async with self.db.session() as s:
             run_params = (await s.execute(select(Run.params).where(Run.id == run_id))).scalar_one_or_none()

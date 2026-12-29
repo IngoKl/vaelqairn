@@ -244,7 +244,7 @@ def parse_ratings(content: str, run_id: str, result_ids: Sequence[int], *, rater
             else f"{unknown} of {len(items)} items do not match this run: the file was edited or mixed up."
         )
     if not labels:
-        raise RatingError("The file holds no ratings yet: nothing in it is labelled.")
+        raise RatingError("The file holds no ratings yet: nothing in it is labeled.")
     return {
         "rater": name,
         "sheet_id": sheet_id,

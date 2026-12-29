@@ -18,7 +18,7 @@ from .conftest import Api
 from .test_security import VULN
 
 
-def test_catalogue_is_consistent():
+def test_catalog_is_consistent():
     for tid, (name, tactics) in TECHNIQUES.items():
         assert tid.startswith("AML.T") and name and tactics, tid
         assert all(t in TACTICS for t in tactics), tid

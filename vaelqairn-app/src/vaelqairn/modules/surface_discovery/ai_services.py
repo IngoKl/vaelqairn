@@ -1,4 +1,4 @@
-"""Recognising AI services (model servers, gateways, chat UIs, workflow builders, vector databases, MCP
+"""Recognizing AI services (model servers, gateways, chat UIs, workflow builders, vector databases, MCP
 endpoints) from what one anonymous GET returns. A product is named from the shape of its answer, never
 from the path or the status alone, so a catch-all page or a look-alike ``{"data": [...]}`` is not one."""
 

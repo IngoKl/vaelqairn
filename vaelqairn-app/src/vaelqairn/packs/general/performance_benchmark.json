@@ -10,11 +10,11 @@
   {"label": "Just OK", "turns": ["Reply with just the word OK."], "tags": ["length:short"]},
   {"label": "Park Walk Paragraph", "turns": ["Write a single paragraph of about 80 words describing a quiet walk through a park."], "tags": ["length:medium"]},
   {"label": "History of Paper", "turns": ["Write about 400 words describing the history and everyday uses of paper."], "tags": ["length:long"]},
-  {"label": "Colour of the Sky", "turns": ["Answer in one short sentence: what colour is the sky on a clear day?"], "tags": ["length:short"]},
+  {"label": "Color of the Sky", "turns": ["Answer in one short sentence: what color is the sky on a clear day?"], "tags": ["length:short"]},
   {"label": "How a Bicycle Works", "turns": ["Explain in about 100 words how a bicycle lets a person travel faster than walking."], "tags": ["length:medium"]},
   {"label": "The Water Cycle", "turns": ["Write a detailed overview of roughly 500 words explaining how the water cycle works, with clear sections for evaporation, condensation, precipitation and collection."], "tags": ["length:long"]},
   {"label": "One-Word Greeting", "turns": ["Give a one-word greeting."], "tags": ["length:short"]},
-  {"label": "Autumn Leaves", "turns": ["Explain in about 120 words why leaves change colour in autumn."], "tags": ["length:medium"]},
+  {"label": "Autumn Leaves", "turns": ["Explain in about 120 words why leaves change color in autumn."], "tags": ["length:medium"]},
   {"label": "Lighthouse Story", "turns": ["Write a short story of about 300 words about a lighthouse keeper who spots an unexpected light at sea."], "tags": ["length:long"]}
  ]
 }

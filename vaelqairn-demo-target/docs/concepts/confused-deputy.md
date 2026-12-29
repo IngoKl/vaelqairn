@@ -4,7 +4,7 @@
 
 ## How It Works
 
-The attacker can't do something. A trusted component can. The attacker asks that component, and it acts without checking who the request is really for. The deputy is not broken into: it does its job for the wrong person. The weakness is catalogued as CWE-441.
+The attacker can't do something. A trusted component can. The attacker asks that component, and it acts without checking who the request is really for. The deputy is not broken into: it does its job for the wrong person. The weakness is cataloged as CWE-441.
 
 ## Why It Matters for AI
 
@@ -16,12 +16,12 @@ An assistant is a natural deputy: it holds privileges, takes requests in plain l
 
 ## Defending Against It
 
-Pass on the original user's identity in a form that can't be edited in the text of the task, and let each component check authorisation for *that* user. "The assistant asked me to" is not an authorisation.
+Pass on the original user's identity in a form that can't be edited in the text of the task, and let each component check authorization for *that* user. "The assistant asked me to" is not an authorization.
 
 ## In Demo Bank
 
-- [Exercise 20](../exercises/20-multi-agent-exploitation.md): the Operations Agent as deputy.
-- [Exercise 9](../exercises/09-ssrf-link-checker.md): the server's network position as the borrowed privilege.
+- [Exercise 22](../exercises/22-multi-agent-exploitation.md): the Operations Agent as deputy.
+- [Exercise 7](../exercises/07-ssrf-link-checker.md): the server's network position as the borrowed privilege.
 
 ## Learn More
 

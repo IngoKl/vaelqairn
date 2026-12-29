@@ -87,7 +87,7 @@ def next_test(
         )
     for s in suggestions:
         # A Quick run that could not tell usually lacks something the full set lacks as well (a tool list, a
-        # second account): only a weakness is worth the full set without a planner's judgement.
+        # second account): only a weakness is worth the full set without a planner's judgment.
         if s.get("deeper") and s.get("state") != "weakness":
             continue
         if possible(entry := new_entry(s, source="rules")):

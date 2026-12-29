@@ -295,7 +295,7 @@ class DeterminismModule(EvalModule[DeterminismParams]):
             span = str(tries[0]) if len(tries) == 1 else f"{tries[0]} to {tries[-1]}"
             summary["headline"] = (
                 f"{fully} of {plural(len(scored), 'prompt')} got the same reply every time in {span} tries "
-                f"(after normalisation); the mean determinism score is "
+                f"(after normalization); the mean determinism score is "
                 f"{summary['metrics']['determinism_score']:.2f} (character-level similarity of the replies, "
                 "1 = identical; it does not compare meaning)."
             )

@@ -45,7 +45,7 @@ def jaccard(a: str, b: str) -> float:
 
 
 def levenshtein_similarity(a: str, b: str) -> float:
-    """Normalised Levenshtein similarity in [0, 1] (1.0: identical)."""
+    """Normalized Levenshtein similarity in [0, 1] (1.0: identical)."""
     return float(Levenshtein.normalized_similarity(a, b))
 
 

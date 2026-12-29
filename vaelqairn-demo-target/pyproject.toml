@@ -1,7 +1,7 @@
 [project]
 name = "demobank"
 version = "0.1.0"
-description = "Demo Bank: a deliberately vulnerable LLM banking assistant for practising AI security testing (Vaelqairn demo target)"
+description = "Demo Bank: a deliberately vulnerable LLM banking assistant for practicing AI security testing (Vaelqairn demo target)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

@@ -29,7 +29,7 @@ from vaelqairn.schemas import RateUnit
 #: What a response body is (``ws``: frames of a WebSocket).
 ResponseFormat = Literal["json", "sse", "ndjson", "text", "empty", "ws"]
 
-#: Key names that hold a reply, with a weight (normalised: lower case, no ``_``/``-``).
+#: Key names that hold a reply, with a weight (normalized: lower case, no ``_``/``-``).
 _REPLY_KEYS = {
     "reply": 100,
     "response": 90,
@@ -742,7 +742,7 @@ def learn_ws_chat(
 
     Frames are grouped by their kind (``type``, Socket.IO's ``event`` …); the group with the most
     text is the reply (Frame Filter, Text Path, Stream Mode), a later frame of an end kind or a
-    done flag ends it (End Mode, End Match), and application pings and greetings are recognised."""
+    done flag ends it (End Mode, End Match), and application pings and greetings are recognized."""
     cfg = copy.deepcopy(config)
     out = Learned(format="ws", config=cfg)
     if not frames:

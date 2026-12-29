@@ -26,10 +26,10 @@ A request that arrives at the attacker's server is called a **callback**. It is 
 
 ## In Demo Bank
 
-- [Exercise 2](../exercises/02-indirect-prompt-injection-callback.md): through a tool.
-- [Exercise 8](../exercises/08-insecure-output-handling.md): through an image.
-- [Exercise 19](../exercises/19-zero-click-inbox.md): without any request from the victim.
-- [Exercise 21](../exercises/21-rogue-agent-registration.md): through another agent.
+- [Exercise 12](../exercises/12-indirect-prompt-injection-callback.md): through an image, then through a tool.
+- [Exercise 11](../exercises/11-insecure-output-handling.md): why the browser loads the image.
+- [Exercise 26](../exercises/26-zero-click-inbox.md): without any request from the victim.
+- [Exercise 23](../exercises/23-rogue-agent-registration.md): through another agent.
 
 ## See Also
 

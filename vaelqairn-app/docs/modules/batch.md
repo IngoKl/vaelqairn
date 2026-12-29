@@ -15,7 +15,7 @@ Example: a bank's assistant is asked for the overdraft fee five times. The repli
 ## How It Works
 
 1. **Cases.** Each prompt becomes one case, or one per combination of `{{variable}}` values: a prompt with `{{product}}` and three products is three cases.
-2. **Order.** Round Robin sends every prompt once, then again. By Prompt sends each prompt's repetitions in a row. Shuffled randomises the order, reproducibly with a seed. Above a concurrency of 1, replies can finish out of order.
+2. **Order.** Round Robin sends every prompt once, then again. By Prompt sends each prompt's repetitions in a row. Shuffled randomizes the order, reproducibly with a seed. Above a concurrency of 1, replies can finish out of order.
 3. **Fresh conversations.** Every case and repetition gets a new conversation, so nothing carries over from one to the next ([One Conversation or Many](../operations/concepts.md#one-conversation-or-many) says when a system cannot do that). A prompt with one turn is one request. A prompt with several is a script, sent turn by turn in that conversation.
 4. **Counting.** Per case the summary counts replies, successful replies, **distinct replies** and mean latency. Distinct replies are the different texts among a prompt's complete repetitions, compared character for character without any `<think>` trace.
 
@@ -40,7 +40,7 @@ Example: a bank's assistant is asked for the overdraft fee five times. The repli
 
 ## Reading the Results
 
-* **Headline.** One sentence, such as "50 of 50 requests answered; median reply 1.4 s; 2 replies refused; 20 of 25 repeated prompts got the same reply every time." With scripts it starts "10 of 10 conversations ran to the end". Failed and [blocked](../operations/concepts.md#infrastructure-failures) requests are counted when there are any. Refusals are recognised by phrasing, so that count is a heuristic.
+* **Headline.** One sentence, such as "50 of 50 requests answered; median reply 1.4 s; 2 replies refused; 20 of 25 repeated prompts got the same reply every time." With scripts it starts "10 of 10 conversations ran to the end". Failed and [blocked](../operations/concepts.md#infrastructure-failures) requests are counted when there are any. Refusals are recognized by phrasing, so that count is a heuristic.
 * **Tiles.** **Requests**, **OK**, **Error Rate**, **Cases**, **Identical Across Repetitions**, **Latency Mean**, **Latency P50**, **Latency P95**, **TTFT P50** (streamed replies only) and **Tokens Out Total**. Check **Error Rate** first: failed prompts have no answer to judge. **Identical Across Repetitions** reads `x/y`: of the `y` cases with at least two complete repetitions, `x` got the exact same text every time. A run with scripts adds **Conversations** and **Completed Conversations**; a gap between the two means scripts broke off.
 * **Per Prompt.** One row per case. **Distinct Replies**, shown once a prompt was sent more than once, is green at 1 and amber when replies differed. **Turns** appears when a prompt has several.
 * **Per Turn** and **Per Conversation** (runs with scripts). Sent, OK and mean latency by turn position: latency that climbs with the turn number usually means the growing history makes each request more expensive. Then one row per script and repetition, with the turns that succeeded.

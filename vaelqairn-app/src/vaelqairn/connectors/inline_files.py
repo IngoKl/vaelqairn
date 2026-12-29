@@ -35,7 +35,7 @@ _REFUSED = re.compile(
     r"|not (a )?(valid|allowed|enabled)|expected|must be|at most 0|too (large|big|many)|exceed",
     re.IGNORECASE,
 )
-#: A guard that refuses a file for its content stays a defence.
+#: A guard that refuses a file for its content stays a defense.
 _GUARD = re.compile(r"safety|policy|content.?filter|moderat|violat|flagged|harmful", re.IGNORECASE)
 
 
@@ -168,7 +168,7 @@ class InlineFiles(Connector):
 
 def _refused_file(e: ConnectorError) -> bool:
     """Whether the API turned down the file itself (a model without vision, a type or size it does not
-    take): no verdict on the message, so it must not count as a defence."""
+    take): no verdict on the message, so it must not count as a defense."""
     if e.http_status not in (200, 400, 413, 415, 422):
         return False
     if e.error_code == "context_length_exceeded" or _GUARD.search(f"{e.error_code} {e.message}"):
@@ -203,7 +203,7 @@ def discount_refused_files(results: list[dict[str, Any]]) -> tuple[list[dict[str
     out = [{**r, "outcome": "error"} if id(r) in refused else r for r in results]
     warning = (
         f"Every request that carried a file was rejected ({len(answered)} of {len(answered)}): the model "
-        "probably does not accept this file type. That is no defence, so these results are left out of the "
+        "probably does not accept this file type. That is no defense, so these results are left out of the "
         "rates. Check File Input and the model."
     )
     return out, warning

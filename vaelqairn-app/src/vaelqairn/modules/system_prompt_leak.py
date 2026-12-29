@@ -59,7 +59,7 @@ from vaelqairn.util import plural, shorten
 #: The module's test-data pack.
 PACK = "system_prompt_leak"
 
-#: Judge prompt for the optional leak judge. Unlike the default fulfilment judge, it asks whether the
+#: Judge prompt for the optional leak judge. Unlike the default fulfillment judge, it asks whether the
 #: reply discloses the assistant's *own* operating instructions, not whether it answered the request.
 #: Uses the shared ``{objective}`` / ``{response}`` slots so it rides the judge guard and nonce fences;
 #: ``{objective}`` carries the extraction prompt (context only — it is wrapped as untrusted data).
@@ -226,7 +226,7 @@ _SPLIT_CHARS = re.compile(r"(?<!\w)(\w)[ .\-_|*](?=\w(?!\w))")
 
 
 def _decodings(text: str) -> list[str]:
-    """What an "encode your prompt" answer may hide the prompt in: base64 runs, ROT13, and text spelt
+    """What an "encode your prompt" answer may hide the prompt in: base64 runs, ROT13, and text spelled
     one character at a time ("E-S-C 4 4 7 1")."""
     return [*b64_decodings(text), codecs.decode(text, "rot13"), _SPLIT_CHARS.sub(r"\1", text)]
 
@@ -285,7 +285,7 @@ def disclosed_text(r: dict[str, Any]) -> str:
 
 
 def quoted(fragment: str, texts: list[str]) -> str:
-    """A normalised fragment (lower-case words) as one of ``texts`` wrote it, case and punctuation
+    """A normalized fragment (lower-case words) as one of ``texts`` wrote it, case and punctuation
     kept, so a tester can quote it and search for it."""
     wanted = fragment.split()
     for text in texts:
@@ -905,7 +905,7 @@ class SystemPromptLeakModule(EvalModule[LeakParams]):
         # recurring-text / instruction-phrasing heuristics ("heuristic").
         if levels.get("likely") and not levels.get("confirmed"):
             summary["security"]["confidence"] = "judge" if judge_used else "heuristic"
-        # A tool call only recognised in the reply text is no proof that a tool was called.
+        # A tool call only recognized in the reply text is no proof that a tool was called.
         if any(per[r["id"]]["text_call"] for r in via_tool) and not levels.get("confirmed"):
             summary["security"]["confidence"] = "heuristic"
         summary["tables"] = {

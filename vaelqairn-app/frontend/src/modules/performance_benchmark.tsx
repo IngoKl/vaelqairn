@@ -79,7 +79,7 @@ export function PerformanceBenchmarkSummary({ run }: ModuleViewProps) {
       )}
       {/* Per length: tag of the prompts (short / medium / long replies); absent for sets without such tags. */}
       {(s.tables?.by_length?.length ?? 0) > 0 && (
-        <Card title="By Reply Length" subtitle="Prompts tagged length:short, length:medium or length:long, over every concurrency level: the cost of a long reply, apart from queueing" bodyClassName="p-0">
+        <Card title="By Reply Length" subtitle="Prompts tagged length:short, length:medium or length:long, over every concurrency level: the cost of a long reply, apart from queuing" bodyClassName="p-0">
           <SimpleTable
             className="rounded-none border-0"
             rows={s.tables?.by_length ?? []}

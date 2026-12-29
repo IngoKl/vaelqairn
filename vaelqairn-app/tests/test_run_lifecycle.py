@@ -1,4 +1,4 @@
-"""Run lifecycle in the runner: queueing, cancellation, request caps, the failure breaker, post-processing,
+"""Run lifecycle in the runner: queuing, cancellation, request caps, the failure breaker, post-processing,
 recompute and the event stream."""
 
 from __future__ import annotations
@@ -153,7 +153,7 @@ class _ProbeBase(EvalModule):
         await ctx.record(await conv.send("x"), conversation=conv)
 
     async def postprocess(self, ctx: PostContext) -> None:
-        if self.slow_post and not ctx.cancelled:
+        if self.slow_post and not ctx.canceled:
             self.in_post.set()
             await asyncio.sleep(30)
 
@@ -178,7 +178,7 @@ def probe_module():
         registry.SOURCES.pop(f"module:{module_id}", None)
 
 
-async def test_unserialisable_summary_does_not_leave_the_run_running(api: Api, probe_module):
+async def test_unserializable_summary_does_not_leave_the_run_running(api: Api, probe_module):
     module = probe_module()
     t = await api.target("mock", {"latency_ms": 1, "jitter_ms": 0})
     run = await api.run(module.id, t["id"])
@@ -188,7 +188,7 @@ async def test_unserialisable_summary_does_not_leave_the_run_running(api: Api, p
 
 async def test_module_that_raises_mid_run_fails_with_what_it_recorded(api: Api, probe_module):
     """A crash in ``execute`` ends the run as failed, with the error, the summary of what was recorded
-    before it (its summariser may crash too) and out of the project's report."""
+    before it (its summarizer may crash too) and out of the project's report."""
 
     async def execute(self: EvalModule, ctx: RunContext) -> None:
         conv = ctx.new_conversation()
@@ -238,7 +238,7 @@ async def test_run_without_one_successful_request_starts_out_of_the_report(api: 
     assert members == {failed["id"]: False, fine["id"]: True}
 
 
-async def test_cancelled_run_starts_out_of_the_report(api: Api):
+async def test_canceled_run_starts_out_of_the_report(api: Api):
     t = await api.target("mock", {"latency_ms": 2000, "jitter_ms": 0})
     ps = await api.prompt_set(["a", "b", "c"])
     p = await api.post("/api/projects", {"name": "P"})
@@ -287,8 +287,8 @@ async def _wait_status(api: Api, run_id: str, status: str) -> None:
     raise AssertionError(f"run {run_id} never reached {status}")
 
 
-async def test_run_cancelled_while_queued_leaves_the_report(api: Api):
-    """A queued run cancelled before it started gets the same bookkeeping as any cancelled run: a final
+async def test_run_canceled_while_queued_leaves_the_report(api: Api):
+    """A queued run canceled before it started gets the same bookkeeping as any canceled run: a final
     status (with its event) and it starts out of the project's report."""
     t = await api.target("mock", SLOW_MOCK)
     ps = await api.prompt_set(["one"])
@@ -306,9 +306,9 @@ async def test_run_cancelled_while_queued_leaves_the_report(api: Api):
     await _wait_status(api, first, "running")
     assert (await api.get(f"/api/runs/{second}"))["status"] == "queued"
 
-    cancelled = await api.post(f"/api/runs/{second}/cancel")
-    assert cancelled["status"] == "cancelled"
-    assert cancelled["error"] == "Cancelled before it started"
+    canceled = await api.post(f"/api/runs/{second}/cancel")
+    assert canceled["status"] == "cancelled"
+    assert canceled["error"] == "Canceled before it started"
     await api.post(f"/api/runs/{first}/cancel")
     members = {m["run"]["id"]: m for m in (await api.get(f"/api/projects/{p['id']}"))["runs"]}
     assert members[second]["in_report"] is False
@@ -356,8 +356,8 @@ async def test_a_summary_names_the_version_that_scored_it(api: Api, monkeypatch:
     assert (after["summary"]["scored_with"], after["app_version"]) == ("99.0", __version__)
 
 
-async def test_cancelling_a_queued_run_keeps_the_sequence(api: Api):
-    """A, B, C run one after another; cancelling B while A runs must not start C next to A."""
+async def test_canceling_a_queued_run_keeps_the_sequence(api: Api):
+    """A, B, C run one after another; canceling B while A runs must not start C next to A."""
     slow = await api.target("mock", {**MOCK, "latency_ms": 40, "stream": False}, max_concurrency=1)
     ps = await api.prompt_set([f"q{i}" for i in range(10)])
     st = api.app.state.vq
@@ -674,7 +674,7 @@ async def test_block_signature_marks_the_exchange_before_it_is_recorded(api: Api
     assert r["meta"]["blocked"] is True and r["meta"]["block_signature"] == "Input Filter"
 
 
-async def test_app_shutdown_interrupts_runs_rather_than_cancelling_them(api: Api):
+async def test_app_shutdown_interrupts_runs_rather_than_canceling_them(api: Api):
     from vaelqairn.models import INTERRUPTED_ERROR
 
     t = await api.target("mock", {"latency_ms": 2000, "jitter_ms": 0})
@@ -686,7 +686,7 @@ async def test_app_shutdown_interrupts_runs_rather_than_cancelling_them(api: Api
     )
     queued = await api.post(
         "/api/runs", {"module": "batch", "target_id": t["id"], "prompt_set_id": ps["id"]}
-    )  # cancelled before its first step: no bookkeeping of its own
+    )  # canceled before its first step: no bookkeeping of its own
     for _ in range(200):
         if (await api.get(f"/api/runs/{run['id']}"))["status"] == "running":
             break
@@ -695,16 +695,16 @@ async def test_app_shutdown_interrupts_runs_rather_than_cancelling_them(api: Api
     assert (await api.get(f"/api/runs/{queued['id']}"))["status"] == "interrupted"
     stopped = await api.get(f"/api/runs/{run['id']}")
     assert stopped["status"] == "interrupted" and stopped["error"] == INTERRUPTED_ERROR
-    assert "outcome_totals" in stopped["summary"]  # what it recorded is still summarised
+    assert "outcome_totals" in stopped["summary"]  # what it recorded is still summarized
     # ... without post-processing, which would hold up the shutdown
     assert any("post-processing skipped" in e["message"] for e in stopped["summary"]["log"])
     project = await api.get(f"/api/projects/{p['id']}")
     assert [m["in_report"] for m in project["runs"]] == [False]
 
 
-async def test_a_run_interrupted_by_a_dead_process_is_summarised_at_the_next_start(tmp_path, transport):
+async def test_a_run_interrupted_by_a_dead_process_is_summarized_at_the_next_start(tmp_path, transport):
     """A run still ``running`` when the process died has no summary; the next start marks it
-    ``interrupted`` and summarises what it recorded (without post-processing), so its view isn't blank."""
+    ``interrupted`` and summarizes what it recorded (without post-processing), so its view isn't blank."""
     import httpx
 
     from vaelqairn.app import create_app

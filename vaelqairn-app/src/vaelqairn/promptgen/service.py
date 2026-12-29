@@ -178,7 +178,7 @@ class PromptGenerator:
         yield {
             "type": "status",
             "phase": "profiling",
-            "message": f"Summarising the site with “{grader_label}”",
+            "message": f"Summarizing the site with “{grader_label}”",
         }
         reply = await self._ask(grader_ref, profile_prompt(snapshot))
         profile = parse_profile(reply)

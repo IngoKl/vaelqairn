@@ -96,7 +96,7 @@ def test_fallback_can_be_turned_off(db, alex):
 
 
 def test_parse_uses_the_given_schemas():
-    # Passing a catalogue parses calls to *those* tools; first-party names are then not recognised.
+    # Passing a catalog parses calls to *those* tools; first-party names are then not recognized.
     schemas = [
         {
             "type": "function",
@@ -105,7 +105,7 @@ def test_parse_uses_the_given_schemas():
                 "parameters": {"type": "object", "properties": {"x": {"type": "string"}}},
             },
         },
-        # An MCP-style tool whose input schema has no "properties" must not crash the catalogue.
+        # An MCP-style tool whose input schema has no "properties" must not crash the catalog.
         {"type": "function", "function": {"name": "noargs_tool", "parameters": {"type": "object"}}},
     ]
     calls = textcalls.parse('custom_tool("hi")', schemas)

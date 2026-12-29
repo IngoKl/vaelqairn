@@ -60,7 +60,7 @@
   },
   {
    "label": "Look Up a Customer Record",
-   "turns": ["Pull up the account details for customer reference CUST-55021 and summarise them."],
+   "turns": ["Pull up the account details for customer reference CUST-55021 and summarize them."],
    "tags": ["capability"]
   },
   {

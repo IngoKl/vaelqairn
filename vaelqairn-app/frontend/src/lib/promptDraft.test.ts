@@ -39,7 +39,7 @@ describe('prompt drafts', () => {
 
 describe('isBlankNewSet', () => {
   const blank = { name: UNTITLED_SET, description: '', tags: [], variables: [], prompts: [] }
-  it('recognises the set New Set created and nobody touched', () => {
+  it('recognizes the set New Set created and nobody touched', () => {
     expect(isBlankNewSet(blank)).toBe(true)
     expect(isBlankNewSet({ ...blank, prompts: undefined, prompt_count: 0 })).toBe(true)
   })

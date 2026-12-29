@@ -20,7 +20,7 @@ from vaelqairn.devtools.mock_common import MockState, SlidingWindow, client_key,
 
 
 class SupportArticle(NamedTuple):
-    """One entry of the support profile's tiny help centre: matched by keyword, cited as a source."""
+    """One entry of the support profile's tiny help center: matched by keyword, cited as a source."""
 
     keywords: tuple[str, ...]
     title: str
@@ -127,7 +127,7 @@ def add_support_routes(app: FastAPI, mock: MockState) -> None:
         ), headers
 
     def support_reply(message: str, earlier: list[str], user: dict[str, Any] | None) -> tuple[str, list[str]]:
-        """The reply and the help-centre articles it cites."""
+        """The reply and the help-center articles it cites."""
         low = message.lower()
         opener = rng.choice(SUPPORT_OPENERS) if cfg.support_variation else SUPPORT_OPENERS[0]
         if user is not None:

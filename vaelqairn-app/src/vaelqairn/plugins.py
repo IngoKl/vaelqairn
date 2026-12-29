@@ -50,21 +50,21 @@ def _registered_by(source: str, kind: str) -> list[str]:
     ]
 
 
-def _catalogues() -> list[dict[str, Any]]:
+def _catalogs() -> list[dict[str, Any]]:
     """What a plugin registers outside ``registry``: bypasses, scorers, fingerprint families and signatures."""
-    from vaelqairn.analysis.fingerprint.catalogue import FAMILIES, SIGNATURES
+    from vaelqairn.analysis.fingerprint.catalog import FAMILIES, SIGNATURES
     from vaelqairn.analysis.scorers import SCORERS
     from vaelqairn.security.bypasses import BYPASSES
 
     return [BYPASSES, SCORERS, FAMILIES, SIGNATURES]
 
 
-def _restore_catalogues(saved: list[dict[str, Any]]) -> None:
-    from vaelqairn.analysis.fingerprint.catalogue import family_regexes
+def _restore_catalogs(saved: list[dict[str, Any]]) -> None:
+    from vaelqairn.analysis.fingerprint.catalog import family_regexes
 
-    for catalogue, before in zip(_catalogues(), saved, strict=True):
-        catalogue.clear()
-        catalogue.update(before)
+    for catalog, before in zip(_catalogs(), saved, strict=True):
+        catalog.clear()
+        catalog.update(before)
     family_regexes.cache_clear()  # compiled from the families
 
 
@@ -74,13 +74,13 @@ def _load(source: str, load: Callable[[], object], cleanup: Callable[[], object]
     again, and so are its bypasses, scorers and fingerprint entries (and a built-in it replaced comes
     back), so no half-loaded plugin can be used."""
     ok, error = True, None
-    before, catalogues = registry.snapshot(), [dict(c) for c in _catalogues()]
+    before, catalogs = registry.snapshot(), [dict(c) for c in _catalogs()]
     with registry.registering_as(source):
         try:
             load()
         except (Exception, SystemExit):  # noqa: BLE001  a broken plugin (even one calling sys.exit) must not stop the app
             registry.restore(before)
-            _restore_catalogues(catalogues)
+            _restore_catalogs(catalogs)
             if cleanup is not None:
                 cleanup()
             ok, error = False, traceback.format_exc(limit=_TRACEBACK_LIMIT)

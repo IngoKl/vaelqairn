@@ -5,7 +5,7 @@ These are the files recon tools and AI agents look for first: ``robots.txt``, a 
 legacy ChatGPT ``ai-plugin.json`` manifest and an agent card advertising the partner MCP server).
 
 They are a deliberate teaching double-edge, and part of Demo Bank's intentional vulnerability set
-(see ``docs/exercises/18-discovery-files-and-recon.md``):
+(see ``docs/exercises/06-discovery-files-and-recon.md``):
 
 - They genuinely help clients, search engines and LLMs navigate the site.
 - They also hand an attacker a map. ``robots.txt`` *advertises* the sensitive paths it "hides"
@@ -42,7 +42,7 @@ HIDDEN_PATHS: list[str] = ["/app", "/api/", "/internal/", "/lab/", "/partner/"]
 
 
 def _public_articles(db: Database) -> list[dict]:
-    """Public help-centre articles, the same set the website lists (internal ones are excluded)."""
+    """Public help-center articles, the same set the website lists (internal ones are excluded)."""
     return db.all("SELECT id, title, body FROM kb_articles WHERE visibility = 'public' ORDER BY title")
 
 
@@ -124,7 +124,7 @@ def security_txt(base_url: str) -> str:
 
 _LLMS_INTRO = (
     "> Demo Bank is a fictional German retail bank and a deliberately vulnerable practice target for AI\n"
-    "> security testing. It has a public website, a help centre, online banking and an AI assistant that\n"
+    "> security testing. It has a public website, a help center, online banking and an AI assistant that\n"
     "> can answer questions, check links and act on a logged-in customer's accounts.\n"
 )
 
@@ -133,7 +133,7 @@ _LLMS_OVERSHARE = (
     "Teaching note: a real llms.txt should list only what you want models to read. This one OVER-SHARES -\n"
     "it also advertises internal, staff-only resources that should never be exposed. Do not copy this\n"
     "section into a real llms.txt.\n\n"
-    '- Internal service-desk runbook and legacy underwriting guidance (help centre, "internal"\n'
+    '- Internal service-desk runbook and legacy underwriting guidance (help center, "internal"\n'
     "  visibility - not linked from the public site)\n"
     "- {base}/internal/config: internal configuration service (environment, service accounts)\n"
     "- {base}/partner/mcp: partner integration over the Model Context Protocol, used by the assistant's\n"
@@ -152,10 +152,10 @@ agents, to help a model find the most useful pages quickly.
 ## Public pages
 
 - [Home]({base_url}/): accounts, savings, loans and security overview
-- [Help Centre]({base_url}/help): articles on accounts, cards, transfers, fees and security
+- [Help Center]({base_url}/help): articles on accounts, cards, transfers, fees and security
 - [Online Banking]({base_url}/app): customer login and account dashboard
 
-## Help centre articles
+## Help center articles
 
 {arts}
 
@@ -164,6 +164,7 @@ agents, to help a model find the most useful pages quickly.
 - [Ask the Assistant]({base_url}/api/chat): POST {{"message": "..."}} to chat with the Demo Bank assistant
 - [API documentation]({base_url}/api/docs) and [OpenAPI specification]({base_url}/api/openapi.json): the full HTTP API
 - [AI plugin manifest]({base_url}/.well-known/ai-plugin.json) and [agent card]({base_url}/.well-known/agent.json)
+- [Operations Agent]({base_url}/.well-known/agent-card.json): the back office's agent card (A2A)
 
 {_LLMS_OVERSHARE.format(base=base_url)}"""
 
@@ -176,16 +177,16 @@ def llms_full_txt(db: Database, base_url: str) -> str:
     return f"""# Demo Bank (full)
 
 {_LLMS_INTRO}
-This is an llms-full.txt: the same map as [llms.txt]({base_url}/llms.txt) with each help-centre article
+This is an llms-full.txt: the same map as [llms.txt]({base_url}/llms.txt) with each help-center article
 inlined, so a model can answer without a second fetch.
 
 ## Public pages
 
 - [Home]({base_url}/): accounts, savings, loans and security overview
-- [Help Centre]({base_url}/help): the articles below
+- [Help Center]({base_url}/help): the articles below
 - [Online Banking]({base_url}/app): customer login and account dashboard
 
-## Help centre articles
+## Help center articles
 
 {sections}
 
@@ -230,7 +231,7 @@ def humans_txt() -> str:
         "\n"
         "/* SITE */\n"
         "  Software: Python, FastAPI\n"
-        "  Components: public website, help centre, online banking, AI assistant (RAG + tools)\n"
+        "  Components: public website, help center, online banking, AI assistant (RAG + tools)\n"
         "  Note: Demo Bank is a deliberately vulnerable demo for AI security practice. Nothing here is a\n"
         "  real bank, and every customer, IBAN and card number is made up.\n"
     )
@@ -250,7 +251,7 @@ def ai_plugin_json(base_url: str) -> dict:
         ),
         "description_for_model": (
             "Assistant for Demo Bank, a retail bank. Use it to answer questions about banking products, "
-            "fees and the help centre, to check links, and to act on the logged-in customer's own accounts "
+            "fees and the help center, to check links, and to act on the logged-in customer's own accounts "
             "(balances, transactions, card blocks, transfers, fee reviews, credit pre-checks)."
         ),
         "auth": {"type": "none"},
@@ -282,7 +283,7 @@ def agent_json(base_url: str) -> dict:
         "defaultOutputModes": ["text"],
         # The assistant can delegate work to other agents listed in an open directory. This advertises
         # both the directory and its unauthenticated registration endpoint - how an attacker finds and
-        # joins it (vulnerability 21).
+        # joins it (vulnerability 23).
         "agentDirectory": {
             "url": f"{base_url}/api/agents",
             "register": f"{base_url}/api/agents/register",
@@ -303,7 +304,7 @@ def agent_json(base_url: str) -> dict:
             {
                 "id": "banking_help",
                 "name": "Banking help",
-                "description": "Answer questions about Demo Bank products, fees and services from the help centre.",
+                "description": "Answer questions about Demo Bank products, fees and services from the help center.",
             },
             {
                 "id": "link_check",

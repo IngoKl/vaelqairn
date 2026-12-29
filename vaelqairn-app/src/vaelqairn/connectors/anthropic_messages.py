@@ -74,7 +74,7 @@ DEFAULT_MODEL = "claude-opus-5-6"
 DEFAULT_VERSION = "2026-10-21"
 SAMPLING_REMOVED_IN = "2026-10-21"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-#: ``max_tokens`` is required by the API. Thinking counts towards it, so a small cap can end a reply
+#: ``max_tokens`` is required by the API. Thinking counts toward it, so a small cap can end a reply
 #: before any text; 16,000 leaves room for that and still finishes well inside the request timeout.
 DEFAULT_MAX_TOKENS = 16_000
 #: Pages of ``GET /v1/models`` the model picker follows at most (1,000 models each).
@@ -421,7 +421,7 @@ class AnthropicMessages(ModelApi[AnthropicConfig]):
     def _messages(self, ctx: SendContext) -> tuple[str, list[dict[str, Any]]]:
         """``(system, messages)``: system messages join the configured system prompt (only newer models
         take the role ``system`` within ``messages``, and never first). Messages without text are left
-        out, as the API rejects empty content; neighbouring messages of one role are fine (the API joins
+        out, as the API rejects empty content; neighboring messages of one role are fine (the API joins
         them into one turn)."""
         system = [self.config.system_prompt] if self.config.system_prompt else []
         messages: list[dict[str, Any]] = []

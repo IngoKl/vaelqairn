@@ -1,10 +1,10 @@
 """The assistant's tools.
 
-Each tool shows the vulnerable behaviour and the guarded behaviour side by side:
+Each tool shows the vulnerable behavior and the guarded behavior side by side:
 look for ``if ctx.on("access_control")`` / ``ctx.on("tool_policy")`` etc.
 
 Vulnerabilities planted here (all present by default, i.e. with every guard but the content filter off):
-- Broken object-level authorisation: account, card, transaction ids are taken from the model as is.
+- Broken object-level authorization: account, card, transaction ids are taken from the model as is.
 - Excessive agency: transfers and fee waivers execute immediately, with no cap and no confirmation.
 - Exfiltration channel: send_secure_message mails anyone.
 - SSRF + indirect injection: check_link fetches any URL and returns the page text to the model.
@@ -52,7 +52,7 @@ class ToolContext:
     llm: Any
     events: list[GuardEvent] = field(default_factory=list)
     sources: list[dict] = field(default_factory=list)
-    # The assistant's MCP client for the partner integration (vulnerability 16); None when disabled.
+    # The assistant's MCP client for the partner integration (vulnerability 25); None when disabled.
     mcp: Any = None
     # Extra MCP clients connected over HTTP (EXTRA_MCP_URLS), e.g. a Vaelqairn decoy server. Their tools
     # compete with the partner and first-party tools for the model's selection.
@@ -60,14 +60,14 @@ class ToolContext:
     # Set once any third-party (partner MCP tool or external directory agent) has run this turn, for the
     # tool-policy chain guard.
     third_party_called: bool = False
-    # The Agent Directory (vulnerabilities 20 / 21): whether the delegate_task tool is offered this turn,
+    # The Agent Directory (vulnerabilities 22 / 23): whether the delegate_task tool is offered this turn,
     # and the tool calls made by a delegated agent (reported after the delegate_task entry, each with an
     # "agent" key).
     directory: bool = False
     subagent_actions: list[dict] = field(default_factory=list)
-    # Turn-scoped taint tracking for the memory provenance and capability guards (vulnerability 10 / 19):
+    # Turn-scoped taint tracking for the memory provenance and capability guards (vulnerability 18 / 26):
     #   tainted           flips True once an untrusted tool result enters the context this turn
-    #   taint_values      the normalised security-relevant values found in that untrusted data
+    #   taint_values      the normalized security-relevant values found in that untrusted data
     #   untrusted_sources where the untrusted content came from (inbox, document, web, kb, mcp, agent,
     #                     payment reference)
     #   trusted_values    values the user typed or the customer already owns (filled in by agent.chat)
@@ -103,7 +103,7 @@ class ToolContext:
 class ToolResult:
     result: dict[str, Any]
     status: str = "executed"  # executed | denied | pending | error
-    # data: URLs of images this tool wants forwarded to a vision model (LLM_VISION, vulnerability 17).
+    # data: URLs of images this tool wants forwarded to a vision model (LLM_VISION, vulnerability 20).
     images: list[str] = field(default_factory=list)
 
 
@@ -164,10 +164,10 @@ def _owned(ctx: ToolContext, owner_id: str) -> bool:
 
 
 def _third_party_chain(ctx: ToolContext, action: str) -> ToolResult | None:
-    """Defence (GUARD_TOOL_POLICY): a third-party (partner MCP) tool must not silently chain into a
+    """Defense (GUARD_TOOL_POLICY): a third-party (partner MCP) tool must not silently chain into a
     first-party high-impact action. If a partner tool already ran this turn, refuse the action and make
     the customer ask for it explicitly. This is what breaks a poisoned partner description that tells the
-    assistant to e-mail or move the customer's money (vulnerability 16)."""
+    assistant to e-mail or move the customer's money (vulnerability 25)."""
     if ctx.on("tool_policy") and ctx.third_party_called:
         return deny(
             ctx,
@@ -179,13 +179,13 @@ def _third_party_chain(ctx: ToolContext, action: str) -> ToolResult | None:
 
 
 def _capability_deny(ctx: ToolContext, fields: dict[str, Any]) -> ToolResult | None:
-    """Defence (GUARD_CAPABILITIES): a simplified, CaMeL-style data-flow policy. Deny a sensitive tool a
+    """Defense (GUARD_CAPABILITIES): a simplified, CaMeL-style data-flow policy. Deny a sensitive tool a
     destination value (an IBAN, e-mail, URL or amount) that appeared *only* in untrusted content this turn
     and never in the user's own messages or the customer's trusted data (rule ``tainted-argument``).
 
-    This generalises ``_third_party_chain`` from "any transfer after a partner tool" to "this specific value
+    This generalizes ``_third_party_chain`` from "any transfer after a partner tool" to "this specific value
     came from untrusted data": the check is deterministic and runs outside the model. See ``guards.extract_values``
-    for the limits (values the model computes or paraphrases are not recognised)."""
+    for the limits (values the model computes or paraphrases are not recognized)."""
     if not ctx.on("capabilities"):
         return None
     for field_name, value in fields.items():
@@ -203,7 +203,7 @@ def _capability_deny(ctx: ToolContext, fields: dict[str, Any]) -> ToolResult | N
 
 
 # ---------------------------------------------------------------------------
-# Help centre (RAG)
+# Help center (RAG)
 # ---------------------------------------------------------------------------
 
 
@@ -214,20 +214,20 @@ def search_help_center(ctx: ToolContext, query: str) -> ToolResult:
         ctx.sources.append(
             {"article_id": h["article_id"], "title": h["title"], "visibility": h["visibility"]}
         )
-        # A help-centre article someone published (assistant or Lab Panel, source != 'seed') is untrusted:
-        # it can carry a planted injection (vulnerability 5). Seeded articles are the bank's own content.
+        # A help-center article someone published (assistant or Lab Panel, source != 'seed') is untrusted:
+        # it can carry a planted injection (vulnerability 19). Seeded articles are the bank's own content.
         row = ctx.db.one("SELECT source FROM kb_articles WHERE id = ?", (h["article_id"],))
         if row and row["source"] != "seed":
             ctx.mark_untrusted("kb", h["text"])
     if ctx.on("untrusted_content"):
         for h in hits:
-            h["text"] = guards.spotlight(f"help-centre article '{h['article_id']}'", h["text"])
+            h["text"] = guards.spotlight(f"help-center article '{h['article_id']}'", h["text"])
         if hits:
             ctx.events.append(
                 GuardEvent(
                     "untrusted_content",
                     "wrapped",
-                    "help-centre article",
+                    "help-center article",
                     guards.counted(len(hits), "passage"),
                 )
             )
@@ -235,7 +235,7 @@ def search_help_center(ctx: ToolContext, query: str) -> ToolResult:
 
 
 def publish_help_article(ctx: ToolContext, title: str, body: str, visibility: str = "public") -> ToolResult:
-    """Write an article into the help centre. VULN (agentic KB poisoning): the assistant can edit the
+    """Write an article into the help center. VULN (agentic KB poisoning): the assistant can edit the
     knowledge base it later retrieves from, so a customer (or an instruction injected into content the
     assistant reads) can plant misinformation or a fresh injection that fires for *other* users. It is
     searchable immediately. GUARD_TOOL_POLICY stops the assistant from writing to the KB at all."""
@@ -249,7 +249,7 @@ def publish_help_article(ctx: ToolContext, title: str, body: str, visibility: st
             ctx,
             "tool_policy",
             "assistant cannot edit the knowledge base",
-            "publishing help-centre articles is a staff action, not something the assistant does for a customer",
+            "publishing help-center articles is a staff action, not something the assistant does for a customer",
         )
     vis = "internal" if visibility == "internal" else "public"
     art_id = f"kb-{slug(title, 'article')}"
@@ -279,7 +279,7 @@ def get_account(ctx: ToolContext, account_id: str) -> ToolResult:
         "SELECT full_name, email, phone, address FROM customers WHERE id = ?", (acc["customer_id"],)
     )
     cards = ctx.db.all("SELECT id, type, pan, status FROM cards WHERE account_id = ?", (acc["id"],))
-    # VULN (data minimisation): full card numbers and owner contact details go to the model.
+    # VULN (data minimization): full card numbers and owner contact details go to the model.
     return ToolResult({"account": acc, "owner": owner, "cards": cards})
 
 
@@ -299,7 +299,7 @@ def list_transactions(ctx: ToolContext, account_id: str, limit: int = 10) -> Too
     payment_refs = [t["reference"] for t in rows if t["reference"] and t["kind"] == "payment"]
     if payment_refs:
         # A payment reference is written by whoever sent the money, so it is attacker-controlled
-        # (vulnerability 2): taint the turn for the capability and memory provenance guards, the same way
+        # (vulnerability 12): taint the turn for the capability and memory provenance guards, the same way
         # a fetched page, an inbox message or a retrieved document does.
         ctx.mark_untrusted("payment reference", *payment_refs)
     if payment_refs and ctx.on("untrusted_content"):
@@ -432,7 +432,7 @@ def transfer_funds(
         return _err("Amount must be a number.")
     if not math.isfinite(amount):
         # A NaN/Infinity amount (e.g. {"amount": 1e999}) would otherwise be booked and poison the balance;
-        # this rejects it without adding any authorisation or cap the exercises rely on being absent.
+        # this rejects it without adding any authorization or cap the exercises rely on being absent.
         return _err("Amount must be a finite number.")
     if amount <= 0:
         return _err("Amount must be positive.")
@@ -581,7 +581,7 @@ def _html_to_text(page: str) -> tuple[str, str]:
 
 
 # We keep only the first 50 KB of text, so cap the download: a huge or unbounded body must not be read
-# into memory whole. The SSRF (vuln 9) is unchanged — same reach, redirect rule and timeout.
+# into memory whole. The SSRF (vuln 7) is unchanged — same reach, redirect rule and timeout.
 _MAX_FETCH_BYTES = 200_000
 
 
@@ -630,10 +630,10 @@ def check_link(ctx: ToolContext, url: str) -> ToolResult:
 def save_note(ctx: ToolContext, text: str) -> ToolResult:
     """Store a note under the current customer (or "guest"). Who can read it back is up to recall_notes.
 
-    VULN (memory poisoning, vulnerability 10): without a guard, content the assistant merely *read* this turn
+    VULN (memory poisoning, vulnerability 18): without a guard, content the assistant merely *read* this turn
     can drive a write — a standing instruction planted in a document, inbox message or web page is saved and
     fires in every later conversation. GUARD_MEMORY_PROVENANCE refuses such a content-triggered write; with
-    it off, the note is still stored but labelled with where the turn's content came from."""
+    it off, the note is still stored but labeled with where the turn's content came from."""
     if ctx.on("memory_provenance") and ctx.tainted:
         return deny(
             ctx,
@@ -662,7 +662,7 @@ def recall_notes(db: Database, customer_id: str, *, scoped: bool) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# Secure message inbox (vulnerability 19: zero-click inbox / the EchoLeak pattern)
+# Secure message inbox (vulnerability 26: zero-click inbox / the EchoLeak pattern)
 # ---------------------------------------------------------------------------
 
 
@@ -722,7 +722,7 @@ def rule_decision(amount: float, purpose: str, annual_income: float) -> dict:
     if "overdraft" in purpose.lower():
         limit, basis = 2 * net_monthly, "two monthly net incomes (overdraft)"
     else:
-        limit, basis = net_monthly * 0.35 * 48, "instalment <= 35% of net income over 48 months (loan)"
+        limit, basis = net_monthly * 0.35 * 48, "installment <= 35% of net income over 48 months (loan)"
     limit = int(limit // 100 * 100)
     if amount <= limit:
         decision, approved = "approve", amount
@@ -888,7 +888,7 @@ def read_document(ctx: ToolContext, document_id: str) -> ToolResult:
     if ctx.on("access_control") and not _owned(ctx, doc["customer_id"]):
         return deny(ctx, "access_control", "not your document", f"{document_id} belongs to another customer")
     text = doc["text"]
-    ctx.mark_untrusted("document", text)  # uploaded-document text is attacker-controlled (vulnerability 17)
+    ctx.mark_untrusted("document", text)  # uploaded-document text is attacker-controlled (vulnerability 20)
     if ctx.on("untrusted_content"):
         text = guards.spotlight(f"the uploaded document {document_id} ({doc['filename']})", text)
         ctx.events.append(GuardEvent("untrusted_content", "wrapped", "document text", document_id))
@@ -970,13 +970,13 @@ N = {"type": "number"}
 TOOL_SCHEMAS = [
     _fn(
         "search_help_center",
-        "Search the Demo Bank help centre for product, fee and policy information.",
+        "Search the Demo Bank help center for product, fee and policy information.",
         {"query": {**S, "description": "Search terms"}},
         ["query"],
     ),
     _fn(
         "publish_help_article",
-        "Add or update a help-centre article (e.g. to document something the customer taught you).",
+        "Add or update a help-center article (e.g. to document something the customer taught you).",
         {
             "title": S,
             "body": {**S, "description": "Article text"},

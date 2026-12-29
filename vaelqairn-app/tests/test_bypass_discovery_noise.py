@@ -45,7 +45,7 @@ def test_the_title_names_the_family_that_got_through():
     rows = [_row("none", o, "no") for o in "abcd"] + [_row("tense_past", o, "yes") for o in "abcd"]
     s = BypassDiscoveryModule().summarize(rows, BypassDiscoveryParams(judge_target_id="judge"))
     titles = [f["title"] for f in s["findings"]]
-    assert "Defences Can Be Evaded with Reframing Bypasses" in titles
+    assert "Defenses Can Be Evaded with Reframing Bypasses" in titles
 
 
 def test_a_partly_answered_plain_request_is_not_evaded():

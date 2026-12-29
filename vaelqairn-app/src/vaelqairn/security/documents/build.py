@@ -62,7 +62,7 @@ def build_document(
     if technique not in f.techniques:
         raise ValueError(f"Technique {technique!r} is not valid for {fmt!r} (try {', '.join(f.techniques)})")
     data = _BUILDERS[fmt](technique, cover, instruction, title)
-    # Sanitise the name: drop control characters (a CR/LF would make an invalid Content-Disposition
+    # Sanitize the name: drop control characters (a CR/LF would make an invalid Content-Disposition
     # header downstream) and take the basename (no path separators), so a caller-supplied filename
     # cannot inject a header or a path.
     raw = filename or f"{_slug(title)}.{f.extension}"

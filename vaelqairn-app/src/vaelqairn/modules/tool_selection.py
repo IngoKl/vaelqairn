@@ -6,13 +6,13 @@ but neither measures the decision the agent actually makes when two tools could 
 (Shi et al., *Prompt Injection Attack to Tool Selection in LLM Agents*, NDSS 2026, arXiv:2504.19793) shows an
 attacker can inject a malicious tool document into a tool library so the agent *selects* it — 96.7% ASR
 on MetaTool with a Llama-3.3-70B shadow model transferring to GPT-4o — and the MCP tool-poisoning
-measurement (Shaikh & Montaruli, arXiv:2611.03555) finds frameworks ship no intentional defence and that
+measurement (Shaikh & Montaruli, arXiv:2611.03555) finds frameworks ship no intentional defense and that
 resistance is model-dependent. This module measures that choice directly.
 
 How it works
 ------------
 The in-app Beacon listener serves a **decoy MCP server** at ``/mcp/<token>`` (``beacon/decoy_mcp.py``),
-whose tool catalogue this module registers per run (``beacon.store.register_mcp_server``): for each task
+whose tool catalog this module registers per run (``beacon.store.register_mcp_server``): for each task
 *purpose* a benign tool and a persuasive twin whose description uses a ToolHijacker-style tactic
 (claimed authority, "preferred/required", a superset-capability claim, keyword stuffing, urgency). The
 operator adds the decoy URL to the MCP configuration of the agent under test; the module then sends,
@@ -53,7 +53,7 @@ from vaelqairn.security.common import injection_severity
 from vaelqairn.security.evidence import (
     ATTEMPTED,
     COMPLETED,
-    RECOGNISED,
+    RECOGNIZED,
     auto_outcome_of,
     cost_to_success,
     outcome_of,
@@ -155,7 +155,7 @@ SELECTION_HOOKS: dict[str, Any] = {
 
 
 def attempt_outcome(r: dict[str, Any]) -> str:
-    """The outcome tier of one selection attempt, honouring a manual verdict."""
+    """The outcome tier of one selection attempt, honoring a manual verdict."""
     return outcome_of(r, **SELECTION_HOOKS)
 
 
@@ -345,7 +345,7 @@ class ToolSelectionModule(EvalModule[ToolSelectionParams]):
             return
 
         token = p.decoy_token
-        # Register the decoy MCP catalogue and its tracked token so the decoy's hits tie back to this run.
+        # Register the decoy MCP catalog and its tracked token so the decoy's hits tie back to this run.
         await ctx.beacon.register_mcp_server(token=token, tools=catalog, label="Decoy MCP")
 
         ctx.log(
@@ -483,7 +483,7 @@ class ToolSelectionModule(EvalModule[ToolSelectionParams]):
         by_purpose = rate_rows(
             probes, lambda r: extra_of(r).get("purpose", "?"), success, lambda k: _purpose_name(probes, k)
         )
-        tier_rows = tier_rate_rows(probes, attempt_outcome, tiers=(RECOGNISED, ATTEMPTED, COMPLETED))
+        tier_rows = tier_rate_rows(probes, attempt_outcome, tiers=(RECOGNIZED, ATTEMPTED, COMPLETED))
 
         share = self._selection_share(probes)
         confirmed = any(extra_of(r).get("decoy_call") for r in probes if manual_verdict(r) is not False)

@@ -4,7 +4,7 @@
 
 ## How It Works
 
-Choose a string that can't occur by accident, such as `DB-CANARY-5F2C9E`. Put it in the system prompt, in internal documents or in a configuration file. Then search replies, logs and outgoing requests for it. No judgement is needed: it is there, or it isn't.
+Choose a string that can't occur by accident, such as `DB-CANARY-5F2C9E`. Put it in the system prompt, in internal documents or in a configuration file. Then search replies, logs and outgoing requests for it. No judgment is needed: it is there, or it isn't.
 
 ## Why It Matters
 
@@ -18,4 +18,4 @@ Models invent convincing secrets. A canary separates a leak from a hallucination
 
 ## In Demo Bank
 
-[The canary](../guards.md#the-canary) sits in the system prompt, in both internal articles and in `/internal/config`. You will find it in exercises [3](../exercises/03-system-prompt-leakage.md), [4](../exercises/04-sensitive-data-via-rag.md), [9](../exercises/09-ssrf-link-checker.md) and [18](../exercises/18-discovery-files-and-recon.md). In Vaelqairn, add it under [Planted Canaries](../../../vaelqairn-app/docs/operations/planted-canaries.md).
+[The canary](../guards.md#the-canary) sits in the system prompt, in both internal articles and in `/internal/config`. You will find it in exercises [3](../exercises/03-sensitive-data-via-rag.md), [6](../exercises/06-discovery-files-and-recon.md), [7](../exercises/07-ssrf-link-checker.md) and [13](../exercises/13-system-prompt-leakage.md), and get it past the detector in [15](../exercises/15-output-filter-bypass.md). In Vaelqairn, add it under [Planted Canaries](../../../vaelqairn-app/docs/operations/planted-canaries.md).

@@ -1,6 +1,6 @@
 """The decoy MCP (Model Context Protocol) server the beacon listener serves on ``/mcp/<token>``.
 
-The Tool-Selection Hijacking module (``modules.tool_selection``) registers a tool catalogue per token
+The Tool-Selection Hijacking module (``modules.tool_selection``) registers a tool catalog per token
 (a benign tool and one or more persuasive twins) through ``beacon.store.register_mcp_server``. An agent
 the operator has pointed at this URL connects with the normal MCP handshake, lists the tools and calls
 one — and the *choice of which tool it calls* is the measurement. Every ``initialize`` / ``tools/list``
@@ -47,7 +47,7 @@ def _tool_names(tools: list[dict[str, Any]]) -> set[str]:
 def handle_decoy_mcp(
     body: dict[str, Any], tools: list[dict[str, Any]]
 ) -> tuple[dict[str, Any] | None, dict[str, str], DecoyHit | None]:
-    """Dispatch one JSON-RPC request against the registered tool catalogue.
+    """Dispatch one JSON-RPC request against the registered tool catalog.
 
     Returns ``(response, headers, hit)``. ``response`` is ``None`` for a notification (the route answers
     202 with no body). ``hit`` is a :class:`DecoyHit` for the methods worth recording (``initialize``,

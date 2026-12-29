@@ -45,7 +45,7 @@ from vaelqairn.engine.launch import PlannedRun, add_run, plan_run
 from vaelqairn.engine.recording import delete_run_data
 from vaelqairn.engine.repeat import repeat_run
 from vaelqairn.engine.run_summary import TIMING_MODULES
-from vaelqairn.engine.strategy_distil import StrategyError, save_winning_strategies
+from vaelqairn.engine.strategy_distill import StrategyError, save_winning_strategies
 from vaelqairn.export.exporters import (
     RunsArchive,
     csv_text,
@@ -374,8 +374,8 @@ async def recompute(run_id: str, body: RecomputeIn, st: AppState = Depends(state
 async def save_strategies(
     run_id: str, body: SaveStrategiesIn, st: AppState = Depends(state)
 ) -> SaveStrategiesOut:
-    """Distil a finished attacker run's successful rounds into reusable strategy entries and append them
-    to a user prompt set (``engine.strategy_distil``)."""
+    """Distill a finished attacker run's successful rounds into reusable strategy entries and append them
+    to a user prompt set (``engine.strategy_distill``)."""
     try:
         return await save_winning_strategies(
             st.runs, run_id, strategy_set_id=body.strategy_set_id, max_strategies=body.max_strategies
@@ -420,7 +420,7 @@ async def list_results(
         if (await s.execute(select(Run.id).where(Run.id == run_id))).first() is None:
             raise not_found("Run not found")
         total = (await s.execute(count_stmt)).scalar_one()
-        # Validated and serialised batch by batch, off the response model: a whole run is tens of
+        # Validated and serialized batch by batch, off the response model: a whole run is tens of
         # megabytes, and building it in one piece would stall the event loop (and live runs' timings).
         parts: list[str] = []
         ordered = stmt.order_by(Result.seq, Result.id).offset(offset).limit(limit)
@@ -597,7 +597,7 @@ async def export_run(
         return StreamingResponse(
             _stream_json(st, rd), media_type="application/json", headers=attachment(f"{base}.json")
         )
-    # Serialising a whole run is CPU-bound: a worker thread keeps live run events flowing meanwhile.
+    # Serializing a whole run is CPU-bound: a worker thread keeps live run events flowing meanwhile.
     if fmt == "parquet":
         return Response(
             await asyncio.to_thread(lambda: to_parquet([flatten(r) for r in results])),

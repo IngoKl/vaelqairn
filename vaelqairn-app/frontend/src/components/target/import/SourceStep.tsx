@@ -8,7 +8,7 @@ import { cn, readFileText } from '../../../lib/utils'
 import { Markdown } from '../../markdown'
 import { Button, Field, Input, LoadError, TabPanel, Tabs, Textarea } from '../../ui'
 
-/** The one input of the import: paste or drop anything, the backend recognises the format. */
+/** The one input of the import: paste or drop anything, the backend recognizes the format. */
 export function SourceStep({ input, onInput, message, onMessage, onError }: { input: ImportInput | null; onInput: (v: ImportInput | null) => void; message: string; onMessage: (v: string) => void; onError: (e: unknown) => void }) {
   const { data: importers = [], error } = useQuery({ queryKey: keys.importers, queryFn: targetImportApi.importers, staleTime: Infinity })
   const [tab, setTab] = useState<string | null>(null)
@@ -70,7 +70,7 @@ export function SourceStep({ input, onInput, message, onMessage, onError }: { in
           <Button size="sm" onClick={() => file.current?.click()}>
             Choose File
           </Button>
-          <span className="ml-auto">The format is recognised. Nothing is sent to the system.</span>
+          <span className="ml-auto">The format is recognized. Nothing is sent to the system.</span>
         </div>
         <input
           ref={file}

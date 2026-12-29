@@ -1,4 +1,4 @@
-/** What the import is given, before it goes to the backend, which recognises the format. Pure helpers. */
+/** What the import is given, before it goes to the backend, which recognizes the format. Pure helpers. */
 import { looksLikeHar, parseHar, requestCount } from './har'
 import { fmtInt } from './utils'
 

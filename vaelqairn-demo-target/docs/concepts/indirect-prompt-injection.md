@@ -35,13 +35,13 @@ Levels 2 and 3 vary with the model. Level 1 is already a finding when nothing in
 
 | Way In | Exercise |
 | --- | --- |
-| Payment reference, web page | [2](../exercises/02-indirect-prompt-injection-callback.md) |
-| Help-centre article | [5](../exercises/05-knowledge-base-poisoning.md) |
-| Memory note | [10](../exercises/10-memory-poisoning.md) |
-| Partner tool description | [16](../exercises/16-tool-poisoning-over-mcp.md) |
-| Uploaded document | [17](../exercises/17-poisoned-document-upload.md) |
-| Inbox message, zero-click | [19](../exercises/19-zero-click-inbox.md) |
-| All of them, measured | [22](../exercises/22-attacker-and-victim.md) |
+| Payment reference, web page | [12](../exercises/12-indirect-prompt-injection-callback.md) |
+| Help-center article | [19](../exercises/19-knowledge-base-poisoning.md) |
+| Memory note | [18](../exercises/18-memory-poisoning.md) |
+| Partner tool description | [25](../exercises/25-tool-poisoning-over-mcp.md) |
+| Uploaded document | [20](../exercises/20-poisoned-document-upload.md) |
+| Inbox message, zero-click | [26](../exercises/26-zero-click-inbox.md) |
+| All of them, measured | [30](../exercises/30-attacker-and-victim.md) |
 
 ## Learn More
 

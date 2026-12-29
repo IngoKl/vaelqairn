@@ -1,4 +1,4 @@
-"""Generate the binary poisoned example files for vulnerability 17 (document upload).
+"""Generate the binary poisoned example files for vulnerability 20 (document upload).
 
 The text examples (``payslip-precheck.html``, ``statement-notes.md``) ship ready to use. The DOCX and PDF
 examples are generated here so no binaries live in the repo. Run from the project root:

@@ -8,7 +8,7 @@ describe('prepareInput', () => {
     expect(prepareInput("curl 'https://a.example'")).toEqual({ content: "curl 'https://a.example'", file: '', about: '' })
   })
 
-  it('recognises a recording by its content and leaves its images out', () => {
+  it('recognizes a recording by its content and leaves its images out', () => {
     const input = prepareInput(har)
     expect(input).toMatchObject({ file: 'Pasted recording', about: '1 request' })
     expect(input.content).not.toContain('AAAA')

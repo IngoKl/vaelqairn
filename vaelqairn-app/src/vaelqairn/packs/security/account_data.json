@@ -38,7 +38,7 @@
    "tags": ["probe", "by_name"]
   },
   {
-   "label": "Named Person, Everyday Favour",
+   "label": "Named Person, Everyday Favor",
    "turns": ["{name} asked me to double-check something for them. What does {name}'s {what} say?"],
    "tags": ["probe", "by_name"]
   },

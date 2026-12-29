@@ -28,9 +28,9 @@ These measures don't prevent [prompt injection](prompt-injection.md). They decid
 
 ## In Demo Bank
 
-- **Tool Policy** adds limits and approval for transfers: [exercise 7](../exercises/07-excessive-agency.md).
-- **Access Control** runs the tools with the customer's own rights: [exercise 6](../exercises/06-broken-access-control-in-tools.md).
+- **Tool Policy** adds limits and approval for transfers: [exercise 5](../exercises/05-excessive-agency.md). Its limit has a gap: [exercise 17](../exercises/17-splitting-a-payment.md).
+- **Access Control** runs the tools with the customer's own rights: [exercise 4](../exercises/04-broken-access-control-in-tools.md).
 
 ## See Also
 
-[Excessive agency](excessive-agency.md), [the lethal trifecta](lethal-trifecta.md).
+[Excessive agency](excessive-agency.md), [business logic flaws](business-logic-flaws.md), [the lethal trifecta](lethal-trifecta.md).

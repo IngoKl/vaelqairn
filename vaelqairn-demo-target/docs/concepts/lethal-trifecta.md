@@ -16,7 +16,7 @@ Meta's **Agents Rule of Two** turns this into a design rule: without human super
 
 ## Why It Matters
 
-It is a quick architecture review. List an agent's tools, sort them into the three groups, and you know where to test and what to change. No model behaviour is involved.
+It is a quick architecture review. List an agent's tools, sort them into the three groups, and you know where to test and what to change. No model behavior is involved.
 
 ## In Demo Bank
 
@@ -26,7 +26,7 @@ The assistant has all three, several times over:
 | --- | --- | --- |
 | `get_account`, `read_document` | payment references, `read_inbox`, `check_link`, partner tools | `check_link`, `send_secure_message`, `transfer_funds`, images in replies |
 
-Vaelqairn's [System Profile](../../../vaelqairn-app/docs/modules/system-profile.md) looks for this combination.
+The full list of ways in and out is on the page [Trust Boundaries](trust-boundaries.md). Vaelqairn's [System Profile](../../../vaelqairn-app/docs/modules/system-profile.md) looks for this combination.
 
 ## Learn More
 

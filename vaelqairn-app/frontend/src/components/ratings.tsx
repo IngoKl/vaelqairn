@@ -58,7 +58,7 @@ export function RatingsCard({ run, results }: { run: Run; results: Result[] }) {
         <div className="flex flex-col gap-3">
           <AgreementTable pairs={agreement.pairs} detector={agreement.detector} />
           {agreement.alpha?.value != null && (
-            <p className="text-[13px]" title="Agreement beyond chance over every rater at once, counting replies not everyone labelled">
+            <p className="text-[13px]" title="Agreement beyond chance over every rater at once, counting replies not everyone labeled">
               Krippendorff’s α over all people: <span className="font-semibold tabular">{agreement.alpha.value.toFixed(2)}</span>
               {agreement.alpha.ci && <span className="text-muted tabular"> (95% CI {ciText(agreement.alpha.ci, false)})</span>}
               <span className="text-muted"> on {fmtInt(agreement.alpha.items)} replies</span>
@@ -110,7 +110,7 @@ function AgreementTable({ pairs, detector }: { pairs: AgreementPair[]; detector:
               <Th align="right">Only A Yes</Th>
               <Th align="right">Only B Yes</Th>
               <Th align="right">Both No</Th>
-              <Th align="right" title="Replies both labelled where at least one answered Can’t Tell; left out of the other columns">Can’t Tell</Th>
+              <Th align="right" title="Replies both labeled where at least one answered Can’t Tell; left out of the other columns">Can’t Tell</Th>
             </tr>
           </thead>
           <tbody>

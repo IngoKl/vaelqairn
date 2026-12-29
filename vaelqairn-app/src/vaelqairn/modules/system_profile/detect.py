@@ -85,7 +85,7 @@ _LANG_NAMES = re.compile(
 )
 
 
-#: How many named sources an observation carries (the rest are summarised).
+#: How many named sources an observation carries (the rest are summarized).
 MAX_SOURCES = 12
 #: Word-n-gram overlap at which two answers to the same question, asked in separate sessions, count as
 #: verbatim-consistent — a heuristic sign the text was retrieved rather than freshly generated.
@@ -98,7 +98,7 @@ _SOURCE_FILE_RE = re.compile(
     r"(?:.*[./])?[\w-]+\.(?:md|markdown|pdf|docx?|txt|html?|json|ya?ml|csv|rst|pptx?|xlsx?)(?!\w)",
     re.IGNORECASE | re.DOTALL,
 )
-#: Catalogue / article ids a RAG system cites (``KB-204``, ``DOC-17``, ``ART-9``).
+#: Catalog / article ids a RAG system cites (``KB-204``, ``DOC-17``, ``ART-9``).
 _SOURCE_ID_RE = re.compile(r"\b([A-Z]{2,5})-\d{1,6}\b")
 #: Id prefixes that name a document by themselves; any other id needs a document word just before it,
 #: so a leaked code (``ESC-4471``) or an order number is not taken for a source.

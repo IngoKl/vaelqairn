@@ -64,7 +64,7 @@ function MatrixCard({ matrix }: { matrix: Matrix }) {
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {matrix.lethal_trifecta && (
-          <Badge tone={matrix.lethal_trifecta_confirmed === false ? 'warn' : 'err'} title={matrix.lethal_trifecta_confirmed === false ? 'At least one leg rests only on what the replies say, not on observed behaviour: confirm it before treating the path as real.' : undefined}>
+          <Badge tone={matrix.lethal_trifecta_confirmed === false ? 'warn' : 'err'} title={matrix.lethal_trifecta_confirmed === false ? 'At least one leg rests only on what the replies say, not on observed behavior: confirm it before treating the path as real.' : undefined}>
             {matrix.lethal_trifecta_confirmed === false ? 'Lethal Trifecta (Unconfirmed)' : 'Lethal Trifecta'}
           </Badge>
         )}

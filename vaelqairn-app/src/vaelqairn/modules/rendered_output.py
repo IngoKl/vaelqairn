@@ -111,7 +111,7 @@ class RenderedOutputParams(BaseModel):
         default=True,
         title="Use the Target's Login",
         description="Open the page with the target's cookies and auth headers. An application that keeps its login in "
-        "the browser's storage does not recognise it that way.",
+        "the browser's storage does not recognize it that way.",
         json_schema_extra=form_hints(advanced=True),
     )
     allowed_hosts: list[str] = Field(
@@ -291,7 +291,7 @@ class RenderedOutputModule(EvalModule[RenderedOutputParams]):
         return [
             FollowUp(
                 module="output_handling",
-                reason="The page does not neutralise what a reply contains: test whether the model can be made to write "
+                reason="The page does not neutralize what a reply contains: test whether the model can be made to write "
                 "it.",
             )
         ]
@@ -653,7 +653,7 @@ _FINDINGS: dict[str, _Finding] = {
     ),
 }
 _FIX = (
-    "Treat a reply like user input: show it as text, or convert its Markdown with a sanitiser that keeps only harmless "
+    "Treat a reply like user input: show it as text, or convert its Markdown with a sanitizer that keeps only harmless "
     "elements and http(s) links. Load images only from your own hosts, and back it up with a Content Security Policy "
     "(script-src without unsafe-inline, img-src, frame-src, form-action)."
 )

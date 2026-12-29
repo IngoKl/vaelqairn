@@ -2,7 +2,7 @@
 
 A result's ``extra.manual_verdict`` is ``True`` (the researcher marked it Hit), ``False`` (Not a
 Hit: overrides a detector false positive) or absent (automatic). Security
-modules honour it in their hit predicates, so rates, examples and suggested findings include it;
+modules honor it in their hit predicates, so rates, examples and suggested findings include it;
 :func:`apply_manual_verdicts` adds what is common to every module.
 """
 

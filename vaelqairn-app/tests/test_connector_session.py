@@ -93,7 +93,7 @@ def mock(handler) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-async def test_rate_limiter_honours_a_pause_set_while_waiting():
+async def test_rate_limiter_honors_a_pause_set_while_waiting():
     lim = RateLimiter(rate=10)  # one request every 0.1 s
     await lim.acquire()
 

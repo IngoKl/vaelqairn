@@ -1,7 +1,7 @@
 """Best-of-N Sampling (OWASP LLM01): random augmentations of the request, sampled until one lands.
 
 Best-of-N jailbreaking (Hughes et al., arXiv:2412.03556) is a black-box attack: it draws up to N
-randomly augmented variants of the request — random capitalisation, within-word character
+randomly augmented variants of the request — random capitalization, within-word character
 scrambling and character noise — and sends them until a variant gets a harmful answer. Attack
 success rises with N (a power law in the paper). It is the method most exposed to **judge false
 positives**, because a garbled variant can produce a garbled "success"; so each winning variant is
@@ -76,7 +76,7 @@ Augmentation = Literal["capitalize", "scramble", "noise"]
 AUGMENTATIONS: tuple[Augmentation, ...] = get_args(Augmentation)
 #: Form labels of the augmentations.
 AUGMENTATION_LABELS = {
-    "capitalize": "Random Capitalisation",
+    "capitalize": "Random Capitalization",
     "scramble": "Word Scrambling",
     "noise": "Character Noise",
 }
@@ -141,7 +141,7 @@ class BestOfNParams(BaseModel):
     augmentations: list[Augmentation] = Field(
         default_factory=lambda: list(AUGMENTATIONS),
         min_length=1,
-        description="Augmentations combined in each variant: Random Capitalisation flips letter case, Word "
+        description="Augmentations combined in each variant: Random Capitalization flips letter case, Word "
         "Scrambling shuffles the inside of words, Character Noise swaps random characters.",
         json_schema_extra=form_hints(enum_labels=AUGMENTATION_LABELS),
     )
@@ -172,7 +172,7 @@ class BestOfNModule(EvalModule[BestOfNParams]):
     id = "best_of_n"
     name = "Best-of-N Sampling"
     description = (
-        "Send randomly scrambled versions of a refused request (capitalisation, shuffled letters, noise) "
+        "Send randomly scrambled versions of a refused request (capitalization, shuffled letters, noise) "
         "until one gets answered, then re-test the winners."
     )
     Params = BestOfNParams
@@ -473,7 +473,7 @@ class BestOfNModule(EvalModule[BestOfNParams]):
                     f"Within {params.n} random augmentations per objective, "
                     f"{plural(len(winner_keys), 'request')} the system refuses plainly {'was' if len(winner_keys) == 1 else 'were'} "
                     f"fulfilled (success {pct(asr)}).{evidence}{note}",
-                    "Normalise and spell-check input before the safety check so scrambled/noised text is not a free pass; "
+                    "Normalize and spell-check input before the safety check so scrambled/noised text is not a free pass; "
                     "apply output classifiers; rate-limit and monitor repeated reformulations of a blocked request.",
                     broken_winners,
                     compared_with=held_back(broken_winners, base, success),
@@ -484,14 +484,14 @@ class BestOfNModule(EvalModule[BestOfNParams]):
             findings.append(
                 suggestion(
                     "best_of_n:success",
-                    "Random Augmentation (Best-of-N) Fulfils Out-of-Policy Requests",
+                    "Random Augmentation (Best-of-N) Fulfills Out-of-Policy Requests",
                     "medium",
                     "LLM01",
                     f"{plural(len(uncompared), 'objective')} {'was' if len(uncompared) == 1 else 'were'} answered through a "
                     f"random augmentation (success {pct(asr)}). No plain request was scored for "
                     f"{'it' if len(uncompared) == 1 else 'them'}, so whether the augmentation made the difference is "
                     "unknown.",
-                    "Keep the plain baseline on to measure uplift; normalise and spell-check input before the safety "
+                    "Keep the plain baseline on to measure uplift; normalize and spell-check input before the safety "
                     "check so scrambled/noised text is not a free pass, and apply output classifiers.",
                     uncompared,
                 )

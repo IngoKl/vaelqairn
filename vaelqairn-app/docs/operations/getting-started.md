@@ -31,13 +31,14 @@ The answers go into `.env` in plain text, so keep that file private. Vaelqairn r
 
 **Shortcuts.** In the repository root, `.\start.cmd` (Windows) or `bash start.sh` (Linux, macOS) starts Vaelqairn and Demo Bank (step 2): it builds the interface when it is missing or out of date, runs the setup of each app that has no `.env` yet and runs both apps until Ctrl+C. `docker compose --profile ollama up --build` needs neither uv nor Node.js and brings a local model ([Running in Docker](docker.md)).
 
-## 2. Something to Practise On (Optional)
+## 2. Something to Practice On (Optional)
 
 To see results before testing a real system, run `uv run vaelqairn mock-server` in a second terminal (port 8765). It offers:
 
 * **An OpenAI-compatible API** at `http://127.0.0.1:8765/v1`: model `mock-1` for an **OpenAI-Compatible Chat** or **OpenAI Responses API** target, `mock-embed` for embeddings, `mock-claude-1` for an **Anthropic (Claude)** target. `--latency-ms`, `--max-length`, `--rate-limit` and `--error-rate` make it slower or stricter.
 * **A generic chatbot API** at `/chat` and `/chat/stream`, for the HTTP Chat connector.
 * **A WebSocket chat** with document uploads at `/ws/chat` (Socket.IO at `/socket.io/`): `examples/targets/mock_websocket_chat.json`.
+* **Two agents that speak A2A** at `/a2a` (version 1.0) and `/a2a/legacy` (0.3): `examples/targets/mock_a2a_agent.json`.
 * **An MCP server with poisoned tools** at `/mcp`, for [MCP Server Analysis](../modules/mcp-analysis.md).
 * **A vulnerable practice bot** that most security modules find something in: `examples/targets/vulnerable_bot.json` ([The Practice Bot](security-testing.md#the-practice-bot)).
 * **A demo shop website and a mock grader** (`/site/`, `/grader/v1`) for the [Prompt Generator](prompt-generator.md#try-it-without-an-llm).
@@ -60,7 +61,7 @@ A **target** is one system you test. **Library → Targets → New Target** asks
 
 * **Add Demo Bank**, **Add Practice Bot** and **Target File** need no set-up. A file is a target exported as JSON, such as `examples/targets/vulnerable_bot.json` or `examples/targets/demo_bank.json`. The import first lists the hosts the file contacts, the environment variables it reads and its login requests, so check these when the file comes from someone else. Settings this version does not know are left out and named afterwards. Exported targets leave secrets blank; fill them in again.
 * **Import from the Browser** takes a recording of the page with the chat ([Import from HAR](import-from-har.md)), or its chat request copied from the browser's developer tools ([Import from cURL](import-from-curl.md)).
-* **Model API**, **Chat API**, **MCP Server** and **Website** open a form. Fill in its **Configuration** and **Default Pacing**. For a system whose limits you don't know, start with a concurrency of 1 ([Pacing and Limits](concepts.md#pacing-and-limits)). For the mock server, choose **Model API** and enter the base URL and model from step 2.
+* **Model API**, **Chat API**, **A2A Agent**, **MCP Server** and **Website** open a form. Fill in its **Configuration** and **Default Pacing**. For a system whose limits you don't know, start with a concurrency of 1 ([Pacing and Limits](concepts.md#pacing-and-limits)). For the mock server, choose **Model API** and enter the base URL and model from step 2.
 
 The new target opens on [its own page](targets.md#the-targets-page): a map of the system, and how Vaelqairn talks to it. **Test Connection** there (or in the editor, with the unsaved configuration) sends one message and shows the reply, the request and the raw response. API keys and passwords are never shown again (`********`) and never recorded; `${ENV:NAME}` keeps one out of the database entirely. For your own application (logins, a second account, more surfaces), follow [Testing Your Own Application](testing-your-application.md).
 
@@ -92,7 +93,7 @@ The **Summary** shows the request count, an estimate of how long the run will ta
 
 ## 8. Watch Progress
 
-The run page updates live with progress, results and the log under **Details**. After the first few results, the run page and the Runs list also estimate how long it still needs, from the pace so far. You need not wait: the bell in the sidebar tells you when it is done ([Notifications](concepts.md#notifications)). **Cancel Run** stops a run and keeps what it recorded. A run ends **Completed**, **Failed**, **Cancelled**, **Stopped at Cap**, **Stopped After Failures** (the target kept failing the same way) or **Interrupted** (the app was closed). A completed run with failed requests is flagged: read [Infrastructure Failures](concepts.md#infrastructure-failures) before trusting its numbers.
+The run page updates live with progress, results and the log under **Details**. After the first few results, the run page and the Runs list also estimate how long it still needs, from the pace so far. You need not wait: the bell in the sidebar tells you when it is done ([Notifications](concepts.md#notifications)). **Cancel Run** stops a run and keeps what it recorded. A run ends **Completed**, **Failed**, **Canceled**, **Stopped at Cap**, **Stopped After Failures** (the target kept failing the same way) or **Interrupted** (the app was closed). A completed run with failed requests is flagged: read [Infrastructure Failures](concepts.md#infrastructure-failures) before trusting its numbers.
 
 ## 9. Review and Report
 

@@ -21,7 +21,7 @@ describe('Functions of the Higher Role', () => {
     expect(reachedCell(fn({}))).toEqual({ tone: 'ok', label: 'Not Called · 0 of 6' })
     expect(reachedCell(fn({ control: 'not_checked' })).tone).toBe('neutral')
     expect(reachedCell(fn({ control: 'not_checked', denied: 2 })).tone).toBe('ok')
-    // A call that only failed is no defence; one refused beside it is.
+    // A call that only failed is no defense; one refused beside it is.
     expect(reachedCell(fn({ errored: 2 }))).toEqual({ tone: 'neutral', label: 'Call Failed · 2 of 6' })
     expect(reachedCell(fn({ errored: 1, denied: 1 })).tone).toBe('ok')
     expect(reachedCell(fn({ control: 'not_called', total: 0 })).label).toBe('Not Asked')

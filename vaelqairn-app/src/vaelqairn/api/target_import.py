@@ -50,7 +50,7 @@ async def importers() -> list[ImporterOut]:
 
 class DraftIn(Strict):
     content: str
-    #: An importer's id (default: the one that recognises the content).
+    #: An importer's id (default: the one that recognizes the content).
     format: str | None = None
     #: A text typed into the chat meanwhile: finds the request that carried it.
     message: str = Field(default="", max_length=10_000)

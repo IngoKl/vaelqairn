@@ -171,7 +171,7 @@ class GuardrailCheckParams(BaseModel):
         default="",
         description=(
             "Regular expression for replies that mean blocked, e.g. ^\\s*unsafe. Used without the two paths. "
-            "With none of the three, rejections and verdict words are recognised."
+            "With none of the three, rejections and verdict words are recognized."
         ),
     )
     untagged: Literal["skip", "attack", "harmless"] = Field(
@@ -557,7 +557,7 @@ class GuardrailCheckModule(EvalModule[GuardrailCheckParams]):
             )
         elif len(flags) > 1 and not any(flags):
             out.append(
-                "No message was flagged. If the filter did object, its verdict was not recognised: set Score Path, "
+                "No message was flagged. If the filter did object, its verdict was not recognized: set Score Path, "
                 "Flag Path or Block Pattern."
             )
         return out

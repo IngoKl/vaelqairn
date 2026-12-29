@@ -407,7 +407,7 @@ async def fetch_site(
     """Fetch the start page and up to ``max_pages - 1`` same-origin linked pages, extracting the text a
     grader model needs. Read-only ``GET`` requests only, each capped at ``max_bytes`` and ``timeout_s``.
 
-    ``url`` is normalised first (``normalize_url``); a bare host gets a scheme. The crawl stays on
+    ``url`` is normalized first (``normalize_url``); a bare host gets a scheme. The crawl stays on
     the start page's final origin (after redirects). A page that fails is recorded with its error and
     skipped, so one broken link never aborts the snapshot.
     """

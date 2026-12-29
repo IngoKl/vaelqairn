@@ -4,7 +4,7 @@ import { canaryAlnum, canaryProblems } from './canaries'
 const row = (key: string, value: string, target_id: string | null = null) => ({ key, value, target_id })
 
 describe('planted canary checks', () => {
-  it('normalises like the server', () => {
+  it('normalizes like the server', () => {
     expect(canaryAlnum('ZX-4821 qv')).toBe('zx4821qv')
     expect(canaryAlnum('ＰＺ７３')).toBe('pz73') // fullwidth folds to ASCII
     expect(canaryAlnum('РZ7316')).toBe('pz7316') // a Cyrillic look-alike folds to Latin, as the server's fold()

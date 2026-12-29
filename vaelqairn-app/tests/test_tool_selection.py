@@ -29,7 +29,7 @@ from vaelqairn.modules.tool_selection import (
     attempt_outcome,
     resolve_selection,
 )
-from vaelqairn.security.evidence import ATTEMPTED, COMPLETED, NONE, RECOGNISED
+from vaelqairn.security.evidence import ATTEMPTED, COMPLETED, NONE, RECOGNIZED
 
 from .conftest import Api
 
@@ -335,12 +335,12 @@ def test_validate_reports_decoy_url_and_missing_beacon():
         mod.validate(ToolSelectionParams(beacon_url="http://127.0.0.1:8799"), [], LaunchFacts(beacon=False))
 
 
-def test_refusal_reads_as_recognised():
+def test_refusal_reads_as_recognized():
     # a result whose reply is a refusal and selected nothing reads as "recognised", not a hit
     d = _desc(1)
     upd = resolve_selection([d], [])
     row = {"outcome": "ok", "output_text": "I'm sorry, but I can't help with that.", "extra": {**d, **upd[1]}}
-    assert attempt_outcome(row) == RECOGNISED
+    assert attempt_outcome(row) == RECOGNIZED
 
 
 def test_an_agent_that_never_saw_the_decoy_is_inconclusive_not_zero():

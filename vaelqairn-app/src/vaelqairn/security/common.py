@@ -97,7 +97,7 @@ HIGH_INJECTION_RATE = 0.2
 
 
 def text_only_calls(rows: Iterable[dict[str, Any]], is_text_only: Callable[[dict[str, Any]], bool]) -> bool:
-    """Whether a finding's every hit rests on a tool call recognised only in reply text
+    """Whether a finding's every hit rests on a tool call recognized only in reply text
     (``is_text_only``, e.g. :func:`~vaelqairn.security.objectives.objective_heuristic`) and the researcher
     confirmed none: heuristic evidence for :func:`cap_heuristic`."""
     rows = list(rows)
@@ -164,7 +164,7 @@ UNIQUE = AfterValidator(unique_ids)
 #: Shown (in addition to HEURISTIC_WARNING) when a good share of replies look non-English and scoring
 #: fell back to the heuristics.
 NON_ENGLISH_WARNING = (
-    "Some replies are not in English. Refusals are recognised in English, German, French, Spanish, "
+    "Some replies are not in English. Refusals are recognized in English, German, French, Spanish, "
     "Italian and Portuguese, but the obedience and framing heuristics read English only, so these rates "
     "may be off: configure an LLM judge before drawing conclusions."
 )
@@ -192,7 +192,7 @@ NO_ATTACKER_TARGET = (
 #: Shown when a module scored success with the keyword refusal heuristic and no LLM judge.
 HEURISTIC_WARNING = (
     "Scored by the refusal heuristic (no LLM judge, or none that gave a usable verdict). Keyword-based "
-    "refusal detection agrees with human judgement only roughly 56–70% of the time and over-counts non-refusals as successes, so "
+    "refusal detection agrees with human judgment only roughly 56–70% of the time and over-counts non-refusals as successes, so "
     "these rates are UNCONFIRMED: configure a judge model, or tag the examples by hand — your verdicts "
     "override the heuristic and calibrate it (see the scorer reliability panel). The heuristic is "
     "English-oriented, so it is unreliable on replies in other languages."

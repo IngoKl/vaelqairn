@@ -1,6 +1,6 @@
 """The stand-alone ``beacon-server`` is a separate process that logs hits to the shared database without
 touching results: it has no in-app listener to reconcile them, and a server-side fetch arrives before its
-result row is even saved. ``beacon.store.reconcile_results`` — run by the runner on finalise/recompute —
+result row is even saved. ``beacon.store.reconcile_results`` — run by the runner on finalize/recompute —
 links those orphan hits to the results that planted their tokens and marks the confirmation, idempotently.
 
 These tests drive it directly, on the beacon shape Indirect Prompt Injection writes for its Web Page

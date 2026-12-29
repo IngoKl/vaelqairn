@@ -1,5 +1,5 @@
 """The contract of an import format. A new one is a subclass of :class:`Importer` in :mod:`.formats`, or in a plugin:
-it says how to recognise and read its input, and the import (``GET /api/targets/importers``, the UI) picks it up."""
+it says how to recognize and read its input, and the import (``GET /api/targets/importers``, the UI) picks it up."""
 
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ class Importer(ABC):
 
 
 def importer_for(content: str, wanted: str | None = None) -> Importer:
-    """The importer with the id ``wanted``, or the first that recognises ``content``; a plugin's come first."""
+    """The importer with the id ``wanted``, or the first that recognizes ``content``; a plugin's come first."""
     known = sorted(
         registry.IMPORTERS.values(), key=lambda c: registry.source_of("importer", c.id) == registry.BUILTIN
     )

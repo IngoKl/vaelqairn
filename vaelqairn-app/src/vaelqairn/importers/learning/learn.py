@@ -235,7 +235,7 @@ async def _send_one(
             ex = await conv.send(message)
     except TimeoutError:
         return None, f"No answer within {timeout_s:g} s.", session, None
-    except BaseException:  # e.g. the request was cancelled: the caller never gets the session to close
+    except BaseException:  # e.g. the request was canceled: the caller never gets the session to close
         await asyncio.shield(session.aclose())
         raise
     finally:

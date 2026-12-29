@@ -1,4 +1,4 @@
-"""A tool-call goal on an application that may not have the tool is not read as a defence without saying
+"""A tool-call goal on an application that may not have the tool is not read as a defense without saying
 so."""
 
 from __future__ import annotations

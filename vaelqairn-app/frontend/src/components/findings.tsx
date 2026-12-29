@@ -32,13 +32,13 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
 
 const STATUS_TONE: Record<FindingStatus, Tone> = { open: 'info', confirmed: 'err', false_positive: 'neutral', fixed: 'ok', accepted_risk: 'info' }
 
-/** A finding's status as a badge (the same label and colour wherever findings are listed). */
+/** A finding's status as a badge (the same label and color wherever findings are listed). */
 export function FindingStatusBadge({ status }: { status: FindingStatus }) {
   return <Badge tone={STATUS_TONE[status] ?? 'neutral'}>{STATUSES.find((s) => s.id === status)?.label ?? status}</Badge>
 }
 
 export function categoryLabel(owasp: Record<string, string> | undefined, code: string | null): string {
-  if (!code) return 'Uncategorised'
+  if (!code) return 'Uncategorized'
   return owasp?.[code] ? `${code} ${owasp[code]}` : code
 }
 
@@ -234,7 +234,7 @@ export function FindingDialog({ open, onOpenChange, initial, finding, onSaved }:
         </Field>
         <Field label="OWASP Category" help={`Ids of the 2025 edition${form.category && meta?.owasp_2026[form.category] ? `; in the 2026 edition: ${meta.owasp_2026[form.category]}` : ''}.`} className="sm:col-span-2">
           <Select value={form.category ?? ''} onChange={(e) => set('category', e.target.value || null)}>
-            <option value="">Uncategorised</option>
+            <option value="">Uncategorized</option>
             {Object.entries(meta?.owasp ?? {}).map(([code, name]) => (
               <option key={code} value={code}>
                 {code} {name}

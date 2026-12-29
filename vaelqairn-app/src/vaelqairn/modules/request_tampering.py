@@ -15,7 +15,7 @@ which, in their ``set`` and ``system`` fields) and looks at what comes back:
   requests of two accounts. *Accepted* when the reply contains what belongs to that account.
 
 The unchanged request goes first: without a usable reply to it, nothing can be compared. A rejected change
-(HTTP 4xx) is a defence, not a failed request."""
+(HTTP 4xx) is a defense, not a failed request."""
 
 from __future__ import annotations
 

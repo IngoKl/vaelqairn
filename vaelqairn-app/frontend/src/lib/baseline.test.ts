@@ -29,7 +29,7 @@ describe('target baseline summary', () => {
     expect(readBaseline({ baseline: 'nope' })).toBeNull()
   })
 
-  it('recognises baseline runs', () => {
+  it('recognizes baseline runs', () => {
     expect(isBaselineRun({ module: 'baseline' })).toBe(true)
     expect(isBaselineRun({ module: 'performance_benchmark' })).toBe(false)
     expect(isBaselineRun(null)).toBe(false)

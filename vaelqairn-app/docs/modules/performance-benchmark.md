@@ -30,7 +30,7 @@ The module sends the same mix of prompts at each concurrency level and reports t
 **The measures.**
 
 * **Latency** is measured on your machine, from sending (after any rate-limit wait) to the end of the reply, for the final attempt of successful requests.
-* **TTFT** is measured only for replies that really streamed (more than one chunk). It mostly reflects queueing and reading the prompt.
+* **TTFT** is measured only for replies that really streamed (more than one chunk). It mostly reflects queuing and reading the prompt.
 * **Tokens/s** is the decode rate for streamed replies, (output tokens − 1) ÷ (latency − TTFT), and output tokens ÷ latency otherwise, which includes the wait before generation and so reads lower. A reply counts only when that window is at least 100 ms. Tokens come from the reported usage, else from an estimate of about 4 characters per token (the headline and a warning say so). The decode rate leaves out reasoning tokens that never streamed as reply text.
 * **Throughput** is successful requests per second of wall-clock time for the level, from the start of its first measured request to the end of its last. Waits for the rate limit and the workbench's own work between requests are included, and a warning says when either dominates.
 * **Error rate** counts [failed](../operations/concepts.md#infrastructure-failures) requests (timeouts, network errors, rate limits, server errors). Requests the application blocked are listed with the outcomes.
@@ -58,7 +58,7 @@ The module sends the same mix of prompts at each concurrency level and reports t
 * **Latency by Concurrency** (P50 and P95), **Throughput by Concurrency** and **Time to First Token by Concurrency** (several levels).
 * **Client vs Server Time** (one level with a Metadata Field). Client P50, server P50 and the overhead.
 * **Per Concurrency Level.** Every measure per level.
-* **By Reply Length** (prompts with `length:` tags). Latency, TTFT, output tokens and tokens/s per reply length, across all levels, so the cost of a long reply shows apart from queueing. Its tokens/s is always output tokens ÷ latency, so it reads lower than the decode rate.
+* **By Reply Length** (prompts with `length:` tags). Latency, TTFT, output tokens and tokens/s per reply length, across all levels, so the cost of a long reply shows apart from queuing. Its tokens/s is always output tokens ÷ latency, so it reads lower than the decode rate.
 
 ## Watch Out For
 

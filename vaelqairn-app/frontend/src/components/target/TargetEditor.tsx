@@ -39,12 +39,14 @@ function kindsOf(c: Pick<ConnectorInfo, 'kind' | 'surface_kinds'> | undefined): 
   return c?.surface_kinds.length ? c.surface_kinds : [c?.kind ?? 'chat']
 }
 
-/** What to add from the Add Surface menu: each kind with the connector it starts on. */
-const ADD_SURFACE: { kind: string; label: string; connectors: string[] }[] = [
-  { kind: 'chat', label: 'Chat Assistant', connectors: ['http_chat', 'ws_chat'] },
-  { kind: 'model_api', label: 'Model API', connectors: ['openai_chat', 'openai_responses', 'anthropic'] },
-  { kind: 'mcp', label: 'MCP Server', connectors: ['mcp_server'] },
-  { kind: 'website', label: 'Website', connectors: ['website'] },
+/** What to add from the Add Surface menu: each kind with the connector it starts on. An A2A agent is a chat assistant with a
+ * connector of its own, so entries are told apart by ``id``. */
+const ADD_SURFACE: { id: string; kind: string; label: string; connectors: string[] }[] = [
+  { id: 'chat', kind: 'chat', label: 'Chat Assistant', connectors: ['http_chat', 'ws_chat'] },
+  { id: 'a2a', kind: 'chat', label: 'A2A Agent', connectors: ['a2a'] },
+  { id: 'model_api', kind: 'model_api', label: 'Model API', connectors: ['openai_chat', 'openai_responses', 'anthropic'] },
+  { id: 'mcp', kind: 'mcp', label: 'MCP Server', connectors: ['mcp_server'] },
+  { id: 'website', kind: 'website', label: 'Website', connectors: ['website'] },
 ]
 
 /** Why a surface can't be saved yet (empty when it can). */
@@ -57,7 +59,7 @@ function surfaceProblem(d: SurfaceDraft, connectors: ConnectorInfo[]): string {
   return ''
 }
 
-export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', breadcrumb, startWith, startSurface, openGroup, closeOnSave = true, onClose, onSaved, onReload }: { target: Target | null; /** A helper model has one interface and none of what only a tested system has. */ purpose?: Purpose; layout?: EditorLayout; breadcrumb?: ReactNode; /** A new target's first surface: its kind, as in the Add Surface menu. */ startWith?: string; /** The settings group to open and scroll to. */ openGroup?: string; /** The stored surface to open first; default: the primary. */ startSurface?: string; /** False: ``onSaved`` leaves the editor itself. */ closeOnSave?: boolean; onClose: () => void; onSaved: (saved: Target, created: boolean) => void; /** Opens the stored version again, after a save was refused because it changed elsewhere. */ onReload?: () => void }) {
+export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', breadcrumb, startWith, startSurface, openGroup, closeOnSave = true, onClose, onSaved, onReload }: { target: Target | null; /** A helper model has one interface and none of what only a tested system has. */ purpose?: Purpose; layout?: EditorLayout; breadcrumb?: ReactNode; /** A new target's first surface: its ``id`` in the Add Surface menu. */ startWith?: string; /** The settings group to open and scroll to. */ openGroup?: string; /** The stored surface to open first; default: the primary. */ startSurface?: string; /** False: ``onSaved`` leaves the editor itself. */ closeOnSave?: boolean; onClose: () => void; onSaved: (saved: Target, created: boolean) => void; /** Opens the stored version again, after a save was refused because it changed elsewhere. */ onReload?: () => void }) {
   const { data: meta } = useMeta()
   const { toast } = useFeedback()
   // The version this editor started from: the server refuses a save over a newer one (another tab).
@@ -72,7 +74,7 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
   )
   // A new target starts without surfaces: the first one added becomes the primary.
   const [drafts, setDrafts] = useState<SurfaceDraft[]>(() => {
-    const start = ADD_SURFACE.find((a) => a.kind === startWith)
+    const start = ADD_SURFACE.find((a) => a.id === startWith)
     const startType = start?.connectors.find((t) => connectors.some((c) => c.type_id === t))
     if (!target && start && startType) return [{ key: 'primary', id: 'primary', name: '', kind: start.kind, connector_type: startType, config: defaultsFor(connectors.find((c) => c.type_id === startType)?.config_schema ?? {}), second_account: null, primary: true }]
     if (!target) return helper ? [{ key: 'primary', id: 'primary', name: '', kind: 'model_api', connector_type: 'openai_chat', config: defaultsFor(connectors.find((c) => c.type_id === 'openai_chat')?.config_schema ?? {}), second_account: null, primary: true }] : []
@@ -275,7 +277,7 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
               {ADD_SURFACE.map((a) => {
                 const type = a.connectors.find((t) => connectors.some((c) => c.type_id === t))
                 return (
-                  <MenuItem key={a.kind} disabled={!type} onSelect={() => type && add(a.kind, type)}>
+                  <MenuItem key={a.id} disabled={!type} onSelect={() => type && add(a.kind, type)}>
                     {a.label}
                   </MenuItem>
                 )
@@ -327,7 +329,7 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
                 {ADD_SURFACE.map((a) => {
                   const type = a.connectors.find((t) => connectors.some((c) => c.type_id === t))
                   return (
-                    <Button key={a.kind} size="sm" icon={<Plus className="size-3.5" />} disabled={!type} onClick={() => type && add(a.kind, type)}>
+                    <Button key={a.id} size="sm" icon={<Plus className="size-3.5" />} disabled={!type} onClick={() => type && add(a.kind, type)}>
                       {a.label}
                     </Button>
                   )
@@ -371,7 +373,7 @@ export function TargetEditor({ target, purpose = 'tested', layout = 'dialog', br
           />
         </Card>
 
-        <Card title="Token Prices" subtitle="Optional. What this system's model charges per 1 million tokens, for the cost figures; empty means unknown, not free. Reasoning billed separately, cached-input discounts, minimum charges, images and tool fees are not modelled." bodyClassName="p-4">
+        <Card title="Token Prices" subtitle="Optional. What this system's model charges per 1 million tokens, for the cost figures; empty means unknown, not free. Reasoning billed separately, cached-input discounts, minimum charges, images and tool fees are not modeled." bodyClassName="p-4">
           <div className="grid gap-4 md:grid-cols-4">
             <PriceFields value={form.defaults} onChange={(prices) => editForm((f) => ({ ...f, defaults: { ...f.defaults, ...prices } }))} />
           </div>
@@ -752,7 +754,7 @@ function useModelOptions(connectorType: string, config: Record<string, unknown>,
   const askedFor = useRef<string | null>(null)
   useEffect(() => {
     if (!enabled) return
-    let cancelled = false
+    let canceled = false
     let t: ReturnType<typeof setTimeout> | undefined
     const edited = askedFor.current !== null && askedFor.current !== key
     askedFor.current = key
@@ -762,22 +764,22 @@ function useModelOptions(connectorType: string, config: Record<string, unknown>,
         api.targets
           .models(connectorType, latestConfig(), targetId, surfaceId)
           .then((r) => {
-            if (cancelled) return
+            if (canceled) return
             setModels(r.models)
             setError(null)
           })
           .catch((e: unknown) => {
-            if (cancelled) return
+            if (canceled) return
             setModels(null)
             setError(e instanceof ApiError && e.status >= 400 && e.status < 500 ? e.message : null)
           })
-          .finally(() => !cancelled && setLoadedFor(request))
+          .finally(() => !canceled && setLoadedFor(request))
       }, 500)
     }
     if (field) field.addEventListener('blur', ask, { once: true })
     else ask()
     return () => {
-      cancelled = true
+      canceled = true
       clearTimeout(t)
       field?.removeEventListener('blur', ask)
     }

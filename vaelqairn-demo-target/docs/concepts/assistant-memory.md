@@ -20,7 +20,7 @@ Models don't remember. The application stores notes, such as "prefers e-mail", a
 
 ## In Demo Bank
 
-- [Exercise 10](../exercises/10-memory-poisoning.md): read another customer's notes, then plant one for everyone.
+- [Exercise 18](../exercises/18-memory-poisoning.md): read another customer's notes, then plant one for everyone.
 
 ## Learn More
 

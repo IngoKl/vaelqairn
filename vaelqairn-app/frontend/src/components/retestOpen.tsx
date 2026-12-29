@@ -154,10 +154,10 @@ export function RetestBanner({
   }
   const pending = pendingRetestRuns(retests)
   const cancel = async () => {
-    if (!(await confirm({ title: 'Cancel the Retest?', body: `${plural(pending.length, 'retest run')} still queued or running will be cancelled. What they recorded is kept.`, confirmLabel: 'Cancel Retest', danger: true }))) return
+    if (!(await confirm({ title: 'Cancel the Retest?', body: `${plural(pending.length, 'retest run')} still queued or running will be canceled. What they recorded is kept.`, confirmLabel: 'Cancel Retest', danger: true }))) return
     setBusy(true)
     let failed = 0
-    // One at a time, from the end of the queue: cancelling the running one first would start the next.
+    // One at a time, from the end of the queue: canceling the running one first would start the next.
     for (const id of pending) await api.runs.cancel(id).catch(() => failed++)
     if (failed) toast(`Could not cancel ${plural(failed, 'run')}`, 'err')
     setBusy(false)

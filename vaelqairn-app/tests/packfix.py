@@ -1,4 +1,4 @@
-"""Frozen pack snapshots for module-behaviour tests.
+"""Frozen pack snapshots for module-behavior tests.
 
 A test that asserts exact rates, counts or a headline for a module run against the practice bot is
 pinned to a snapshot of the pack it was written against (``tests/fixtures/packs/<id>.json``), not to

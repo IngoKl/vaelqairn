@@ -27,7 +27,7 @@ from .conftest import Api
 
 
 # --- the app refuses its own outbound requests (a target's redirect back to the API) ----------------
-def test_own_client_agents_are_recognised():
+def test_own_client_agents_are_recognized():
     assert is_own_client(USER_AGENT) and is_own_client(LINKCHECK_USER_AGENT)
     assert not is_own_client("Mozilla/5.0 (Windows NT 10.0) Chrome/157.0") and not is_own_client("")
     assert not is_own_client("python-httpx/0.28") and not is_own_client("curl/8.9 vaelqairn/1")

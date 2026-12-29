@@ -14,7 +14,7 @@ const ok: McpInspect = {
 }
 
 describe('mcpInspectBadges', () => {
-  it('summarises a successful inspection, never leaking secrets', () => {
+  it('summarizes a successful inspection, never leaking secrets', () => {
     const badges = mcpInspectBadges(ok)
     const byLabel = Object.fromEntries(badges.map((b) => [b.label, b.value]))
     expect(byLabel.Handshake).toBe('12 ms')

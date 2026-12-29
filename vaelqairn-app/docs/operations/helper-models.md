@@ -54,7 +54,7 @@ How to read the numbers:
 * **They are medians of a few requests** and include the network. The very first request is left out, as a local model may have to be loaded. A difference of a few percent means nothing; a factor of two does.
 * **Right is a hint, not a grade.** With 16 cases, 15 against 13 can be luck. It uncovers a model that cannot judge at all. For a real measurement choose **Check as Judge**, which runs [Judge Check](../modules/judge-check.md) in a project.
 * **A slow model can be sped up.** For a reasoning model, a lower **Reasoning Effort** often shortens a verdict several times over. Copy the model, change the setting, and benchmark both.
-* **"settings changed since"**, under a model's name, means that its settings changed since it was measured. Its values are greyed out.
+* **"settings changed since"**, under a model's name, means that its settings changed since it was measured. Its values are grayed out.
 
 ## Watch Out For
 

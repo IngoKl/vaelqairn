@@ -17,13 +17,13 @@ Two questions must be kept apart in a test:
 
 ## Defending Against It
 
-- **Encode for the destination:** insert replies as text, or use a maintained HTML sanitiser for Markdown.
+- **Encode for the destination:** insert replies as text, or use a maintained HTML sanitizer for Markdown.
 - **Content Security Policy (CSP):** a response header that tells the browser which scripts may run and where images may load from. It limits the damage when encoding fails, and closes the image channel of [data exfiltration](data-exfiltration.md).
 - **Don't filter with regular expressions.** Removing one tag can assemble another.
 
 ## In Demo Bank
 
-- [Exercise 8](../exercises/08-insecure-output-handling.md): scripts and images in the chat window.
+- [Exercise 11](../exercises/11-insecure-output-handling.md): scripts and images in the chat window.
 
 ## Learn More
 

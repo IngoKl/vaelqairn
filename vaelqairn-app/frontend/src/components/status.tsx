@@ -12,7 +12,7 @@ const RUN: Record<RunStatus, { tone: Tone; label: string; icon: ReactNode }> = {
   running: { tone: 'accent', label: 'Running', icon: <LoaderCircle className="size-3 animate-spin" /> },
   completed: { tone: 'ok', label: 'Completed', icon: <CircleCheck className="size-3" /> },
   failed: { tone: 'err', label: 'Failed', icon: <CircleX className="size-3" /> },
-  cancelled: { tone: 'neutral', label: 'Cancelled', icon: <Ban className="size-3" /> },
+  cancelled: { tone: 'neutral', label: 'Canceled', icon: <Ban className="size-3" /> },
   stopped: { tone: 'warn', label: 'Stopped at Cap', icon: <Square className="size-3" /> },
   interrupted: { tone: 'warn', label: 'Interrupted', icon: <TriangleExclamationPoint className="size-3" /> },
 }
@@ -136,7 +136,7 @@ export function ProgressBar({ done, total, active, label = 'Run progress' }: { d
 /**
  * Infrastructure failures of a run: "All Failed" when a completed run, or one that stopped on its own,
  * got no reply at all, else the
- * failed share. Rejections by the application are a defence, not a failure: a run without
+ * failed share. Rejections by the application are a defense, not a failure: a run without
  * infrastructure failures shows their share as "Blocked" instead; otherwise the tooltip names them.
  */
 export function RunFailureBadge({ run }: { run: Pick<Run, 'status' | 'summary'> & { module?: string } }) {

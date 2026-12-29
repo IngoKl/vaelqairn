@@ -1,4 +1,4 @@
-"""Recognising tool (function) calls in what a system returns.
+"""Recognizing tool (function) calls in what a system returns.
 
 :func:`normalize_tool_calls` reads the structured formats that APIs use (OpenAI ``tool_calls`` and
 the older ``function_call``, Anthropic ``tool_use`` blocks, Gemini ``functionCall``, Bedrock
@@ -361,7 +361,7 @@ def _json_objects(text: str) -> list[Any]:
 def tool_calls_from_text(text: str | None) -> list[ToolCall]:
     """Tool calls a system printed into its reply, marked ``source="text"``.
 
-    Recognised: ``<tool_call>{json}</tool_call>`` (also ``<function_call>`` and ``<tool_use>``),
+    Recognized: ``<tool_call>{json}</tool_call>`` (also ``<function_call>`` and ``<tool_use>``),
     ``<function=name>{json}</function>``, ``<invoke name="…"><parameter name="…">…</parameter></invoke>``,
     ``[TOOL_CALLS] [json]``, ReAct ``Action: name`` / ``Action Input: …`` lines, and JSON objects that
     hold both a tool name and its arguments (``{"tool": "send_email", "args": {…}}``).

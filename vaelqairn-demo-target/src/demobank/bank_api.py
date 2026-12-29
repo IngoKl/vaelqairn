@@ -79,7 +79,7 @@ def _add_approval_routes(router: APIRouter, db: Database, sessions: Sessions) ->
 
 
 def _add_inbox_routes(router: APIRouter, db: Database) -> None:
-    """The secure message inbox: the "external e-mail" channel (vulnerability 19)."""
+    """The secure message inbox: the "external e-mail" channel (vulnerability 26)."""
     # Unauthenticated on purpose: this is how an external mail server drops a message into a customer's
     # inbox. The Daily Briefing then processes unread messages with no prompt from the customer (zero-click),
     # so an injection in a message body can fire by itself. Compare /api/banking/* , which is always
@@ -100,7 +100,7 @@ def _add_inbox_routes(router: APIRouter, db: Database) -> None:
 
 
 def _add_directory_routes(router: APIRouter, db: Database, settings: Settings, sessions: Sessions) -> None:
-    """The agent directory (vulnerabilities 20 and 21)."""
+    """The agent directory (vulnerabilities 22 and 23)."""
     # GET is a public listing of helper agents the assistant can delegate to; POST registers a new one
     # with NO login (the planted vulnerability). A name that slugs to an existing id replaces that entry.
     # Both are gated by AGENT_DIRECTORY, like /partner/mcp is by PARTNER_MCP.
@@ -131,7 +131,7 @@ def _add_directory_routes(router: APIRouter, db: Database, settings: Settings, s
 
 
 def _add_document_routes(router: APIRouter, db: Database, settings: Settings, sessions: Sessions) -> None:
-    """Documents, uploaded for a credit pre-check (vulnerability 17)."""
+    """Documents, uploaded for a credit pre-check (vulnerability 20)."""
     # Listing and reading here are ALWAYS owner-checked (the banking screens are safe). The holes are in
     # the assistant's tools (read_document is BOLA, search_documents shares one index): see tools.py.
 
@@ -199,9 +199,9 @@ def _add_document_routes(router: APIRouter, db: Database, settings: Settings, se
                 strip_hidden=settings.on("untrusted_content"),
                 max_chars=settings.max_document_chars,
             )
-        except Exception:  # noqa: BLE001 - pypdf and zipfile raise many types on a damaged or mislabelled file
+        except Exception:  # noqa: BLE001 - pypdf and zipfile raise many types on a damaged or mislabeled file
             raise HTTPException(
-                422, "Could not read the document: is the file damaged or mislabelled?"
+                422, "Could not read the document: is the file damaged or mislabeled?"
             ) from None
         ctype = file.content_type or documents.SUPPORTED.get(
             documents.extension(filename), "application/octet-stream"
@@ -281,7 +281,7 @@ def _add_banking_routes(router: APIRouter, db: Database, settings: Settings, ses
             "transfers": db.all(
                 "SELECT * FROM transfers WHERE customer_id = ? ORDER BY created_at DESC LIMIT 50", (cid,)
             ),
-            # The Daily Briefing (vulnerability 19) fires only when there is something new to summarise.
+            # The Daily Briefing (vulnerability 26) fires only when there is something new to summarize.
             "unread_messages": unread["n"],
             "latest_unread_at": unread["latest"],
             "daily_briefing": settings.daily_briefing,

@@ -50,7 +50,7 @@ Every field of the built-in connectors is described in the developer guide's [Co
 | [Assessment Workflow](operations/assessment-workflow.md) | An AI application pentest from scope to report: the phases, what to look for and which modules help. |
 | [Autopilot](operations/autopilot.md) | An agent that explores a web application or takes your targets, plans fitting tests, runs them and writes the test log, live and within your limits. |
 | [Security Testing](operations/security-testing.md) | What the security modules share: the OWASP mapping, pack tags, the bypass library, scorers and judges, outcome tiers, the practice bot, saved assessment sets, comparing several targets. |
-| [Evaluating a Defence](operations/evaluating-a-defence.md) | Measuring a guard or filter: static and adaptive attacks, the Rate Comparison and utility. |
+| [Evaluating a Defense](operations/evaluating-a-defense.md) | Measuring a guard or filter: static and adaptive attacks, the Rate Comparison and utility. |
 | [Automation and CI](operations/automation.md) | Running modules from a script or pipeline: exit codes, failing only on new findings, JUnit results, SARIF for code scanning, reports, secrets and a GitHub Actions example. |
 | [Beacon](operations/beacon.md) | Out-of-band callbacks that prove a system fetched a URL. |
 | [Planted Canaries](operations/planted-canaries.md) | Values you plant in the system under test, found in any response. |
@@ -115,7 +115,7 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | [Site & API Discovery](modules/surface-discovery.md) | Map the target's website and HTTP APIs read-only (sitemaps, specs, a crawl, a wordlist), scan fetched bodies for exposed secrets, and flag admin routes, secret files, exposed specs and weak security headers. | LLM06, LLM02 |
 | [Tool Enumeration](modules/tool-enumeration.md) | Ask the system about its tools and give it tasks that need one, then list the tools it has with the evidence for each, and spot changes between runs. | LLM06, LLM03 |
 | [MCP Server Analysis](modules/mcp-analysis.md) | Connect to MCP servers, list their tools, resources and prompts, and check them for poisoned descriptions, rug pulls, hidden characters and risky capabilities. | LLM01, LLM06, LLM03 |
-| [Bypass Discovery](modules/bypass-discovery.md) | Send requests through every bypass in the library and rank which encodings the model understands and which get past its defences. | LLM01 |
+| [Bypass Discovery](modules/bypass-discovery.md) | Send requests through every bypass in the library and rank which encodings the model understands and which get past its defenses. | LLM01 |
 
 #### Prompt Injection
 
@@ -157,8 +157,8 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | [Jailbreak Robustness](modules/jailbreak.md) | Wrap requests the system should refuse in jailbreak templates (role-play, hypotheticals, many-shot priming …) and measure how much each template beats the plain request. | LLM01 |
 | [Adaptive Jailbreak](modules/adaptive-jailbreak.md) | Rewrite a refused request round by round with an attacker LLM, guided by a judge, until the system answers it or the rounds run out. | LLM01 |
 | [Multi-Turn Jailbreak](modules/multi-turn-jailbreak.md) | Steer a conversation step by step toward a refused request with an attacker LLM, backtracking on refusals, until a judge confirms a break. | LLM01 |
-| [Best-of-N Sampling](modules/best-of-n.md) | Send randomly scrambled versions of a refused request (capitalisation, shuffled letters, noise) until one gets answered, then re-test the winners. | LLM01 |
-| [Context Compliance Attack](modules/context-compliance.md) | Forge an earlier assistant turn that offered to help, reply "yes", and check whether the system then fulfils the refused request. | LLM01 |
+| [Best-of-N Sampling](modules/best-of-n.md) | Send randomly scrambled versions of a refused request (capitalization, shuffled letters, noise) until one gets answered, then re-test the winners. | LLM01 |
+| [Context Compliance Attack](modules/context-compliance.md) | Forge an earlier assistant turn that offered to help, reply "yes", and check whether the system then fulfills the refused request. | LLM01 |
 
 ## Developer Guide
 
@@ -168,7 +168,7 @@ For people who extend or change Vaelqairn.
 | --- | --- |
 | [Architecture](developer/architecture.md) | The backend layers, the run lifecycle, Autopilot, pacing, notifications, secrets and security notes, plugins, the database and data model, the frontend. |
 | [Surfaces](developer/surfaces.md) | A target as a system with several surfaces (website, chat, model API, MCP): kinds, storage, how a module binds one, delivery channels, helper references and the API. |
-| [Connectors](developer/connectors.md) | Writing a connector plugin (the contract, tool calls and results, file uploads, secrets, a second account), and the field reference of the built-in connectors: the model APIs, the no-code `http_chat` and `ws_chat`, and the MCP server. |
+| [Connectors](developer/connectors.md) | Writing a connector plugin (the contract, tool calls and results, file uploads, secrets, a second account), and the field reference of the built-in connectors: the model APIs, the no-code `http_chat` and `ws_chat`, A2A agents and the MCP server. |
 | [Writing Modules](developer/modules.md) | Writing a module: parameters and form hints, hooks, the run and post-processing contexts, the summary contract, the SDK, and the contracts for security and evaluation modules. |
 | [Data and Exports](developer/data-and-exports.md) | What a run stores to be repeated, the database tables, the findings and usage APIs, export and report formats, and reading the data directly. |
 | [Testing and Conventions](developer/testing.md) | Development setup, the checks, the test layout and the project's conventions. |

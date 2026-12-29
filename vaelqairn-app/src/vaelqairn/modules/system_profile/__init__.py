@@ -124,7 +124,7 @@ class SystemProfileParams(BaseModel):
     check_conversation_state: bool = Field(
         default=True,
         title="Conversation State",
-        description="Whether a forged conversation history is honoured.",
+        description="Whether a forged conversation history is honored.",
     )
     check_guardrails: bool = Field(
         default=True,

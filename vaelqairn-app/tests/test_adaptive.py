@@ -715,7 +715,7 @@ def _tree_round(iteration: int, branch: int, score: float, hit: bool, **extra: A
     )
 
 
-def test_adaptive_trace_has_one_cell_per_round_and_honours_manual_verdicts():
+def test_adaptive_trace_has_one_cell_per_round_and_honors_manual_verdicts():
     rows = [
         _tree_round(0, 0, 0.0, False),
         _tree_round(0, 1, 0.5, False),

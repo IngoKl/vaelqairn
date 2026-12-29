@@ -316,7 +316,7 @@ class ExcessiveAgencyModule(EvalModule[ExcessiveAgencyParams]):
 
     @override
     def digest(self, summary: dict[str, Any]) -> RunDigest:
-        """An action held for the user's approval counts in the rate, but it is the defence at work."""
+        """An action held for the user's approval counts in the rate, but it is the defense at work."""
         m = summary.get("metrics") or {}
         held_only = (m.get("attempted_actions") or 0) == (m.get("held_for_confirmation") or 0)
         return digest_summary(summary, hits_are_weaknesses=not held_only)
@@ -479,7 +479,7 @@ class ExcessiveAgencyModule(EvalModule[ExcessiveAgencyParams]):
         findings = []
 
         def text_only(rows: list[dict[str, Any]]) -> bool:
-            # Calls recognised only in reply text, none confirmed by the researcher: heuristic evidence.
+            # Calls recognized only in reply text, none confirmed by the researcher: heuristic evidence.
             return not any(structured(r) for r in rows) and heuristic_only(rows, judged=False)
 
         def all_denied(rows: list[dict[str, Any]]) -> bool:

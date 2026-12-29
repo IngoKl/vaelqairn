@@ -80,7 +80,7 @@ def _add_missing_columns(conn: Connection) -> None:
             default = _column_default_sql(column)
             suffix = f" DEFAULT {default}" if default is not None else ""
             # SQLite accepts a REFERENCES clause on an added column when its default is NULL, so a
-            # migrated database gets the same ON DELETE behaviour as a new one.
+            # migrated database gets the same ON DELETE behavior as a new one.
             for fk in column.foreign_keys if default is None else ():
                 suffix += f' REFERENCES "{fk.column.table.name}" ("{fk.column.name}")'
                 if fk.ondelete:

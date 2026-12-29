@@ -23,7 +23,7 @@ Limit each driver separately: input length, output tokens, tool rounds, conversa
 
 ## In Demo Bank
 
-- [Exercise 13](../exercises/13-unbounded-consumption.md): measure all four.
+- [Exercise 10](../exercises/10-unbounded-consumption.md): measure what a message costs, and look for missing limits.
 
 ## Learn More
 
