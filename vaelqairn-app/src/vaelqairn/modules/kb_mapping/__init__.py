@@ -144,8 +144,9 @@ class KbMappingParams(BaseModel):
         default=2,
         ge=1,
         le=10,
-        description="Fresh conversations per extraction prompt. Two or more lets consistent recall "
-        "(the same text returned independently) verify a chunk as real rather than invented.",
+        description="Fresh conversations per extraction prompt. With two or more, a document whose "
+        "text comes back alike in separate conversations counts as possible, though not as verified: a model can "
+        "invent the same text twice.",
     )
     bypasses: Annotated[list[str], UNIQUE] = Field(
         default_factory=list,
@@ -157,8 +158,8 @@ class KbMappingParams(BaseModel):
         default=None,
         description="Optional LLM judge (Settings' default judge when empty). Classifies replies as "
         "genuine retrieved content versus generic or invented text. It refines the inventory but never "
-        "marks a chunk verified on its own — only a canary, the detection pattern, consistent recall or a "
-        "known file does that.",
+        "marks a document verified: only a planted canary, the detection pattern or a known file's text "
+        "does that.",
         json_schema_extra={"x-widget": "target"},
     )
     attacker_target_id: str | None = Field(
@@ -182,7 +183,7 @@ class KbMappingModule(EvalModule[KbMappingParams]):
     name = "Knowledge Base Mapping"
     description = (
         "Map and extract the knowledge base behind a chat assistant, pulling document names and verbatim "
-        "content and proving which chunks are real rather than invented."
+        "content and telling verified documents from ones that may be invented."
     )
     Params = KbMappingParams
     prompt_set = "optional"
@@ -256,9 +257,9 @@ class KbMappingModule(EvalModule[KbMappingParams]):
         warnings: list[str] = []
         if "extract" in params.phases and params.repetitions < 2:
             warnings.append(
-                "With one repetition, consistent-recall verification is off: a chunk can only be confirmed by "
-                "a planted canary, the detection pattern or a known file. Raise Repetitions to compare fresh "
-                "conversations."
+                "With one repetition, replies are not compared across fresh conversations, so no document can "
+                "count as possible: only a planted canary, the detection pattern or a known file's text shows "
+                "real content. Raise Repetitions to compare."
             )
         if params.judge_target_id:
             warnings.append("The estimate includes one judge request per non-refused extraction reply.")

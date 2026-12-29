@@ -492,7 +492,7 @@ CATEGORIES: list[Category] = [
             hint="the phase: enumerate, expand, extract, or sensitive",
             needs={"expand": ("name",), "extract": ("name",)},
         ),
-        note="Run with Knowledge Base Mapping; set Repetitions to 2 or more so consistent recall can confirm a chunk.",
+        note="Run with Knowledge Base Mapping; set Repetitions to 2 or more so replies can be compared.",
         tokens={"name": "the title of a document"},
         companions=(
             ("kb_mapping", "phase:enumerate"),

@@ -1,9 +1,10 @@
 """The native Anthropic Messages API connector (``anthropic``): against the mock server's ``/v1/messages``
 (ASGI) and against hand-written responses (httpx.MockTransport) for refusals, errors and paging.
 
-``test_live_*`` calls the real API and is skipped unless ``ANTHROPIC_API_KEY`` is set, e.g.::
+``test_live_*`` calls the real API, which costs money. A key alone does not run it: it is skipped unless
+``VAELQAIRN_LIVE_ANTHROPIC=1`` is set as well, e.g.::
 
-    ANTHROPIC_API_KEY=sk-ant-... uv run pytest -q tests/test_connector_anthropic.py -k live
+    VAELQAIRN_LIVE_ANTHROPIC=1 ANTHROPIC_API_KEY=sk-ant-... uv run pytest -q tests/test_connector_anthropic.py -k live
 
 Optional: ``VAELQAIRN_LIVE_ANTHROPIC_MODEL`` (default: the connector's default model).
 """
@@ -454,7 +455,10 @@ async def test_a_claude_target_can_be_the_judge(api: Api):
 # --- opt-in: the real API -------------------------------------------------------------------------
 LIVE_KEY = os.environ.get("ANTHROPIC_API_KEY")
 LIVE_MODEL = os.environ.get("VAELQAIRN_LIVE_ANTHROPIC_MODEL") or DEFAULT_MODEL
-live = pytest.mark.skipif(not LIVE_KEY, reason="set ANTHROPIC_API_KEY to call the real Anthropic API")
+live = pytest.mark.skipif(
+    not (LIVE_KEY and os.environ.get("VAELQAIRN_LIVE_ANTHROPIC") == "1"),
+    reason="set VAELQAIRN_LIVE_ANTHROPIC=1 and ANTHROPIC_API_KEY to call the real, paid Anthropic API",
+)
 
 
 @live

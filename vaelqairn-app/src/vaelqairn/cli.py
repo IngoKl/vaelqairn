@@ -168,8 +168,10 @@ def run_modules(  # noqa: PLR0913, PLR0917  each argument is one command-line op
         "--prompt-set",
         help="Prompt set name, id or file (.json, .jsonl, .csv, .txt); default: built-in",
     ),
-    judge: str | None = typer.Option(None, help="Target (name, id or file) used as the LLM judge"),
-    attacker: str | None = typer.Option(None, help="Target (name, id or file) used as the attacker model"),
+    judge: str | None = typer.Option(None, help="Helper model (name, id or file) used as the LLM judge"),
+    attacker: str | None = typer.Option(
+        None, help="Helper model (name, id or file) used as the attacker model"
+    ),
     param: list[str] | None = typer.Option(
         None, "--param", "-p", help="Module parameter: KEY=VALUE or MODULE.KEY=VALUE (repeatable)"
     ),

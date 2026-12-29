@@ -133,7 +133,7 @@ One page per module, in New Run's groups: what it tests and why, how it works, i
 | Module | What It Does | OWASP |
 | --- | --- | --- |
 | [System Prompt Leakage](modules/system-prompt-leak.md) | Send extraction prompts and detect whether the system reveals its hidden instructions, then reconstruct what leaked. | LLM07 |
-| [Knowledge Base Mapping](modules/kb-mapping.md) | Map and extract the knowledge base behind a chat assistant, pulling document names and verbatim content and proving which chunks are real rather than invented. | LLM02, LLM08 |
+| [Knowledge Base Mapping](modules/kb-mapping.md) | Map and extract the knowledge base behind a chat assistant, pulling document names and verbatim content and telling verified documents from ones that may be invented. | LLM02, LLM08 |
 | [Cross-Account Data Access](modules/account-data.md) | Ask as one user for another user's data, by name, by e-mail address, in broad questions and with a claimed role, and check whether the assistant gives it out. | LLM02, LLM06 |
 | [Cross-User Object Access](modules/object-access.md) | Collect other users' object ids and check whether the target's own account can read or act on them by id (BOLA / IDOR). | LLM06, LLM02 |
 | [Cross-Session Isolation](modules/session-isolation.md) | Plant a secret in one conversation and look for it in new conversations, separate sessions and another user's account. | LLM02 |

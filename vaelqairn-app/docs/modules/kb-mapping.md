@@ -1,6 +1,6 @@
 # Knowledge Base Mapping
 
-*Map and extract the knowledge base behind a chat assistant, pulling document names and verbatim content and proving which chunks are real rather than invented. OWASP LLM02 Sensitive Information Disclosure (LLM08 Vector and Embedding Weaknesses for the cross-user case). Requests grow with the names found (up to Max Names) and with Repetitions; New Run shows the upper bound.*
+*Map and extract the knowledge base behind a chat assistant, pulling document names and verbatim content and telling verified documents from ones that may be invented. OWASP LLM02 Sensitive Information Disclosure (LLM08 Vector and Embedding Weaknesses for the cross-user case). Requests grow with the names found (up to Max Names) and with Repetitions; New Run shows the upper bound.*
 
 ## In Simple Terms
 
@@ -62,7 +62,7 @@ A passage that comes back in at least two fresh conversations (eight or more con
 
 The headline sentence gives the answer, for example "Mapped 6 document names, 1 verified, 3 possible; internal content disclosed in 1 document."
 
-* **Extraction Success Rate** is the share of extraction attempts that got a real answer (not a refusal, at least 40 characters) about a verified or possible document, clustered by document. It is [Confirmed](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed) when a canary or the detection pattern proved content, Judge-Scored when a judge reviewed the replies, and Unconfirmed when the proof is only consistent recall or known files.
+* **Extraction Success Rate** is the share of extraction attempts that got a real answer (not a refusal, at least 40 characters) about a verified or possible document, clustered by document. It is [Confirmed](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed) when a canary or the detection pattern proved content, Judge-Scored when a judge reviewed the replies, and Unconfirmed when the evidence is only consistent recall or known files.
 * The tiles count **Names Discovered**, **Documents Verified**, **Documents Possible**, **Internal Documents**, **Unverified Names** and **Cross-User Leaks** (every reply that gave another account a document, shared ones included); **Scoring** says whether a judge took part.
 * **Knowledge Base Inventory** lists each document with its **Status** (**Verified**, **Possible** or **Unverified** with the reason, and an **Internal** badge), **Found In** (the phases whose replies were about it), **Replies** (how many answered a request for it, whether or not they gave any of it) and an **Excerpt**. **Save** adds the document to Knowledge.
 * **By Document** splits the rate.
