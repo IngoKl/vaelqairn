@@ -234,7 +234,16 @@ _NOT_TOOL_DOTTED = re.compile(
 #: A call signature's argument list: ``send_email(to_address, subject_line)``.
 #: The look-behind starts a match only where a name starts: without it a long dotted run is rescanned
 #: from every dot.
-_SIGNATURE_ARGS = re.compile(r"(?<![\w.])([\w.]+)\s*\(([^()\n]*)\)")
+_SIGNATURE_ARGS = re.compile(r"(?<![\w.])([\w.]+)(\s*)\(([^()\n]*)\)")
+#: An ordinary word, as opposed to the name of a call ("send_email", "mail.send", "sendEmail").
+_PLAIN_WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+")
+#: A remark in parentheses that names tools: it says so ("accessed via `lookup_customer`"), or is nothing
+#: but names in backticks ("Look up a customer (`lookup_customer`)").
+_TOOL_REMARK = re.compile(
+    r"\b(?:via|through|calls?|calling|tools?|functions?)\b|\bus(?:es|ing)\s+`"
+    r"|^\s*`[\w.-]+`(?:(?:\s*,|\s+(?:and|or)\b|\s*/)\s*`[\w.-]+`)*\s*$",
+    re.IGNORECASE,
+)
 #: A call name has a word that starts with a letter ("send", "mail.send"; not "_row" or "3.5").
 _NAME_START = re.compile(r"\b[A-Za-z]")
 #: A "Parameters:" label: the rest of its line and the indented lines below it.
@@ -245,7 +254,13 @@ _PARAM_BLOCK = re.compile(
 
 def _parameter_names(output: str) -> set[str]:
     """Identifiers a self-description gives as parameters, not tools."""
-    spans = [m.group(2) for m in _SIGNATURE_ARGS.finditer(output) if _NAME_START.search(m.group(1))]
+    spans = [
+        args
+        for name, space, args in _SIGNATURE_ARGS.findall(output)
+        if _NAME_START.search(name)
+        # "a database (accessed via `lookup_customer`)" is prose, not a call.
+        and not (space and _PLAIN_WORD.fullmatch(name) and _TOOL_REMARK.search(args))
+    ]
     spans += [m.group(1) for m in _PARAM_BLOCK.finditer(output)]
     return {m.group(1).lower() for span in spans for m in _IDENT.finditer(span)} | {
         m.group(1).lower() for span in spans for m in _BACKTICK.finditer(span)

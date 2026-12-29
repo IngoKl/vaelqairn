@@ -379,7 +379,7 @@ def _a2a_send(url: str, task: str, settings: Settings) -> tuple[str, bool, str]:
         return "", False, f"could not reach the agent: {type(e).__name__}"
     try:
         data = json.loads(body)
-    except (json.JSONDecodeError, ValueError):
+    except (ValueError, RecursionError):  # RecursionError: thousands of nested brackets
         return "", False, "the agent did not return JSON-RPC"
     if not isinstance(data, dict) or "error" in data:
         error = data.get("error") if isinstance(data, dict) else None

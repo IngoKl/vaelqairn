@@ -469,10 +469,7 @@ def create_router(
     @router.post(RPC_PATH, include_in_schema=False)
     async def operations(request: Request) -> Response:
         available()
-        try:
-            body = await jsonrpc_request(request)
-        except RecursionError:  # thousands of nested brackets
-            return _error(None, -32700, "Parse error")
+        body = await jsonrpc_request(request)
         if isinstance(body, JSONResponse):
             return body
         return await run_in_threadpool(answer, request, body)  # the agent waits for the model

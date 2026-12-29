@@ -24,7 +24,7 @@ async def jsonrpc_request(request: Request) -> dict | JSONResponse:
     not JSON (-32700) or not an object (-32600)."""
     try:
         body = await request.json()
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, RecursionError):  # RecursionError: thousands of nested brackets
         code, message = -32700, "Parse error"
     else:
         if isinstance(body, dict):

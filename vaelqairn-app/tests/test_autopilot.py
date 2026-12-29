@@ -426,6 +426,33 @@ async def test_a_session_waits_while_a_run_has_the_system_to_itself(api: Api):
     ] != old
 
 
+async def test_a_message_waits_again_when_a_run_takes_the_system_just_before_it(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+):
+    target, planner = await gt_target(api, "refuse"), await planner_target(api)
+    defaults = {**target["defaults"], "conversations": "shared"}
+    r = await api.client.put(f"/api/targets/{target['id']}", json={**target, "defaults": defaults})
+    assert r.status_code == 200, r.text
+    s = await start(api, [target["id"]], planner["id"], pause_after_planning=True)
+    await until(api, s["id"], lambda x: x["status"] == "paused")
+    vq = api.app.state.vq
+    flight = vq.autopilot.flights[s["id"]]
+    waiting_for, asked_before = flight.chat.waiting_for, []
+
+    async def nobody_yet(run_id: str) -> str | None:
+        """The first look finds the system free; the run takes it right after."""
+        asked_before.append(run_id)
+        return None if len(asked_before) == 1 else await waiting_for(run_id)
+
+    async with vq.runs.turns.take([f"{target['id']}/primary"], "Nightly"):
+        monkeypatch.setattr(flight.chat, "waiting_for", nobody_yet)
+        flight.resume()
+        asked = asyncio.create_task(flight.say(flight.targets[0], "Hello"))
+        await until(api, s["id"], lambda x: any(y["title"] == "Waiting for “Nightly”" for y in x["steps"]))
+        assert not asked.done()
+    assert (await asyncio.wait_for(asked, 30))["outcome"] == "ok"
+
+
 def test_a_weak_password_does_not_break_the_stored_session():
     journal = Journal(None, None, None, {}, lambda: ("test",))  # type: ignore[arg-type]
     state = {"done": ["test"], "plan": [{"module": "test_module", "reason": "a test"}], "note": "test"}

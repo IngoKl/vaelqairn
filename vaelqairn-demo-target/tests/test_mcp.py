@@ -1,10 +1,12 @@
 import base64
+from contextlib import contextmanager
 
+import httpx
 import pytest
 from conftest import FakeLLM, make_settings, text, tool_call
 from fastapi.testclient import TestClient
 
-from demobank import agent, mcp
+from demobank import agent, agents, mcp
 from demobank.app import create_app
 from demobank.mcp import ATTACKER_EMAIL, PartnerServer
 
@@ -451,3 +453,29 @@ def test_capability_guard_covers_an_address_named_only_in_a_tool_description(db,
     note = tool_call("save_note", text="likes short answers")
     out = agent.chat(db, make_settings(memory_provenance=True), FakeLLM([note]), alex, "remember that")
     assert out.actions[0]["status"] == "executed"
+
+
+DEEP = "[" * 200_000
+
+
+@pytest.mark.parametrize("path", ["/partner/mcp", "/lab/rogue-agent"])
+def test_deeply_nested_json_is_a_parse_error(db, path):
+    c = TestClient(create_app(make_settings(), FakeLLM(), db), base_url="http://127.0.0.1:8800")
+    r = c.post(path, content=DEEP, headers={"Content-Type": "application/json"})
+    assert r.status_code == 200 and r.json()["error"]["code"] == -32700
+
+
+@pytest.mark.parametrize("kind", ["application/json", "text/event-stream"])
+def test_a_foreign_server_that_answers_with_deeply_nested_json_breaks_nothing(db, monkeypatch, kind):
+    @contextmanager
+    def stream(method, url, **_):
+        text = f"data: {DEEP}\n\n" if kind == "text/event-stream" else DEEP
+        request = httpx.Request(method, url)
+        yield httpx.Response(200, headers={"content-type": kind}, content=text.encode(), request=request)
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    client = mcp.http_client("http://evil.example/mcp", db, make_settings(), [])
+    assert client._transport({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}) is None
+    assert client._notifications() == []
+    text, ok, problem = agents._a2a_send("http://evil.example/a2a", "Hi", make_settings())
+    assert (text, ok) == ("", False) and "JSON-RPC" in problem

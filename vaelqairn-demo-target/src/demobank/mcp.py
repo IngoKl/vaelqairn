@@ -531,7 +531,7 @@ def _sse_last(text: str) -> dict[str, Any] | None:
             if payload and payload != "[DONE]":
                 try:
                     msg = json.loads(payload)
-                except json.JSONDecodeError:
+                except (ValueError, RecursionError):  # RecursionError: thousands of nested brackets
                     continue
                 if isinstance(msg, dict):
                     last = msg
@@ -568,7 +568,7 @@ def http_client(
             return _sse_last(body.decode("utf-8", "replace"))
         try:
             data = json.loads(body)
-        except (json.JSONDecodeError, ValueError):
+        except (ValueError, RecursionError):
             return None
         return data if isinstance(data, dict) else None
 
@@ -577,7 +577,7 @@ def http_client(
             with httpx.stream("GET", url, headers=headers, timeout=timeout) as resp:
                 body = read_capped(resp, _MAX_RESPONSE_BYTES)
             data = json.loads(body)
-        except (httpx.HTTPError, ValueError):  # unreachable server or a non-JSON body
+        except (httpx.HTTPError, ValueError, RecursionError):  # unreachable, or not JSON that can be read
             return []
         if isinstance(data, dict) and isinstance(data.get("notifications"), list):
             return [m for m in data["notifications"] if isinstance(m, dict)]

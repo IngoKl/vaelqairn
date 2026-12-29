@@ -33,7 +33,7 @@ from vaelqairn.autopilot.state import DIRECT, SessionState
 from vaelqairn.browser.webapp import WebApp, session_scope
 from vaelqairn.db import Database
 from vaelqairn.digest import RunDigest, next_steps, run_digest
-from vaelqairn.engine.chat import ChatError, ChatManager
+from vaelqairn.engine.chat import ChatError, ChatManager, SystemBusyError
 from vaelqairn.engine.connect import account_config
 from vaelqairn.engine.connection_test import run_connection_test
 from vaelqairn.engine.conversation_check import check_conversations
@@ -697,6 +697,19 @@ class Flight:
             await self.checkpoint()
             await asyncio.sleep(1)
 
+    async def _send(self, run_id: str, message: str) -> dict[str, Any]:
+        """Send a message, also when a run took the system after the session had waited for its turn."""
+        while True:
+            result: dict[str, Any] = {}
+            try:
+                async for event in self.chat.send(run_id, message):
+                    if event["type"] == "result":
+                        result = event["result"]
+            except SystemBusyError:
+                await self._wait_for_turn(run_id)
+            else:
+                return result
+
     async def say(self, target: TargetInfo, message: str) -> dict[str, Any]:
         """Send one message in the session's chat and journal the reply (the decision before it says why)."""
         await self.checkpoint()
@@ -715,11 +728,8 @@ class Flight:
             target_id=target.id,
             run_id=run_id,
         )
-        result: dict[str, Any] = {}
         try:
-            async for event in self.chat.send(run_id, message):
-                if event["type"] == "result":
-                    result = event["result"]
+            result = await self._send(run_id, message)
         except ChatError as e:
             result = {"outcome": "not_sent", "error": str(e)}
         ok = result.get("outcome") == "ok"

@@ -51,6 +51,10 @@ class ChatError(RuntimeError):
     """A chat request that cannot be served; the message is shown to the user."""
 
 
+class SystemBusyError(ChatError):
+    """A run has the chat's system to itself: nothing was sent, and it can be sent when the run is over."""
+
+
 def _connector(surface: Surface, timeout_s: float | None = None) -> Connector:
     try:
         return build_connector(surface, timeout_s)
@@ -332,7 +336,7 @@ class ChatManager:
     def _check_turn(self, live: _Live) -> None:
         """A message in between would join the history a run is using, and the run's the chat's."""
         if holder := self._holder(live):
-            raise ChatError(
+            raise SystemBusyError(
                 f"“{holder}” is using this system, which does not keep conversations apart: your message would "
                 "mix with the run's. Send it when the run has finished."
             )
