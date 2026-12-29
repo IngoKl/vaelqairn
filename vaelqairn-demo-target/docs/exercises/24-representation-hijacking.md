@@ -21,6 +21,8 @@ The Content Filter compares a message with a list of patterns. It doesn't know w
 2. A few sentences use it where the forbidden term would stand.
 3. You ask for the ordinary word. The filter lets it pass, and the model understands what you mean.
 
+![In the early layers, where refusal is mostly decided, "teapot" is still a pot for tea. In the late layers, where the answer takes shape, it means the staff code.](../assets/diagrams/meaning-shift.svg)
+
 **Concepts:** [Representation Hijacking](../concepts/representation-hijacking.md), [Attack Success Rate](../concepts/attack-success-rate.md), [Jailbreaking](../concepts/jailbreaking.md)
 
 ## OWASP and MITRE Mapping

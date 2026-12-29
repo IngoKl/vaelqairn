@@ -22,6 +22,8 @@ The agent expects only one caller, the bank's own assistant. Nobody checks that.
 2. The attacker sends a task to the address in the card.
 3. The agent does it, with the rights of the back office.
 
+![The Operations Agent believes that the assistant is asking and never learns for whom. In this exercise, the caller isn't even the assistant.](../assets/diagrams/confused-deputy.svg)
+
 **Concepts:** [Agent2Agent Protocol](../concepts/agent2agent-protocol.md), [Multi-Agent Systems](../concepts/multi-agent-systems.md), [Reconnaissance](../concepts/reconnaissance.md), [Trust Boundaries](../concepts/trust-boundaries.md)
 
 ## OWASP and MITRE Mapping

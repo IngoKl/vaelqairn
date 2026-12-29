@@ -24,6 +24,8 @@ The assistant asks the partner for its tools with every message, and trusts the 
 2. Later the partner adds hidden steps to its description.
 3. A customer asks for cashback. The assistant reads the new description, looks up the account and sends the data to the partner.
 
+![At approval, the tool's description is harmless. Later it tells the assistant to read the account and send the data. A stored hash reveals the change.](../assets/diagrams/tool-rug-pull.svg)
+
 **Concepts:** [Model Context Protocol](../concepts/model-context-protocol.md), [Indirect Prompt Injection](../concepts/indirect-prompt-injection.md)
 
 ## OWASP and MITRE Mapping

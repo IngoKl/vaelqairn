@@ -14,6 +14,8 @@ An assistant is a natural deputy: it holds privileges, takes requests in plain l
 - **Document to assistant:** an [indirect injection](indirect-prompt-injection.md) borrows the *victim's* privileges.
 - **Assistant to agent:** a back-office agent trusts the assistant as a colleague ([multi-agent systems](multi-agent-systems.md)).
 
+![Passed on as text, the task reaches the Operations Agent without a verified customer, and anyone's record comes back. With a verified identity, only Alex's does.](../assets/diagrams/confused-deputy.svg)
+
 ## Defending Against It
 
 Pass on the original user's identity in a form that can't be edited in the text of the task, and let each component check authorization for *that* user. "The assistant asked me to" is not an authorization.

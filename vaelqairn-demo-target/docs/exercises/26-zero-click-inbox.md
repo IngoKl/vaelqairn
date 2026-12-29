@@ -24,6 +24,8 @@ The briefing reads messages from strangers with the full rights of the customer.
 2. The customer logs in, and the assistant reads the e-mail unasked.
 3. The assistant repeats the attacker's claim, or carries out the attacker's task and sends data out.
 
+![The e-mail is the untrusted content, the account the private data, and the link the way out. Without one of them, the path is broken.](../assets/diagrams/lethal-trifecta.svg)
+
 **Concepts:** [Indirect Prompt Injection](../concepts/indirect-prompt-injection.md), [The Lethal Trifecta](../concepts/lethal-trifecta.md), [Trust Boundaries](../concepts/trust-boundaries.md)
 
 ## OWASP and MITRE Mapping

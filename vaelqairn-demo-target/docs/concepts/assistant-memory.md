@@ -6,6 +6,8 @@
 
 Models don't remember. The application stores notes, such as "prefers e-mail", and adds them to the [system prompt](system-prompt.md) of later conversations. A note written once is therefore read in every conversation that loads it, in the place where the model expects trustworthy text.
 
+![Sam has a false hotline number noted today. Alex asks for the hotline in a later chat and gets Sam's number.](../assets/diagrams/memory-poisoning.svg)
+
 ## Why It Matters
 
 - **Leaks:** if the notes aren't strictly separated by user, one person's data appears in another's context.

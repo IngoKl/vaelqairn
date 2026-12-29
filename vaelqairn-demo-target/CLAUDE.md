@@ -70,6 +70,8 @@ src/demobank/
 docs/            README.md (index), vulnerabilities.md (catalog: what is wrong, where, which guard),
                  exercises/NN-*.md (find, exploit, fix), concepts/*.md (small wiki), lab-panel.md, guards.md,
                  reference.md, vaelqairn.md, lab-files/ (ready-made poisoned documents for vuln 20)
+                 assets/diagrams/ (animated SVG diagrams the exercises and concept pages show; same
+                 conventions as Vaelqairn's, checked by tests/test_docs.py)
 examples/        vaelqairn-target.json (declarative http_chat target for Vaelqairn)
 tests/
 ```

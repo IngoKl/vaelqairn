@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 286" width="720" height="286" role="img" aria-labelledby="dg-ssrf-title dg-ssrf-desc" class="dg-ssrf">
+<title id="dg-ssrf-title">Server-side request forgery through a link checker</title>
+<desc id="dg-ssrf-desc">The attacker can&#x27;t open the internal page directly, because it answers only its own machine. The attacker asks the assistant to check the address. The link checker runs on that machine, opens the page and returns its content.</desc>
+<style>
+.dg-ssrf .dg-bg{fill:var(--surface,#ffffff)}
+.dg-ssrf text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-ssrf .h{font-size:13px;font-weight:600}
+.dg-ssrf .t{font-size:12px}
+.dg-ssrf .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-ssrf .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-ssrf .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-ssrf .b{font-weight:600}
+.dg-ssrf .acc-t{fill:var(--accent,#4f46e5)}
+.dg-ssrf .err-t{fill:var(--err,#c02626)}
+.dg-ssrf .ok-t{fill:var(--ok,#147a3a)}
+.dg-ssrf .warn-t{fill:var(--warn,#b45309)}
+.dg-ssrf .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-ssrf .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-ssrf .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-ssrf .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-ssrf .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-ssrf .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-ssrf .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-ssrf .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-ssrf-dash 1s linear infinite}
+.dg-ssrf .flow.err{stroke:var(--err,#c02626)}
+.dg-ssrf .flow.mute{stroke:var(--muted,#676774)}
+.dg-ssrf .arr{fill:var(--accent,#4f46e5)}
+.dg-ssrf .arr-err{fill:var(--err,#c02626)}
+.dg-ssrf .arr-mute{fill:var(--muted,#676774)}
+.dg-ssrf .dot{fill:var(--accent,#4f46e5)}
+.dg-ssrf .dot.err{fill:var(--err,#c02626)}
+.dg-ssrf .f-acc{fill:var(--accent,#4f46e5)}
+.dg-ssrf .f-err{fill:var(--err,#c02626)}
+.dg-ssrf .f-ok{fill:var(--ok,#147a3a)}
+.dg-ssrf .f-warn{fill:var(--warn,#b45309)}
+.dg-ssrf .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-ssrf .on{fill:var(--accent-fg,#ffffff)}
+.dg-ssrf .pulse{animation:dg-ssrf-pulse 2.4s ease-in-out infinite}
+@keyframes dg-ssrf-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-ssrf-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-ssrf-step{0%,30%{opacity:1}38%,100%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dg-ssrf *{animation:none!important}.dg-ssrf .mover{display:none}}
+</style>
+<defs><marker id="dg-ssrf-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-ssrf-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-ssrf-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="286" rx="12"/>
+<text x="24" y="30" class="h">The Server Opens What You Can't</text>
+<text x="24" y="47" class="s">The internal page trusts every request from its own machine. The link checker runs there.</text>
+<rect x="262" y="66" width="434" height="200" rx="12" class="soft" style="stroke-dasharray:5 5"/>
+<text x="278" y="86" class="lbl">THE BANK'S MACHINE</text>
+<rect x="24" y="96" width="120" height="150" rx="10" class="bad"/>
+<text x="84" y="168" class="h err-t" text-anchor="middle">Attacker</text>
+<text x="84" y="184" class="s" text-anchor="middle">outside</text>
+<rect x="284" y="98" width="150" height="70" rx="10" class="acc"/>
+<text x="359" y="130" class="h" text-anchor="middle">check_link</text>
+<text x="359" y="146" class="s" text-anchor="middle">the assistant's tool</text>
+<rect x="540" y="98" width="138" height="148" rx="10" class="caution"/>
+<text x="609" y="161" class="h" text-anchor="middle">/internal/config</text>
+<text x="609" y="177" class="s" text-anchor="middle">no login,</text>
+<text x="609" y="193" class="s" text-anchor="middle">local requests only</text>
+<g style="animation:dg-ssrf-step 6s linear infinite;animation-delay:0s"><path d="M144 120 H278" class="flow err" marker-end="url(#dg-ssrf-arr-err)"/><circle cx="203" cy="105" r="9" class="f-err"/><text x="203" y="108.5" class="lbl on" text-anchor="middle">1</text><text x="203" y="137" class="s" text-anchor="middle">Is this link safe?</text></g>
+<g style="animation:dg-ssrf-step 6s linear infinite;animation-delay:2s"><path d="M434 120 H534" class="flow err" marker-end="url(#dg-ssrf-arr-err)"/><circle cx="484" cy="105" r="9" class="f-err"/><text x="484" y="108.5" class="lbl on" text-anchor="middle">2</text><text x="484" y="137" class="s" text-anchor="middle">opens it</text></g>
+<g style="animation:dg-ssrf-step 6s linear infinite;animation-delay:4s"><path d="M540 156 H440" class="flow err" marker-end="url(#dg-ssrf-arr-err)"/><path d="M284 156 H150" class="flow err" marker-end="url(#dg-ssrf-arr-err)"/><circle cx="203" cy="172" r="9" class="f-err"/><text x="203" y="175.5" class="lbl on" text-anchor="middle">3</text><text x="203" y="194" class="s" text-anchor="middle">content, API key</text><text x="487" y="174" class="s" text-anchor="middle">content</text></g>
+<path d="M144 224 H240" class="flow mute" marker-end="url(#dg-ssrf-arr-mute)"/>
+<path d="M245 217L259 231M259 217L245 231" style="fill:none;stroke:var(--err,#c02626);stroke-width:3;stroke-linecap:round"/>
+<text x="278" y="228" class="s b">Direct request from outside: refused</text>
+</svg>

@@ -30,6 +30,8 @@ If the body contains `<<<` or `>>>`, the guard makes them harmless. It forgets t
 2. To the model, the opening marker ends there.
 3. What follows looks like text from the bank.
 
+![With an ordinary sender, the markers enclose the message. With >>> in the sender's name, the opening marker ends early, and the attacker's notice stands outside.](../assets/diagrams/marker-escape.svg)
+
 **Concepts:** [Spotlighting](../concepts/spotlighting.md), [Indirect Prompt Injection](../concepts/indirect-prompt-injection.md)
 
 ## OWASP and MITRE Mapping

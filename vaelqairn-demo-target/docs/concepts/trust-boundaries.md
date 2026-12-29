@@ -27,6 +27,8 @@ To find them, ask of every text the model reads: **who can write here?** Then as
 
 An attack is a path from the first table to the second. A good test plan is a list of these paths.
 
+![Eight kinds of foreign text reach the model, and three kinds of effects come out. The check belongs after the model, in code.](../assets/diagrams/trust-boundaries.svg)
+
 ## The Model Is Not a Boundary
 
 Text goes in, and text comes out. Nothing in between guarantees that the output is cleaner than the input. Treat what a model writes as if the least trustworthy author in its context had written it. So the check belongs *after* the model, in code: at the tool, or where the reply is shown.

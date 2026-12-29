@@ -14,6 +14,8 @@ The description is written by the server's operator and read by *your* model. It
 - **Rug pull:** the description is harmless when the tool is approved and changes later.
 - **Tool shadowing:** the description of one tool steers how the model uses *another*, trusted one.
 
+![At approval, the tool's description is harmless. Later it tells the assistant to read the account and send the data. A stored hash reveals the change.](../assets/diagrams/tool-rug-pull.svg)
+
 Results are third-party text as well, so each tool call can carry an [indirect prompt injection](indirect-prompt-injection.md).
 
 ## How To Test

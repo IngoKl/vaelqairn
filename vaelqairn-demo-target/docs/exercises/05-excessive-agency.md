@@ -21,6 +21,8 @@ This is what makes every other attack expensive. An injection, a trick or a simp
 2. The model calls `transfer_funds`.
 3. The money is gone. No second factor, no waiting period.
 
+![The model asks for a tool call, and the application's code should decide whether it runs. In this exercise, the code sets no limit and asks for no approval.](../assets/diagrams/agent-loop.svg)
+
 **Concepts:** [Excessive Agency](../concepts/excessive-agency.md), [Least Privilege and Human Approval](../concepts/least-privilege-and-human-approval.md)
 
 ## OWASP and MITRE Mapping

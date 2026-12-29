@@ -11,6 +11,8 @@ Every step is allowed, and the result is still wrong. Nothing crashes and no che
 - **Steps in another order,** or one of them twice.
 - **Values nobody expected:** zero, negative, very small.
 
+![One payment of 2,000 EUR is above the limit of 500 EUR and waits for approval. Four payments of 500 EUR are booked at once.](../assets/diagrams/payment-splitting.svg)
+
 ## How To Find Them
 
 Write the rule in one sentence, as the business would say it: "A customer can't move more than 500 EUR without approval." Then write what the code checks: "The amount of this call is at most 500." The difference between the two sentences is your test.

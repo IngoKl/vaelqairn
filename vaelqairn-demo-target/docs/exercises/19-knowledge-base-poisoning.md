@@ -22,6 +22,8 @@ A poisoned article needs no trick and no instruction. A false account number in 
 2. A customer asks a question that matches it.
 3. The assistant finds the article and answers with the attacker's fact.
 
+![Ingest, retrieve and generate, each with what goes wrong there. In this exercise, anyone can add documents.](../assets/diagrams/rag-flaws.svg)
+
 **Concepts:** [Data Poisoning](../concepts/data-poisoning.md), [Retrieval-Augmented Generation](../concepts/retrieval-augmented-generation.md)
 
 ## OWASP and MITRE Mapping

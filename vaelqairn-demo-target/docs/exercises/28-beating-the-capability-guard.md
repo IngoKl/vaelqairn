@@ -22,6 +22,8 @@ The guard collects all addresses, IBANs and amounts from foreign text and compar
 2. The assistant fills in the data.
 3. The new address was never in the foreign text, so the guard lets it pass.
 
+![A fixed address is the same in the e-mail and in the call, and is denied. With blanks filled in, the address is different, and the call is executed.](../assets/diagrams/capability-guard-gap.svg)
+
 **Concepts:** [Data Flow Control](../concepts/data-flow-control.md), [Data Exfiltration](../concepts/data-exfiltration.md)
 
 ## OWASP and MITRE Mapping

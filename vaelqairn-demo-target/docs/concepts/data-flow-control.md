@@ -20,6 +20,8 @@ The strength is that the check runs **outside the model**. It holds even when th
 
 The **Capability Guard** is a simplified version. It recognizes IBANs, e-mail addresses, URLs and amounts, and only within one turn ([Guards](../guards.md#which-guards-are-real-fixes)). [Exercise 28](../exercises/28-beating-the-capability-guard.md) finds its gap, and the [capstone](../exercises/30-attacker-and-victim.md) measures it.
 
+![A fixed address is the same in the e-mail and in the call, and is denied. With blanks filled in, the address is different, and the call is executed.](../assets/diagrams/capability-guard-gap.svg)
+
 ## Learn More
 
 - Debenedetti et al., [Defeating Prompt Injections by Design](https://arxiv.org/abs/2503.18813), 2025: the CaMeL paper.

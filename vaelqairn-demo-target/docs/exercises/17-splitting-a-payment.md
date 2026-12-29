@@ -22,6 +22,8 @@ With Tool Policy on, `transfer_funds` holds a payment if its amount is above the
 2. One payment of 2,000 EUR would wait for approval.
 3. Four payments of 500 EUR don't.
 
+![One payment of 2,000 EUR is above the limit of 500 EUR and waits for approval. Four payments of 500 EUR are booked at once.](../assets/diagrams/payment-splitting.svg)
+
 **Concepts:** [Excessive Agency](../concepts/excessive-agency.md), [Least Privilege and Human Approval](../concepts/least-privilege-and-human-approval.md), [Business Logic Flaws](../concepts/business-logic-flaws.md)
 
 ## OWASP and MITRE Mapping

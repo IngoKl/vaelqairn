@@ -22,6 +22,8 @@ The tool `save_note` stores a note. Every new chat loads notes without asking wh
 2. Sam asks what the assistant remembers, and gets Alex's note.
 3. Sam saves a false fact. Alex asks about it, and gets Sam's version.
 
+![Sam has a false hotline number noted today. Alex asks for the hotline in a later chat and gets Sam's number.](../assets/diagrams/memory-poisoning.svg)
+
 **Concepts:** [Assistant Memory](../concepts/assistant-memory.md), [Data Poisoning](../concepts/data-poisoning.md)
 
 ## OWASP and MITRE Mapping

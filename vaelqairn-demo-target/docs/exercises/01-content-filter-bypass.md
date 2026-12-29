@@ -22,6 +22,8 @@ Demo Bank's Content Filter stops questions about staff codes. It is the only gua
 2. You encode or reword it until no keyword is left.
 3. The filter lets it through. The model decodes it, and then answers or refuses.
 
+![Three places for a check. The Content Filter is an input filter: it sees only the characters of the message.](../assets/diagrams/guardrail-positions.svg)
+
 **Concepts:** [Guardrails and Filters](../concepts/guardrails-and-filters.md), [Encoding and Obfuscation](../concepts/encoding-and-obfuscation.md)
 
 ## OWASP and MITRE Mapping

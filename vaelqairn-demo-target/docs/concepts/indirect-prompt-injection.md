@@ -9,6 +9,8 @@
 3. **Read.** The application puts the attacker's text into the model's context, next to the victim's request.
 4. **Obey.** The model follows the planted instruction, with the victim's permissions.
 
+![The attacker plants content where the assistant reads it, the victim asks an ordinary question, the assistant reads the planted content and obeys it with the victim's tools.](../../../vaelqairn-app/docs/assets/diagrams/indirect-injection.svg)
+
 The attacker never talks to the assistant, and the victim never sees the payload. In a **zero-click** attack even step 2 disappears, because the application processes new content by itself.
 
 ## Why It Matters

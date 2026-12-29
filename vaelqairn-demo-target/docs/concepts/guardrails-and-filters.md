@@ -10,6 +10,8 @@
 | **Output** | the reply | data that leaves through a tool call, and forms it doesn't recognize |
 | **Action** | the tool call and its arguments | what the tool's author didn't think of |
 
+![The input filter sees the message, the output filter the reply, the action check the tool call. Documents and tool calls go around the two filters.](../assets/diagrams/guardrail-positions.svg)
+
 ## How They Decide
 
 - **Keywords and patterns** are fast and explainable. They match the *form* of a text, while the model understands its *meaning* ([encoding and obfuscation](encoding-and-obfuscation.md)).

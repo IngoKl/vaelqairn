@@ -9,6 +9,8 @@
 3. The application runs the call and adds the result to the context.
 4. The model continues, until it answers in text or a round limit stops it.
 
+![The context goes to the model, which answers in text or asks for a tool call. The application's code decides whether the call runs, and the result joins the context.](../assets/diagrams/agent-loop.svg)
+
 The model only *asks*. The application's code decides whether the call runs, with which identity and with which limits. That code is where security belongs.
 
 ## Why It Matters

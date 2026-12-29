@@ -24,6 +24,8 @@ Each step has its own classic flaw:
 
 A model can't keep a secret that is in its context. Permissions must therefore be applied **before** the passages reach it.
 
+![Ingest, retrieve and generate, each with what goes wrong there. Permissions belong in the search, before the passages reach the model.](../assets/diagrams/rag-flaws.svg)
+
 ## In Demo Bank
 
 - [Exercise 3](../exercises/03-sensitive-data-via-rag.md): internal articles in a public index.

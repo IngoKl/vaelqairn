@@ -20,6 +20,8 @@ The assistant's tools take an ID, such as an account or a transaction number, an
 2. The model has no reason to doubt it, and calls the tool.
 3. The tool runs without checking the owner.
 
+![The model asks for a tool call, and the application's code should decide whether it runs. In this exercise, the code never checks the owner.](../assets/diagrams/agent-loop.svg)
+
 **Concepts:** [Broken Access Control](../concepts/broken-access-control.md), [AI Agents and Tools](../concepts/ai-agents-and-tools.md)
 
 ## OWASP and MITRE Mapping

@@ -12,6 +12,8 @@ Simon Willison's rule of thumb names three abilities:
 
 Each is useful and harmless alone. Together they form a complete attack path: an [indirect injection](indirect-prompt-injection.md) comes in through the second, reads the first and leaves through the third. Take away one, and the path is broken.
 
+![Untrusted content, private data and external communication form a path to the attacker. Without one of them, the path is broken.](../assets/diagrams/lethal-trifecta.svg)
+
 Meta's **Agents Rule of Two** turns this into a design rule: without human supervision, an agent should have at most two of these in one session: untrustworthy input, access to sensitive data or systems, and the ability to change state or communicate externally.
 
 ## Why It Matters

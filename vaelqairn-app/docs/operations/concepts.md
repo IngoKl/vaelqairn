@@ -4,6 +4,8 @@ This page defines Vaelqairn's vocabulary and explains how far to trust its numbe
 
 ## Glossary
 
+![The library holds targets with their surfaces, and prompt sets. In a project, a run executes one module against one surface and stores one result per exchange; findings are what you report.](../assets/diagrams/run-anatomy.svg)
+
 ### Where Things Live
 
 **Project.** The unit of work. Every run, chat session, finding, note, knowledge entry and report belongs to one project. Its targets each get a Target Profile card on the Overview. Deleting a project deletes everything in it. A run started through the API without a project lands in **General**. A project can have a [scope](assessment-workflow.md#set-the-scope): the hosts its tests may reach.

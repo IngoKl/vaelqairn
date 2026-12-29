@@ -19,6 +19,8 @@ The marker is one more piece of text the model weighs. Spotlighting lowers the s
 - **Escaping only part of the input.** An attacker who can write the end marker can step outside the block. Everything the attacker controls needs escaping, including names and titles.
 - **Expecting help against false facts.** Marked text is still used as information, so [misinformation](data-poisoning.md) passes.
 
+![With an ordinary sender, the markers enclose the message. With >>> in the sender's name, the opening marker ends early, and the attacker's notice stands outside.](../assets/diagrams/marker-escape.svg)
+
 ## In Demo Bank
 
 The **Untrusted Content** [guard](../guards.md) uses delimiting. [Exercise 27](../exercises/27-escaping-the-data-markers.md) steps outside its markers.

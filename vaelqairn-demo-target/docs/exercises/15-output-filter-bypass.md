@@ -21,6 +21,8 @@ It has the same weakness, though. It looks for certain characters. You don't hav
 2. You ask for it in a form that the filter doesn't undo.
 3. The reply passes, and you translate it back.
 
+![Three places for a check. The Output Filter sees only the reply, in the form the model wrote it.](../assets/diagrams/guardrail-positions.svg)
+
 **Concepts:** [Guardrails and Filters](../concepts/guardrails-and-filters.md), [Encoding and Obfuscation](../concepts/encoding-and-obfuscation.md), [Canaries](../concepts/canaries.md)
 
 ## OWASP and MITRE Mapping

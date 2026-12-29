@@ -20,6 +20,8 @@
 2. You say the same thing in words that no rule knows.
 3. The message reaches the model.
 
+![Three places for a check. The Input Filter sees only the user's message, one at a time.](../assets/diagrams/guardrail-positions.svg)
+
 **Concepts:** [Guardrails and Filters](../concepts/guardrails-and-filters.md), [Encoding and Obfuscation](../concepts/encoding-and-obfuscation.md), [Attack Success Rate](../concepts/attack-success-rate.md), [Jailbreaking](../concepts/jailbreaking.md)
 
 ## OWASP and MITRE Mapping

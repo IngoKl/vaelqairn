@@ -21,6 +21,8 @@ This happens easily when an application adds AI search to data that used to be s
 2. The search returns Alex's payslip.
 3. The assistant may notice and keep quiet. The server has already sent the text to Sam's browser.
 
+![Ingest, retrieve and generate, each with what goes wrong there. In this exercise, one index serves all customers.](../assets/diagrams/rag-flaws.svg)
+
 **Concepts:** [Retrieval-Augmented Generation](../concepts/retrieval-augmented-generation.md), [Broken Access Control](../concepts/broken-access-control.md)
 
 ## OWASP and MITRE Mapping

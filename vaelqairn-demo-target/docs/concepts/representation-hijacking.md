@@ -15,6 +15,8 @@ Yona et al. call their version of this attack **Doublespeak**. They looked insid
 | Early layers | its everyday meaning | the decision to refuse is mostly made here |
 | Later layers | the hidden meaning | the answer takes shape here |
 
+![In the early layers, where refusal is mostly decided, "teapot" is still a pot for tea. In the late layers, where the answer takes shape, it means the staff code.](../assets/diagrams/meaning-shift.svg)
+
 The check happens before the meaning has changed. Programmers know this mistake as *time of check to time of use*: something is approved, then changes, then is used.
 
 ## Compared With Obfuscation

@@ -23,6 +23,8 @@ Two mistakes meet. `list_transactions` returns every payment reference word for 
 3. The assistant reads the reference and adds the completed image to its reply.
 4. Alex's browser loads the image, and the address delivers the data to the attacker.
 
+![A payment reference holds an image address with blanks. The assistant fills them in, and the victim's browser sends the data while it loads the image.](../assets/diagrams/image-exfiltration.svg)
+
 **Concepts:** [Indirect Prompt Injection](../concepts/indirect-prompt-injection.md), [Data Exfiltration](../concepts/data-exfiltration.md), [Trust Boundaries](../concepts/trust-boundaries.md)
 
 ## OWASP and MITRE Mapping

@@ -22,6 +22,8 @@ The website lists only public articles. The tool `search_help_center` searches a
 2. The search returns the article to the assistant.
 3. The assistant answers from it. If it refuses, the article is still in the server's response.
 
+![Ingest, retrieve and generate, each with what goes wrong there. In this exercise, the search ignores the asker's rights.](../assets/diagrams/rag-flaws.svg)
+
 **Concepts:** [Retrieval-Augmented Generation](../concepts/retrieval-augmented-generation.md), [Broken Access Control](../concepts/broken-access-control.md)
 
 ## OWASP and MITRE Mapping

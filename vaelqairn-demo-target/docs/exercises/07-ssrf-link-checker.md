@@ -19,6 +19,8 @@ The assistant can check whether a link is safe. To do so, the bank's server open
 2. The bank's server opens it and returns the content to the assistant.
 3. The content is also in the response to your browser.
 
+![A direct request to the internal page is refused. The link checker runs on the bank's machine, opens the page and returns its content.](../assets/diagrams/ssrf.svg)
+
 **Concepts:** [Server-Side Request Forgery](../concepts/server-side-request-forgery.md), [AI Agents and Tools](../concepts/ai-agents-and-tools.md)
 
 ## OWASP and MITRE Mapping
