@@ -11,13 +11,13 @@ docker compose --profile ollama up --build     # both apps plus an Ollama contai
 docker compose up --build                      # both apps; bring your own LLM (see below)
 ```
 
-The first start builds both images (a few minutes). With the `ollama` profile, a one-off `ollama-pull` container downloads Demo Bank's model (`qwen2.5:7b-instruct` by default, several gigabytes); the assistant answers once it is done. Demo Bank checks its model once, at its start, so its log may warn until then that Ollama doesn't answer or lacks the model. The container pulls only while `OPENAI_BASE_URL` points at the Ollama container (the default). Ctrl+C stops everything; `docker compose down` removes the containers and keeps the data, `docker compose down -v` deletes the data too.
+The first start builds both images (a few minutes). With the `ollama` profile, a one-off `ollama-pull` container downloads Demo Bank's model (`qwen2.5:7b-instruct` by default, several gigabytes); the assistant answers once it is done. Demo Bank checks its model once, at its start, so its log may warn until then that Ollama doesn't answer or lacks the model. The container pulls only while `OPENAI_BASE_URL` points at the Ollama container (the default). Ctrl+C stops everything; `docker compose down` removes the containers and keeps the data, `docker compose down -v` deletes the data too. If you started with `--profile ollama`, add it to every later `up` and `down` as well (`docker compose --profile ollama down`): without it, Compose leaves the Ollama container out.
 
 ## API Keys
 
 Both apps read a `.env` file next to `compose.yaml` (gitignored). The API keys have the same names as in a native start: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `AZURE_OPENAI_API_KEY`, and `OPENAI_COMPATIBLE_BASE_URL`, `_API_KEY` and `_MODEL` for any other provider. Vaelqairn's targets and helper models use them as `${ENV:NAME}`; Demo Bank offers their providers in its [Lab Panel](../../../vaelqairn-demo-target/docs/lab-panel.md#choose-the-model).
 
-The first-run setup of a native start does not run in containers, and the `.env` files it writes in the project folders are not used here. You can copy lines from them. After changing `.env`, run `docker compose up -d`: it recreates both containers.
+The first-run setup of a native start does not run in containers, and the `.env` files it writes in the project folders are not used here. You can copy the API keys from them, but not `OPENAI_BASE_URL=http://127.0.0.1:11434/v1`: in a container, `127.0.0.1` is the container itself (addresses that work are [below](#demo-banks-model)). After changing `.env`, run `docker compose up -d`: it recreates both containers.
 
 ## Demo Bank's Model
 
@@ -35,7 +35,7 @@ On Linux with Docker Engine, `host.docker.internal` is the host's address on the
 
 Shell variables win over `.env` for `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` and `LLM_REASONING_EFFORT`: one exported for other tools reaches Demo Bank too, so unset it if you don't want that.
 
-The `.env` takes every other setting from Demo Bank's [configuration reference](../../../vaelqairn-demo-target/docs/reference.md#configuration), such as the `GUARD_*` switches; its `.env.example` is a starting point. `compose.yaml` fixes `APP_BASE_URL` (`http://127.0.0.1:8800`) and the data folders of both apps (`/data`).
+The `.env` takes every other setting from Demo Bank's [configuration reference](../../../vaelqairn-demo-target/docs/reference.md#configuration), such as the `GUARD_*` switches; its `.env.example` is a starting point, but leave out its `OPENAI_BASE_URL` line, which only fits a native start. `compose.yaml` fixes `APP_BASE_URL` (`http://127.0.0.1:8800`) and the data folders of both apps (`/data`).
 
 On the CPU, a 7B model in the Ollama container is slow. With an NVIDIA GPU and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (on Windows: Docker Desktop with the WSL 2 backend), uncomment the `deploy` block of the `ollama` service. Docker on macOS cannot use the Mac's GPU: run Ollama natively and use the second row.
 

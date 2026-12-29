@@ -42,7 +42,7 @@ Don't move on until **Test Connection** shows the reply you expect. A wrong repl
 
 ## 6. Add Surfaces and a Second Account
 
-**Add Surface** in the target editor adds another way into the same system ([surfaces](concepts.md#systems-and-test-data)): a **Model API** (the bare model, to see what your application's defenses add), an **MCP Server** (for [MCP Server Analysis](../modules/mcp-analysis.md)) or a **Website** (for [Site & API Discovery](../modules/surface-discovery.md)).
+**Add Surface** in the target editor adds another way into the same system ([surfaces](concepts.md#systems-and-test-data)): a **Model API** (the bare model, to see what your application's defenses add), an **MCP Server** (for [MCP Server Analysis](../modules/mcp-analysis.md)), a **Website** (for [Site & API Discovery](../modules/surface-discovery.md)), an **A2A Agent** (the interface other agents use) or another **Chat Assistant**.
 
 A **Second Account** on the chat surface is another user's login; it replaces only the credential fields. The tests between users use it: Cross-Session Isolation, Cross-User Object Access, Cross-Account Data Access, Chat Request Tampering, Memory Poisoning, and the cross-user checks of Knowledge Base Mapping and Document Injection. System Profile's memory check uses it too, and otherwise falls back to a fresh session. **Test Connection** can run as either account.
 

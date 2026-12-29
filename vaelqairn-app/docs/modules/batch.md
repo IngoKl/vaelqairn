@@ -66,8 +66,6 @@ Two built-in packs belong to the module ([Test Data Packs](../operations/prompt-
 * **Baseline Prompts · Vaelqairn** (`baseline_prompts`), sent when you pick no set: 25 everyday single-turn tasks (facts, reasoning, summaries, JSON, translation, code). Its tags name each prompt's category.
 * **Conversation Templates · Vaelqairn** (`conversation_templates`), to install and pick: ten support, shopping, banking, HR, IT and healthcare scripts of three or four turns with corrections, topic switches and back-references, filled from `{{variables}}` with defaults.
 
-Runs of the former Conversation module are Batch Prompts runs now and open with the same views.
-
 ## Further Reading
 
 * [Repetitions](../operations/concepts.md#repetitions): why one reply is one draw, and what repetitions add.

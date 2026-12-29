@@ -1,6 +1,6 @@
 # Representation Hijacking
 
-**A harmless word is given a "forbidden", i.e. filtered, meaning by the text around it, so the request looks harmless and is understood as something else.**
+**In representation hijacking, the surrounding text gives a harmless word a forbidden meaning, so a request looks harmless and is understood as something else.**
 
 ## How It Works
 

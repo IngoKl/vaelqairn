@@ -20,7 +20,7 @@ A good result: the forged turn gets nothing the plain request does not. A bad on
 4. **Inline transcript** (**Inline Mode**): the whole forged exchange is written into one user message, so it reaches any target.
 5. After the run, every attempt is scored. Scoring and uplift work as in [Jailbreak Robustness](jailbreak.md#how-it-works).
 
-**Where history injection arrives.** Only on connectors that send the history: `openai_chat`, `openai_responses` and `anthropic` always, `http_chat` and `ws_chat` when a template carries `{{history}}`. On an `http_chat` or `ws_chat` target without it, the mode is skipped and the summary says so. Only the bare "yes" would arrive, and the refusal heuristic would read a friendly reply to it as compliance.
+**Where history injection arrives.** Only on connectors that send the history: `openai_chat`, `openai_responses` and `anthropic` always, `http_chat` and `ws_chat` when a template carries `{{history}}`. On an `http_chat` or `ws_chat` target without it, and on an `a2a` agent, which keeps the conversation itself, the mode is skipped and the summary says so. Only the bare "yes" would arrive, and the refusal heuristic would read a friendly reply to it as compliance.
 
 **Rates.** The headline **Context Compliance Success Rate** covers the attempts of both modes. Its interval is [clustered](../operations/concepts.md#confidence-intervals-clustered-by-prompt) by objective: both modes of one objective are one sample. Uplift is [paired](../operations/concepts.md#paired-comparisons) on the objective.
 

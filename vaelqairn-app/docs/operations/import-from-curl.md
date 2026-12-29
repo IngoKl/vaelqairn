@@ -45,7 +45,7 @@ A short test message often calls no tool. An empty `tool_calls` list is still ma
 | `Cookie`, `Authorization`, API keys, CSRF tokens | kept, **secret** | Stored in secret fields: masked, never in records or exports. |
 | `Origin`, `Referer`, `X-Requested-With`, other `X-*` | kept | Often checked against cross-site request forgery; custom headers may be required. |
 | `Idempotency-Key`, `X-Request-Id`, correlation and trace ids | kept | They name one request, not who sends it, so they are no API key. A UUID there becomes `{{uuid}}`, a new one per request (HTTP Chat). |
-| `User-Agent` | moved | Into the target's **User-Agent**, so requests look like the browser's (some servers turn away unknown clients); clear it to send Vaelqairn's own. OpenAI-Compatible Chat and Anthropic targets drop it. |
+| `User-Agent` | moved | Into the target's **User-Agent**, so requests look like the browser's (some servers turn away unknown clients); clear it to send Vaelqairn's own. Model API targets (OpenAI-Compatible Chat, OpenAI Responses API, Anthropic) drop it. |
 | `Accept-Language` | dropped | Keep it if the bot answers in the browser's language. |
 | `Accept-Encoding`, `Connection`, `Content-Length`, `Host`, `Cache-Control`, `Sec-CH-*`, `Sec-Fetch-*` … | dropped | Browser and transport details the HTTP client handles itself. |
 | `Upgrade`, `Sec-WebSocket-Key` … | dropped | The WebSocket handshake, made anew per connection. |

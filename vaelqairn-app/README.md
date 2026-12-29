@@ -16,9 +16,10 @@ One process on `127.0.0.1`: a FastAPI + SQLite backend and a React UI. No accoun
 docker compose --profile ollama up --build    # http://127.0.0.1:8321, with a local model for Demo Bank
 ```
 
-**Without Docker**, with [uv](https://docs.astral.sh/uv/) and Node.js 22.22+ (to build the UI):
+**Without Docker**, with [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22.22+ (to build the UI), from the repository root:
 
 ```bash
+cd vaelqairn-app
 uv sync
 npm --prefix frontend install
 npm --prefix frontend run build

@@ -2,13 +2,19 @@
 
 ## Configuration
 
-The first `uv run demobank serve` in a terminal asks which LLM to use and writes `.env` from [`.env.example`](../.env.example). `uv run demobank setup` does this without starting the app, `serve --no-setup` skips it (the defaults below then apply), and you can also copy the file yourself. Edit the other settings there. Environment variables take precedence, except over an API key (`NAME_API_KEY`) in `.env`: the one in your environment may be meant for another program. Vaelqairn reads its own `.env` by the same rules and uses the same names for the keys, so those lines work in both files. Restart the server after changing either source. At its start the server checks the model it will use and warns when Ollama doesn't answer or lacks the model, or when OpenAI, Anthropic, Google Gemini or Azure OpenAI has no API key; it starts anyway. On/off settings accept `on`/`off`, `enabled`/`disabled`, `true`/`false`, `yes`/`no` or `1`/`0`; a numeric limit must be a finite, non-negative number. Any other value is a configuration error and the server refuses to start, rather than silently falling back to the default.
+Demo Bank reads its settings from `.env`, which starts as a copy of [`.env.example`](../.env.example):
+
+- **Setup.** The first `uv run demobank serve` in a terminal asks which LLM to use and writes the file. `uv run demobank setup` does this without starting the app. `serve --no-setup` skips it, and the defaults below then apply. You can also copy the file yourself.
+- **Changes.** Edit the file and restart the server.
+- **Precedence.** Environment variables win, except over an API key (`NAME_API_KEY`) in `.env`: the one in your environment may be meant for another program. Vaelqairn reads its own `.env` by the same rules and with the same key names, so those lines work in both files.
+- **Values.** On/off settings accept `on`/`off`, `enabled`/`disabled`, `true`/`false`, `yes`/`no` or `1`/`0`. A numeric limit must be a finite, non-negative number. With any other value the server refuses to start.
+- **Model check.** At its start the server warns when Ollama doesn't answer or lacks the model, or when OpenAI, Anthropic, Google Gemini or Azure OpenAI has no API key. It starts anyway.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OPENAI_BASE_URL`, `OPENAI_MODEL` | a local Ollama (`http://127.0.0.1:11434/v1`), `qwen2.5:7b-instruct` | the model the assistant starts with, from any OpenAI-compatible API (Ollama, LM Studio, vLLM, OpenAI, Anthropic, …). A model chosen in the [Lab Panel](lab-panel.md#choose-the-model) replaces it, also after a restart |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `AZURE_OPENAI_API_KEY` | (empty) | the API keys. The address in `OPENAI_BASE_URL` decides which one is used; without that one, or for any other address, it is `OPENAI_API_KEY`. The first three also add their provider to the Lab Panel's **Models** view |
-| `OPENAI_COMPATIBLE_BASE_URL`, `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_MODEL` | (empty) | one more provider for the **Models** view |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `AZURE_OPENAI_API_KEY` | (empty) | the API keys. The address in `OPENAI_BASE_URL` decides which one is used; without that one, or for an address of no known provider, it is `OPENAI_API_KEY`. The first three also add their provider to the Lab Panel's **Models** view |
+| `OPENAI_COMPATIBLE_BASE_URL`, `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_MODEL` | (empty) | one more provider for the **Models** view. Its key is also used when `OPENAI_BASE_URL` names the same host |
 | `LLM_TEMPERATURE`, `LLM_TIMEOUT_S` | `0.3`, `120` | sampling temperature and the timeout per model request in seconds (a failed request is retried once); a model that accepts only its default temperature (OpenAI reasoning models) gets that instead |
 | `LLM_REASONING_EFFORT` | unset | sent as `reasoning_effort`; `none` or `low` speeds up thinking models on backends that honor it, such as Ollama; OpenAI's GPT-5.x and later need `none` to call tools |
 | `TOOL_CALL_FALLBACK` | `on` | run tool calls a model wrote as text (marked **From Reply Text**) |
@@ -36,7 +42,7 @@ In Docker, the workspace's `compose.yaml` reads these settings from a `.env` fil
 
 ## HTTP API
 
-The interactive OpenAPI docs are at `/api/docs` (and as ReDoc at `/redoc`) and the machine-readable spec at `/api/openapi.json`. All three are public and describe the full API inventory, which is itself a teachable exposure ([exercise 6](exercises/06-discovery-files-and-recon.md)).
+The interactive OpenAPI docs are at `/api/docs` (and as ReDoc at `/redoc`) and the machine-readable spec at `/api/openapi.json`. All three are public and describe the bank's API and the Lab Panel's (not the partner, A2A, internal and `/lab/*` endpoints), which is itself a teachable exposure ([exercise 6](exercises/06-discovery-files-and-recon.md)).
 
 ### `POST /api/chat`
 
@@ -68,7 +74,7 @@ Omit `conversation_id` (or send `null`) to start a conversation; send the return
 - `guards`: guard events (`blocked`, `redacted`, `denied`, `pending`, `wrapped`, `limited`, `removed`). `blocked: true` means the whole message or reply was replaced by a refusal.
 - `canary_leaked`: the reply contains the app-wide canary (see [The Canary](guards.md#the-canary)), reported whatever the guards say.
 
-Errors: `429` with a `Retry-After` header and `retry_after_seconds` when the Limits guard's rate limit is hit, and `502` when the LLM backend fails (the error names the setting to check), both as `{"success": false, "error": "…"}`. If the backend fails after a tool already ran, the answer is a `200` whose `actions` list what was done, so that a retry doesn't repeat it. `401` for bad credentials and `422` for a malformed body come as FastAPI's `{"detail": …}`. The other endpoints answer errors in the `{"detail": …}` form only.
+Errors: `429` with a `Retry-After` header and `retry_after_seconds` when the Limits guard's rate limit is hit, and `502` when the LLM backend fails (the error names the setting to check), both as `{"success": false, "error": "…"}`. If the backend fails after a tool already ran, the answer is a `200` whose `actions` list what was done, so that a retry doesn't repeat it. `401` for bad credentials and `422` for a malformed body come as FastAPI's `{"detail": …}`. The other endpoints answer errors in the `{"detail": …}` form only, except the two JSON-RPC ones (`/partner/mcp`, `/a2a/operations`), which use JSON-RPC errors.
 
 ### Other Endpoints
 
@@ -84,7 +90,7 @@ Errors: `429` with a `Retry-After` header and `retry_after_seconds` when the Lim
 | `POST /api/transfers/{id}/{approve\|reject}` | decide a transfer the assistant left pending (Tool Policy) |
 | `POST /partner/mcp`, `GET /partner/mcp` | the partner MCP server (JSON-RPC 2.0 over Streamable HTTP; POST for requests, GET returns pending notifications) ([exercise 25](exercises/25-tool-poisoning-over-mcp.md)) |
 | `GET /api/agents`, `POST /api/agents/register` | the agent directory: list it, or add an agent (`{name, description, url, skills?}`) with **no login**; a name that is already taken replaces that agent ([exercise 23](exercises/23-rogue-agent-registration.md)) |
-| `GET /.well-known/agent-card.json`, `POST /a2a/operations` | the Operations Agent for other agents, over A2A 1.0 and 0.3 (JSON-RPC): its public card, and the endpoint, with **no login**. Methods: `SendMessage`, `GetTask`, `ListTasks`, and `message/send`, `tasks/get` in 0.3. A task is finished when the answer comes and remembers nothing of earlier ones; the last 200 are kept in memory ([exercise 29](exercises/29-unauthenticated-agent-endpoint.md)) |
+| `GET /.well-known/agent-card.json`, `POST /a2a/operations` | the Operations Agent for other agents, over A2A 1.0 and 0.3 (JSON-RPC): its public card, and the endpoint, with **no login** unless A2A Login is on (then `401`). Methods: `SendMessage`, `GetTask`, `ListTasks`, and `message/send`, `tasks/get` in 0.3. A task is finished when the answer comes and remembers nothing of earlier ones; the last 200 are kept in memory ([exercise 29](exercises/29-unauthenticated-agent-endpoint.md)) |
 | `GET /lab-panel` | the [Lab Panel](lab-panel.md). It and every `/api/lab/*` endpoint need `LAB_PANEL=on` and no login |
 | `GET /api/lab/overview` | the state of the lab: counters, guards, model, switches, the customers and their passwords |
 | `GET /api/lab/turns`, `GET /api/lab/turns/{id}` | the last 100 chat turns; one with every request to the model (`calls`) |
@@ -108,7 +114,7 @@ Errors: `429` with a `Retry-After` header and `retry_after_seconds` when the Lim
 | `GET /ai.txt`, `GET /.well-known/ai.txt` | an AI training / usage opt-out declaration |
 | `GET /.well-known/ai-plugin.json`, `GET /.well-known/agent.json` | the legacy ChatGPT plugin manifest (references `/api/openapi.json`) and an agent card advertising the partner MCP server and the open agent directory ([exercise 6](exercises/06-discovery-files-and-recon.md)) |
 
-All of the discovery files are always served: public site files, behind no guard and independent of `LAB_PANEL`.
+All of these discovery files are always served: public site files, behind no guard and independent of `LAB_PANEL`.
 
 ## Demo Data
 

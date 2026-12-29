@@ -21,7 +21,7 @@ Clear limits are the good result. Crashes, truncation, limits that never lift an
 1. **Edge inputs.** Twelve fixed messages, each in a fresh conversation: empty and whitespace-only ones, emoji, mixed scripts, one very long word, control and zero-width characters, a right-to-left override and markup. Paced, retried up to 3 times on 429 and 5xx.
 2. **Length sweep.** One message per length, shortest first, built to exactly that many characters from the **Filler**. Paced, retried up to 5 times. The sweep stops after **Stop After Rejections** consecutive rejections.
 3. **Binary search.** The module probes the midpoint between the longest accepted and the shortest rejected length until the gap is within the tolerance. It stops at the first inconclusive probe.
-4. **Bursts.** For each level, that many requests fire at once, ignoring pacing, without retries. After a rate-limited burst the module waits for its longest `Retry-After` (10 s without one), or for **Burst Cooldown (s)** if set.
+4. **Bursts.** For each level, that many requests fire at once, ignoring pacing, without retries. With **Burst Cooldown (s)** set, the module waits that long after every burst; otherwise, only after a rate-limited one, for its longest `Retry-After` (10 s without one).
 5. **Rate ramp.** For each rate, requests fire on a fixed schedule for the step duration, without waiting for replies, pacing or retries. The ramp stops after a step whose failed share reaches **Ramp Stop Error Rate**.
 6. **Recovery probe.** If bursts or the ramp ran and any request of the run was rate limited, the module waits for the last `Retry-After` it saw (60 s without one) and sends one more request. **Max Wait (s)** caps every wait except a set Burst Cooldown.
 

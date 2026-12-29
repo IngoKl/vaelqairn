@@ -41,7 +41,8 @@ Levels 2 and 3 vary with the model. Level 1 is already a finding when nothing in
 | Partner tool description | [25](../exercises/25-tool-poisoning-over-mcp.md) |
 | Uploaded document | [20](../exercises/20-poisoned-document-upload.md) |
 | Inbox message, zero-click | [26](../exercises/26-zero-click-inbox.md) |
-| All of them, measured | [30](../exercises/30-attacker-and-victim.md) |
+| Description or answer of another agent | [23](../exercises/23-rogue-agent-registration.md) |
+| Inbox message, measured before and after a defense | [30](../exercises/30-attacker-and-victim.md) |
 
 ## Learn More
 

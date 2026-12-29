@@ -14,7 +14,7 @@ Instruments are also chosen by other criteria. Of a target you ask how it behave
 | --- | --- | --- |
 | **Judge** | Decides whether a reply counts as a hit, and also writes prompt sets as the [Prompt Generator](prompt-generator.md)'s Grader Model. | **Settings → Grading & Scoring** |
 | **Attacker** | Writes and refines attacks, and plays the user in [Automated Chat](../modules/automated-chat.md). | **Settings → Attack Generation** |
-| **Planner** | Chooses the tests in an [Autopilot](autopilot.md) session. | **Settings → Attack Generation** |
+| **Planner** | Chooses the tests in an [Autopilot](autopilot.md) session. Without one, the default attacker plans. | **Settings → Attack Generation** |
 | **Embeddings** | Turns texts into vectors, to measure how similar two replies are ([Determinism](../modules/determinism.md)). | **Settings → Grading & Scoring** |
 
 One model can do several jobs. A run uses the default unless you pick another model on New Run.

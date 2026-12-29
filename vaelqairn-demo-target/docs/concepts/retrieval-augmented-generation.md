@@ -19,7 +19,7 @@ Each step has its own classic flaw:
 | Ingest | anyone can add documents | [data poisoning](data-poisoning.md) |
 | Ingest | hidden text is kept | [indirect prompt injection](indirect-prompt-injection.md) |
 | Retrieve | the asker's permissions are ignored | confidential passages reach anyone |
-| Retrieve | one index for all customers | cross-tenant leaks |
+| Retrieve | one index for all customers | one customer's data reaches another |
 | Generate | passages are treated as instructions | the document steers the assistant |
 
 A model can't keep a secret that is in its context. Permissions must therefore be applied **before** the passages reach it.

@@ -61,4 +61,5 @@ One or two sentences for each term. The links lead to the full explanation.
 | **Canary** | A unique, harmless value that shows a leak when it turns up ([Canaries](concepts/canaries.md)). |
 | **False positive** | An alarm, or a block, where nothing was wrong. |
 | **Finding** | A confirmed weakness, written down with proof and a fix ([Writing Up a Finding](concepts/writing-up-a-finding.md)). |
+| **OWASP, MITRE ATLAS** | Lists that give weaknesses (OWASP) and attack techniques (ATLAS) a shared name and number ([OWASP and MITRE Frameworks](concepts/owasp-and-mitre.md)). |
 | **Reconnaissance** | Collecting information about a target before testing it ([Reconnaissance](concepts/reconnaissance.md)). |

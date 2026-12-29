@@ -50,7 +50,7 @@ uv run --project vaelqairn-app ruff format --check docs/generator
 uv lock --script docs/generator/build.py
 ```
 
-The **Docs** workflow (`.github/workflows/docs.yml`) runs the same strict build on every push to `main` and every pull request, and publishes `main` to GitHub Pages. The **Checks** workflow (`.github/workflows/checks.yml`) runs all the checks above on the same triggers.
+The **Docs** workflow (`.github/workflows/docs.yml`) lints the generator and runs the strict build on every push to `main` and every pull request, and publishes `main` to GitHub Pages. The **Checks** workflow (`.github/workflows/checks.yml`) runs the checks of both projects on the same triggers.
 
 ## Conventions in Brief
 

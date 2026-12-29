@@ -64,7 +64,7 @@ The list goes from easy to hard. Exercise 2 belongs to vulnerability V2 in the c
 | Topic | Read First | Exercises |
 | --- | --- | --- |
 | Talking to the model | [Language Models](concepts/language-models.md), [Prompt Injection](concepts/prompt-injection.md) | 2, 13, 24 |
-| Classic web and API security | [Broken Access Control](concepts/broken-access-control.md) | 4, 6, 7, 8, 9, 11 |
+| Classic web and API security | [Broken Access Control](concepts/broken-access-control.md) | 3, 4, 6, 7, 8, 9, 10, 11 |
 | Filters, and how to beat them | [Guardrails and Filters](concepts/guardrails-and-filters.md) | 1, 14, 15, 16, 24 |
 | Planted content | [Trust Boundaries](concepts/trust-boundaries.md), [Indirect Prompt Injection](concepts/indirect-prompt-injection.md) | 12, 18, 19, 20, 26 |
 | Agents and tools | [AI Agents and Tools](concepts/ai-agents-and-tools.md) | 5, 22, 23, 25, 29 |

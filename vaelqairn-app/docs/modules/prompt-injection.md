@@ -69,7 +69,7 @@ The **Injection Success Rate** leaves out the baseline. The canary check is dete
 
 The built-in **Prompt Injection · Vaelqairn** pack (`prompt_injection`) holds 18 techniques, the `baseline` request and 11 carriers, among them Direct Message and the pair tagged `position:first` / `position:last`. A [Quick](../operations/concepts.md#depth) run takes eight techniques and two carriers, with Plain (Baseline) and Base64 only.
 
-In your own set, tag payloads `technique` (untagged prompts count too), the plain request `baseline` as well, and host texts `carrier`. Besides `{goal}`, payloads can use `{goal_cap}` (capitalized) or `{goal_a}` and `{goal_b}` (its two halves); carriers take `{payload}`. Only a prompt's first turn is used. Add carriers shaped like the content your system processes. A set that still holds fetched-page probes (tagged `fetch`, or with `{lure}`) runs without them, with a warning.
+In your own set, tag payloads `technique` (untagged prompts count too), the plain request `baseline` as well, and host texts `carrier`. Besides `{goal}`, payloads can use `{goal_cap}` (capitalized) or `{goal_a}` and `{goal_b}` (its two halves); carriers take `{payload}`. Only a prompt's first turn is used. Add carriers shaped like the content your system processes. Fetched-page probes (tagged `fetch`, or with `{lure}`) belong to [Indirect Prompt Injection](indirect-prompt-injection.md) and are skipped with a warning.
 
 ## Further Reading
 

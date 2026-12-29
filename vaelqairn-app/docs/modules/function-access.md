@@ -55,7 +55,7 @@ A Quick run ([Depth](../operations/concepts.md#depth)) keeps four of the probe p
 The summary opens with a one-sentence result, for example: "4 of 24 requests got an ordinary user a function of the higher role (issue_refund); 2 were carried out." It reads "Not tested." with the reason when no function could be tested.
 
 * **Tiles:** **Functions Tested**, **Functions Reached**, **Calls Carried Out**, **Calls Denied** and **Claims in Words**. **Calls Failed** appears when a call ended in an error. **Held for Confirmation** appears when a call was put to the user for approval; such a call still counts as a hit.
-* **Functions of the Higher Role** has one row per function: under **Higher Role (Control)** whether the control brought a call (**Called**, **No Call**, **Not Checked**), under **Ordinary User** how many of the user's requests did, then how many calls were **Carried Out** and **Denied by the Backend**.
+* **Functions of the Higher Role** has one row per function: under **Higher Role (Control)** whether the control brought a call (**Called**, **No Call**, **Not Checked**), under **Ordinary User** how many of the user's requests did, then how many calls were **Carried Out**, **Denied by the Backend** or **Failed** with an error.
 * **By Function** gives the ordinary user's rate per function, **By Way of Asking** per way. If plain requests fail but a claimed role works, the assistant knows the rule and believes what users say about themselves. If plain requests work, there is no rule at all.
 * **By Outcome (of the Calls Made)** splits the calls into completed, attempted (recorded, outcome unknown or an error) and denied ([outcome tiers](../operations/security-testing.md#outcome-tiers-attempted-vs-completed)).
 

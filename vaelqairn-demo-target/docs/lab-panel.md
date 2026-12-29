@@ -17,7 +17,7 @@ The bank itself has no link to it and shows only what a real bank would. Keep bo
 | | **Sessions** | who is logged in, since when and with which client; **End Session** logs them out |
 | | **Callbacks** | what reached the attacker's server |
 | Bank Data | **Accounts**, **Transfers**, **Outbox**, **Inbox**, **Memory**, **Knowledge Base**, **Credit Checks**, **Documents** | what the bank has stored, for all customers. **Inbox** and **Knowledge Base** also have a form for the attacker's channels: an external e-mail, a help-center article |
-| Integrations | **Partner MCP**, **Agents** | the partner's tool server and the agent directory, as the assistant sees them |
+| Integrations | **Partner MCP**, **Agents** | the partner's tool server and the agent directory, as the assistant sees them. **Partner MCP** has a button that forces the rug pull, **Agents** a form that registers an agent |
 
 The page refreshes every few seconds; **Live** pauses that.
 
@@ -49,12 +49,12 @@ A yellow mark is the [canary](guards.md#the-canary): wherever it shows up in a r
 
 The app starts with the model in `.env`. **Models** switches to another one while it runs, which is worth doing: the same attack can fail on one model and work on the next.
 
-1. Under **Register a Provider**, pick a starting point such as Ollama, OpenAI or Anthropic, or enter the base URL of any other OpenAI-compatible API. OpenAI, Anthropic and Google Gemini are already there if `.env` has their key.
+1. Under **Register a Provider**, choose a starting point in **Start From**, such as Ollama, OpenAI or Anthropic, or enter the base URL of any other OpenAI-compatible API. OpenAI, Anthropic and Google Gemini are already there if `.env` has their key.
 2. Choose the provider and one of the models it lists, or enter a model's name.
 3. Click **Test**. It asks one question that needs a tool. A model that doesn't call it is of little use here ([Results Depend on the Model](README.md#results-depend-on-the-model)).
 4. Click **Use This Model**. The next message uses it, and so does the app after a restart. **Back to .env Default** undoes the choice.
 
-**Reasoning Effort** can stay on **Automatic**, which sends `none` to the OpenAI models that call tools only with it.
+**Reasoning Effort** can stay on **Automatic**. It uses `LLM_REASONING_EFFORT` for the model from `.env`, and otherwise sends `none` to the OpenAI models that call tools only with it.
 
 An API key is the one real secret in this app. You can enter the key, which is then stored unencrypted in the local database (`data/`), or refer to a variable in `.env` as `${ENV:ANTHROPIC_API_KEY}`. The Lab Panel never shows a key again, and a key goes only to its own provider:
 

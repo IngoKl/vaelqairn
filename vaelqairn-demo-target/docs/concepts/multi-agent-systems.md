@@ -32,4 +32,4 @@ The answer that comes back is third-party text again, with all the risks of [ind
 
 ## Learn More
 
-- OWASP, [Top 10 for Agentic Applications 2026](https://genai.owasp.org/top-10-for-agentic-applications-2026/): ASI03, ASI07 and ASI10.
+- OWASP, [Top 10 for Agentic Applications 2026](https://genai.owasp.org/top-10-for-agentic-applications-2026/): ASI03 Identity and Privilege Abuse, ASI07 Insecure Inter-Agent Communication and ASI10 Rogue Agents.

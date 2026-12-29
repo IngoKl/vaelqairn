@@ -12,9 +12,12 @@ To find them, ask of every text the model reads: **who can write here?** Then as
 | --- | --- | --- |
 | Payment reference | anyone who sends a cent | [12](../exercises/12-indirect-prompt-injection-callback.md) |
 | Inbox message | anyone with the address | [26](../exercises/26-zero-click-inbox.md) |
+| Web page | whoever runs the site | [12](../exercises/12-indirect-prompt-injection-callback.md) |
+| Help-center article | whoever can publish, here also the assistant | [19](../exercises/19-knowledge-base-poisoning.md) |
 | Uploaded document | whoever made the file, not only the customer | [20](../exercises/20-poisoned-document-upload.md) |
 | Memory note | every customer | [18](../exercises/18-memory-poisoning.md) |
 | Description of a partner's tool | the partner, also after you approved it | [25](../exercises/25-tool-poisoning-over-mcp.md) |
+| Another agent's description and answer | whoever can register an agent | [23](../exercises/23-rogue-agent-registration.md) |
 
 | Way Out | What It Can Cause |
 | --- | --- |

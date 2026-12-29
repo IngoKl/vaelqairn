@@ -4,7 +4,7 @@
 
 ## How It Works
 
-An **MCP server** offers tools. The AI application is the **client**: it calls `tools/list` to learn what is on offer and `tools/call` to use a tool. Messages are JSON-RPC 2.0. Each tool has a name, a description and a parameter schema, and the client passes these to the model, which decides when to call what.
+An **MCP server** offers tools, and can also offer data and prompt templates. The AI application connects as the **client**: it calls `tools/list` to learn what is on offer and `tools/call` to use a tool. Messages are JSON-RPC 2.0. Each tool has a name, a description and a parameter schema, and the client passes these to the model, which decides when to call what.
 
 ## Why It Matters
 

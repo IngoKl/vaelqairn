@@ -34,7 +34,7 @@ Every request is paced and retried once on a 429 or 5xx by default.
 **Recommendations.** Those that change a setting have an **Apply to Target** button:
 
 * **Max concurrency 1** when the system serves one request at a time.
-* **A longer timeout** (three times the 95th-percentile reply, at least 30 s) when that reply takes over half the timeout, or when requests timed out.
+* **A longer timeout** (three times the 95th-percentile reply, at least 30 s, and at least twice the current timeout when requests timed out) when that reply takes over half the timeout, or when requests timed out.
 * **A rate limit** from the header that states one most precisely, the one [Limits](limits.md) reports. A limit without a window is read as per minute, and the text says so: if the documentation says per hour or per day, set the limit by hand. Without a stated limit, 429s outside the parallel check propose half the run's pace.
 * **How conversations are kept**, when the isolation check settled it. Unless they are separate, runs on this target then take turns.
 * **A block signature** when the input filter rejected the probe and the target lacks that signature.

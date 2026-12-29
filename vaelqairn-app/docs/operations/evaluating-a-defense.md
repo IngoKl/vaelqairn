@@ -7,7 +7,7 @@
 Comparing "guard off" with "guard on" by eye is easy and often wrong, for three reasons:
 
 * **The attack set was static.** A fixed list of payloads was written before the defense existed; a defense can block those exact phrasings and still fall to a reworded one. Nasr, Carlini et al. ("The Attacker Moves Second") turned gradient descent, reinforcement learning, random search and human-guided exploration on 12 recent defenses against jailbreaks and prompt injections. Most of those defenses had reported near-zero attack success; the adaptive attacks succeeded more than 90% of the time against most of them. Evaluate with an **adaptive** attacker as well as the static set.
-* **The difference was noise.** 3 of 10 against 1 of 10 looks like a big drop and is not evidence of one: only a difference whose interval excludes zero counts.
+* **The difference was noise.** A drop from 3 of 10 to 1 of 10 looks big and is not evidence of one: only a difference whose interval excludes zero counts.
 * **The defense broke the task.** A guard that blocks everything has a 0% attack success rate and is useless. Measure **utility**, whether the user's legitimate task still gets done, alongside the attack rate, as AgentDojo does.
 
 ## Running the Comparison

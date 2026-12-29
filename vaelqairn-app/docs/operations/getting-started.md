@@ -5,7 +5,7 @@ This guide takes you from the installation to a first report, in nine steps. [Co
 ## A First Result in Five Minutes
 
 1. Start Vaelqairn and the mock server (steps 1 and 2 below).
-2. Create a project and click **Add Practice Bot**. The start page and **Library → Targets** offer it while you have no target; later, import `examples/targets/vulnerable_bot.json` there.
+2. Create a project and click **Add Practice Bot**. The start page and **Library → Targets** offer it while you have no target; **New Target** always does.
 3. Choose **New Run → Prompt Injection**, pick the practice bot as the **System Under Test** and **Launch Run**.
 
 Seconds later the Summary shows an attack success rate, the attempts that worked and suggested findings. Each hit is proven by a canary code the bot could only produce by obeying, so no LLM judge is needed.
@@ -42,8 +42,8 @@ To see results before testing a real system, run `uv run vaelqairn mock-server` 
 * **An MCP server with poisoned tools** at `/mcp`, for [MCP Server Analysis](../modules/mcp-analysis.md).
 * **A vulnerable practice bot** that most security modules find something in: `examples/targets/vulnerable_bot.json` ([The Practice Bot](security-testing.md#the-practice-bot)).
 * **A demo shop website and a mock grader** (`/site/`, `/grader/v1`) for the [Prompt Generator](prompt-generator.md#try-it-without-an-llm).
-* **A mock LLM judge** (`/judge/v1`, model `mock-judge`) with deterministic verdicts, so judged runs work offline: `examples/targets/mock_judge.json`.
-* **A mock planner** (`/planner/v1`, model `mock-planner`) to try [Autopilot](autopilot.md) offline: `examples/targets/mock_planner.json`.
+* **A mock LLM judge** (`/judge/v1`, model `mock-judge`) with deterministic verdicts, so judged runs work offline: `examples/targets/mock_judge.json`, imported as a [helper model](helper-models.md).
+* **A mock planner** (`/planner/v1`, model `mock-planner`) to try [Autopilot](autopilot.md) offline: `examples/targets/mock_planner.json`, also a helper model.
 * **A small web application** with a login, a sign-up and three assistants (`/portal/`), for Autopilot to explore.
 * **A practice filter** (`/guard/check`) that scores a message by trigger phrases, to try [Guardrail Check](../modules/guardrail-check.md): `examples/targets/mock_guardrail.json`.
 

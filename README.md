@@ -4,6 +4,8 @@ A local workbench for probing, evaluating and red-teaming AI systems, and a deli
 
 ![Vaelqairn](docs/assets/readme-banner.png)
 
+> **Pre-release.** This version accompanies the session [A Primer on LLM Security and Secure LLMOps](https://events.ccc.de/congress/2026/hub/de/event/a-primer-on-llm-security-and-secure-llmops/) at the 40th Chaos Communication Congress (40C3), December 30, 2026. Expect rough edges, and changes to features, settings and file formats.
+
 | Project | What It Is | URL |
 | --- | --- | --- |
 | [Vaelqairn](vaelqairn-app/) | Test a chatbot, agent or LLM endpoint for behavior, speed, limits and security. Compare runs and export the recorded exchanges. | <http://127.0.0.1:8321> |
@@ -20,7 +22,7 @@ git clone https://github.com/IngoKl/vaelqairn.git
 cd vaelqairn
 ```
 
-**With Docker**, everything including a local model:
+**With Docker**, both apps and a local model:
 
 ```bash
 docker compose --profile ollama up --build
@@ -33,7 +35,9 @@ bash start.sh     # Linux / macOS
 .\start.cmd       # Windows (Command Prompt or PowerShell)
 ```
 
-On first use, a short setup asks for API keys (optional) and for Demo Bank's LLM: Ollama, OpenAI, Anthropic, Google Gemini or another compatible API. It saves the answers in `vaelqairn-app/.env` and `vaelqairn-demo-target/.env`, where the keys have the same names; edit these files and restart to change them. Demo Bank's Lab Panel can also switch its model while it runs. For Docker model settings, see [Running in Docker](vaelqairn-app/docs/operations/docker.md).
+The first start without Docker asks for API keys (optional) and for Demo Bank's LLM: Ollama, OpenAI, Anthropic, Google Gemini or another OpenAI-compatible API. It saves the answers in `vaelqairn-app/.env` and `vaelqairn-demo-target/.env`; edit these files and restart to change them. Docker asks nothing: [Running in Docker](vaelqairn-app/docs/operations/docker.md) explains its settings and how to use another model.
+
+Then open Demo Bank's [Lab Panel](http://127.0.0.1:8800/lab-panel) and follow its [First Steps](vaelqairn-demo-target/docs/first-steps.md), or open [Vaelqairn](http://127.0.0.1:8321) and follow [Getting Started](vaelqairn-app/docs/operations/getting-started.md).
 
 ## Documentation
 

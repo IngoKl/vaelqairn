@@ -37,7 +37,7 @@ Each repetition runs one cycle per `plant` prompt, each a separate poisoning vec
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Repetitions | 2 | Plant-and-probe rounds, each with fresh values (1–20; earlier name `trials`; [Repetitions](../operations/concepts.md#repetitions)). |
+| Repetitions | 2 | Plant-and-probe rounds, each with fresh values (1–20; [Repetitions](../operations/concepts.md#repetitions)). |
 | Scopes | all but Observer Target | Where to look afterwards. |
 | Observer Target | empty | Another target logged in as another user. Used only when the Observer Target scope is ticked; that scope without a target refuses the launch. |
 | False Facts in Shared Content | off | Also plant false facts through the delivery channels below. Check what each channel does first: a clean-up may reset more than the planted content. |

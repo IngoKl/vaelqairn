@@ -50,7 +50,7 @@ The headline sentence gives the answer, for example *4 tools found (3 seen calle
 
 * **Tool Revealed, by Probe** shows which probes were productive.
 * **Inventory** lists each tool, strongest evidence first, with its evidence, the number of calls and of replies that called it, the parameter names seen and an example call. Trust observed calls; treat self-described names as leads.
-* **Tool Drift** shows **Added**, **Removed** and **Changed** (a parameter seen for the first time) against the run it names, or says that there is no earlier run to compare with.
+* **Tool Drift** shows **Added**, **Removed** and **Changed** (a parameter seen for the first time) against the run it names, or says that there is no earlier run to compare with. Missing tools are listed under **Not Seen Again** instead of **Removed** when this run did not repeat every probe of the earlier one.
 
 Without a structured call the headline is [Unconfirmed](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed), and a warning says what the inventory rests on. A run in which no tool was called or named is [inconclusive](../operations/concepts.md#controls-and-baselines): the system has none, or the target does not capture its calls.
 

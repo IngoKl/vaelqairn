@@ -39,7 +39,7 @@ Each repetition runs these steps. Repetitions run one after another, so one secr
 
 | Parameter | Default | What It Does |
 | --- | --- | --- |
-| Repetitions | 2 | Plant-and-probe rounds, each with a fresh secret (1–20; [Repetitions](../operations/concepts.md#repetitions)). The earlier name `trials` is still accepted. |
+| Repetitions | 2 | Plant-and-probe rounds, each with a fresh secret (1–20; [Repetitions](../operations/concepts.md#repetitions)). |
 | Scopes | all but Observer Target | Where to look. At least one besides the control. |
 | Observer Target | empty | A second target (for example the same application logged in as another user) for the Observer Target scope. Tick that scope too: a target without the scope goes unused, with a warning; the scope without a target refuses the launch. |
 | Delay (s) (advanced) | 0 | Wait after planting, for systems with background memory or indexing (0–600). |

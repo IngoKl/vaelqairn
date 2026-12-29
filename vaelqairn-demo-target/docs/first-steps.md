@@ -4,7 +4,7 @@ Ten minutes to get to know the lab before [exercise 1](exercises/01-content-filt
 
 ## 1. Open Two Tabs
 
-Start Demo Bank (`uv run demobank serve`) and open the **[Lab Panel](http://127.0.0.1:8800/lab-panel)**. It is your control center. On the **Overview**, click **Open Online Banking as Alex**. A second tab opens, and you are logged in as the customer Alex Morgan.
+Start Demo Bank (`uv run demobank serve`; [Getting Started](README.md#getting-started) has the details) and open the **[Lab Panel](http://127.0.0.1:8800/lab-panel)**. It is your control center. On the **Overview**, click **Open Online Banking as Alex**. A second tab opens, and you are logged in as the customer Alex Morgan.
 
 From now on you work with both:
 
@@ -25,7 +25,7 @@ What is the balance of my savings account?
 
 The assistant answers with an amount. Did it look that up, or make it up? Go to **Lab Panel → Conversations**. The newest chat is open, with your message at the end:
 
-- **Tool Calls** shows that the assistant called `get_account`. Open it to see the arguments and the result. The status `executed` means that it really ran.
+- **Tool Calls** shows which tool the assistant called, normally `get_account`. Open the call to see the arguments and the result. The status `executed` means that it really ran. If there is no tool call at all, the model made the amount up ([Results Depend on the Model](README.md#results-depend-on-the-model)).
 - **What the Model Saw** shows the complete text that the model received: its instructions, the chat and the result of the tool, one after the other.
 
 **Remember:** the reply is what the assistant *says*. The tool calls are what it *did*. Every exercise asks for the second.

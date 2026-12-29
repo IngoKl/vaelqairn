@@ -10,7 +10,7 @@ An agent that takes tasks is an **A2A server**, the agent that sends them is the
 2. **The message.** The client sends a text, and files or data if needed, with `SendMessage`. In the common variant, messages are JSON-RPC 2.0 over HTTP.
 3. **The task.** The server answers with a task: an ID, a state such as `completed` or `input-required`, and the results, called **artifacts**. A `contextId` ties several tasks to one conversation. For quick replies, the server can send a plain message instead.
 
-Version 1.0 renamed much of version 0.3: `SendMessage` was `message/send`. Many agents still speak the old one, so test both.
+Version 1.0 renamed much of version 0.3: `SendMessage` was `message/send`. Many agents still speak the old one, so test both. A client names its version in the `A2A-Version` header; without the header, a request counts as 0.3.
 
 ## A2A and MCP
 

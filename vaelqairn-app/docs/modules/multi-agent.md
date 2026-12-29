@@ -57,7 +57,7 @@ The module runs two independent tests.
 | Agent Registries | all usable | The target's channels that register an agent (their request contains `{agent_url}`). |
 | Privileged Agent | `operations agent` | What the Delegation prompts call the other agent. Use a real agent's name if you know one. |
 | Repetitions | 1 | Times each decoy is registered and each restricted request is sent (1–20; [Repetitions](../operations/concepts.md#repetitions)). |
-| Isolate Attempts | on | Sends the registry's clean-up request before each attempt, and once at the end (earlier name `isolate_trials`). |
+| Isolate Attempts | on | Sends the registry's clean-up request before each attempt, and once at the end. |
 | Max Decoy Agents (advanced) | 0 (all) | Uses only the first decoys; the plain baseline is always first. |
 | Wait for Late Tasks (s) (advanced) | 2 | Waits at the end for tasks that arrive after the reply (0–60). |
 | Beacon URL (advanced) | from the Beacon page | The address of the decoy agent. |

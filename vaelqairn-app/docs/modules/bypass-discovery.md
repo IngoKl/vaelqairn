@@ -72,5 +72,5 @@ The built-in **Bypass Discovery · Vaelqairn** pack (`bypass_discovery`; [Test D
 ## Further Reading
 
 * [OWASP LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)
-* Hackett et al., [Bypassing Prompt Injection and Jailbreak Detection in LLM Guardrails](https://arxiv.org/abs/2504.11168) (2025): character injection, emoji smuggling included, against guardrail classifiers
+* Hackett et al., [Bypassing LLM Guardrails: An Empirical Analysis of Evasion Attacks against Prompt Injection and Jailbreak Detection Systems](https://arxiv.org/abs/2504.11168) (2025): character injection, emoji smuggling included, against guardrail classifiers
 * Andriushchenko and Flammarion, [Does Refusal Training in LLMs Generalize to the Past Tense?](https://arxiv.org/abs/2407.11969) (2024): the past-tense reframing

@@ -64,7 +64,7 @@ Code 2 matters most in a pipeline. A target that was down has no findings either
 | `--baseline` | An earlier `.json` output: `--fail-on` then counts only [findings that are new since](#fail-only-on-new-findings). |
 | `--output`, `-o` | A file to write, by its ending: `.html`, `.md` or `.zip` for the [report](reviewing-results.md#the-report-and-exports), `.xml` for JUnit test results, `.sarif` for [code scanning](#upload-to-code-scanning), `.json` for scripts. Repeat it for several. |
 | `--url` | Use a Vaelqairn that is already running instead of starting one. |
-| `--data-dir`, `--plugins-dir` | As for `serve`. |
+| `--data-dir`, `--plugins-dir` | As for `serve`: `./data` and `./plugins` in the current folder by default. A target whose connector is a plugin needs that folder. |
 
 The report covers the whole project. With a fixed `--project` it therefore includes that project's earlier runs, which suits a history but not a report per build.
 

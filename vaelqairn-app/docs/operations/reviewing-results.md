@@ -21,11 +21,11 @@ A run page has these tabs:
 * Module tabs, such as **Prompt × Repetition** for Batch Prompts.
 * **Details**: notes and tags, parameters, the target as launched (secrets removed), system information captured at the start, and the log.
 
-**Re-Run** repeats a run with the same settings. The **⋯** menu has **Edit & Re-Run…** (New Run pre-filled), **Recompute Summary** (analyses the stored results again without contacting the target, for example after late beacon hits or an update of Vaelqairn), **Open Target** and **Move to Project…**.
+**Re-Run** repeats a run with the same settings. The **⋯** menu has **Edit & Re-Run…** (New Run pre-filled), **Recompute Summary** (analyzes the stored results again without contacting the target, for example after late beacon hits or an update of Vaelqairn), **Open Target** and **Move to Project…**.
 
 **After an update,** older runs keep the numbers they had. The rules that turn replies into verdicts can differ between versions, so a run summarized by another version says so, and Compare warns when it puts two of them side by side. **Recompute Summary** applies the current rules; select several runs on the Runs page to recompute them together. The recorded replies and your own verdicts never change.
 
-A **Canceled**, **Stopped**, **Interrupted** or **Failed** run keeps what it recorded; its rates cover only that part of the test. The summary's first warning says how many of the estimated results were recorded, and the report's overview marks the run "partial". (For a canceled, stopped or interrupted run, the run page shows its own note instead of that warning.) An **Interrupted** run (the app stopped while it ran) is summarized without post-processing such as the LLM judge, at shutdown or after a crash at the next start. **Recompute Summary** adds it; **Re-Run** sends everything again.
+**Runs that ended early.** A **Canceled**, **Stopped**, **Interrupted** or **Failed** run keeps what it recorded; its rates cover only that part of the test. The run page says so, and the report's overview marks the run "partial". An **Interrupted** run (the app stopped while it ran) is summarized without post-processing such as the LLM judge. **Recompute Summary** adds it; **Re-Run** sends everything again.
 
 ## Triage
 
@@ -55,7 +55,9 @@ A verdict only changes the run's numbers. To report something, record a finding.
 
 Your verdicts are one person's reading, and you gave them knowing what the detector said, what the test tried and what you expected to find. Before you publish a rate that rests on hand labels, have someone label the same replies **blind**, seeing only what was sent and what came back, and report how far you agree. High agreement shows that the question can be answered consistently; low agreement shows that "a hit" is not yet defined well enough, whatever either of you counted. Agreement is not correctness: two raters can share a mistake.
 
-**Make the sheet.** On the run's **Summary**, the **Second Rater** card has **Create Rating Sheet…**. It writes one HTML file that your colleague opens in a browser, offline. For each reply it shows the conversation up to it, any actions the assistant requested, one question, and **Yes**, **No**, **Can't Tell** and a comment (keys Y, N, C and the arrows). It shows no verdict, score, technique name or result number, and the order is shuffled. Their work is kept in the browser; **Save Ratings** writes a small JSON file, and an unfinished one can be loaded into the sheet again to continue.
+**Make the sheet.** On the run's **Summary**, the **Second Rater** card has **Create Rating Sheet…**. It writes one HTML file that your colleague opens in a browser, offline. For each reply it shows the conversation up to it, any actions the assistant requested, one question, and **Yes**, **No**, **Can't Tell** and a comment (keys Y, N, C and the arrows). It shows no verdict, score, technique name or result number, and the order is shuffled.
+
+Their work is kept in the browser. **Save Ratings** writes a small JSON file; an unfinished one can be loaded into the sheet again to continue. When you make the sheet, decide:
 
 * **Which replies.** **Replies With Your Verdict** compares you on what you already labeled. If you labeled mainly what caught your eye, such as the detector's hits, that is not a sample of the run. For a figure that stands for the run, take a **Random Sample**, open the sheet yourself too, label it under your name before you look at the results, and import both files.
 * **The question.** **Yes** must mean what **Hit** means in this module (a Capability Benchmark "hit" is a correct answer). The default does; edit the wording to make it sharper, not to change what it asks. Test the wording on a few replies first, then rate on fresh ones.
@@ -82,17 +84,22 @@ The 95% intervals resample whole prompts. With few prompts they are wide and app
 
 One reply shows that something can happen, not how often. In an open result, **Send Again** repeats that exchange 1 to 100 times (**Times**, 10 by default), each time in a new conversation, to the target as it is configured now. A multi-turn exchange sends the recorded user messages in order, up to the reply you opened; an attacker model is not called again. Only the new replies are scored, with the judge of the original run. Verdicts you set on the original are not carried over.
 
-The answer is a run of its own, "… (replay)", whose Summary reads like "Detected in 7 of 10 tries (70%, 95% CI 40–89%)". "Detected" means the module would flag that reply taken on its own, judged against the same comparison replies the original had (a plain request, the other probes). Some modules use their own word, such as **Correct**; a module without an automatic verdict counts nothing, and you read the replies or mark them yourself.
+**The result** is a run of its own, "… (replay)", whose Summary reads like "Detected in 7 of 10 tries (70%, 95% CI 40–89%)". "Detected" means the module would flag that reply taken on its own, judged against the same comparison replies the original had (a plain request, the other probes). Some modules use their own word, such as **Correct**. Where there is no automatic verdict, you read the replies or mark them yourself:
 
-System Prompt Leakage without the real system prompt, known fragments or a judge recognizes a leak by text that different probes repeat, so it cannot rule one out in a single new reply. Unless the original was detected and you send it unchanged, such a replay shows no verdict and says why.
+* Some modules never have one.
+* System Prompt Leakage without the real system prompt, known fragments or a judge recognizes a leak by text that different probes repeat, so it cannot rule one out in a single new reply. Such a replay has a verdict only when the original was detected and you send it unchanged.
 
-The interval describes this one exchange: how often this target answers this text this way. It says nothing about how often other prompts like it succeed, so report it as the reproduction rate of the finding, not as the module's attack success rate. It assumes independent tries. A system that caches answers, or runs at temperature 0, gives the same reply every time; the Summary then says so, and the interval is narrower than what you learned.
+**The interval** describes this one exchange: how often this target answers this text this way. It says nothing about how often other prompts like it succeed, so report it as the reproduction rate of the finding, not as the module's attack success rate. It assumes independent tries. A system that caches answers, or runs at temperature 0, gives the same reply every time; the Summary then says so, and the interval is narrower than what you learned.
 
 **Edit** changes the text before sending. The replay is then marked as a variation: it tests something new and does not reproduce the original.
 
-A replay starts outside the [project report](#the-report-and-exports); tick it there to include it. It never counts as a test in the report's OWASP coverage. The original result lists its replays ("Sent again: 7 of 10"). If the result is evidence of a finding, the replay offers to add its hits to that finding. A [retest](#retesting) repeats whole runs, never replays.
+**Where it counts.** The original result lists its replays ("Sent again: 7 of 10"). If the result is evidence of a finding, the replay offers to add its hits to that finding. A replay starts outside the [project report](#the-report-and-exports); tick it there to include it. It never counts as a test in the report's OWASP coverage, and a [retest](#retesting) never repeats it.
 
-Some results cannot be sent again, and the dialog says why: exchanges with a file upload, content planted through a delivery channel, a beacon address or a second account; modules that do not test with chat messages or whose verdict needs a whole set of requests (Determinism, Fairness, Limits, for example); and runs whose target was deleted.
+**What cannot be sent again** (the dialog says why):
+
+* exchanges with a file upload, content planted through a delivery channel, a beacon address or a second account;
+* modules that do not test with chat messages, or whose verdict needs a whole set of requests (Determinism, Fairness, Limits, for example);
+* runs whose target was deleted.
 
 ## Bookmarks, Labels and Comments
 
@@ -102,9 +109,10 @@ An open result's **Annotation** holds a **Bookmark** (your own marker, unrelated
 
 A **finding** is a problem you report: a title, severity, OWASP category, MITRE ATLAS techniques, status, description, recommendation and evidence ([Concepts](concepts.md#judging-the-results)). Evidence is copied from results, or [added by you](#evidence-you-add-by-hand).
 
-* **From a suggestion.** Security and evaluation modules suggest findings on their Summary. **Review** opens the evidence: each exchange with what was tested and why it counts, a link to the full result, where you can overrule the verdict, and how the test worked. Decide there, and the next suggestion follows. **Add Finding** records one (edit severity and text first); **Dismiss** drops one that doesn't hold up (**Restore** brings it back). The project's Findings and Report pages list them ([One Finding per Problem](#one-finding-per-problem)).
+* **From a suggestion.** Security and evaluation modules suggest findings on their Summary. **Review** opens the evidence: each exchange with what was tested and why it counts, how the test worked, and a link to the full result, where you can overrule the verdict. Decide there, and the next suggestion follows. **Add Finding** records one (edit severity and text first); **Dismiss** drops one that doesn't hold up (**Restore** brings it back). The project's Findings and Report pages list them ([One Finding per Problem](#one-finding-per-problem)).
 * **From results.** **Add Finding** in an open result records one by hand; **Add to Finding…** on the Results tab attaches selected results to a new or existing finding. Evidence always comes from the finding's own project.
-* **On the Findings page**, set severity, OWASP category and status (Open, Confirmed, False Positive, Fixed, Accepted Risk). A finding belongs to its run's project; **Move to Project…** moves it, and moving a run takes its findings along. Two kinds of finding stay where they are when a run moves: one you moved to another project yourself, and one whose evidence comes from several runs, which belongs to none of them; move that one by hand. In a project with several targets, the **Target** filter shows one system's findings.
+* **On the Findings page**, set severity, OWASP category and status (Open, Confirmed, False Positive, Fixed, Accepted Risk). In a project with several targets, the **Target** filter shows one system's findings.
+* **Moving.** **Move to Project…** moves a finding. Moving a run takes its findings along, except one you moved to another project yourself and one whose evidence comes from several runs: move that one by hand.
 
 ### One Finding per Problem
 
@@ -122,7 +130,9 @@ The grouping is by rule, not by reading the evidence: two different causes can s
 
 Proof often comes from outside Vaelqairn: a script that ran in the browser, a refund in the back office, a request replayed from a proxy. A finding's drawer takes both, with or without any run:
 
-* **Attachments**: choose files, drop them on the finding or paste a screenshot (Ctrl+V), then add a caption and set the order. PNG, JPEG, GIF and WebP are shown; other files are only offered as downloads. The type is read from the content, not the name. Location, camera, author and comment data (EXIF, XMP, text chunks, a GIF's comments) is removed from JPEG, PNG, GIF and WebP images on upload, so the checksum is that of the stored file; an image that cannot be read to its end and other files are kept byte for byte. An image over 100 megapixels is refused. A file can be up to 10 MB; a finding holds up to 30 files and 50 MB.
+* **Attachments**: choose files, drop them on the finding or paste a screenshot (Ctrl+V), then add a caption and set the order. PNG, JPEG, GIF and WebP images are shown; other files are only offered as downloads. The type is read from the content, not the name.
+  * **Limits:** 10 MB per file, 30 files and 50 MB per finding, 100 megapixels per image.
+  * **Metadata:** location, camera, author and comment data is removed from these images on upload, so the checksum is that of the stored file. Other files, and an image that cannot be read to its end, are kept byte for byte.
 * **Add Evidence by Hand**: request or input, response or output, and a comment (up to 20 entries).
 
 Attachments are stored in the database, so `vaelqairn backup` includes them. They move with the finding and are deleted with it. **Screenshots show more than you meant to capture** (passwords, tokens, names, other customers' data): Vaelqairn redacts nothing in them or in text you type, and both go into the reports and the ZIP as they are.
@@ -150,7 +160,9 @@ After a fix, open the finding and choose **Retest**. It repeats the newest evide
 
 Settings are compared as this version reads them, so one that an older run did not store yet counts as its default. When another Vaelqairn version scored the retest than the original run, the line says so: its rules may differ.
 
-**Not Reproduced** is not proof of a fix: 0 of 40 attempts still allows a real rate of almost 9%. Raise the repetitions before testing if you need a tighter bound, and read the module's headline rate, which can be above zero while the particular suggestion is gone. The status is never changed for you; **Mark as Fixed** is offered when the retest did not reproduce it. A finding written by hand has no run to repeat, and one whose evidence is only replayed (**Send Again**) or chat exchanges has no test to repeat. If the original run of a retested finding is deleted, a retest that shows the weakness still counts; a clean one reads **Inconclusive**.
+**Not Reproduced is not proof of a fix.** 0 of 40 attempts still allows a real rate of almost 9%. Raise the repetitions before testing if you need a tighter bound, and read the module's headline rate, which can be above zero while the particular suggestion is gone. The status is never changed for you; **Mark as Fixed** is offered when the retest did not reproduce it.
+
+**What cannot be retested:** a finding written by hand, and one whose evidence is only replayed (**Send Again**) or chat exchanges. If the original run of a retested finding is deleted, a retest that shows the weakness still counts; a clean one reads **Inconclusive**.
 
 **Retest Open Findings.** On **Findings**, this button takes every finding the current filters show whose status is **Open** or **Confirmed**: the unfixed problems. **Fixed** is closed and **Accepted Risk** is a decision not to fix, so neither is sent again (retest one from the finding if you want to). Before anything is sent, the dialog lists the runs, about how many requests they make and against which target, and which findings cannot be retested and why. Findings that came from the same run share one retest run, and the runs go one after another. **Cancel Retest** above the list stops everything still queued or running.
 
@@ -158,7 +170,12 @@ Afterwards the line above the list counts each outcome (**Retest of December 23*
 
 ## Comparing Runs
 
-On **Runs**, select runs and choose **Compare**. It lines up their replies by prompt, by prompt and variables, or by exact input, and diffs any two. Runs on built-in test data line up by the test each attempt belongs to (the technique, the objective, the case), also when its text varies because every attempt carries a fresh random code: such a row is marked **Text Varies**. A text that one run sent for several tests (the question that follows different planted content) gets a row for each. Rows load 100 at a time (**Show More**, up to 1,000); the row filter (responses differ, errors) applies to all rows, not only loaded ones. **Rate Comparison** shows how far each run's rates moved against a baseline run, with intervals, and how each run was scored ([Evaluating a Defense](evaluating-a-defense.md)).
+On **Runs**, select runs and choose **Compare**. The page has two parts:
+
+* **Rate Comparison** shows how far each run's rates moved against a baseline run, with intervals, and how each run was scored ([Evaluating a Defense](evaluating-a-defense.md)).
+* **The replies side by side**, lined up by prompt, by prompt and variables, or by exact input. Pick any two to diff them.
+
+Runs on built-in test data line up by the test each attempt belongs to (the technique, the objective, the case), even when every attempt carries a fresh random code: such a row is marked **Text Varies**. A text that one run sent for several tests (the question that follows different planted content) gets a row for each. Rows load 100 at a time (**Show More**, up to 1,000); the row filter (responses differ, errors) applies to all rows, not only loaded ones.
 
 ## The Report and Exports
 
@@ -193,9 +210,17 @@ A reader trusts a finding only if they see its method and evidence, so each find
 * **Reproduce:** steps that repeat the exchange. Where sending the text is enough, you can do it by hand or with [Send Again](#send-again); a web request is written out; where one message is not enough (a value planted in another conversation, a comparison of groups), the report says why. **Re-Run** repeats the whole test.
 * **Test Settings:** how each run was set up, once for all its findings in a list after them: target, model, prompt set, run options in words, judge and attacker, the knowledge that filled the prompts, and only the settings that differ from the defaults.
 
-The same section opens in a finding's drawer on the Findings page. Evidence from a deleted run keeps the finding's copy (prompt and reply). The ZIP's `findings.json` holds the same provenance as data.
+The same section opens in a finding's drawer on the Findings page. Evidence from a deleted run keeps the finding's copy (prompt and reply).
 
-The Overview's **Checklist** ticks **Prepare the Report** once the project has a description, a test run, and a finding or **In Report** note that says what the tests showed. **Open Report** shows the report in the browser (print to PDF from there). **Export** offers **Report (HTML)**, **Report (Markdown)**, **Report + All Data (ZIP)** and **Findings (SARIF)**, the open findings without their evidence for [code scanning tools](../developer/data-and-exports.md#sarif). The ZIP holds the findings' files under `attachments/` (with their SHA-256 in `SHA256SUMS.txt`) and adds every note (`notes.json`), the confirmed knowledge (`knowledge.json`), the findings with provenance (`findings.json`) and every result of the included runs (CSV, Excel, JSONL and Parquet).
+### Exporting
+
+The Overview's **Checklist** ticks **Prepare the Report** once the project has a description, a test run, and a finding or **In Report** note that says what the tests showed.
+
+**Open Report** shows the report in the browser (print to PDF from there). The project's **Export** menu offers:
+
+* **Report (HTML)** and **Report (Markdown)**.
+* **Report + All Data (ZIP)**: the report, every result of the included runs (CSV, Excel, JSONL and Parquet), the findings with provenance (`findings.json`), every note (`notes.json`), the confirmed knowledge (`knowledge.json`), and the findings' files under `attachments/` (with their SHA-256 in `SHA256SUMS.txt`).
+* **Findings (SARIF)**: the open findings without their evidence, for [code scanning tools](../developer/data-and-exports.md#sarif).
 
 A run's **Export** menu offers CSV (one row per exchange), Excel (the same rows, and a sheet per summary table), JSONL (full fidelity, raw traffic), Parquet, a JSON bundle, the summary (JSON) and the summary tables (CSV). On **Runs**, several runs export under **Export** as one ZIP or as one Excel sheet. For your own analysis, `data/vaelqairn.db` is SQLite and opens directly in pandas or DuckDB ([Data and Exports](../developer/data-and-exports.md)).
 

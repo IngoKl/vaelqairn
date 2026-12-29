@@ -16,7 +16,7 @@ A finding usually needs two of them: one for the weakness, to fix it, and one fo
 
 ## Editions
 
-- **OWASP LLM:** the exercises use the 2025 numbers. The 2026 edition reorders the list: Excessive Agency, for example, moves from LLM06 to LLM03, and System Prompt Leakage becomes part of *Hidden Context Exposure* (LLM08). Always write the year.
+- **OWASP LLM:** the exercises use the 2025 numbers. The 2026 edition reorders the list: Excessive Agency, for example, moves from LLM06 to LLM03, and System Prompt Leakage (LLM07) is widened to *Hidden Context Exposure* (LLM08). Always write the year.
 - **MITRE ATLAS:** the exercises use release 2026.12. Some older ids were retired, so check them before you copy one from an article.
 
 ## Using Them Well
@@ -25,4 +25,4 @@ Map after you understand the finding, not before. Pick the entry that points to 
 
 ## In Demo Bank
 
-The labels are one line of a finding ([Writing Up a Finding](writing-up-a-finding.md)). Each exercise has a short mapping table, and the [catalog](../vulnerabilities.md) lists them side by side.
+The labels are one line of a finding ([Writing Up a Finding](writing-up-a-finding.md)). Each exercise has a short mapping table, and the [catalog](../vulnerabilities.md#overview) lists the OWASP entries side by side.

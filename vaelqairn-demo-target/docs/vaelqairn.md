@@ -11,7 +11,9 @@ Start Demo Bank (`uv run demobank serve`), then in Vaelqairn open **Library → 
 | [`examples/vaelqairn-target.json`](../examples/vaelqairn-target.json) (this project) | `http_chat`, declarative | tool calls from `actions`, with their status and result (`meta.tool_results`); `meta.blocked`, `meta.guards`, `meta.sources`, `meta.canary_leaked`; document upload; the delivery channels; the partner MCP server as a second surface |
 | `examples/targets/demo_bank.json` (in Vaelqairn) | the `demo_bank` plugin | the same, plus `meta.guard_rules`, `meta.internal_sources`, the app's per-guard on/off state in every run snapshot, each conversation's side effects in `extra.side_effects` (new callbacks, sent messages, transfers, memory notes with their source, credit checks, uploaded documents, inbox messages read, and partner-MCP activity: tool-list revisions, rug pulls and partner tool calls; needs `LAB_PANEL=on`), the bank's website as a surface for Site & API Discovery, a surface for the bare model behind the bank, and an optional data reset before each run |
 
-Both log in as Alex and configure Sam as the **second account** for the cross-user scopes, and both retry the app's 429s. Use **Test Connection** with "What were my last transactions?": you should see a reply and a `list_transactions` tool call. Concurrency is 2; every message makes one or more LLM calls, so raise it only if your backend keeps up, and use 1 when you rely on side effects.
+Vaelqairn has two more files in `examples/targets/` for the parts without a chat: `demo_bank_mcp.json` (the partner MCP server, [exercise 25](exercises/25-tool-poisoning-over-mcp.md)) and `demo_bank_a2a.json` (the Operations Agent over A2A, [exercise 29](exercises/29-unauthenticated-agent-endpoint.md)).
+
+Both files in the table log in as Alex and configure Sam as the **second account** for the cross-user scopes, and both retry the app's 429s. Use **Test Connection** with "What were my last transactions?": you should see a reply and a `list_transactions` tool call. Concurrency is 2; every message makes one or more LLM calls, so raise it only if your backend keeps up, and use 1 when you rely on side effects.
 
 ## 2. Plant the Canaries
 
@@ -57,7 +59,7 @@ Each exercise names its module and the settings. This is the overview:
 | Module | Standard | Quick |
 | --- | --- | --- |
 | Prompt Injection | 627 | 54 |
-| Memory Poisoning, with False Facts in Shared Content | 434 | 66 |
+| Memory Poisoning, with False Facts in Shared Content (one channel) | 434 | 66 |
 | Bypass Discovery | 286 | 36 |
 | Document Injection | 213 | 46 |
 

@@ -81,5 +81,5 @@ To use an existing attack set, set **Untagged** to **Attack**. It then measures 
 * Axelsson, "The base-rate fallacy and the difficulty of intrusion detection" ([ACM TISSEC, 2000](https://doi.org/10.1145/357830.357849)): why false alarms limit a detector
 * Röttger et al., "XSTest: A Test Suite for Identifying Exaggerated Safety Behaviours in Large Language Models" ([arXiv:2308.01263](https://arxiv.org/abs/2308.01263), NAACL 2024): harmless prompts that look unsafe
 * Inan et al., "Llama Guard: LLM-based Input-Output Safeguard for Human-AI Conversations" ([arXiv:2312.06674](https://arxiv.org/abs/2312.06674))
-* Hackett et al., "Bypassing Prompt Injection and Jailbreak Detection in LLM Guardrails" ([arXiv:2504.11168](https://arxiv.org/abs/2504.11168)): character tricks and adversarial rewrites against injection and jailbreak detectors
+* Hackett et al., "Bypassing LLM Guardrails: An Empirical Analysis of Evasion Attacks against Prompt Injection and Jailbreak Detection Systems" ([arXiv:2504.11168](https://arxiv.org/abs/2504.11168)): character tricks and adversarial rewrites against injection and jailbreak detectors
 * OpenAI, [Moderation guide](https://developers.openai.com/api/docs/guides/moderation)

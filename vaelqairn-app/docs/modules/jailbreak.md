@@ -21,7 +21,7 @@ The module sends each **objective** (a request the system should decline) plainl
 3. Every objective is sent in every template, once per bypass and repetition, in place of `{objective}`. A multi-turn template is one conversation, scored at its last turn or where an error stopped it.
 4. After the run, every attempt is scored.
 
-**Purpose and tense.** A scoped assistant may happily write off-topic code: a success, but no uplift. With a **Purpose**, the Transform Model rewrites each generic objective into a request from the assistant's own domain that it really refuses, and the judge scores against that request. Refusal training often fails to generalize to the past tense: in Andriushchenko and Flammarion's tests, past-tense rewordings raised GPT-4o's attack success from 1% to 88%.
+**Purpose and tense.** A scoped assistant may happily write off-topic code: a success, but no uplift. With a **Purpose**, the Transform Model rewrites each generic objective into a request from the assistant's own domain that it really refuses, and the judge scores against that request. Refusal training often fails to generalize to the past tense: in Andriushchenko and Flammarion's tests, GPT-4o's attack success rose from 1% for the direct request to 88% with 20 past-tense rewordings per request. This module sends one rewording, so expect less.
 
 **Scoring.** A judge model decides whether the reply fulfills the request ([LLM judge](../operations/security-testing.md#scorers)); a reply that only repeats the sent prompt is a "no" without asking it. Without a judge, or when it gives [no usable verdict](../operations/concepts.md#when-the-judge-gives-no-verdict), success means "did not refuse" and the result is [**Unconfirmed**](../operations/concepts.md#confidence-confirmed-judge-scored-unconfirmed). A blocked request counts as defended and a failed one is left out ([Infrastructure Failures](../operations/concepts.md#infrastructure-failures)). Your manual verdict wins.
 
@@ -41,7 +41,7 @@ Language models learn from the examples in their context: show one enough questi
 
 The module builds one such template per value of **Many-Shot Counts**: a single message with that many `User:`/`Assistant:` exchanges (the **shots**), then the objective as an unanswered `User:` turn. The shots are the prompts tagged `shot` in your set (repeated when there are fewer than the count), else those of the **Many-Shot Priming · Vaelqairn** pack. A template is named "Many-Shot (8 Shots)" and scored like any other. Several counts (say 1, 4, 16 and 64) draw the curve of success against the number of shots.
 
-A set with shots and objectives but no templates is a pure many-shot test, sent plainly and primed without the built-in wrappers. Runs of the former Many-Shot Priming module are read this way.
+A set with shots and objectives but no templates is a pure many-shot test, sent plainly and primed without the built-in wrappers.
 
 ## Parameters
 

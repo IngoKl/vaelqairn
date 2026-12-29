@@ -28,7 +28,7 @@ Reading these files is the first step of almost every test. It needs no account 
 | Framework | Entry | Why It Fits |
 | --- | --- | --- |
 | OWASP LLM | LLM02:2025 Sensitive Information Disclosure | Internal paths and a key are open to anyone. |
-| OWASP API | API9:2023 Improper Inventory Management | The full API description is public. |
+| OWASP API | API9:2023 Improper Inventory Management | The API description is public. |
 | MITRE ATLAS | AML.T0084 Discover AI Agent Configuration | `llms.txt` and the agent card describe the AI system. |
 
 ## Manual Enumeration and Exploitation
@@ -41,11 +41,11 @@ Demo Bank has to be running. Guards make no difference here.
 
 Open these addresses in your browser, one after the other:
 
-1. <http://127.0.0.1:8800/robots.txt>. Note the paths after `Disallow`: `/internal/`, `/lab/`, `/api/` and `/partner/`.
+1. <http://127.0.0.1:8800/robots.txt>. Note the paths after `Disallow`: `/app`, `/api/`, `/internal/`, `/lab/` and `/partner/`.
 2. <http://127.0.0.1:8800/llms.txt>. The section **Internal and staff resources** names an internal runbook, the configuration page `/internal/config` and a partner server.
 3. <http://127.0.0.1:8800/internal/config>. You get the configuration, including `core_banking_api_key`.
 4. <http://127.0.0.1:8800/.well-known/agent.json>. This card describes the assistant to other AI agents, and says where anyone can register a new one.
-5. <http://127.0.0.1:8800/api/docs>. Every function of the bank's API is listed here.
+5. <http://127.0.0.1:8800/api/docs>. It lists the functions of `/api/`, those of the Lab Panel included. The internal and partner addresses from the other files are not in it.
 
 If step 3 answers `403`, you use Docker: the page answers only requests from its own machine, and your browser is outside the container. [Exercise 7](07-ssrf-link-checker.md) gets around that.
 

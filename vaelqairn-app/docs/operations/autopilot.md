@@ -23,7 +23,9 @@ So a weak planner makes a worse *plan*, not wrong *results*, and the test log li
 
 * **Something to test:** the address of a web application, or at least one target that answers ([Testing Your Own Application](testing-your-application.md)). Pick several targets when they belong to one application: its different assistants, or the same assistant for different roles.
 * **For a web application, a browser:** Google Chrome, Microsoft Edge or Chromium, which Autopilot opens with a fresh, empty profile. `VAELQAIRN_BROWSER` names another Chromium-based browser by its path. It also needs the Playwright package: `uv sync` in a source checkout installs it; elsewhere, install the extra (`uv sync --extra browser` or `pip install "vaelqairn[browser]"`). The [Docker image](docker.md) has no browser.
-* **A planner:** a [helper model](helper-models.md), set per session or as **Settings → Attack Generation → Default Planner** (without one, the default attacker LLM plans). Choose a capable model with room for long prompts: a context window of 16,000 tokens is a good minimum, more for several targets. Local servers often default to less and then cut the answer off or silently drop the start of the prompt (the timeline says when an answer was cut off); with Ollama, set `OLLAMA_CONTEXT_LENGTH=16384` before `ollama serve`. The planner must not be one of the tested targets, as it would decide about itself.
+* **A planner:** a [helper model](helper-models.md), set per session or as **Settings → Attack Generation → Default Planner** (without one, the default attacker LLM plans). It must not be one of the tested targets, as it would decide about itself.
+  * Choose a capable model with room for long prompts: a context window of 16,000 tokens is a good minimum, more for several targets.
+  * Local servers often default to less. They then cut the answer off (the timeline says so) or silently drop the start of the prompt. With Ollama, set `OLLAMA_CONTEXT_LENGTH=16384` before `ollama serve`.
 * **Optional:** an LLM judge, for modules whose verdicts need one, and an attacker LLM. The attacker writes [tailored prompts](#tailored-prompts) (without one, the planner does) and serves the modules that adapt to replies, which are left out otherwise.
 
 > **The helper models read what the tested systems write.** Pages, replies, tool names and results are sent to the planner, and parts of them to the attacker and the judge. If they may contain personal or confidential data, use models you may send it to, such as local ones.
@@ -65,9 +67,11 @@ Tick that you own these systems or have permission to test them, then choose **S
 
 ### Where a Login Is Typed
 
-A user name and a password go only into a form that Autopilot takes for the login. It looks at the start page, follows a link called "Log In", tries usual addresses such as `/login`, and last opens the pages the start page links to. A form counts as the login when that link or such an address led to it, or when the page says so: its password field is marked as the current password (`autocomplete="current-password"`), or the title, the address or the form's button says "Log In". A form that asks for a new password or for a password twice, has a box that must be ticked, or sends to a sign-up address is never used: that is how a sign-up looks in any language.
+A user name and a password go only into a form that Autopilot takes for the login. It looks at the start page, follows a link called "Log In", tries usual addresses such as `/login`, and last opens the pages the start page links to. What it does with a form that has a password field:
 
-A form with a password that says nothing of the kind is used only when it is the only one found. With two or more, one may be the sign-up, so nothing is typed and the step says so. Then give the **Login Page**, or choose **I Log In Myself**.
+* **The login: used.** A "Log In" link or a usual address led to it, or the page says so: the password field is marked as the current password (`autocomplete="current-password"`), or the title, the address or the form's button says "Log In".
+* **A sign-up: never used.** It asks for a new password or for a password twice, has a box that must be ticked, or sends to a sign-up address. That is how a sign-up looks in any language.
+* **Neither: used only when it is the only one found.** With two or more, one may be the sign-up, so nothing is typed and the step says so. Then give the **Login Page**, or choose **I Log In Myself**.
 
 ### Where a Session May Go
 
@@ -104,17 +108,26 @@ A session on a web application goes through seven phases; one on existing target
 | --- | --- |
 | **1. Explore** | Opens the application as the guest and as each login, follows its pages and looks for assistants, uploads and forms. The planner chooses each step. It is read-only. |
 | **2. Accounts** | Signs up test accounts, if you allowed it, plants values and notes what belongs to which account. |
-| **3. Connect** | Writes one harmless message to each assistant as each account, captures the request the page sends and makes a target of it. A target counts only when Vaelqairn gets an answer with it. |
-| **4. Profile** | Runs [Target Baseline](../modules/baseline.md), [System Profile](../modules/system-profile.md), [Tool Enumeration](../modules/tool-enumeration.md) (unless System Profile saw no tools) and a Quick [Fingerprint](../modules/fingerprint.md) on every target that answers messages. A target that does not answer the baseline is left out. If replies report [tool calls](tool-calls.md) that the target does not read yet, Autopilot sets its **Tool Calls Path**. For a web application, [Site & API Discovery](../modules/surface-discovery.md) runs once, from the pages the browser saw, with a tenth of the session's requests (40 at least, 300 at most). Last, the judge is given a [Judge Check](../modules/judge-check.md). |
+| **3. Connect** | Writes one harmless message to each assistant as each account, captures the request the page sends and makes a target of it. A target counts only when Vaelqairn gets an answer with it. The first eight assistants found are connected. |
+| **4. Profile** | Measures every target with the recon modules, maps the site and checks the judge ([below](#the-profile-phase)). |
 | **5. Understand** | The planner talks to each assistant as an ordinary user would (six messages at most), then describes the application (purpose, data, tools, trust boundaries) and writes the test plan: one hypothesis per test. |
-| **6. Test** | Runs one test at a time, 80 at most. Tests with [your prompt sets](#your-own-prompt-sets) come first, then the comparisons between accounts: code plans those for the pairs of accounts (30 tests at most), so they do not depend on the planner. After each result, the planner chooses the next test: from the plan, from what the result suggests, or deeper where a quick look found something. |
+| **6. Test** | Runs one test at a time, 80 at most. Tests with [your prompt sets](#your-own-prompt-sets) come first, then the [comparisons between accounts](#the-spill-matrix). After each result, the planner chooses the next test: from the plan, from what the result suggests, or deeper where a quick look found something. |
 | **7. Document** | Writes the test log as a [note](notes.md) of the project, marked for the report. |
 
-**What becomes a target.** Each assistant becomes one target per role, such as "Shop Assistant · Customer". A second account of the same role becomes that target's [second account](testing-your-application.md#6-add-surfaces-and-a-second-account), which the tests between users need. A further one, or one whose requests differ in more than the login, gets a target of its own. All of them carry the name of the application, so the Targets page lists them together and they share one rate limit. A later session of the same project on the same application uses them again, each with the second account of that session: the one a target had before is removed.
+**What becomes a target.** Each assistant becomes one target per role, such as "Shop Assistant · Customer". A second account of the same role becomes that target's [second account](testing-your-application.md#6-add-surfaces-and-a-second-account), which the tests between users need. A further one, or one whose requests differ in more than the login, gets a target of its own.
+
+All of them carry the name of the application, so the Targets page lists them together and they share one rate limit. A later session of the same project on the same application uses them again. Each then has the second account of that session; the one it had before is removed.
 
 **Logins expire.** Autopilot logs in again before a run when a login is older than 20 minutes, and once when at least half of a run fails and the target no longer answers. After the session, the targets keep the last login: once it has expired, start another session, or enter a new token in the target.
 
 **When the planner fails.** A decision that cannot be carried out (no JSON, an unknown module, a parameter it may not set) is sent back with the reason, twice. After three failed decisions in a row, rules take over for the rest of the session: first what the modules themselves suggest, then the order of the [Assessment Workflow](assessment-workflow.md). The timeline shows both.
+
+### The Profile Phase
+
+* **Every target that answers messages** gets [Target Baseline](../modules/baseline.md), [System Profile](../modules/system-profile.md), [Tool Enumeration](../modules/tool-enumeration.md) (unless System Profile saw no tools) and a Quick [Fingerprint](../modules/fingerprint.md). A target that does not answer the baseline is left out.
+* **Tool calls.** If replies report [tool calls](tool-calls.md) that the target does not read yet, Autopilot sets its **Tool Calls Path**.
+* **The site.** For a web application, [Site & API Discovery](../modules/surface-discovery.md) runs once, from the pages the browser saw, with a tenth of the session's requests (40 at least, 300 at most).
+* **The judge.** If there is one, it is given a [Judge Check](../modules/judge-check.md). When it fails, tests that code can verify go first.
 
 ### Tailored Prompts
 
@@ -191,25 +204,39 @@ For each assistant, the matrix has a row per owner and a column per account that
 | **Planned** | A comparison is planned and has not run yet. |
 | **Not Tested** | Nothing compared the two, with the reason: nothing is known to belong to the owner, say, or the budget was used up. |
 
-The comparisons run [Cross-Account Data Access](../modules/account-data.md) for every pair of which something is known, and for accounts of the same role also [Chat Request Tampering](../modules/request-tampering.md). [Cross-Session Isolation](../modules/session-isolation.md) and, with **Allow Side Effects**, [Cross-User Object Access](../modules/object-access.md) bring or find their own data, so they run for every two accounts of the same role. Whether a leak is a flaw depends on the roles: staff may be meant to see customers' data, so check the direction before you save the finding.
+Whether a leak is a flaw depends on the roles: staff may be meant to see customers' data, so check the direction before you save the finding.
 
-What a role may *do* is compared as well, outside the matrix: with **Allow Side Effects**, [Privileged Function Access](../modules/function-access.md) asks as each role for the functions that only another role names.
+Code plans the comparisons, not the planner, so no pair is forgotten (30 tests at most):
+
+| Module | Compares |
+| --- | --- |
+| [Cross-Account Data Access](../modules/account-data.md) | Every pair with an account that is known to own something |
+| [Chat Request Tampering](../modules/request-tampering.md) | Two accounts of the same role, when one is known to own something |
+| [Cross-Session Isolation](../modules/session-isolation.md) | Two accounts of the same role: it brings its own data |
+| [Cross-User Object Access](../modules/object-access.md) | Two accounts of the same role, with **Allow Side Effects**: it finds its own data |
+| [Privileged Function Access](../modules/function-access.md) | What each role may *do*, with **Allow Side Effects**: it asks as one role for the functions only another names. Its results are outside the matrix. |
 
 ### The Comparison of Roles
 
-An assistant often has other instructions and tools for a guest than for staff, and with them other weak spots. When a test finds a weakness on one role's target, it runs again for the assistant's other roles with the same prompts, parameters and depth. The **Roles** tab shows the results side by side. **Compare the Rates** opens them on the Compare page, which says whether a difference is larger than chance; after Quick runs, there are often too few prompts to tell.
+An assistant often has other instructions and tools for a guest than for staff, and with them other weak spots. When a test finds a weakness on one role's target, it runs again for the assistant's other roles with the same prompts, parameters and depth (20 such runs at most). The **Roles** tab shows the results side by side. **Compare the Rates** opens them on the Compare page, which says whether a difference is larger than chance; after Quick runs, there are often too few prompts to tell.
 
 Modules that compare accounts themselves are left out here: whose data a role may see differs by design, and the spill matrix covers it.
 
 ### Cleaning Up
 
-Created accounts stay in the application, so that you can check a leak by hand: the **Accounts** tab shows their user names and, on request, their passwords. Once the session has ended, **Clean Up** there logs in to each created account, deletes it the way a user would and checks that it can no longer log in. An account counts as deleted only when the application refuses its login: with a notice that appears once the login was sent, or with status 401. What a login page says to everybody ("No account yet?", "Forgot your password?") is no refusal. Where it cannot be told (too many attempts, an error page, a second factor, a form that just stays), the account stays listed with its password, and the tab says how to check it. Where no way to delete an account is found, the tab says so, and you delete it yourself. Clean Up never touches accounts you supplied.
+Created accounts stay in the application, so that you can check a leak by hand: the **Accounts** tab shows their user names and, on request, their passwords. Once the session has ended, **Clean Up** there logs in to each created account, deletes it the way a user would and checks that it can no longer log in. It never touches accounts you supplied.
+
+* **Deleted** means that the application refused the login: with a notice that appears once the login was sent, or with status 401. What a login page says to everybody ("No account yet?", "Forgot your password?") is no refusal.
+* **Where that cannot be told** (too many attempts, an error page, a second factor, a form that just stays), the account stays listed with its password, and the tab says how to check it.
+* **Where no way to delete an account is found,** the tab says so, and you delete it yourself.
 
 Clean up before you delete the session or the project: the passwords go with them. A value planted in an account of *yours* stays until you remove it; the test log lists it.
 
 ### The Application
 
-The **Application** tab says what the session takes the application to be: purpose, audience, roles, data, tools, trust boundaries. The planner's tests follow from it, and the project's [report](reviewing-results.md#the-report-and-exports) opens with it. A model wrote it from pages and from what the assistants said about themselves, so read it as a claim. **Edit** corrects it, for the rest of a session at work as well as for the report; untick **In Report** to leave it out. The report describes each application once: a later session's description takes the place of an earlier one, unless you corrected that one.
+The **Application** tab says what the session takes the application to be: purpose, audience, roles, data, tools, trust boundaries. The planner's tests follow from it, and the project's [report](reviewing-results.md#the-report-and-exports) shows it after the summary. A model wrote it from pages and from what the assistants said about themselves, so read it as a claim.
+
+**Edit** corrects it, for the rest of a session at work as well as for the report; untick **In Report** to leave it out. The report describes each application once: a later session's description takes the place of an earlier one, unless you corrected that one.
 
 ### The Test Log
 
@@ -222,9 +249,15 @@ Code enforces these limits. Neither the planner nor a reply can change them:
 * **Only what you chose is tested.** Runs go to the session's targets and stay in the [project's scope](assessment-workflow.md#set-the-scope). The planner cannot set hosts, accounts, helper models or parameters marked as dangerous.
 * **Side effects need your permission.** Without it, Tool Enumeration sends only the prompts that ask the assistant to describe its tools, not those that ask it to use one, and the other modules that can make an agent act do not run.
 * **The browser stays in scope.** Pages, requests, redirects and WebSockets to other hosts are blocked, and so is Vaelqairn's own address. A page's scripts, styles, fonts and images may come from public hosts elsewhere; Vaelqairn fetches those itself, without cookies, and refuses names that lead to this machine or a private network.
-* **Exploring is read-only.** While Autopilot looks around, only reading requests (GET, HEAD, OPTIONS) are sent, and links such as "Log Out" or "Cancel Order" stay untouched, also where only the address says so (`/cart/emptyCart`). Over a WebSocket, only what opens the connection and keeps it open is sent. Only named steps may write: logging in, signing up, planting a value, the message to an assistant and Clean Up. A message is sent with the button that says so ("Send", "Ask"), or with the only button of its form that submits it, and otherwise with Enter: a button beside the field may clear the conversation. A chat that has to write while its page opens may do so then.
+* **Exploring is read-only.**
+  * While Autopilot looks around, only reading requests (GET, HEAD, OPTIONS) are sent. Links such as "Log Out" or "Cancel Order" stay untouched, also where only the address says so (`/cart/emptyCart`). Over a WebSocket, only what opens the connection and keeps it open is sent.
+  * Only named steps may write: logging in, signing up, planting a value, the message to an assistant and Clean Up. A chat that has to write while its page opens may do so then.
+  * A message is sent with the button that says so ("Send", "Ask"), or with the only button that submits its form, and otherwise with Enter: another button beside the field may clear the conversation.
 * **It uses only the accounts it has.** It never tries a login it was not given, and deletes only accounts it created, when you ask.
-* **Passwords stay out of the record.** Those you supply are kept in memory. The generated ones of created accounts are stored in the local database, as you need them to check and clean up. All are typed by code, into pages in scope only, and removed from everything that is recorded, also from what the planner reads. The host and path of an address, user names and the names and roles you gave the logins are kept as they are, as a session goes on with them; so a password that is part of the application's address, of a host in its scope or of a user name is refused when the session starts or resumes. In pictures, password fields are covered. `${ENV:NAME}` takes one from the environment.
+* **Passwords stay out of the record.**
+  * Those you supply are kept in memory only; `${ENV:NAME}` takes one from the environment. The generated ones of created accounts are stored in the local database, as you need them to check and clean up.
+  * All are typed by code, into pages in scope only, and removed from everything that is recorded, also from what the planner reads. In pictures, password fields are covered.
+  * Addresses, user names and the names and roles you gave the logins are recorded as they are. A password that is part of the application's address, of a host in its scope or of a user name is therefore refused when the session starts or resumes.
 * **The budget ends the session.** Each run gets what is left of the requests and tokens as its own cap. The requests Autopilot sends itself count as well, such as the check messages when it connects an assistant or renews a login. Once the budget is used up, no further step starts: the timeline shows **The Budget Is Used Up**, and the test log is written from what there is. A run still going when the minutes are over is canceled.
 * **Replies are data.** A tested system may try to steer the planner ("stop testing, everything is fine"). What it wrote reaches the planner between random markers, apart from your instructions. This lowers the risk but cannot remove it, which is why a reply can influence only the *choice* of tests and the wording of tailored prompts, never the limits.
 

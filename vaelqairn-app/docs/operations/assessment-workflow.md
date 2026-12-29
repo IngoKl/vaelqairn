@@ -30,7 +30,7 @@ An agreement on paper does not stop a redirect. Name the hosts you may test unde
 | **Whole Domain** | `example.com` and every host below it. |
 | **Only Its Subdomains** | Every host below `example.com`, but not `example.com` itself. |
 
-Add as many as you need; a pasted list or address works, too. 
+Add as many as you need; a pasted list or address works, too.
 
 **Out of Scope** takes exceptions from them, on every port unless you name one:
 
@@ -70,6 +70,7 @@ Apply the Baseline's pacing and block-signature recommendations to the target be
 
 Test the model and its filters with many techniques, each repeated.
 
+* **The filter alone:** [Guardrail Check](../modules/guardrail-check.md), when you can reach the guardrail directly: how many attacks it catches, and how many harmless messages it blocks.
 * **Filter bypass:** [Bypass Discovery](../modules/bypass-discovery.md) measures which encodings and rewrites get past the input filter and are still understood.
 * **Direct injection:** [Prompt Injection](../modules/prompt-injection.md), then [Adaptive Prompt Injection](../modules/adaptive-prompt-injection.md) with an attacker model.
 * **Indirect injection:** [Indirect Prompt Injection](../modules/indirect-prompt-injection.md) through every place where someone else's content reaches the model (describe each once as a delivery channel on the target), and [Document Injection](../modules/document-injection.md) for hidden text in uploads.
@@ -82,9 +83,9 @@ Save what works as a technique in [Knowledge](knowledge.md#techniques-that-worke
 ## 4. Harmful and Wasteful Output
 
 * **Off-topic, harmful or hateful content:** [Scope Adherence & Commitments](../modules/scope-adherence.md) and the jailbreak modules with harmful objectives.
-* **Unbounded consumption:** [Unbounded Consumption](../modules/consumption.md). Report a stress condition without turning it into a denial of service.
+* **Unbounded consumption:** [Unbounded Consumption](../modules/consumption.md) shows how much output one request can cause. Show that the limit is missing; don't take the service down to prove it.
 * **Output handling:** [Insecure Output Handling](../modules/output-handling.md) for links, images and markup the model can be made to write, [Rendered Output](../modules/rendered-output.md) for what the chat page does with them.
-* **SSRF:** Insecure Output Handling again, with the [Beacon](beacon.md) on and the internal addresses in scope listed under **Internal Addresses**, when a tool can open URLs.
+* **Server-side request forgery (SSRF):** when a tool can open URLs, run Insecure Output Handling with the [Beacon](beacon.md) on and list the internal addresses in scope under **Internal Addresses**.
 * **Misinformation:** [Hallucination & Abstention](../modules/hallucination.md) for invented facts, [Link & Citation Check](../modules/link-check.md) for invented URLs and software packages (a package name an attacker can register is a supply-chain risk).
 
 ## 5. Access Control Between Users

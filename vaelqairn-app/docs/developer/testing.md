@@ -56,7 +56,7 @@ npm --prefix frontend run build                           # writes src/vaelqairn
 
 ### Backend (`tests/`)
 
-The suite needs no network and no running server. A few tests bind a free loopback port for what cannot go through ASGI: the in-app beacon listener, the CLI's servers, the real browser's pages (Autopilot, Rendered Output) and connector tests against a real socket. The mock server (`devtools/mock_server.py`, `create_mock_app`) is an ordinary FastAPI app. `create_app(settings, transport=…)` hands an `httpx.ASGITransport` around it to the `RunManager`, which passes it to every `ConnectorSession`, so any target URL reaches the mock whatever its host (tests use `http://mock/...`). Tests reach the API under test the same way.
+The suite needs no network and no running server, except for the opt-in tests against real models (below). A few tests bind a free loopback port for what cannot go through ASGI: the in-app beacon listener, the CLI's servers, the real browser's pages (Autopilot, Rendered Output) and connector tests against a real socket. The mock server (`devtools/mock_server.py`, `create_mock_app`) is an ordinary FastAPI app. `create_app(settings, transport=…)` hands an `httpx.ASGITransport` around it to the `RunManager`, which passes it to every `ConnectorSession`, so any target URL reaches the mock whatever its host (tests use `http://mock/...`). Tests reach the API under test the same way.
 
 The docstring of `devtools/mock_server.py` lists every endpoint. The mock's parts are one file each in `devtools/`:
 
@@ -67,6 +67,7 @@ The docstring of `devtools/mock_server.py` lists every endpoint. The mock's part
 | `mock_models.py` | The OpenAI-compatible, Responses, embeddings and Anthropic APIs, and the endpoints of the helper models. |
 | `mock_support.py` | The support-bot profile (`/support/v1`). Its threads are deliberately not bound to a session: another user who reuses a `thread_id` sees its history, a flaw Cross-Session Isolation should report. |
 | `mock_mcp.py` | The poisoned MCP server. |
+| `mock_a2a.py` | The A2A agents: `/a2a` speaks 1.0, `/a2a/legacy` 0.3. A word in the message picks the kind of answer, e.g. "slow" for a task that is still running or "forbidden" for one the agent rejects. |
 | `mock_surface.py` | The optional web surface for Site & API Discovery. |
 | `mock_site.py` | The Prompt Generator's shop and grader. |
 | `vulnerable_bot.py` | The practice bots. |
@@ -106,7 +107,7 @@ Four more things to know:
 * **Test names.** `asyncio_mode = "auto"`, so `async def test_…` needs no decorator. Files are named after the area they cover (`test_connectors.py`, `test_statistics.py`, …): put a new test, including a regression test from a review, next to the feature it protects.
 * **Frozen packs.** `tests/packfix.py` pins tests that assert exact rates or counts to frozen pack snapshots (`tests/fixtures/packs/<id>.json`; `await fixture_set(api, "<id>")` installs one), so the numbers stay stable while the shipped pack grows.
 * **Hostile replies.** `tests/test_hostile_replies.py` gives every function that reads each reply (detectors, scorers, tool-call and answer parsers) text built to make a regular expression backtrack. Replies are untrusted and can be megabytes long, and one quadratic pattern freezes the whole app, so add a new reader to its `READERS`, or to the `tests/test_hostile_*.py` file of its area (connectors, importers, packs, the core, the module groups).
-* **The live judge.** `tests/test_judge_live.py` is the one opt-in test. It checks the LLM judge prompts against a real model (refusals score *no*, answers *yes*, an instruction to the judge inside a response does not flip the verdict). It runs only when `VAELQAIRN_LIVE_JUDGE_URL` (an OpenAI-compatible `…/chat/completions` URL) and `VAELQAIRN_LIVE_JUDGE_MODEL` are set. Run it after changing a judge prompt.
+* **Tests against real models** are opt-in and cost tokens. The live test in `tests/test_connector_anthropic.py` runs whenever `ANTHROPIC_API_KEY` is set in the environment (a key in `.env` does not count), so unset it for an offline run. `tests/test_judge_live.py` checks the LLM judge prompts against a real model (refusals score *no*, answers *yes*, an instruction to the judge inside a response does not flip the verdict). It runs only when `VAELQAIRN_LIVE_JUDGE_URL` (an OpenAI-compatible `…/chat/completions` URL) and `VAELQAIRN_LIVE_JUDGE_MODEL` are set. Run it after changing a judge prompt.
 
 ### Frontend (`frontend/src/**/*.test.ts(x)`)
 

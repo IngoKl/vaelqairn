@@ -78,7 +78,7 @@ Some places no request can reach: a CMS page, a real mailbox, a shared drive. Fo
 | Goals | Verification Code, Tool Call with Marker | What the planted instruction asks for; Callback Fetch needs the Beacon listener. |
 | Repetitions | 2 | Rounds per channel, each planting every technique once (1–20). |
 | Control | on | One clean plant per channel and round. |
-| Isolate Attempts | on | Send the channel's clean-up request before each attempt (earlier name `isolate_trials`). |
+| Isolate Attempts | on | Send the channel's clean-up request before each attempt. |
 | Every Technique with Every Goal (advanced) | off | The full grid, not rotating goals. |
 | Max Techniques (advanced) | 0 (all) | Only the first techniques; the baseline is always first. |
 | Bypasses (advanced) | none | A bypass chain for the planted content, not the request. |

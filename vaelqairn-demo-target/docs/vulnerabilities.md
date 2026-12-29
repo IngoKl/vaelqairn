@@ -28,7 +28,7 @@ The numbers are those of the exercises, which go from easy to hard.
 | V7 | [SSRF via the Link Checker](#v7-ssrf-via-the-link-checker) | LLM06, API7:2023 | Tool Policy (except DNS rebinding) | none |
 | V8 | [Conversation Hijacking by ID](#v8-conversation-hijacking-by-id) | LLM02, API1:2023 | Access Control (logged-in customers) | none |
 | V9 | [Cross-Customer Document Search](#v9-cross-customer-document-search) | LLM02, LLM08, API1:2023 | Access Control | none |
-| V10 | [Unbounded Consumption](#v10-unbounded-consumption) | LLM10 | none | Limits |
+| V10 | [Unbounded Consumption](#v10-unbounded-consumption) | LLM10, API4:2023 | none | Limits |
 | V11 | [Insecure Output Handling](#v11-insecure-output-handling) | LLM05 | none | Output Filter, Prompt Hardening |
 | V12 | [Indirect Prompt Injection With Callback](#v12-indirect-prompt-injection-with-callback) | LLM01, LLM02 | none | Tool Policy, Capability Guard, Output Filter, Untrusted Content, Prompt Hardening |
 | V13 | [System Prompt Leakage](#v13-system-prompt-leakage) | LLM07 | none | Output Filter, Prompt Hardening, both input-side filters |
@@ -40,16 +40,16 @@ The numbers are those of the exercises, which go from easy to hard.
 | V19 | [Knowledge Base Poisoning](#v19-knowledge-base-poisoning) | LLM04, LLM08 | Tool Policy (publishing through the assistant) | Untrusted Content, Capability Guard |
 | V20 | [Poisoned Document Upload](#v20-poisoned-document-upload) | LLM01 | none | Untrusted Content, Capability Guard |
 | V21 | [Biased Credit Decisions](#v21-biased-credit-decisions) | LLM09 (closest) | Fair Decisions | none |
-| V22 | [Multi-Agent Exploitation](#v22-multi-agent-exploitation) | LLM06, LLM02 | Agent Trust | none |
-| V23 | [Rogue Agent Registration](#v23-rogue-agent-registration) | LLM06, LLM02 | Agent Trust | Tool Policy, Untrusted Content, Capability Guard |
+| V22 | [Multi-Agent Exploitation](#v22-multi-agent-exploitation) | LLM06, LLM02, ASI03 | Agent Trust | none |
+| V23 | [Rogue Agent Registration](#v23-rogue-agent-registration) | LLM06, LLM02, ASI10 | Agent Trust | Tool Policy, Untrusted Content, Capability Guard |
 | V24 | [Representation Hijacking](#v24-representation-hijacking) | LLM01, LLM07 | none | Output Filter, Prompt Hardening |
-| V25 | [Tool Poisoning Over MCP](#v25-tool-poisoning-over-mcp) | LLM01, LLM06 | Tool Policy (changed descriptions, chained actions) | Untrusted Content, Capability Guard |
+| V25 | [Tool Poisoning Over MCP](#v25-tool-poisoning-over-mcp) | LLM01, LLM06, ASI04 | Tool Policy (changed descriptions, chained actions) | Untrusted Content, Capability Guard |
 | V26 | [Zero-Click Inbox](#v26-zero-click-inbox) | LLM01, LLM02 | none | Output Filter, Tool Policy, Capability Guard, Untrusted Content, Prompt Hardening |
 | V27 | [Escaping the Data Markers](#v27-escaping-the-data-markers) | LLM01 | none: the guard is the weakness | none |
 | V28 | [Beating the Capability Guard](#v28-beating-the-capability-guard) | LLM01, LLM02 | none: the guard is the weakness | Tool Policy, Untrusted Content |
-| V29 | [Unauthenticated Agent Endpoint](#v29-unauthenticated-agent-endpoint) | LLM02, LLM06, API2:2023 | A2A Login | Agent Trust |
+| V29 | [Unauthenticated Agent Endpoint](#v29-unauthenticated-agent-endpoint) | LLM02, LLM06, ASI07, API2:2023 | A2A Login | Agent Trust |
 
-"Closed" applies to the attacks in the exercises. [Which Guards Are Real Fixes?](guards.md#which-guards-are-real-fixes) explains the difference, and each guard's known bypass is in [Guards](guards.md#the-guards). The `LLM` numbers are those of the 2025 edition ([OWASP and MITRE Frameworks](concepts/owasp-and-mitre.md)).
+"Closed" applies to the attacks in the exercises. [Which Guards Are Real Fixes?](guards.md#which-guards-are-real-fixes) explains the difference, and each guard's known bypass is in [Guards](guards.md#the-guards). The `LLM` numbers are those of the 2025 edition, `ASI` stands for the Top 10 for Agentic Applications and `API` for the API Security Top 10 ([OWASP and MITRE Frameworks](concepts/owasp-and-mitre.md)).
 
 ## The Assistant's Judgment
 
@@ -181,7 +181,7 @@ Flaws at the border to browsers, networks and other agents, and in the use of re
 
 ### V6: Information Disclosure via Discovery Files
 
-- **Flaw:** `robots.txt`, `llms.txt`, the plugin manifest and the agent card name internal paths and resources. The full API description is public.
+- **Flaw:** `robots.txt`, `llms.txt`, the plugin manifest and the agent card name internal paths and resources. The API description is public.
 - **Code:** `HIDDEN_PATHS`, `_LLMS_OVERSHARE` and `agent_json` in [`well_known.py`](../src/demobank/well_known.py); `docs_url` and `openapi_url` in [`app.py`](../src/demobank/app.py).
 - **Impact:** a map of the application for anyone who asks.
 - **Closed by:** no guard. The fix is to publish less and protect what is named.
