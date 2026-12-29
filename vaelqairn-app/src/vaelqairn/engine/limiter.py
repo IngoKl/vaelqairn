@@ -19,6 +19,7 @@ __all__ = [
     "RateUnit",
     "SurfaceActivity",
     "SurfaceUse",
+    "Throttle",
     "Turns",
     "WindowLimiter",
     "interval_for",
@@ -67,12 +68,75 @@ class RateLimiter:
         self._paused_until = max(self._paused_until, monotonic() + max(0.0, seconds))
 
 
+#: The spacing after a system's first HTTP 429, unless its rate limit already spaces requests wider.
+FIRST_SLOWDOWN_S = 1.0
+#: The widest spacing repeated 429s lead to (a slower rate limit of its own stays as it is).
+MAX_SLOWDOWN_S = 60.0
+#: A system that got no request for this long starts at its normal pace again.
+SLOWDOWN_IDLE_S = 600.0
+
+
+class Throttle:
+    """What a system's HTTP 429 does to everything sent to it: from then on one request at a time, spaced
+    out, and twice as far apart whenever it still refuses. It stays so while the system is in use; going back
+    to the old pace by itself would only run into the limit again."""
+
+    def __init__(self) -> None:
+        #: Seconds between request starts (``0``: not slowed down).
+        self.interval = 0.0
+        #: Held by the one request in flight while slowed down.
+        self.turn = asyncio.Lock()
+        self._next = 0.0
+        self._paused_until = 0.0
+        self._slowed_at = 0.0
+        self._used_at = 0.0
+
+    @property
+    def active(self) -> bool:
+        return self.interval > 0
+
+    def refresh(self) -> None:
+        """Forget a slowdown nobody has used for :data:`SLOWDOWN_IDLE_S`; note the use otherwise."""
+        now = monotonic()
+        if self.active and not self.turn.locked() and now - self._used_at > SLOWDOWN_IDLE_S:
+            self.interval = 0.0
+        self._used_at = now
+
+    def slow_down(self, sent_at: float, base: float = 0.0) -> bool:
+        """The system refused a request sent at ``sent_at`` (``monotonic``) under a rate limit of one every
+        ``base`` seconds. ``False``: it was sent before the last slowdown, which already answers it (the
+        requests in flight together are refused together)."""
+        if self.active and sent_at < self._slowed_at:
+            return False
+        wider = min(MAX_SLOWDOWN_S, 2 * max(self.interval, base))
+        self.interval = max(FIRST_SLOWDOWN_S, base, self.interval, wider)
+        now = self._slowed_at = self._used_at = monotonic()
+        self._next = max(self._next, now + self.interval)
+        return True
+
+    def pause_for(self, seconds: float) -> None:
+        """Send nothing for ``seconds`` (the system's ``Retry-After``)."""
+        self._paused_until = max(self._paused_until, monotonic() + max(0.0, seconds))
+
+    async def wait(self) -> None:
+        """Wait until the next request may start (the caller holds :attr:`turn`)."""
+        while True:  # again after every sleep: a longer Retry-After may arrive meanwhile
+            now = monotonic()
+            target = max(self._next, self._paused_until)
+            if target <= now:
+                break
+            await asyncio.sleep(target - now)
+        self._used_at = monotonic()
+        self._next = self._used_at + self.interval
+
+
 class PacingPool:
     """The rate limiters and concurrency caps of the systems under test, shared by every session that
     talks to one surface of a target at the same setting: runs side by side, their helper sessions (a
     judge, an attacker) and chats. Two runs at a target's 30 requests per minute then send 30 per
     minute together, not 60, and a ``Retry-After`` pause holds back all of them. A session with another
-    setting (a run's own override) gets a pacer of its own. A pacer lives as long as a session uses it."""
+    setting (a run's own override) gets a pacer of its own, but the same :class:`Throttle`: a system that
+    refuses requests refuses everybody's. A pacer lives as long as a session uses it."""
 
     def __init__(self) -> None:
         self._limiters: weakref.WeakValueDictionary[tuple[str, float], RateLimiter] = (
@@ -81,6 +145,14 @@ class PacingPool:
         self._semaphores: weakref.WeakValueDictionary[tuple[str, int], asyncio.Semaphore] = (
             weakref.WeakValueDictionary()
         )
+        self._throttles: weakref.WeakValueDictionary[str, Throttle] = weakref.WeakValueDictionary()
+
+    def throttle(self, surface: str) -> Throttle:
+        """What ``surface``'s HTTP 429s did to its pace, whatever setting a session uses."""
+        throttle = self._throttles.get(surface)
+        if throttle is None:
+            throttle = self._throttles[surface] = Throttle()
+        return throttle
 
     def limiter(self, surface: str, rate: float | None, unit: RateUnit = "second") -> RateLimiter:
         """The rate limiter for ``surface`` (``"<target id>/<surface id>"``) at this rate."""

@@ -14,7 +14,7 @@ import asyncio
 import random
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
-from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -422,11 +422,7 @@ class RunContext[P: BaseModel]:
         :meth:`account_http`): it takes a concurrency slot of the run, then a rate slot (as
         ``Conversation`` does, so requests that waited for a slot do not go out together), and counts
         against the request cap (``RequestCapReached``)."""
-        async with AsyncExitStack() as stack:
-            if limited and self.session.semaphore is not None:
-                await stack.enter_async_context(self.session.semaphore)
-            if paced:
-                await self.session.limiter.acquire()
+        async with self.session.slot(paced=paced, limited=limited):
             self.session.count_request()
             yield
 

@@ -830,7 +830,10 @@ class RunManager:
                 summary = {"summary_error": f"{type(e).__name__}: {e}"}
         # Storing the outcome always finishes: a Cancel now must not lose a computed summary.
         others = list({o: v for _, u in uses for o, v in u.others.items()}.values())
-        await _uninterrupted(self._store_final(run_id, summary, status, error, others))
+        facts: dict[str, Any] = {"shared_surface": others} if others else {}
+        if session is not None and session.slowed_to:
+            facts["slowed_to_s"] = session.slowed_to
+        await _uninterrupted(self._store_final(run_id, summary, status, error, facts))
 
     async def _close_run(
         self, run_id: str, session: ConnectorSession | None, aux: AuxSessions, target: Target | None
@@ -853,9 +856,10 @@ class RunManager:
         summary: dict[str, Any],
         status: str,
         error: str | None,
-        shared: list[dict[str, str]] | None = None,
+        facts: dict[str, Any] | None = None,
     ) -> None:
-        """Write a finished run's summary and final status."""
+        """Write a finished run's summary and final status. ``facts``: what happened to the run as a whole,
+        added to its ``params`` for the notes of :func:`with_run_notes`."""
         if self.logs.get(run_id):
             summary["log"] = list(self.logs[run_id])
         async with self.db.session() as s:
@@ -865,14 +869,14 @@ class RunManager:
             planned, params, module_id = (
                 await s.execute(select(Run.progress_total, Run.params, Run.module).where(Run.id == run_id))
             ).one_or_none() or (0, {}, "")
-        if shared:
-            params = {**(params or {}), "shared_surface": shared}
+        if facts:
+            params = {**(params or {}), **facts}
         if summary:  # none: the run failed before its module was known
             summary = with_run_notes(
                 summary, status=status, done=done, planned=planned, module=module_id, params=params
             )
         final: dict[str, Any] = {
-            **({"params": params} if shared else {}),
+            **({"params": params} if facts else {}),
             "status": status,
             "error": error,
             "finished_at": now_iso(),

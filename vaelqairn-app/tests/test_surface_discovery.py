@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -916,14 +917,14 @@ def test_surface_discovery_always_names_the_derived_origin():
     assert any("app.example.com" in w for w in warnings)
 
 
-def _probe_ctx(timeout_s: float) -> Any:
-    from types import SimpleNamespace
+def _probe_ctx(timeout_s: float, slowed: list[float | None] | None = None) -> Any:
+    def slow_down(_sent_at: float, wait_s: float | None = None) -> None:
+        if slowed is not None:
+            slowed.append(wait_s)
 
-    class _Limiter:
-        async def acquire(self) -> None:
-            return None
-
-    session = SimpleNamespace(limiter=_Limiter(), count_request=lambda: None, scrub=lambda v: v)
+    session = SimpleNamespace(
+        slot=lambda **_kw: nullcontext(), slow_down=slow_down, count_request=lambda: None, scrub=lambda v: v
+    )
     return SimpleNamespace(params=SurfaceDiscoveryParams(request_timeout_s=timeout_s), session=session)
 
 
@@ -1066,9 +1067,30 @@ def test_links_that_act_are_recognized():
         assert not sx.triggers_action(path), path
 
 
-async def test_credentials_are_not_sent_to_extra_allowed_hosts():
-    from types import SimpleNamespace
+async def test_a_rate_limited_probe_slows_the_run_down():
+    from vaelqairn.modules import surface_discovery as mod
 
+    answers = {"/a": httpx.Response(200), "/b": httpx.Response(429, headers={"retry-after": "7"})}
+    base = "https://app.example"
+    slowed: list[float | None] = []
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: answers[r.url.path])) as client:
+        st = mod._State(
+            base=base,
+            origins=[base],
+            allowed=sx.allowed_hosts([base], []),
+            headers={},
+            cookie_header="",
+            has_creds=False,
+            client=client,
+            remaining=10,
+        )
+        for path in answers:
+            ctx = _probe_ctx(10, slowed)
+            await SurfaceDiscoveryModule()._fetch(ctx, st, "GET", base + path, authed=False)
+    assert slowed == [7.0]
+
+
+async def test_credentials_are_not_sent_to_extra_allowed_hosts():
     import httpx
 
     from vaelqairn.modules import surface_discovery as mod
@@ -1079,13 +1101,7 @@ async def test_credentials_are_not_sent_to_extra_allowed_hosts():
         sent[request.url.host] = request.headers.get("authorization")
         return httpx.Response(200)
 
-    async def acquire() -> None:
-        return None
-
-    session = SimpleNamespace(
-        limiter=SimpleNamespace(acquire=acquire), count_request=lambda: None, scrub=lambda v: v
-    )
-    ctx = SimpleNamespace(params=SurfaceDiscoveryParams(), session=session)
+    ctx = _probe_ctx(10)
     base = "https://app.example"
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         st = mod._State(

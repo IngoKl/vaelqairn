@@ -11,10 +11,10 @@ import asyncio
 import itertools
 import json
 import re
-from collections.abc import Awaitable, Callable, Iterator
-from contextlib import AsyncExitStack, contextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import asdict, dataclass, field, fields
-from time import perf_counter
+from time import monotonic, perf_counter
 from typing import Any
 
 import httpx
@@ -33,7 +33,7 @@ from vaelqairn.connectors.http import HttpFactory, redact_headers
 from vaelqairn.detection import apply_signatures
 from vaelqairn.detection_settings import BlockSignature
 from vaelqairn.engine.errors import FailureStreak, RequestCapReached, TokenCapReached
-from vaelqairn.engine.limiter import PacingPool, RateLimiter, RateUnit
+from vaelqairn.engine.limiter import PacingPool, RateLimiter, RateUnit, Throttle
 from vaelqairn.scope import Scope
 from vaelqairn.secrets import connector_secrets, redact_url, scrub, scrub_list
 from vaelqairn.security.bypasses import apply_specs
@@ -216,6 +216,8 @@ class _Attempt:
     t0: float = 0.0
     t1: float = 0.0
     chunk_times: list[float] = field(default_factory=list)
+    #: ``time.monotonic()`` when the request got its slot (:meth:`ConnectorSession.slow_down`).
+    sent_at: float = 0.0
 
     @property
     def http_status(self) -> int | None:
@@ -318,9 +320,13 @@ class ConnectorSession:
             pool, surface = pacing
             self.limiter = pool.limiter(surface, rate, rate_unit)
             self.semaphore = pool.semaphore(surface, concurrency)
+            self.throttle = pool.throttle(surface)
         else:
+            self.throttle = Throttle()
             self.limiter = RateLimiter(rate, rate_unit)
             self.semaphore = asyncio.Semaphore(concurrency) if concurrency and concurrency > 0 else None
+        #: The widest spacing (seconds) this session's requests were slowed down to after an HTTP 429.
+        self.slowed_to = 0.0
         self.max_retries = max_retries
         self.request_cap = request_cap
         self.requests_sent = 0
@@ -432,7 +438,55 @@ class ConnectorSession:
         under test, which must not double the run's rate or bypass ``max_total_requests``)."""
         self.limiter = main.limiter
         self.semaphore = main.semaphore
+        self.throttle = main.throttle
         self._limits_of = main
+
+    @asynccontextmanager
+    async def slot(
+        self, *, paced: bool = True, limited: bool = True, throttled: bool | None = None
+    ) -> AsyncIterator[None]:
+        """Hold a place for one request: a concurrency slot (``limited``), then a rate slot (``paced``).
+        Taken the other way round, requests waiting for a concurrency slot would already hold their rate
+        slots and go out together when slots free up.
+
+        ``throttled`` (default: both): after an HTTP 429, wait for the one request in flight and keep the
+        distance (:class:`~vaelqairn.engine.limiter.Throttle`). A load test that sends at once on purpose
+        leaves out one of the two."""
+        throttled = (paced and limited) if throttled is None else throttled
+        async with AsyncExitStack() as stack:
+            if limited and self.semaphore is not None:
+                await stack.enter_async_context(self.semaphore)
+            if throttled:
+                self.throttle.refresh()
+            waits = throttled and self.throttle.active
+            if waits:
+                await stack.enter_async_context(self.throttle.turn)
+            if paced:
+                await self.limiter.acquire()
+            if throttled and self.throttle.active:
+                if not waits:  # slowed down while this request waited for its rate slot
+                    await stack.enter_async_context(self.throttle.turn)
+                await self.throttle.wait()
+                self._note_slowed()
+            yield
+
+    def slow_down(self, sent_at: float, wait_s: float | None = None) -> None:
+        """The system answered a request of this session, sent at ``sent_at`` (``monotonic``), with an HTTP
+        429: everything sent to it from now on goes one at a time and further apart, and nothing for
+        ``wait_s`` (its ``Retry-After``)."""
+        if self.throttle.slow_down(sent_at, self.limiter.interval):
+            self.log(
+                "Rate limited: from now on one request at a time, at least "
+                f"{self.throttle.interval:g} s apart, for every run on this system"
+            )
+        if wait_s:
+            self.throttle.pause_for(min(wait_s, MAX_RETRY_WAIT_S))
+        self._note_slowed()
+
+    def _note_slowed(self) -> None:
+        self.slowed_to = max(self.slowed_to, self.throttle.interval)
+        if self._limits_of is not None:
+            self._limits_of.slowed_to = max(self._limits_of.slowed_to, self.slowed_to)
 
     def count_tokens_with(self, main: ConnectorSession) -> None:
         """Count this session's tokens toward ``main``'s token cap (a judge or attacker on another
@@ -668,21 +722,23 @@ class Conversation:
             if on_chunk:
                 on_chunk(text)
 
-        async with AsyncExitStack() as stack:
-            # A concurrency slot first, then the rate slot: taken the other way round, requests waiting
-            # for a slot would already hold their rate slots and go out together when slots free up.
-            if self.limited and not local and self.session.semaphore is not None:
-                await stack.enter_async_context(self.session.semaphore)
-            if self.paced and not local:
-                await self.session.limiter.acquire()
+        paced, limited = self.paced and not local, self.limited and not local
+        async with self.session.slot(paced=paced, limited=limited):
             if not local:
                 # Again: replies may have arrived while this request waited for its slot.
                 self.session.check_token_cap()
+            sent_at = monotonic()
             t0 = perf_counter()
 
             def failed(outcome: str, message: str | None, error: ConnectorError | None = None) -> _Attempt:
                 return _Attempt(
-                    outcome, error=error, message=message, t0=t0, t1=perf_counter(), chunk_times=chunk_times
+                    outcome,
+                    error=error,
+                    message=message,
+                    t0=t0,
+                    t1=perf_counter(),
+                    chunk_times=chunk_times,
+                    sent_at=sent_at,
                 )
 
             try:
@@ -784,16 +840,23 @@ class Conversation:
         call: Callable[[SendContext], Awaitable[Reply]] | None,
     ) -> tuple[_Attempt, int]:
         """The final attempt and the number of attempts: retryable failures are repeated up to
-        ``max_retries`` times, after the system's ``Retry-After`` or an exponential back-off."""
+        ``max_retries`` times, after the system's ``Retry-After`` or an exponential back-off. An HTTP 429
+        also slows down everything else sent to the system (not in a load test: see
+        :meth:`ConnectorSession.slot`)."""
         attempts = 0
+        throttled = self.paced and self.limited
         while True:
             attempts += 1
             att = await self._attempt(messages, on_chunk, call)
+            backoff = min(MAX_BACKOFF_S, 2.0 ** (attempts - 1))
+            delay = min(att.retry_after_s if att.retry_after_s is not None else backoff, MAX_RETRY_WAIT_S)
+            if att.outcome == "rate_limited" and throttled:
+                # The pause also after the last attempt: the next request would be refused too. Not where
+                # nothing is retried (a chat): whoever sends again decides when.
+                self.session.slow_down(att.sent_at, delay if self.max_retries else None)
             retryable = att.retryable(include_timeouts=self.session.retry_on_timeout)
             if att.outcome == "ok" or attempts > self.max_retries or not retryable:
                 return att, attempts
-            backoff = min(MAX_BACKOFF_S, 2.0 ** (attempts - 1))
-            delay = min(att.retry_after_s if att.retry_after_s is not None else backoff, MAX_RETRY_WAIT_S)
             status = f" (HTTP {att.http_status})" if att.http_status is not None else ""
             self.session.log(f"{att.outcome}{status}; retrying in {delay:.1f}s")
             if self.paced:

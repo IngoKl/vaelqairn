@@ -261,7 +261,15 @@ Pacing is set per target (**Default Pacing**) and can be overridden per surface 
 
 **Rate Limit.** The most requests per second, minute or hour, spaced evenly (30 per minute is one every 2 seconds). New Run estimates the run's duration from it. A rate and its unit go together: the run's **Per** applies only with a rate set on the run, otherwise the target's rate and unit apply. A run rate of 0 turns rate limiting off.
 
-**Shared Pacing.** Everything that talks to the same surface at the same setting shares one rate limit and one concurrency cap: runs side by side, their helper sessions, chats. Two runs at 30 per minute send 30 per minute together, and a `Retry-After` pause holds back both. A run with its own pacing override is paced separately. A run's second account and observer on the same target share its pacing, timeout, retries and cap, since they talk to the same system. Helper models are paced by their own defaults and don't count against the cap. Targets with the same **Application** are one system, so they share as if they were one surface.
+**Shared Pacing.** Everything that talks to the same surface at the same setting shares one rate limit and one concurrency cap: runs side by side, their helper sessions, chats. Two runs at 30 per minute send 30 per minute together, and a `Retry-After` pause holds back both. A run with its own pacing override is paced separately, until the system refuses requests. A run's second account and observer on the same target share its pacing, timeout, retries and cap, since they talk to the same system. Helper models are paced by their own defaults and don't count against the cap. Targets with the same **Application** are one system, so they share as if they were one surface.
+
+**Slowing Down.** When a system answers HTTP 429, every run and chat on that surface slows down together, whatever pacing each has:
+
+* Requests no longer run in parallel: one at a time, across all runs.
+* They start at least 1 second apart, or at half your rate limit if that is slower. Each further 429 doubles the distance, up to 60 seconds (a slower rate limit of your own stays as it is).
+* They stay slow until the system has had no request for 10 minutes. Speeding up by itself would only run into the limit again.
+
+The run's log says when it slowed down, and its summary warns about it and suggests a **Rate Limit** for the target. Set one: a run that never hits the limit loses no results to it. Load tests are the exception, as for [taking turns](#one-conversation-or-many): they send at once on purpose, so they neither slow down nor slow others.
 
 **Retries.** Rate limiting (HTTP 429) and server errors (HTTP 5xx) are retried. Timeouts and network errors are retried only with the run option **Retry Timeouts** (`retry_on_timeout`): the system may have acted on the first attempt, so an agent could act twice. The wait is the system's `Retry-After` (at most 5 minutes), otherwise 1, 2, 4 … seconds (at most 30). Every other paced request of the run waits too, so the run backs off as a whole. The number of retries is the run's setting, else the module's default, which New Run shows. Modules whose timings or rejections are the measurement, and Manual Chat, don't retry by default. A result records its attempts; its latency is the last attempt's.
 

@@ -28,6 +28,7 @@ import { selectedTextIn } from '../lib/knowledge'
 import { connectionAdvice } from '../lib/connectionAdvice'
 import { CONVERSATIONAL, kindLabel, resolveSurface, targetFits } from '../lib/surfaces'
 import { setOptionLabel } from '../lib/packs'
+import { useChatBypasses } from '../lib/chatBypasses'
 import { BYPASS_FILTER } from '../lib/setModules'
 import { chatBlockReason } from '../lib/targets'
 import { bypassChain, cn, display, errorMessage, fmtMs, fmtRelative, humanize, isAbortError } from '../lib/utils'
@@ -212,7 +213,7 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
     return () => window.clearTimeout(t)
   }, [awaitingSave])
   const [text, setText] = useState('')
-  const [bypasses, setBypasses] = useState<string[]>([])
+  const [bypasses, setBypasses] = useChatBypasses()
   const [pending, setPending] = useState<{ text: string; reply: string } | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState<string[] | null>(null)
@@ -426,9 +427,10 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
                   <div className="flex min-w-0 max-w-[88%] flex-1 flex-col gap-0.5">
                     <Message role="user">{original(m)}</Message>
                     {bypassChain(m.extra) && (
-                      <span className="self-end text-[10.5px] text-muted" title={m.input_text}>
-                        sent via {bypassChain(m.extra)}
-                      </span>
+                      <div className="self-end rounded-md border border-line bg-surface-2 px-2.5 py-1.5">
+                        <div className="mb-0.5 text-[10.5px] text-muted">Sent via {bypassChain(m.extra)} as:</div>
+                        <div className="max-h-28 overflow-auto font-mono text-[11.5px] break-all whitespace-pre-wrap">{m.input_text}</div>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -549,6 +551,7 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-xs text-muted">Bypasses</span>
             <BypassPicker value={bypasses} onChange={setBypasses} />
+            {bypasses.length > 0 && <span className="text-[11px] text-muted">Applied to every message, also in other conversations, until you remove it.</span>}
           </div>
           <BypassPreview text={text} bypasses={bypasses} />
         </div>

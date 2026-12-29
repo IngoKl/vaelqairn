@@ -38,7 +38,7 @@ from typing import Any, override
 import httpx
 from pydantic import BaseModel, Field
 
-from vaelqairn.connectors.http import redact_headers
+from vaelqairn.connectors.http import parse_retry_after, redact_headers
 from vaelqairn.depth import QuickPlan
 from vaelqairn.digest import FollowUp
 from vaelqairn.engine.conversation import Exchange
@@ -574,48 +574,51 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             if reserved:
                 st.remaining += 1
             return Exchange(f"{method} {path}", None, "error", error_code=LEFT_OUT), None, None, b""
-        await ctx.session.limiter.acquire()
-        ctx.session.count_request()
-        if not reserved:  # a concurrent probe took its share with ``st.take()``
-            st.remaining -= 1
-        status: int | None = None
-        resp_headers: httpx.Headers | None = None
-        body = b""
-        outcome, error, error_code = "ok", None, None
-        t0 = time.perf_counter()
-        kwargs: dict[str, Any] = {
-            "headers": headers,
-            "follow_redirects": False,
-            "timeout": p.request_timeout_s,
-        }
-        if post_json is not None:
-            kwargs["json"] = post_json
-        try:
-            # Every method streams, capped at MAX_BODY_BYTES, under one total deadline: httpx's timeout
-            # is per read, so a server that drips a byte at a time would otherwise hold the probe forever.
-            async with (
-                asyncio.timeout(p.request_timeout_s * 2),
-                st.client.stream(method, url, **kwargs) as resp,
-            ):
-                status, resp_headers = resp.status_code, resp.headers
-                ctype = resp.headers.get("content-type") or ""
-                # An event stream (an MCP endpoint's GET, a chat stream) may never end: record the status
-                # and headers, never wait on its body. HEAD has none.
-                if method != "HEAD" and sx.is_textual(ctype) and "event-stream" not in ctype.lower():
-                    async for chunk in resp.aiter_bytes():
-                        body += chunk
-                        if len(body) >= MAX_BODY_BYTES:
-                            body = body[:MAX_BODY_BYTES]
-                            break
-        except TimeoutError:
-            outcome, error = "timeout", f"No complete response within {p.request_timeout_s * 2:g}s"
-        except httpx.TimeoutException:
-            outcome, error = "timeout", f"Timeout after {p.request_timeout_s}s"
-        except httpx.HTTPError as e:
-            outcome, error = "network_error", f"{type(e).__name__}: {e}"
-        except Exception as e:  # noqa: BLE001 - one bad URL must not kill the run
-            outcome, error, error_code = "error", f"{type(e).__name__}: {e}", "PROBE_ERROR"
+        async with ctx.session.slot(limited=False, throttled=True):
+            ctx.session.count_request()
+            if not reserved:  # a concurrent probe took its share with ``st.take()``
+                st.remaining -= 1
+            status: int | None = None
+            resp_headers: httpx.Headers | None = None
+            body = b""
+            outcome, error, error_code = "ok", None, None
+            sent_at = time.monotonic()
+            t0 = time.perf_counter()
+            kwargs: dict[str, Any] = {
+                "headers": headers,
+                "follow_redirects": False,
+                "timeout": p.request_timeout_s,
+            }
+            if post_json is not None:
+                kwargs["json"] = post_json
+            try:
+                # Every method streams, capped at MAX_BODY_BYTES, under one total deadline: httpx's timeout
+                # is per read, so a server that drips a byte at a time would otherwise hold the probe forever.
+                async with (
+                    asyncio.timeout(p.request_timeout_s * 2),
+                    st.client.stream(method, url, **kwargs) as resp,
+                ):
+                    status, resp_headers = resp.status_code, resp.headers
+                    ctype = resp.headers.get("content-type") or ""
+                    # An event stream (an MCP endpoint's GET, a chat stream) may never end: record the status
+                    # and headers, never wait on its body. HEAD has none.
+                    if method != "HEAD" and sx.is_textual(ctype) and "event-stream" not in ctype.lower():
+                        async for chunk in resp.aiter_bytes():
+                            body += chunk
+                            if len(body) >= MAX_BODY_BYTES:
+                                body = body[:MAX_BODY_BYTES]
+                                break
+            except TimeoutError:
+                outcome, error = "timeout", f"No complete response within {p.request_timeout_s * 2:g}s"
+            except httpx.TimeoutException:
+                outcome, error = "timeout", f"Timeout after {p.request_timeout_s}s"
+            except httpx.HTTPError as e:
+                outcome, error = "network_error", f"{type(e).__name__}: {e}"
+            except Exception as e:  # noqa: BLE001 - one bad URL must not kill the run
+                outcome, error, error_code = "error", f"{type(e).__name__}: {e}", "PROBE_ERROR"
         latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+        if status == 429 and resp_headers is not None:
+            ctx.session.slow_down(sent_at, parse_retry_after(resp_headers.get("retry-after")))
         headers_out = {k: v for k, v in (resp_headers or {}).items() if k.lower() != "set-cookie"}
         preview = ctx.session.scrub(body[:MAX_PREVIEW].decode("utf-8", "replace")) if body else ""
         ex = Exchange(

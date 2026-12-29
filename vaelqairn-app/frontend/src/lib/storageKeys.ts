@@ -9,6 +9,8 @@ export const STORAGE_KEYS = {
   lastProject: 'vaelqairn.lastProject',
   /** How the manual chat shows the system's replies. */
   replyRender: 'vaelqairn.replyRender',
+  /** The bypass chain the manual chat applies to every message. */
+  chatBypasses: 'vaelqairn.chatBypasses',
   /** `1` when desktop notifications are switched on. */
   desktopNotifications: 'vaelqairn.desktopNotifications',
   /** The columns shown in the table with this storage key. */

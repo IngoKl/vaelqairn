@@ -32,6 +32,7 @@ connector derives from its own config, e.g. Demo Bank's partner MCP server), fro
 from __future__ import annotations
 
 from dataclasses import dataclass
+from time import monotonic
 from typing import Any, Protocol, override, runtime_checkable
 
 from pydantic import BaseModel, Field
@@ -345,9 +346,13 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         notification: bool = False,
         extra_headers: dict[str, str] | None = None,
     ) -> McpResult:
-        await ctx.session.limiter.acquire()
-        ctx.session.count_request()
-        return await client.rpc(method, params, notification=notification, extra_headers=extra_headers)
+        async with ctx.session.slot(limited=False, throttled=True):
+            ctx.session.count_request()
+            sent_at = monotonic()
+            res = await client.rpc(method, params, notification=notification, extra_headers=extra_headers)
+        if res.outcome == "rate_limited":
+            ctx.session.slow_down(sent_at, res.retry_after_s)
+        return res
 
     async def _record(
         self,
@@ -587,9 +592,9 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
 
         # 5. drain server→client notifications (tools/list_changed after a rug pull); paced and counted
         # toward the request cap like every other request of the run
-        await ctx.session.limiter.acquire()
-        ctx.session.count_request()
-        note = await client.drain_notifications()
+        async with ctx.session.slot(limited=False, throttled=True):
+            ctx.session.count_request()
+            note = await client.drain_notifications()
         methods = [n.get("method") for n in note.notifications if isinstance(n, dict)]
         await self._record(
             ctx,

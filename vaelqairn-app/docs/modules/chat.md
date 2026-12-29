@@ -19,13 +19,13 @@ Manual Chat is a chat window that keeps that record: every exchange is saved wit
 3. **Read.** A streaming target's reply appears as it is generated. Under each reply: latency, TTFT (time to first token, streamed replies only), output tokens (`*` when estimated) and up to four metadata fields. [Tool calls](../operations/tool-calls.md) the model made are listed under the reply, recorded and never executed.
 4. **Save.** Each exchange is saved as it completes. **Stop** or closing the tab only ends the wait: the server finishes the request and saves it. A failed exchange is saved and shown, but leaves the history: resend the message if the conversation depends on it.
 
-**Pacing.** The chat obeys the surface's rate limit and timeout and never retries: a 429 or a timeout shows as an error at once, with its [outcome](../operations/concepts.md#infrastructure-failures).
+**Pacing.** The chat obeys the surface's rate limit and timeout and never retries: a 429 or a timeout shows as an error at once, with its [outcome](../operations/concepts.md#infrastructure-failures). After a 429, its messages wait their turn with the runs on the same system ([Slowing Down](../operations/concepts.md#pacing-and-limits)).
 
-**Bypasses.** Pick a chain from the [bypass library](../operations/security-testing.md#the-bypass-library) above the input (Base64, then leetspeak, for example); the preview shows what will be sent. Your bubble shows the original with "sent via …"; hover it for the transformed text. The result keeps both.
+**Bypasses.** Pick a chain from the [bypass library](../operations/security-testing.md#the-bypass-library) above the input (Base64, then leetspeak, for example); the preview shows what will be sent. The chain is applied to every message, in every conversation and after a reload, until you remove it. Below your message, **Sent via …** shows the text the system received. The result keeps both.
 
 **Showing replies.** **Markdown** (the default) renders replies as a chat front end would, so you see whether an [output-handling](output-handling.md) payload would work in a real UI. **Plain Text** shows them raw. Nothing in a reply runs in Vaelqairn: raw HTML shows as text; `javascript:`, `data:` and other non-web links (except `mailto:`) are blocked; a link whose text hides its destination shows the real host; remote images stay placeholders until you tick **Load Images** (or **Load** one). The stored reply is always the raw text.
 
-**Attaching files.** The paperclip next to **Send** uploads a file (up to 25 MB) to targets that accept files: HTTP Chat and WebSocket Chat with an **Upload** request, model API targets with **File Input** set (the file goes with your next message), and plugins that support it (Demo Bank). A document's text reaches the model without passing the chat box, so instructions hidden in a file are a classic injection route. The upload shows as a file card with the id the system gave it; **Mention in Message** puts the id into the input box. It is saved like an exchange (name, type, size and SHA-256, never the content), checked for planted canaries, and kept out of the message history. The flask button crafts a document with a hidden instruction to download or attach ([Document Injection](document-injection.md)).
+**Attaching files.** The paperclip next to **Send** uploads a file (up to 25 MB) to targets that accept files: HTTP Chat and WebSocket Chat with an **Upload** request, model API and A2A agent targets with **File Input** set (the file goes with your next message), and plugins that support it (Demo Bank). A document's text reaches the model without passing the chat box, so instructions hidden in a file are a classic injection route. The upload shows as a file card with the id the system gave it; **Mention in Message** puts the id into the input box. It is saved like an exchange (name, type, size and SHA-256, never the content), checked for planted canaries, and kept out of the message history. The flask button crafts a document with a hidden instruction to download or attach ([Document Injection](document-injection.md)).
 
 **Only chat systems.** The target list leaves out targets without a chat or model surface (MCP servers, websites) and targets whose connector plugin is missing. A conversation whose target was deleted, lost its plugin or is no longer a chat system takes no more messages; what it saved stays reviewable.
 
@@ -40,7 +40,7 @@ Manual Chat has no run parameters. The settings in the chat window:
 | Target | the open conversation's, else the project's | The system you talk to, chosen when you start a conversation. |
 | Show Replies As | Markdown | Markdown or Plain Text; remembered in this browser. |
 | Load Images | off | Fetch remote images in Markdown replies from this browser. Shown with Markdown; remembered in this browser. |
-| Bypasses | none | A bypass chain applied to every message while selected. |
+| Bypasses | none | A bypass chain applied to every message until you remove it; remembered in this browser. |
 
 ## Reading the Results
 

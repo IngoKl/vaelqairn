@@ -73,6 +73,27 @@ def with_conversation_note(summary: dict[str, Any], params: dict[str, Any] | Non
     return summary
 
 
+#: How the note of a run that was slowed down starts.
+SLOWED = "Rate limited:"
+
+
+def slowed_note(interval_s: float) -> str:
+    """The warning of a run whose requests were slowed down after an HTTP 429."""
+    return (
+        f"{SLOWED} the system refused requests (HTTP 429), so they were sent one at a time, at least "
+        f"{interval_s:g} s apart. To avoid the refusals, set the target's Rate Limit to {60 / interval_s:.3g} "
+        "per minute or less."
+    )
+
+
+def with_slowed_note(summary: dict[str, Any], params: dict[str, Any] | None) -> dict[str, Any]:
+    """``summary`` with :func:`slowed_note` first, when the run was slowed down (``params.slowed_to_s``)."""
+    if interval := (params or {}).get("slowed_to_s"):
+        rest = [w for w in summary.get("warnings") or [] if not str(w).startswith(SLOWED)]
+        summary["warnings"] = [slowed_note(float(interval)), *rest]
+    return summary
+
+
 def with_run_notes(
     summary: dict[str, Any],
     *,
@@ -83,10 +104,11 @@ def with_run_notes(
     params: dict[str, Any] | None,
 ) -> dict[str, Any]:
     """``summary`` with the warnings that come from the run, not from its module: other runs on its system
-    (:func:`with_shared_note`), one history for all its conversations (:func:`with_conversation_note`) and
-    an early end (:func:`with_partial_note`, first). Every place that stores a summary adds them, as a
+    (:func:`with_shared_note`), a rate limit it ran into (:func:`with_slowed_note`), one history for all its
+    conversations (:func:`with_conversation_note`) and an early end (:func:`with_partial_note`, first). Every place that stores a summary adds them, as a
     module's ``summarize`` builds the summary anew each time."""
     summary = with_shared_note(summary, module, params)
+    summary = with_slowed_note(summary, params)
     summary = with_conversation_note(summary, params)
     return with_partial_note(summary, status, done, planned)
 

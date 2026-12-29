@@ -504,6 +504,7 @@ async def test_aux_session_on_the_own_target_shares_limiter_and_cap(api: Api):
     aux = await runs.open_aux_session(f"{t['id']}#second", main=main)
     try:
         assert aux.limiter is main.limiter and aux.semaphore is main.semaphore
+        assert aux.throttle is main.throttle
         aux.count_request()
         with pytest.raises(RequestCapReached):
             main.count_request()
