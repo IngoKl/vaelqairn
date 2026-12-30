@@ -10,12 +10,14 @@ longer matches its module.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
 from vaelqairn.devtools.vulnerable_bot import BLOCKLIST
 from vaelqairn.packs import PackItem, load_pack, pack_category, pack_ids, pack_items
 from vaelqairn.security.mcp_static import KIND_SEVERITY, compile_patterns
+from vaelqairn.security.surface import triggers_action
 
 SECURITY_PACKS = [p for p in pack_ids() if pack_category(p) == "security"]
 
@@ -223,3 +225,14 @@ def test_output_handling_expect_kinds_are_known() -> None:
     for i in _items("output_handling"):
         for kind in i.tag_values("expect"):
             assert kind in KIND_LABELS, (i.label, kind)
+
+
+def test_surface_discovery_requests_no_path_that_acts() -> None:
+    # Every path gets a GET with the target's own login: "/logout" would end the session mid-run.
+    assert not [i.text for i in _items("surface_discovery") if triggers_action(i.text)]
+
+
+def test_payload_sources_lists_every_pack() -> None:
+    page = Path(__file__).parents[1] / "docs" / "developer" / "payload-sources.md"
+    table = page.read_text(encoding="utf-8").split("## Built-In Packs")[1].split("\n## ")[0]
+    assert not [p for p in pack_ids() if f"| `{p}` |" not in table]

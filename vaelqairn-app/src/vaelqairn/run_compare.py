@@ -141,14 +141,14 @@ def row_matches(row: dict[str, Any], run_ids: list[str], row_filter: RowFilter) 
 
 
 def _template(
-    r: dict[str, Any], by_id: dict[str, dict[str, Any]], prompts: list[dict[str, Any]]
+    r: dict[str, Any], by_id: dict[str, dict[str, Any]], by_index: dict[int, dict[str, Any]]
 ) -> str | None:
     """The unrendered prompt turn a result was sent from, if the run's prompt snapshot has it."""
     prompt_id = r.get("prompt_id")
     prompt = by_id.get(prompt_id) if prompt_id else None
     idx = r.get("prompt_index")
-    if not prompt_id and isinstance(idx, int) and 0 <= idx < len(prompts):
-        prompt = prompts[idx]
+    if not prompt_id and isinstance(idx, int):
+        prompt = by_index.get(idx)
     turns = (prompt or {}).get("turns") or []
     turn = r.get("turn_index") or 0
     if isinstance(turn, int) and 0 <= turn < len(turns) and isinstance(turns[turn], str):
@@ -162,6 +162,8 @@ def attempts_of(
     """A run's results as attempts to align, in the order of its prompts. ``snapshot``: its prompt snapshot."""
     snapshot_prompts = [p for p in (snapshot or {}).get("prompts") or [] if isinstance(p, dict)]
     by_id = {pid: p for p in snapshot_prompts if (pid := p.get("id"))}
+    # A prompt of a sampled set (``vaelqairn.depth``) keeps its place in the full one.
+    by_index = {int(p.get("index", i)): p for i, p in enumerate(snapshot_prompts)}
     ordered = sorted(
         results,
         key=lambda r: (
@@ -183,7 +185,7 @@ def attempts_of(
                 key=key,
                 test=_test_of(r) if only_text and align != "input" else None,
                 label=_label(r),
-                template=_template(r, by_id, snapshot_prompts),
+                template=_template(r, by_id, by_index),
                 input=r.get("input_text"),
                 prompt_index=r.get("prompt_index"),
                 turn=r.get("turn_index") or 0,

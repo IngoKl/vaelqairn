@@ -237,14 +237,16 @@ async def _usage_in(
         target_row = row(tid, name)
         _add(target_row["recorded"], counts)
         price(target_row, counts, run_price(run_id))
-    for run_id, run_target, *_, usage, run_name, status in runs:
+    for run_id, run_target, sid, *_, usage, run_name, status in runs:
         for tid, counts in ((usage or {}).get("unrecorded") or {}).items():
             target_row = row(tid, counts.get("name"))
             _add(target_row["unrecorded"], counts)
-            now = run_price(run_id) if tid == run_target else current_price(targets.get(tid))
-            price(target_row, counts, price_of(counts, now))
+            own = tid == run_target
+            fallback = run_price(run_id) if own else current_price(targets.get(tid))
+            price(target_row, counts, price_of(counts, fallback))
             used = counts.get("tokens_in") or counts.get("tokens_out")
             if tid in targets and status not in ACTIVE_STATUSES and used:
+                now = current_price(targets[tid], sid if own else None)
                 stored += _stored(run_id, run_name, tid, True, counts, now)
 
     out_rows = []

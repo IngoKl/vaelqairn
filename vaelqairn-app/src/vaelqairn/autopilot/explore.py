@@ -484,7 +484,11 @@ async def _look_for_chat(f: Flight, walk: _Walk, known: set[str]) -> None:
         if e := reading.chat_field(view):
             opener = button
             break
-    if e is None or str(e.descriptor()) in known:
+    if e is None:
+        return
+    if str(e.descriptor()) in known:
+        if same := _known_assistant(f, walk, e):  # seen as another account before
+            same["as"] = list(dict.fromkeys([*same["as"], walk.account.label]))
         return
     known.add(str(e.descriptor()))
     name = _name_of(walk.view, e, opener)

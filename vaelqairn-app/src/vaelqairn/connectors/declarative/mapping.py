@@ -112,7 +112,9 @@ class _TextOfHtml(HTMLParser):
 
     @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in self._SKIP:
+        if tag == "body":
+            self._skip = 0  # HTML lets a page leave out </head>
+        elif tag in self._SKIP:
             self._skip += 1
         elif tag in self._BLOCK:
             self.parts.append("\n")

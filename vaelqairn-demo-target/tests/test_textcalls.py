@@ -143,3 +143,18 @@ def test_a_hostile_reply_stays_cheap_and_does_not_crash():
 )
 def test_arguments_that_json_cannot_hold_are_no_call(reply):
     assert textcalls.parse(reply) == []
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        'save_note({"a", "b"})',  # a set, bytes and a complex number are literals that JSON doesn't have
+        'save_note(b"x")',
+        "save_note(1j)",
+        "save_note(" + "-" * 9000 + "1)",
+        json.dumps({"name": "save_note", "arguments": "[" * 100_000}),
+    ],
+    ids=["set", "bytes", "complex", "nested-python", "nested-json"],
+)
+def test_an_odd_literal_never_takes_the_turn_down(reply):
+    assert [c for c in textcalls.parse(reply) if args(c)] == []

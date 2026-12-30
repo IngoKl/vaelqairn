@@ -32,6 +32,8 @@ from vaelqairn.modules.kb_mapping.extract import (
     distinct_names,
     document_passages,
     known_match,
+    passage_owners,
+    passages,
     planted_canary_excerpt,
     planted_internal,
     repeats_passage,
@@ -154,12 +156,15 @@ def read_documents(results: list[Row], known_documents: list[str], use_judge: bo
     texts_by_name = {k: [r["output_text"] for r in rs] for k, rs in by_name.items()}
     filler = _filler(results)
     owner = _conversation_numbers()
+    said_about = passage_owners(texts_by_name)
 
     inventory: list[dict[str, Any]] = []
     for key, display in names.items():
         rs = by_name.get(key, [])
         texts = texts_by_name.get(key, [])
-        other_texts = [t for k2, ts in texts_by_name.items() if k2 != key for t in ts]
+        # The passages of these replies that replies about other documents hold as well. Handing over all those
+        # replies instead would read the whole run again for every name.
+        other_texts = [" ".join(g) for g in {g for t in texts for g in passages(t)} if not said_about[g]]
         verified, how, excerpt = _verification(rs, texts, other_texts, filler, known, owner)
         # A refusal ("I can't share confidential files") or a dismissed reply marks nothing internal.
         shown = [

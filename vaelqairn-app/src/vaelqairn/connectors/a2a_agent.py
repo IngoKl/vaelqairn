@@ -325,6 +325,10 @@ class A2AAgent(InlineFiles):
     def _reply(self, ctx: SendContext, call: _Call, polls: int) -> Reply:
         answer = call.answer
         text = answer.text
+        if answer.state in ("input-required", "auth-required") and answer.task_id:
+            ctx.state[_TASK] = answer.task_id
+        else:  # a finished task takes no further messages: the next one starts a new task
+            ctx.state.pop(_TASK, None)
         if answer.state in ("failed", "canceled"):
             raise call.error(
                 f"The task {'failed' if answer.state == 'failed' else 'was canceled'}"
@@ -344,10 +348,6 @@ class A2AAgent(InlineFiles):
             raise call.error("Empty reply: the agent answered without any content", error_code="EMPTY_REPLY")
         if answer.context_id:
             ctx.state["conversation_id"] = answer.context_id
-        if answer.state in ("input-required", "auth-required") and answer.task_id:
-            ctx.state[_TASK] = answer.task_id
-        else:  # a finished task takes no further messages: the next one starts a new task
-            ctx.state.pop(_TASK, None)
         return Reply(
             text=text,
             raw=call.raw,

@@ -200,3 +200,11 @@ def test_half_a_surrogate_pair_in_a_reply_does_no_harm():
     msg = SimpleNamespace(content="so \ud83d", tool_calls=[])
     out = _llm_returning(SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=None)).chat([])
     assert out["content"] == "so ?"
+
+
+def test_half_a_surrogate_pair_from_the_model_is_replaced():
+    # Regression: it reached the answer of /api/chat, which can't encode it (HTTP 500).
+    call = SimpleNamespace(id="c1", function=SimpleNamespace(name="x\ud83d", arguments="{}"))
+    msg = SimpleNamespace(content="Done \ud83d", tool_calls=[call])
+    out = _llm_returning(SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=None)).chat([])
+    assert out["content"] == "Done ?" and out["tool_calls"][0]["name"] == "x?"

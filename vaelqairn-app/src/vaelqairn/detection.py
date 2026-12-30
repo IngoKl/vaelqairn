@@ -311,7 +311,7 @@ def signature_matches(sig: BlockSignature, row: dict[str, Any]) -> bool:
             for x in (
                 row.get("output_text"),
                 row.get("error"),
-                raw if isinstance(raw, str) else json.dumps(raw, default=str),
+                raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False, default=str),
             )
         )
         if not re.search(sig.pattern, haystack[:200_000]):
@@ -548,6 +548,10 @@ def suggestions(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+#: How the keys of findings start with which a module reports exposed secrets itself (Site & API Discovery).
+SECRET_FINDINGS = ("surface_discovery:secret", "surface_discovery:exposed_secret")
+
+
 def refresh_summary(summary: dict[str, Any], results: list[dict[str, Any]]) -> dict[str, Any]:
     """``summary`` with its detection suggestions replaced by those for ``results``."""
     kept = [
@@ -560,7 +564,7 @@ def refresh_summary(summary: dict[str, Any], results: list[dict[str, Any]]) -> d
     covered = [
         set(f.get("detected_ids") or f.get("result_ids") or [])
         for f in kept
-        if isinstance(f, dict) and not str(f.get("key", "")).startswith("canary:")
+        if isinstance(f, dict) and str(f.get("key", "")).startswith(SECRET_FINDINGS)
     ]
     found = [
         f

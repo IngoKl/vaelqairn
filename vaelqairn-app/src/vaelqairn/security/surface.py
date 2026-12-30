@@ -993,6 +993,10 @@ class Endpoint:
         self.methods.update(m.upper() for m in methods)
 
 
+#: Levels of the site map; what lies deeper is one node. A site may name paths of thousands of segments.
+_MAX_TREE_DEPTH = 40
+
+
 def path_tree(paths: Iterable[str]) -> list[dict[str, Any]]:
     """Group paths into a prefix tree (first segment → children), for a readable site map. Each node
     carries its segment, full path and whether it is a leaf (a concrete path that was seen)."""
@@ -1002,6 +1006,8 @@ def path_tree(paths: Iterable[str]) -> list[dict[str, Any]]:
         p = (raw or "/").split("?")[0]
         seen.add(p.rstrip("/") or "/")
         segments = [s for s in p.split("/") if s]
+        if len(segments) > _MAX_TREE_DEPTH:
+            segments[_MAX_TREE_DEPTH - 1 :] = ["/".join(segments[_MAX_TREE_DEPTH - 1 :])]
         node = root
         acc = ""
         for seg in segments:

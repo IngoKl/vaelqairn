@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from vaelqairn.connectors.declarative.config import DeclarativeConfig, FollowupRequest, SetupRequest
 from vaelqairn.connectors.declarative.http_config import STREAMED, HttpChatConfig
+from vaelqairn.connectors.declarative.templating import HISTORY_PLACEHOLDER
 from vaelqairn.connectors.declarative.ws_config import WsChatConfig
 from vaelqairn.connectors.http import merged_headers
 from vaelqairn.connectors.outline import (
@@ -127,7 +128,7 @@ def _reading_facts(c: DeclarativeConfig) -> list[Fact]:
 
 
 def _mentions(*templates: Any) -> bool:
-    return any("{{history" in json.dumps(t, default=str, ensure_ascii=False) for t in templates)
+    return any(HISTORY_PLACEHOLDER.search(json.dumps(t, default=str, ensure_ascii=False)) for t in templates)
 
 
 def _conversation(c: DeclarativeConfig, *, history: bool, own_next: bool = False) -> Fact:

@@ -462,6 +462,28 @@ async def test_a_run_goes_on_through_a_pause_longer_than_the_time_that_is_left(
     assert not isinstance(done, str) and done.run.status == "completed"
 
 
+async def test_a_run_keeps_its_result_when_renewing_the_login_used_the_budget(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+):
+    target, planner = await gt_target(api, "refuse"), await planner_target(api)
+    s = await start(api, [target["id"]], planner["id"], pause_after_planning=True)
+    await until(api, s["id"], lambda x: x["status"] == "paused")
+    flight = api.app.state.vq.autopilot.flights[s["id"]]
+
+    async def checkpoint() -> None:
+        flight._check_budget()
+
+    async def renewed(_target_id: str, _run_id: str) -> bool:
+        flight.count_requests(flight.requests_left)
+        return True
+
+    monkeypatch.setattr(flight, "checkpoint", checkpoint)
+    monkeypatch.setattr(flight, "recover", renewed)
+    done = await flight.launch("hallucination", target["id"], reason="Test", depth="quick")
+    assert not isinstance(done, str) and done.run.status == "completed"
+    assert flight.spent()
+
+
 async def test_a_session_waits_while_a_run_has_the_system_to_itself(api: Api):
     target, planner = await gt_target(api, "refuse"), await planner_target(api)
     defaults = {**target["defaults"], "conversations": "shared"}

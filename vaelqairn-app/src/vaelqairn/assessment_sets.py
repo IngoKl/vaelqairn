@@ -212,7 +212,9 @@ async def from_runs(s: AsyncSession, name: str, run_ids: list[str]) -> tuple[Ass
             if prop is None:
                 continue
             has_default, default = _default(run.module, key)
-            if value in (None, "", [], {}) or (has_default and value == default):
+            empty = (None, "", [], {})
+            # A value the user emptied differs from a default that is not empty.
+            if (has_default and value == default) or (value in empty and default in empty):
                 continue
             if target_bound(key, prop) or holds_secret(value):
                 dropped.setdefault(prop.get("title") or key, set()).add(cls.name)

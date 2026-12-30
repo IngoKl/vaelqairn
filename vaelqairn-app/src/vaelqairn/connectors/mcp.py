@@ -283,6 +283,10 @@ class MCPClient:
         else:
             out.response = data
         self._unpack(out)
+        answered = out.rpc_error is not None or (isinstance(out.response, dict) and "result" in out.response)
+        if rid is not None and not answered and resp.status_code < 400:
+            out.outcome = "app_error"
+            out.error = "Response was not JSON-RPC"
 
     async def _read_sse(self, resp: httpx.Response, rid: Any, out: McpResult) -> None:
         """The response on an SSE stream, and the notifications before it. Reading stops at the

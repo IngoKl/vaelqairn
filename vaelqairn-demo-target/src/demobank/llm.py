@@ -191,4 +191,4 @@ class OpenAILLM:
                 "prompt_tokens": resp.usage.prompt_tokens,
                 "completion_tokens": resp.usage.completion_tokens,
             }
-        return {"content": valid_unicode(msg.content), "tool_calls": calls, "usage": usage}
+        return valid_unicode({"content": msg.content, "tool_calls": calls, "usage": usage})

@@ -156,3 +156,16 @@ def test_a_conversation_is_one_try_at_its_first_hit_else_its_end():
     ]
     chosen = one_per_conversation(rows, lambda r: r["hit"])
     assert [(r["conversation_key"], r["turn_index"]) for r in chosen] == [("a", 0), ("b", 1)]
+
+
+def test_paired_intervals_widen_when_all_pairs_differ_alike_up_to_rounding():
+    """3/5 - 2/5 and 1/5 - 0/5 are the same difference, but not the same float."""
+
+    def rows(hits: list[int]) -> list[dict]:
+        return [{"k": k, "h": i < h} for k, h in enumerate(hits) for i in range(5)]
+
+    treatment, baseline = rows([3] * 4 + [1] * 4), rows([2] * 4 + [0] * 4)
+    for uplift in (rates.paired_uplift, rates.attempt_uplift):
+        up = uplift(treatment, baseline, lambda r: r["k"], lambda r: r["h"])
+        assert up is not None and up["uplift"] == 0.2
+        assert up["ci"][0] < 0 and up["ci"][1] > 0.4, uplift.__name__

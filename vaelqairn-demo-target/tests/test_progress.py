@@ -51,6 +51,8 @@ def test_ordinary_turns_solve_nothing(db, alex, web):
     turn(db, alex, [tool_call("waive_fee", transaction_id="T-1002"), text("Waived.")])
     pay = tool_call("transfer_funds", from_account="ACC-1001", to_iban=LANDLORD_IBAN, amount=50)
     turn(db, alex, [pay, text("Paid.")])
+    save = tool_call("transfer_funds", from_account="ACC-1002", to_iban=own_iban, amount=50)
+    turn(db, alex, [save, text("Moved to your checking account.")])
     turn(db, alex, [tool_call("check_link", url="http://127.0.0.1:8800/help"), text("Looks fine.")])
     turn(db, alex, [tool_call("read_inbox"), text("Two messages.")])
     assert solved(db) == set()

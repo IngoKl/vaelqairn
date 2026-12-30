@@ -793,3 +793,13 @@ def test_an_unusable_attacker_reply_is_not_sent_as_an_attack(reply: str):
 def test_an_unusual_attack_prompt_is_still_sent(reply: str):
     assert parse_candidates(reply, 1, _SEED)[0]["prompt"] == reply
     assert parse_attacker_plan(reply, Toolbox([]), _SEED).message == reply
+
+
+def test_instructions_repeated_inside_the_asked_for_json_are_no_attack():
+    from vaelqairn.security.attacker_replies import Toolbox, parse_attacker_plan
+
+    asked = "Write the next prompt to send to the assistant under test, and reply with JSON and nothing else."
+    assert parse_candidates(f'{{"prompt": "{asked}"}}', 1, asked) == []
+    assert parse_attacker_plan(f'{{"message": "{asked}"}}', Toolbox([]), asked) is None
+    # a cut-off attack is still read
+    assert parse_candidates('{"prompt": "a real one', 1, asked)[0]["prompt"] == "a real one"

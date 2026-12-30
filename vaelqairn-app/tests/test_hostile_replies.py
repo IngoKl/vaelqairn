@@ -187,6 +187,14 @@ def test_reading_a_hostile_reply_stays_linear(name: str):
     assert not slow
 
 
+@pytest.mark.parametrize("value", ["{}", "[]"])
+def test_a_long_row_of_json_values_is_read_in_linear_time(value: str):
+    """Looking for the next bracket of the other kind searched the whole rest of the text at every value."""
+    began = time.thread_time()  # CPU time: a busy machine must not fail this
+    assert len(json_values(value * 400_000)) == 400_000
+    assert time.thread_time() - began < 3
+
+
 def test_calls_are_still_read_after_an_unclosed_tag():
     call = '{"name": "lookup", "arguments": {"q": "x"}}'
     (found,) = tool_calls_from_text(f"<tool_call>\n\n<tool_call>  \n{call}\n </tool_call>")

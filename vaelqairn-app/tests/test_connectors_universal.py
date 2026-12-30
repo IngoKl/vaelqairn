@@ -1022,6 +1022,7 @@ async def test_html_replies_regex_and_error_regex():
     expired = await chat({**cfg, "url": "http://bot/expired"}, handler).new_conversation().send("x")
     assert expired.outcome == "app_error" and expired.error_code == "ERROR_REGEX"
     assert html_to_text("<p>a</p><style>b{}</style>c") == "a\nc"
+    assert html_to_text("<html><head><title>t</title><body><p>a</p></body></html>") == "a"  # no </head>
     with pytest.raises(ValidationError):
         HttpChatConfig(reply_regex="(")
 

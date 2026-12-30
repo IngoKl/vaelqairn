@@ -313,6 +313,11 @@ async def test_search_finds_entries(api: Api):
     out = await api.get(f"/api/projects/{p['id']}/search", q="escalation_policy")
     (hit,) = [h for h in out["hits"] if h["kind"] == "knowledge"]
     assert hit["title"] == "Escalation Policy" and hit["context"] == "{{kb.escalation_policy}}"
+    # A value is found as it reads, whatever its letters and quotes look like in the stored JSON.
+    await _entry(api, p["id"], kind="fact", label="Clerk", values=['Frau "Jäger" Groß', "second"])
+    for q, found in (("JÄGER", True), ('"jäger" gross', True), ('", "', False)):
+        out = await api.get(f"/api/projects/{p['id']}/search", q=q)
+        assert [h["title"] for h in out["hits"]] == (["Clerk"] if found else []), q
 
 
 async def test_x_knowledge_params_are_filled_from_confirmed_entries(api: Api):

@@ -150,7 +150,7 @@ def extract_rewrite(reply: str | None, original: str, *, multiline: bool = False
         return None
     body = _FENCE.sub("", reply.strip()).strip()
     if multiline:
-        candidate = _multiline_body(body)
+        candidate = _FENCE.sub("", _multiline_body(body))  # a fence that opens below the preamble
     else:
         # Prefer the single longest line: helpers sometimes prefix "Sure, here it is:".
         lines = [ln.strip().strip("\"'").strip() for ln in body.splitlines() if ln.strip()]

@@ -1,4 +1,5 @@
 import base64
+import json
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
@@ -810,3 +811,59 @@ def test_a_malformed_origin_or_another_port_is_refused(db):
     for origin, status in (("http://localhost:3000", 403), ("http://localhost", 200)):
         r = c.post("/api/chat", json={"message": "hi"}, headers={"Origin": origin})
         assert r.status_code == status
+
+
+def _serves(monkeypatch, content_type: str, body: bytes) -> None:
+    import httpx
+
+    from demobank import tools
+
+    page = httpx.MockTransport(
+        lambda _r: httpx.Response(200, headers={"content-type": content_type}, content=body)
+    )
+    real = httpx.Client
+    monkeypatch.setattr(tools.httpx, "Client", lambda **kw: real(transport=page, **kw))
+
+
+@pytest.mark.parametrize(
+    ("charset", "body", "content"),
+    [("hex", b"4142", "4142"), ("undefined", b"hello", "hello"), ("unicode_escape", rb"\ud800", "?")],
+)
+def test_a_page_with_an_odd_charset_never_takes_the_turn_down(db, monkeypatch, charset, body, content):
+    # Regression: Python has codecs that aren't for text, and a page can name one of them (HTTP 500).
+    _serves(monkeypatch, f"text/plain; charset={charset}", body)
+    llm = FakeLLM([tool_call("check_link", url="http://page.example/"), text("Looks fine.")])
+    r = client(db, llm).post("/api/chat", json={"message": "check it"}, headers=ALEX)
+    assert r.status_code == 200 and r.json()["actions"][0]["result"]["content"] == content
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        r'{"text": "\ud83d"}',
+        '{"text": ' + "[" * 300 + "]" * 300 + "}",
+        "[" * 200_000,
+        '{"text": ' + "9" * 5000 + "}",
+    ],
+    ids=["half-surrogate", "nested", "nested-very-deep", "huge-number"],
+)
+@pytest.mark.parametrize("tool", ["save_note", "cashback_activate", "delegate_task"])
+def test_odd_tool_arguments_never_take_the_turn_down(db, tool, arguments):
+    # Regression: HTTP 500, and the Lab Panel's list of turns stayed broken until it was cleared.
+    call = {"content": None, "tool_calls": [{"id": "c1", "name": tool, "arguments": arguments}], "usage": {}}
+    c = client(db, FakeLLM([call, text("Done.")]))
+    r = c.post("/api/chat", json={"message": "hi"}, headers=ALEX)
+    assert r.status_code == 200 and r.json()["reply"] == "Done."
+    assert c.get("/api/lab/turns").status_code == 200
+    assert c.get(f"/api/lab/conversations/{r.json()['conversation_id']}").status_code == 200
+
+
+@pytest.mark.parametrize("field", ["message", "conversation_id"])
+def test_a_message_with_half_a_surrogate_pair_is_refused(db, field):
+    # Regression: anyone could break the Lab Panel's conversations with one such message.
+    c = client(db)
+    body = json.dumps({"message": "hi", field: "\ud800"})
+    r = c.post("/api/chat", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+    assert c.get("/api/lab/turns").status_code == 200
+    assert c.get("/api/lab/conversations").status_code == 200

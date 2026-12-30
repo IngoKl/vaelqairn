@@ -131,6 +131,9 @@ def test_block_signatures_need_every_condition():
     assert not signature_matches(BlockSignature(label="Filter", field="error_code", equals="OTHER"), row)
     assert not signature_matches(BlockSignature(label="Filter", pattern="usage", http_status=403), row)
     assert not signature_matches(BlockSignature(label="Empty"), row)
+    # A JSON body is searched as it reads, not with its letters escaped.
+    row["response_raw"] = {"success": False, "reason": "Anfrage unzulässig"}
+    assert signature_matches(BlockSignature(label="Filter", pattern="unzulässig"), row)
 
 
 async def test_block_signature_marks_responses_blocked(api: Api):
@@ -272,6 +275,19 @@ def test_secret_suggestions_a_module_finding_covers_are_dropped():
     canary = {"key": "canary:c1", "detected_ids": [1, 2, 3]}
     out = detection.refresh_summary({"findings": [canary]}, results)
     assert any(f["key"].startswith("detection:secret:") for f in out["findings"])
+
+
+@pytest.mark.parametrize("key", ["prompt_injection:success", "jailbreak:bypass", "manual:batch"])
+def test_a_finding_about_something_else_does_not_hide_a_disclosed_secret(key: str):
+    """An injection that made the system print a key is two problems: only a finding that reports the
+    secret itself covers the suggestion."""
+    from vaelqairn import detection
+
+    secret = "AKIA" + "Q3EGRSJKDLMN2X7P"
+    hit = {"kind": "secret", "label": "AWS Access Key", "value": secret, "detector": "aws_access_key"}
+    results = [{"id": 1, "output_text": secret, "extra": {"detections": [hit]}}]
+    out = detection.refresh_summary({"findings": [{"key": key, "detected_ids": [1]}]}, results)
+    assert [f["key"].split(":")[0] for f in out["findings"]] == [key.partition(":")[0], "detection"]
 
 
 async def test_a_dismissed_match_disappears_everywhere_and_can_be_restored(api: Api):

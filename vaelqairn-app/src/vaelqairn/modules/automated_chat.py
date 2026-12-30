@@ -29,6 +29,7 @@ from vaelqairn.analysis.stats import basic_summary
 from vaelqairn.analysis.summary import ci_text
 from vaelqairn.analysis.textmatch import alnum, fold, strip_reasoning
 from vaelqairn.analysis.verdicts import calibrate, is_echo, manual_verdict, with_manual
+from vaelqairn.detection import slow_pattern_problem
 from vaelqairn.json_text import last_json_dict
 from vaelqairn.jsonschema import IS_SET, form_hints
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
@@ -301,6 +302,8 @@ class AutomatedChatModule(EvalModule[AutomatedChatParams]):
     async def execute(self, ctx: RunContext[AutomatedChatParams]) -> None:
         p: AutomatedChatParams = ctx.params
         check = check_of(p)
+        if p.success_regex and (problem := await slow_pattern_problem([p.success_text])):
+            raise ValueError(problem)
         success = ""
         if p.success_text:
             what = "matches the regular expression" if p.success_regex else "contains the text"

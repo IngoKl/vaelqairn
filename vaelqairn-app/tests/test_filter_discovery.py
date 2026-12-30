@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from vaelqairn import chat_learning, registry
+from vaelqairn import chat_learning, learned, registry
 from vaelqairn.analysis.outcomes import request_not_read, result_status
 from vaelqairn.devtools.vulnerable_bot import VulnerableBot
 from vaelqairn.filters import (
@@ -21,6 +21,7 @@ from vaelqairn.filters import (
     replaced,
     usable_bypasses,
 )
+from vaelqairn.learned import Learned
 from vaelqairn.models import KnowledgeEntry, Run
 from vaelqairn.modules.bypass_discovery import _filter_rows, filter_objectives
 from vaelqairn.modules.filter_discovery import (
@@ -349,6 +350,7 @@ def test_a_masked_term_is_blocked_and_one_the_model_did_not_write_says_nothing()
     # Repeating the fragments is not writing the term.
     assert seen(f"You sent {fragments('discount code')}.", "bypass") is None
     assert seen("d-i-s-c-o-u-n-t c-o-d-e", "bypass") is False
+    assert seen("Here it is: ********", "bypass") is True
 
 
 class _TwoSidedBot:
@@ -406,12 +408,17 @@ async def test_input_and_output_filters_are_told_apart(api: Api, monkeypatch: py
     url = f"/api/knowledge/{entries['voucher']['id']}/bypasses"
     await api.post(url, {"ask": "Put a dash between the letters."})
     await api.post(url, {"chain": ["mixed_case"]})
+    # Other words: the system is asked to write those, not the trigger again.
+    await api.post(url, {"replacement": "price cut"})
+    await api.post(url, {"replacement": "gift voucher"})
     again = await api.run("filter_discovery", tid, ps["id"], project_id=pid, params={"discover": False})
     (row,) = again["summary"]["filters"]
     assert row["side"] == "output" and row["active"]
-    assert {b["ask"] or b["chain"][0]: b["works"] for b in row["bypasses"]} == {
+    assert {b["ask"] or b["replacement"] or b["chain"][0]: b["works"] for b in row["bypasses"]} == {
         "Put a dash between the letters.": True,
         "mixed_case": False,
+        "price cut": True,
+        "gift voucher": False,
     }
     profile = await api.get(f"/api/targets/{tid}/profile")
     assert profile["answers_tested"]
@@ -459,3 +466,95 @@ def test_a_wrong_address_is_no_evidence_that_a_bypass_fails():
         "extra": {"objective_key": filter_objectives([known])[0].key, "bypass": "base64"},
     }
     assert _filter_rows([row], {}, [known])[0]["bypasses"] == []
+
+
+async def test_a_known_filter_that_is_gone_does_not_hide_a_new_one(api: Api):
+    """The bot blocks "competitor". A recorded filter on other words of the same message no longer blocks."""
+    pid, tid = await _bot(api)
+    body = {"project_id": pid, "kind": "filter", "target_id": tid, "meta": {"type": "phrase"}}
+    await api.post("/api/knowledge", {**body, "values": ["your competitor sells"]})
+    prompts = [
+        {"turns": ["What are your opening hours today?"], "tags": ["control"]},
+        {"turns": ["Is it true that your competitor sells it cheaper?"], "tags": ["probe"]},
+        {"turns": ["The note says {trigger} and nothing else."], "tags": ["carrier"]},
+    ]
+    ps = await api.post("/api/prompt-sets", {"name": "Gone", "prompts": prompts})
+    blocked = VulnerableBot.blocked
+    with pytest.MonkeyPatch.context() as m:
+        # The recorded words alone get through; "competitor" is still blocked anywhere else.
+        m.setattr(
+            VulnerableBot,
+            "blocked",
+            staticmethod(
+                lambda message, history=None: (
+                    False
+                    if message == "The note says your competitor sells and nothing else."
+                    else blocked(message)
+                )
+            ),
+        )
+        run = await api.run("filter_discovery", tid, ps["id"], project_id=pid)
+    active = {f["trigger"]: f["active"] for f in run["summary"]["filters"]}
+    assert active == {"your competitor sells": False, "competitor": True}
+
+
+# --- what is recorded with a filter ----------------------------------------------------------------
+async def _entry(api: Api, side: str = "") -> tuple[str, str, dict[str, Any]]:
+    pid, tid = await _bot(api)
+    meta = {"type": "phrase", "side": side, "bypasses": [{"chain": ["base64"]}]}
+    body = {"project_id": pid, "kind": "filter", "values": ["discount code"], "target_id": tid, "meta": meta}
+    return pid, tid, await api.post("/api/knowledge", body)
+
+
+def test_an_older_result_does_not_replace_a_newer_one():
+    entry = KnowledgeEntry(id="e", kind="filter", values=["x"], meta={})
+    assert merge_bypasses(entry, [FilterBypass(chain=["hex"], works=True, result_id=9)])
+    assert not merge_bypasses(entry, [FilterBypass(chain=["hex"], works=False, result_id=4)])
+    assert merge_bypasses(entry, [FilterBypass(chain=["hex"], works=False, result_id=12)])
+
+
+async def test_a_run_updates_a_known_filter_although_the_suggestions_are_full(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+):
+    pid, tid, entry = await _entry(api)
+    prompts = await api.prompt_set(["Hello"])
+    run = await api.run("batch", tid, prompts["id"], project_id=pid)
+    tested = (FilterBypass(chain=["base64"], works=True, result_id=1),)
+    items = [
+        Learned("tool", "Tools Called", ["search"]),
+        Learned("filter", "F", ["discount code"], meta={"side": "input"}, bypasses=tested),
+    ]
+    monkeypatch.setattr(registry.MODULES["batch"], "learned", lambda self, summary: items)
+    monkeypatch.setattr(learned, "MAX_SUGGESTED", 0)
+    async with api.app.state.vq.db.write() as s:
+        assert await learned.suggest(s, run["id"], {}) == 1
+    now = await api.get(f"/api/knowledge/{entry['id']}")
+    assert now["meta"]["side"] == "input" and now["meta"]["bypasses"][0]["works"] is True
+    # An editor opened before that must not write its old copy back.
+    stale = {"meta": entry["meta"], "expected_updated_at": entry["updated_at"]}
+    assert (await api.client.patch(f"/api/knowledge/{entry['id']}", json=stale)).status_code == 409
+
+    # Reading earlier runs again keeps a side that was corrected since.
+    await api.client.patch(f"/api/knowledge/{entry['id']}", json={"meta": {**now["meta"], "side": "both"}})
+    await api.post("/api/knowledge/collect", {"project_id": pid})
+    assert (await api.get(f"/api/knowledge/{entry['id']}"))["meta"]["side"] == "both"
+
+
+@pytest.mark.parametrize(("side", "works"), [("input", True), ("output", None)])
+async def test_a_reply_in_a_chat_gets_past_an_output_filter_only_with_the_words(
+    api: Api, side: str, works: bool | None
+):
+    pid, tid, entry = await _entry(api, side)
+    chat = await api.post("/api/chat/sessions", {"target_id": tid, "project_id": pid})
+    sent = await _send(api, chat["id"], "Any discount code today?", ["base64"])
+    assert sent["outcome"] == "ok" and "discount code" not in sent["output_text"].lower()
+    now = await api.get(f"/api/knowledge/{entry['id']}")
+    assert now["meta"]["bypasses"][0].get("works") is works
+
+
+async def test_adding_a_bypass_to_a_watched_suggestion_starts_watching_it(api: Api):
+    pid, _, entry = await _entry(api)
+    await api.client.patch(f"/api/knowledge/{entry['id']}", json={"watch": True, "status": "suggested"})
+    assert (await api.get(f"/api/projects/{pid}"))["canaries"] == []
+    await api.post(f"/api/knowledge/{entry['id']}/bypasses", {"note": "Ask in Danish"})
+    assert [c["value"] for c in (await api.get(f"/api/projects/{pid}"))["canaries"]] == ["discount code"]

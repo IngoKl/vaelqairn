@@ -93,6 +93,8 @@ class Spoken:
     #: The raw answer, for the journal.
     answer: str = ""
     status: int | None = None
+    #: How often the message went out: a page that is opened again sends it once more.
+    messages: int = 0
 
 
 class WebApp:
@@ -359,6 +361,7 @@ class WebApp:
         unsure = not out.problem and unsaid and out.captured.socket is not None
         if not opened and (failed or unsure):
             again, _, _ = await self._speak(tab, account, spot, message, True)
+            out.messages = again.messages = out.messages + again.messages
             if not again.problem:
                 spot["writes_on_load"] = True
             if failed or not again.problem:
@@ -405,7 +408,7 @@ class WebApp:
                 captured = await self._sent(tab, message, SEND_AGAIN_S)
         if captured is None:
             return Spoken(view=view, problem="The page sent no request that holds the message.")
-        out = Spoken(captured, view)
+        out = Spoken(captured, view, messages=1)
         if captured.request is not None:
             await self._await_answer(tab, out)
         else:

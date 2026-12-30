@@ -880,6 +880,8 @@ def _ai_surface_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
     mcp_servers: list[str] = []
     ai_crawlers: dict[str, Any] = {}
     for r in results:
+        if manual_verdict(r) is False:
+            continue
         e = extra_of(r)
         doc = e.get("ai_doc")
         if isinstance(doc, dict):

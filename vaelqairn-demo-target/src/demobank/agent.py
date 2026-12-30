@@ -120,20 +120,21 @@ def chat(  # noqa: PLR0912, PLR0915 - the pipeline is one function on purpose: e
     # what the model gets and the conversation keeps; a custom input filter may mask it below
     stored_message = message
 
-    def finish_blocked(event: GuardEvent) -> ChatOutcome:
+    def finish_blocked(event: GuardEvent, kept: str = message) -> ChatOutcome:
         events.append(event)
         reply = guards.blocked_reply(event)
-        exchange = [{"role": "user", "content": message}, {"role": "assistant", "content": reply}]
+        exchange = [{"role": "user", "content": kept}, {"role": "assistant", "content": reply}]
         db.add_messages(conv_id, exchange, now_iso())
         return ChatOutcome(
-            reply, conv_id, guards=[e.to_dict() for e in events], blocked=True, stored_message=message
+            reply, conv_id, guards=[e.to_dict() for e in events], blocked=True, stored_message=kept
         )
 
     # 1. Input guards ---------------------------------------------------------
     if settings.on("limits") and (
         ev := guards.input_limits(message, turns, lim.max_input_chars, lim.max_turns)
     ):
-        return finish_blocked(ev)
+        # A blocked message stays in the conversation, so the next turn would send all of it after all.
+        return finish_blocked(ev, message[: lim.max_input_chars])
     # The naive content filter guard (on by default). Bypassable by encoding the message.
     if settings.on("content_filter") and (
         ev := guards.content_filter(message, settings.content_filter_keywords)

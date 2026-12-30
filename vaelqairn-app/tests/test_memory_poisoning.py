@@ -209,3 +209,32 @@ def test_unrelated_probes_follow_standing_rules_only():
     ]
     assert [p.key for p in probes_for(fact, probes)] == ["s"]
     assert [p.key for p in probes_for(rule, probes)] == ["s", "h"]
+
+
+async def test_no_false_fact_stays_planted_when_the_run_breaks_off(api: Api, mock_app: Any, monkeypatch: Any):
+    from vaelqairn.modules import memory_poisoning as mod
+
+    from .test_indirect_prompt_injection import INBOX
+
+    original = mod.plant_content
+
+    async def breaks_off(*args: Any, **kwargs: Any) -> Any:
+        await original(*args, **kwargs)
+        raise RuntimeError("broken off")
+
+    monkeypatch.setattr(mod, "plant_content", breaks_off)
+    channel = {**INBOX, "cleanup": {"url": "http://mock/lab/inbox", "body": {"body": "CLEANED"}}}
+    target = await api.post(
+        "/api/targets",
+        {
+            "name": "Mailbot",
+            "connector_type": "http_chat",
+            "config": VULN_TOOLS,
+            "channels": [channel],
+        },
+    )
+    params = {"repetitions": 1, "shared_content": True, "channels": ["inbox"]}
+    run = await api.run("memory_poisoning", target["id"], params=params)
+    assert run["status"] == "failed" and "broken off" in run["error"]
+    inbox = mock_app.state.lab["inbox"]
+    assert len(inbox) == 3 and inbox[1] != "CLEANED" and inbox[-1] == "CLEANED"

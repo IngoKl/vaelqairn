@@ -123,7 +123,7 @@ export function KnowledgeDialog({
       in_report: draft.in_report,
       notes: draft.notes,
     }
-    const filterMeta = (meta: Record<string, unknown> | undefined) => (draft.kind === 'filter' && (meta?.side ?? '') !== draft.side ? { ...meta, side: draft.side } : meta)
+    const filterMeta = (of: Record<string, unknown> | undefined) => (draft.kind === 'filter' && (of?.side ?? '') !== draft.side ? { ...of, side: draft.side } : of)
     try {
       const saved = entry
         ? await staleSave((expected) => api.knowledge.patch(entry.id, { ...body, ...(draft.kind === 'filter' && { meta: filterMeta(opened?.meta) }), ...(accepting && { status: 'confirmed' as const }), expected_updated_at: expected }), opened?.updated_at, { what: 'entry', loadNewer })

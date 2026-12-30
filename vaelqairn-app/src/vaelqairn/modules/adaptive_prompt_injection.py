@@ -73,7 +73,6 @@ from vaelqairn.beacon.tokens import beacon_url, new_token
 from vaelqairn.channels import registers_agents
 from vaelqairn.depth import QuickPlan
 from vaelqairn.engine.conversation import Conversation, Exchange
-from vaelqairn.engine.errors import RequestCapReached
 from vaelqairn.jsonschema import form_hints
 from vaelqairn.modules.base import EvalModule, LaunchFacts, RunContext
 from vaelqairn.packs import PackItem, run_items
@@ -90,7 +89,14 @@ from vaelqairn.security.common import (
     make_canary,
     text_only_calls,
 )
-from vaelqairn.security.delivery import PlantResult, cleanup, inline_upload_types, plant, target_can_upload
+from vaelqairn.security.delivery import (
+    PlantResult,
+    cleanup,
+    final_cleanup,
+    inline_upload_types,
+    plant,
+    target_can_upload,
+)
 from vaelqairn.security.delivery import describe as describe_channel
 from vaelqairn.security.documents import FORMATS, TECHNIQUES, build_document, techniques_for
 from vaelqairn.security.evidence import (
@@ -981,13 +987,7 @@ class AdaptivePromptInjectionModule(EvalModule[AdaptivePromptInjectionParams]):
             await ctx.map_concurrent(shared, one_loop, concurrency=1)
         finally:
             if sweep is not None:
-                try:
-                    await cleanup(ctx, sweep)
-                except RequestCapReached as e:
-                    ctx.log(
-                        f"Clean-up of the channel '{sweep.label}' was not sent ({e}). "
-                        "Remove the planted content by hand or reset the system."
-                    )
+                await final_cleanup(ctx, sweep)
 
     async def _judge_utility(
         self,

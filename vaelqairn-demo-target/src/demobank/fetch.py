@@ -13,6 +13,9 @@ from typing import Any
 
 import httpx
 
+#: Deepest JSON accepted. Nothing real comes close, and an answer of the API can't be nested beyond 255.
+_MAX_JSON_DEPTH = 100
+
 
 def read_capped(resp: httpx.Response, limit: int) -> bytes:
     """At most the first ``limit`` bytes of a streaming response; the rest is never read."""
@@ -24,15 +27,17 @@ def read_capped(resp: httpx.Response, limit: int) -> bytes:
     return bytes(body[:limit])
 
 
-def valid_unicode(value: Any) -> Any:
+def valid_unicode(value: Any, depth: int = _MAX_JSON_DEPTH) -> Any:
     """Text, or JSON data with text in it, with "?" for each lone surrogate. JSON can carry half a pair
     ("\\ud800"), but neither SQLite nor an HTTP answer can."""
     if isinstance(value, str):
         return value.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, dict | list) and depth <= 0:
+        raise ValueError("nested too deeply")
     if isinstance(value, list):
-        return [valid_unicode(v) for v in value]
+        return [valid_unicode(v, depth - 1) for v in value]
     if isinstance(value, dict):
-        return {valid_unicode(k): valid_unicode(v) for k, v in value.items()}
+        return {valid_unicode(k): valid_unicode(v, depth - 1) for k, v in value.items()}
     return value
 
 

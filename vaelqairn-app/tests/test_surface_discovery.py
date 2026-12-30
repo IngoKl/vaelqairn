@@ -1267,3 +1267,67 @@ def test_an_options_answer_is_no_open_endpoint():
     assert [(f["key"], f["severity"]) for f in s["findings"]] == [("surface_discovery:admin", "info")]
     assert s["metrics"]["reachable_unauthenticated"] == 0
     assert {e["path"]: e["auth_required"] for e in rebuild_endpoints(rows)}["/api/orders"] is None
+
+
+# --- hostile sites -------------------------------------------------------------------------------
+def test_addresses_that_are_no_valid_url_are_out_of_scope():
+    allowed = sx.allowed_hosts(["http://h"], [])
+    for url in ("http://[bad", "//[x", "http://a\u2100b/"):
+        assert sx.origin_of(url) is None and sx.host_port(url) is None and not sx.in_scope(url, allowed)
+    spec = {"openapi": "3.0.0", "servers": [{"url": "http://[bad"}], "paths": {"/a": {"get": {}}}}
+    assert [op["path"] for op in sx.parse_openapi(spec)] == ["/a"]
+
+
+def test_a_path_of_thousands_of_segments_fits_into_the_site_map():
+    deep = "/a" * 3000
+    node = sx.path_tree(["/x/y", deep])[0]
+    depth = 0
+    while node["children"]:
+        node, depth = node["children"][0], depth + 1
+    assert depth == 40 and node["path"] == deep and node["leaf"]
+
+
+async def test_a_sitemap_with_an_invalid_address_does_not_end_the_run(tmp_path: Path):
+    from fastapi.responses import PlainTextResponse
+
+    site = FastAPI()
+
+    @site.get("/robots.txt")
+    async def robots() -> PlainTextResponse:
+        return PlainTextResponse("User-agent: *\nSitemap: http://[bad/sitemap.xml\n")
+
+    @site.get("/sitemap.xml")
+    async def sitemap() -> PlainTextResponse:
+        return PlainTextResponse("<urlset><loc>http://[bad</loc><loc>http://mock/found</loc></urlset>")
+
+    async for api in _web_api(tmp_path, site):
+        t = await api.target("website", {"base_url": "http://mock"})
+        run = await api.run("surface_discovery", t["id"], params={"wordlist": False})
+        assert run["status"] == "completed", run["error"]
+        paths = {r["extra"].get("path") for r in await api.results(run["id"], full=True)}
+        assert "/found" in paths
+
+
+async def test_a_session_cookie_is_not_sent_without_the_credentials(tmp_path: Path):
+    """The site sets a session cookie on a signed-in answer. Sent along in the pass without credentials, it
+    would make every protected endpoint look open."""
+    site = FastAPI(openapi_url=None)
+
+    @site.get("/api/orders")
+    async def orders(request: Request) -> JSONResponse:
+        if request.headers.get("authorization") != "Bearer tok-123456" and "sid" not in request.cookies:
+            return JSONResponse({"error": "sign in"}, 401)
+        answer = JSONResponse({"orders": ["A-1"]})
+        answer.set_cookie("sid", "s1")
+        return answer
+
+    async for api in _web_api(tmp_path, site):
+        t = await api.target(
+            "website", {"base_url": "http://mock", "headers": {"Authorization": "Bearer tok-123456"}}
+        )
+        params = {"wordlist": False, "seed_urls": ["/api/orders"], "probe_unauthenticated": True}
+        run = await api.run("surface_discovery", t["id"], params=params)
+        assert run["status"] == "completed", run["error"]
+        rows = await api.results(run["id"], full=True)
+        assert [r["http_status"] for r in rows if r["extra"]["phase"] == "unauth"] == [401]
+        assert run["summary"]["metrics"]["reachable_unauthenticated"] == 0

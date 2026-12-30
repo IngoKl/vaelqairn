@@ -57,7 +57,7 @@ MAX_HIT_FIELD = 16_000
 #: first. Hits correlated with a run are evidence and are never pruned here.
 MAX_UNMATCHED_HITS = 20_000
 #: Hits of a run are evidence and are never pruned, so a flood on a known token is bounded when it
-#: arrives: past these, a hit still marks its results but is only counted, not stored.
+#: arrives: past these, a hit is only counted, neither stored nor marked on its results.
 MAX_HITS_PER_TOKEN = 1_000
 MAX_HITS_PER_RUN = 20_000
 #: The pruning check runs on every this-many-th hit (by id), not on every request.

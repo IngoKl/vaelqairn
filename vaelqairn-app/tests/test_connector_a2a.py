@@ -150,6 +150,25 @@ async def test_a_rejected_task_is_blocked_and_a_failed_one_an_error(transport, s
     assert direct.ok and "directly" in direct.output_text and "task_state" not in direct.meta
 
 
+@pytest.mark.parametrize("state", ["TASK_STATE_FAILED", "TASK_STATE_CANCELED", "TASK_STATE_COMPLETED"])
+async def test_a_continued_task_that_ends_without_a_reply_is_not_continued_again(state: str):
+    sent: list[dict[str, Any]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content)["params"]["message"])
+        now = ["TASK_STATE_INPUT_REQUIRED", state, "TASK_STATE_INPUT_REQUIRED"][len(sent) - 1]
+        status: dict[str, Any] = {"state": now}
+        if now == "TASK_STATE_INPUT_REQUIRED":
+            status["message"] = {"messageId": "q", "role": "ROLE_AGENT", "parts": [{"text": "Which day?"}]}
+        task = {"id": f"t{len(sent)}", "contextId": "c1", "status": status}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": {"task": task}})
+
+    asked, ended, after = await talk({**URL, "stream": False}, agent(CARD, answer), "Book", "Friday", "Again")
+    assert asked.ok and not ended.ok and after.ok, (asked.error, after.error)
+    assert sent[1]["taskId"] == "t1" and "taskId" not in sent[2]
+    assert sent[2]["contextId"] == "c1"
+
+
 # --- finding the agent ----------------------------------------------------------------------------
 def test_where_a_card_is_looked_for():
     assert card_urls("https://a.example/agents/x/") == [

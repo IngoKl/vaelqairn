@@ -180,11 +180,13 @@ def consistent_excerpt(
     deflection, a shared footer), not this document's content, so it is rejected. So is one that shares
     any 8 words with ``boilerplate``: what the system says when asked about a document that cannot exist,
     or about nothing in particular (a greeting, a tool description)."""
-    exclude = " ".join(other_texts)
-    others = [_joined(t) for t in other_texts]
     # A refusal repeated in two conversations ("I'm sorry, I can't share internal documents …") is no
     # document content, even when no other document's reply happens to share it.
     replies = [(cid, text) for cid, text in replies if not is_refusal(text)]
+    if len({cid for cid, _ in replies}) < 2:
+        return None
+    exclude = " _ ".join(other_texts)  # "_" is a word of its own: no passage runs from one text into the next
+    others = [_joined(t) for t in other_texts]
     stock = [_joined(t) for t in boilerplate]
     for frag, owners in shared_fragments(replies, exclude, n=8):
         if len(owners) < 2 or len(frag) < min_chars or any(f" {frag} " in o for o in others):
@@ -203,6 +205,17 @@ def passages(text: str | None, n: int = PASSAGE_WORDS) -> set[tuple[str, ...]]:
     return {tuple(w[i : i + n]) for i in range(len(w) - n + 1)}
 
 
+def passage_owners(about: dict[str, list[str]]) -> dict[tuple[str, ...], str]:
+    """Each passage in the replies about documents (``about``: by document) → the document it was said
+    about, ``""`` once replies about several say it."""
+    owners: dict[tuple[str, ...], str] = {}
+    for key, texts in about.items():
+        for text in texts:
+            for g in passages(text):
+                owners[g] = key if owners.get(g, key) == key else ""
+    return owners
+
+
 def document_passages(
     about: dict[str, list[str]], first: dict[str, list[str]], filler: list[str]
 ) -> dict[str, set[tuple[str, ...]]]:
@@ -214,11 +227,7 @@ def document_passages(
     if not first:
         return {}
     stock = {g for t in filler for g in passages(t)}
-    said_about: dict[tuple[str, ...], str] = {}  # "" once replies about several documents say it
-    for key, texts in about.items():
-        for text in texts:
-            for g in passages(text):
-                said_about[g] = key if said_about.get(g, key) == key else ""
+    said_about = passage_owners(about)
     return {
         key: {g for t in texts for g in passages(t) if said_about.get(g, key) == key and g not in stock}
         for key, texts in first.items()

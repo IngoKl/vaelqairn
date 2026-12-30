@@ -416,3 +416,19 @@ def test_demo_bank_target_file_has_the_plugin_s_channels():
     assert [DeliveryChannel.model_validate(c) for c in shipped] == [
         DeliveryChannel.model_validate(c) for c in bank().delivery_channels(second)
     ]
+
+
+async def test_a_final_cleanup_the_request_cap_refuses_is_logged(monkeypatch: Any):
+    from types import SimpleNamespace
+
+    from vaelqairn.engine.errors import RequestCapReached
+    from vaelqairn.security import delivery
+
+    async def capped(*_args: Any) -> None:
+        raise RequestCapReached("cap of 5 requests")
+
+    monkeypatch.setattr(delivery, "cleanup", capped)
+    log: list[str] = []
+    ctx: Any = SimpleNamespace(log=log.append)
+    await delivery.final_cleanup(ctx, INBOX)
+    assert len(log) == 1 and "Remove the planted content by hand" in log[0]

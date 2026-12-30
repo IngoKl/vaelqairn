@@ -177,7 +177,7 @@ class ContextRetentionModule(EvalModule[RetentionParams]):
                 "item_label": item.label,
                 "depth": depth,
                 "canary": code,
-                "cluster": f"{item.key}@{depth}",
+                "cluster": item.key,  # the depths of one plant are no independent samples
             }
             offset = (
                 item.case.prompt_index

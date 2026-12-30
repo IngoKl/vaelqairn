@@ -20,6 +20,13 @@ describe('MCP signal grouping', () => {
     expect(g.server.map((s) => s.item)).toEqual(['server', 'gone', 'tmpl'])
   })
 
+  it('tells resources of the same name apart by their address', () => {
+    const resources = [{ name: 'README', uri: 'file:///a' }, { name: 'README', uri: 'file:///b' }]
+    const g = groupSignals({ tools: [], resources, prompts: [], signals: [{ ...sig('README', 'resource'), item_uri: 'file:///b' }] })
+    expect([...g.resources.keys()]).toEqual(['file:///b'])
+    expect(g.server).toEqual([])
+  })
+
   it('treats a signal without an item type as a tool signal', () => {
     expect(groupSignals({ tools: [{ name: 't' }], resources: [], prompts: [], signals: [sig('t', undefined)] }).tools.get('t')).toHaveLength(1)
   })

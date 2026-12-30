@@ -224,15 +224,14 @@ class HttpChat(DeclarativeConnector[HttpChatConfig]):
         login = self._login_state(ctx)
         lock = login.setdefault(_RELOGIN_LOCK, asyncio.Lock())
         async with lock:
-            if login.get(_LOGIN_GEN, 0) != generation:
-                return True  # another conversation logged in again meanwhile
-            if login.get(_RELOGIN_SPENT):
-                return False
-            ctx.log(f"HTTP {error.http_status}: running the setup requests again (Relogin On)")
-            for req in c.setup_requests:
-                await self._run_setup(ctx, req, login)
-            login[_LOGIN_GEN] = generation + 1
-            login[_RELOGIN_SPENT] = True
+            if login.get(_LOGIN_GEN, 0) == generation:  # else another conversation logged in again meanwhile
+                if login.get(_RELOGIN_SPENT):
+                    return False
+                ctx.log(f"HTTP {error.http_status}: running the setup requests again (Relogin On)")
+                for req in c.setup_requests:
+                    await self._run_setup(ctx, req, login)
+                login[_LOGIN_GEN] = generation + 1
+                login[_RELOGIN_SPENT] = True
         if login is ctx.run_state:
             ctx.state.pop(JAR_KEY, None)  # the conversation's cookie jar starts again from the run's
         return True

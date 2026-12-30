@@ -330,7 +330,8 @@ def param_signals(properties: dict[str, Any], patterns: PatternSet) -> list[Sign
         return out
     for name, raw_spec in properties.items():
         spec = raw_spec if isinstance(raw_spec, dict) else {}
-        if spec.get("type") not in (None, "string"):
+        kinds = spec.get("type")  # an optional text is often ["string", "null"]
+        if kinds is not None and "string" not in (kinds if isinstance(kinds, list) else [kinds]):
             continue
         for pat in patterns.param:
             if pat.regex.search(str(name)):

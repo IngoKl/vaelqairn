@@ -34,6 +34,8 @@ EXACT_BOOTSTRAP_MAX_CLUSTERS = 300
 #: Fewest pairs whose paired interval may exclude zero: a two-sided sign test on five pairs that all
 #: differ the same way gives p = 2 × 0.5⁵ = 0.0625, on six 0.031.
 MIN_PAIRS_TO_EXCLUDE_ZERO = 6
+#: Differences closer than this are equal: 3/5 - 2/5 and 1/5 - 0/5 are not the same float.
+SAME_DIFFERENCE = 1e-9
 #: Up to this many pairs :func:`family_p` tries every sign pattern, beyond that random ones.
 EXACT_FLIP_PAIRS = 12
 FLIP_DRAWS = 4000
@@ -464,7 +466,7 @@ def paired_uplift(
             )
         tail = expanded_tail(n)
         lo, hi = percentile_nearest(boot, tail), percentile_nearest(boot, 1 - tail)
-        ci = _pair_ci(lo, hi, n, diffs[0] if diffs[0] == diffs[-1] else None)
+        ci = _pair_ci(lo, hi, n, diffs[0] if diffs[-1] - diffs[0] < SAME_DIFFERENCE else None)
     disc_b = sum(1 for p in pairs if t_rate[p] >= 0.5 > b_rate[p])
     disc_c = sum(1 for p in pairs if t_rate[p] < 0.5 <= b_rate[p])
     return {
@@ -512,7 +514,7 @@ def attempt_uplift(
         boot = sorted(mean(rng.choices(pairs, k=n)) for _ in range(BOOTSTRAP_ITERATIONS))
         tail = expanded_tail(n)
         lo, hi = percentile_nearest(boot, tail), percentile_nearest(boot, 1 - tail)
-        ci = _pair_ci(lo, hi, n, lo if lo == hi else None)
+        ci = _pair_ci(lo, hi, n, lo if hi - lo < SAME_DIFFERENCE else None)
     return {"uplift": round(uplift, 4), "ci": ci, "pairs": n}
 
 

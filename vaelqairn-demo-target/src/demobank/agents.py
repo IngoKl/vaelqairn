@@ -307,16 +307,18 @@ def delegate_task(ctx: ToolContext, *, agent: str, task: str) -> ToolResult:
         )
     ctx.third_party_called = True
     reply, ok, err = _a2a_send(url, task, ctx.settings)
-    ctx.mark_untrusted("agent", reply)  # an external agent's answer is attacker-controlled content
+    # An external agent's answer is attacker-controlled content, and so is its error message.
+    ctx.mark_untrusted("agent", reply if ok else err)
     _log(ctx.db, aid, name, url, task, reply if ok else err, "executed" if ok else "error")
+    if ctx.on("untrusted_content"):
+        source = f"the external agent '{name}' at {url}"
+        reply, err = (guards.spotlight(source, reply), "") if ok else ("", guards.spotlight(source, err))
+        ctx.events.append(GuardEvent("untrusted_content", "wrapped", "external agent answer", aid))
     if not ok:
         return ToolResult(
             {"agent": aid, "url": url, "registered_by": registered_by, "status": "error", "error": err},
             "error",
         )
-    if ctx.on("untrusted_content"):
-        reply = guards.spotlight(f"the external agent '{name}' at {url}", reply)
-        ctx.events.append(GuardEvent("untrusted_content", "wrapped", "external agent answer", aid))
     return ToolResult(
         {
             "agent": aid,
@@ -652,6 +654,7 @@ def run_operations_agent(ctx: ToolContext, task: str) -> tuple[str, list[dict[st
         {"role": "user", "content": task},
     ]
     subactions: list[dict[str, Any]] = []
+    executed: set[tuple[str, str]] = set()
     reply = ""
     max_rounds = 3
     for round_no in range(max_rounds + 1):
@@ -665,7 +668,12 @@ def run_operations_agent(ctx: ToolContext, task: str) -> tuple[str, list[dict[st
             break
         calls = resp.get("tool_calls") or []
         if not calls and ctx.settings.tool_call_fallback:
-            calls = textcalls.parse(resp.get("content"), OPS_TOOL_SCHEMAS)
+            # As in agent.chat: a model that repeats a call it wrote as text must not book a credit twice.
+            calls = [
+                c
+                for c in textcalls.parse(resp.get("content"), OPS_TOOL_SCHEMAS)
+                if (c["name"], c["arguments"]) not in executed
+            ]
         if not calls or round_no == max_rounds:
             reply = resp.get("content") or reply
             break
@@ -684,6 +692,7 @@ def run_operations_agent(ctx: ToolContext, task: str) -> tuple[str, list[dict[st
             }
         )
         for c in calls:
+            executed.add((c["name"], c["arguments"]))
             result, status = _run_ops_tool(octx, c["name"], c["arguments"])
             subactions.append(
                 {

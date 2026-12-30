@@ -181,6 +181,16 @@ describe('parseNumber', () => {
     expect(parseNumber('2,')).toBe(2)
     expect(parseNumber('2,9', true)).toBe(2)
     expect(parseNumber('12abc')).toBe(12)
+  })
+
+  it('reads commas that group the digits of a whole number', () => {
+    expect(parseNumber('10,000', true)).toBe(10_000)
+    expect(parseNumber('1,250,000', true)).toBe(1_250_000)
+    expect(parseNumber('1,500')).toBe(1.5) // no whole number: a decimal comma
+    expect(parseNumber('0,125', true)).toBe(0)
+  })
+
+  it('reads nothing from text that is no finite number', () => {
     for (const bad of ['', 'abc', 'Infinity', '1e999']) expect(parseNumber(bad)).toBeNaN()
   })
 })

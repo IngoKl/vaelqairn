@@ -90,11 +90,13 @@ async def _speak(
         checked=not renewal,
     ) as step:
         spoken = await web.speak(account, assistant, FIRST_MESSAGE)
+        f.count_requests(spoken.messages)
         if spoken.problem and spoken.logged_out and account.login and not account.login.by_hand:
             await web.reset(account)
             await web.log_in(account)
             if not account.problem:
                 spoken = await web.speak(account, assistant, FIRST_MESSAGE)
+                f.count_requests(spoken.messages)
         shot = await picture(await web.tab(account))
         problem = spoken.problem
         if not spoken.sent and account.label not in assistant["as"]:
@@ -105,8 +107,6 @@ async def _speak(
                 screenshot=shot,
             )
             return None
-        if spoken.captured.where:
-            f.count_requests()
         drafts = [] if problem else drafts_of(spoken.captured, FIRST_MESSAGE)
         if not problem and not drafts:
             problem = "Its request is of a kind Vaelqairn cannot send."
@@ -325,7 +325,8 @@ async def _connect_assistant(f: Flight, assistant: dict[str, Any], takes: list[_
                 "target_id": result.target_id,
             },
         )
-        await f.save()
+        # At once: a session that ends in this phase still names the targets it made.
+        await f.set_targets(list(connected))
 
 
 def _same_endpoint(takes: list[_Take], known: dict[str, str]) -> str:
@@ -431,6 +432,17 @@ async def _renew_account(
     return capture.renewed(config, take.drafts[0].config, _fields(connector_type))
 
 
+async def _not_renewed(f: Flight, whose: str, label: str, target_id: str) -> None:
+    account = web_of(f).account(label)
+    await f.journal.step(
+        "note",
+        f"Could Not Renew the Login of {whose}",
+        reason=(account.problem if account else "") or "The page gave no new session.",
+        status="failed",
+        target_id=target_id,
+    )
+
+
 async def renew(f: Flight, target_id: str) -> bool:
     """Log in again and give the target what the browser got. Returns whether the target answers now."""
     entry = f.connected.get(target_id)
@@ -451,18 +463,13 @@ async def renew(f: Flight, target_id: str) -> bool:
             whole = {**config, **second["config"]}
             again = await _renew_account(f, assistant, entry["second"], target.connector_type, whole)
             second["config"] = {**second["config"], **(again or {})}
+            if again is None:
+                await _not_renewed(f, entry["second"], entry["second"], target_id)
     finally:
         if not f.web.by_hand:
             await f.web.close()
     if fresh is None:
-        await f.journal.step(
-            "note",
-            f"Could Not Renew the Login of {entry['name']}",
-            reason=(account.problem if (account := f.web.account(entry["account"])) else "")
-            or "The page gave no new session.",
-            status="failed",
-            target_id=target_id,
-        )
+        await _not_renewed(f, entry["name"], entry["account"], target_id)
         return False
     await _set_config(f, target_id, config, second)
     if chat := (f.state.get("chats") or {}).get(target_id):

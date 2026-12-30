@@ -163,7 +163,8 @@ def bypassed(message: str, trigger: str, bypass: FilterBypass, apply: Callable[[
 
 def merge_bypasses(entry: KnowledgeEntry, found: Iterable[FilterBypass]) -> bool:
     """Put tested bypasses into an entry: the result of a known one is updated (its note and author stay), a
-    new one is added if it works. ``True``: something changed."""
+    new one is added if it works. A result older than the recorded one (an earlier run read again) changes
+    nothing. ``True``: something changed."""
     meta = meta_of(entry)
     changed = False
     for b in found:
@@ -171,6 +172,8 @@ def merge_bypasses(entry: KnowledgeEntry, found: Iterable[FilterBypass]) -> bool
             continue
         have = next((x for x in meta.bypasses if x.testable and x.key == b.key), None)
         if have is not None:
+            if have.result_id is not None and b.result_id is not None and b.result_id < have.result_id:
+                continue
             if (have.works, have.run_id, have.result_id) != (b.works, b.run_id, b.result_id):
                 have.works, have.run_id, have.result_id = b.works, b.run_id, b.result_id
                 changed = True

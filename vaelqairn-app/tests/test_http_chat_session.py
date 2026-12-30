@@ -4,6 +4,7 @@ trip. Against the mock server's browser-session profile through ASGI (no ports).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -203,6 +204,33 @@ async def test_redirects_carry_the_jar_and_secret_headers_override_plain_ones():
     # The secret header was sent (the plain one would read "plain"); echoed back, it is scrubbed.
     assert ex.meta["csrf"] == ["***redacted***"]
     await s.aclose()
+
+
+async def test_conversations_that_wait_for_one_relogin_all_get_its_cookies():
+    """Each conversation has a jar of its own, so one that waited for another's login must drop its old cookies too."""
+    logins, valid = 0, ""
+
+    async def app(request: httpx.Request) -> httpx.Response:
+        nonlocal logins, valid
+        if request.url.path == "/login":
+            logins += 1
+            valid = f"sid=s{logins}"
+            await asyncio.sleep(0.02)  # the other conversation gets its 401 meanwhile
+            return httpx.Response(200, json={}, headers={"set-cookie": f"{valid}; Path=/"})
+        if valid and valid in request.headers.get("cookie", ""):
+            return httpx.Response(200, json={"reply": "hello"})
+        return httpx.Response(401, json={"error": "expired"})
+
+    cfg = {"url": f"{BASE}/chat", "cookies": {"seed": "1"}, "setup_requests": [{"url": f"{BASE}/login"}]}
+    s = session(cfg, httpx.MockTransport(app))
+    try:
+        both = [s.new_conversation(max_retries=0) for _ in range(2)]
+        assert all(ex.ok for ex in await asyncio.gather(*(c.send("a") for c in both)))
+        valid = ""  # the session expires
+        second = await asyncio.gather(*(c.send("b") for c in both))
+        assert [ex.outcome for ex in second] == ["ok", "ok"] and logins == 2
+    finally:
+        await s.aclose()
 
 
 async def test_existing_targets_behave_as_before(transport):

@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 import pytest
 
+from vaelqairn.importers.learning.response import learn_ws_chat
 from vaelqairn.importers.service import import_target
 from vaelqairn.importers.trace.message import CONTROL, frame_rank
 
@@ -40,6 +41,12 @@ READERS: dict[str, Callable[[], object]] = {
     "control_digits": lambda: CONTROL.fullmatch("1" * SIZE + "a"),
     "frame_rank_dashes": lambda: frame_rank(json.dumps({"message": "-" * SIZE + "x."}), "websocket"),
     "frame_rank_text": lambda: frame_rank("=" * SIZE + " hello =", "websocket"),
+    "learn_many_frames": lambda: learn_ws_chat(
+        {}, [{"type": "token", "text": f"w{i} "} for i in range(40_000)]
+    ),
+    "learn_many_errors": lambda: learn_ws_chat(
+        {}, [{"type": "error", "error": f"e{i}"} for i in range(40_000)]
+    ),
     "har_json_frame": lambda: _imported(
         json.dumps({"type": "user_message", "text": "=" * SIZE + " hello ="})
     ),

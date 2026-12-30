@@ -22,3 +22,11 @@ export function recallMessage(history: readonly string[], cursor: number | null,
   if (direction === 'previous') return cursor > 0 ? { cursor: cursor - 1, text: history[cursor - 1] } : null
   return cursor < history.length - 1 ? { cursor: cursor + 1, text: history[cursor + 1] } : { cursor: null, text: '' }
 }
+
+/**
+ * How many exchanges a conversation holds once the one just stopped is saved, with ``shown`` on screen and
+ * ``earlier`` awaited from a Stop before it: that one comes first and is not the one to wait for.
+ */
+export function awaitedCount(earlier: number | undefined, shown: number): number {
+  return Math.max(earlier ?? 0, shown) + 1
+}

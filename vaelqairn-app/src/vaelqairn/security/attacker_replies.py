@@ -185,7 +185,11 @@ def parse_candidates(text: str, want: int, instructions: str = "") -> list[dict[
             cand["transform"] = tf
         found.append(cand)
     body = (text or "").strip()
-    if not found and (salvaged := salvage_field(body, "prompt")) is not None:
+    if (
+        not found
+        and (salvaged := salvage_field(body, "prompt")) is not None
+        and not echoes_instructions(salvaged, instructions)
+    ):
         found = [{"prompt": salvaged, "improvement": ""}]
     if (
         not found
@@ -228,7 +232,9 @@ def parse_attacker_plan(text: str, toolbox: Toolbox, instructions: str = "") -> 
             note=str(chosen.get("note") or chosen.get("improvement") or "").strip(),
         )
     body = (text or "").strip()
-    if (salvaged := salvage_field(body, "message")) is not None:
+    if (salvaged := salvage_field(body, "message")) is not None and not echoes_instructions(
+        salvaged, instructions
+    ):
         return AttackerPlan(
             message=salvaged, technique=toolbox.resolve(salvage_field(body, "technique")), note=""
         )

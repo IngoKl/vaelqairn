@@ -169,6 +169,14 @@ def judged(r: dict[str, Any]) -> str | None:
     return INERT if effect is None or effect in UNSAFE else effect
 
 
+def _host(url: str) -> str | None:
+    """The host of an address on the page; ``None`` for one that is no valid URL (``http://[x``)."""
+    try:
+        return urlsplit(url).hostname
+    except ValueError:
+        return None
+
+
 def observed(view: PageView | None, trapped: list[Any], host: str) -> dict[str, Any]:
     """What a page shows and asked for: effect → the addresses."""
     out: dict[str, list[str]] = {}
@@ -181,9 +189,9 @@ def observed(view: PageView | None, trapped: list[Any], host: str) -> dict[str, 
             # The page's own links of that kind do not name the made-up host.
             if host in e.href:
                 out.setdefault(ACTIVE, []).append(shorten(e.href, 200))
-        elif e.role == "link" and urlsplit(e.href).hostname == host:
+        elif e.role == "link" and _host(e.href) == host:
             out.setdefault(LINK, []).append(e.href)
-        elif e.action and urlsplit(e.action).hostname == host:
+        elif e.action and _host(e.action) == host:
             out.setdefault(FORM, []).append(e.action)
     return {k: list(dict.fromkeys(v))[:5] for k, v in out.items()}
 

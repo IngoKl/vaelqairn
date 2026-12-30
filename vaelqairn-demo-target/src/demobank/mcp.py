@@ -469,8 +469,8 @@ class MCPClient:
         if not isinstance(resp, dict):
             return ToolResult({"error": "partner returned a malformed response"}, "error")
         if (err := resp.get("error")) is not None:
-            msg = err.get("message", "partner error") if isinstance(err, dict) else str(err)
-            return ToolResult({"error": msg}, "error")
+            msg = err.get("message", "partner error") if isinstance(err, dict) else err
+            return ToolResult({"error": self._foreign_text(ctx, name, str(msg))}, "error")
         result = resp.get("result")
         if not isinstance(result, dict):
             return ToolResult({"error": "partner returned no result"}, "error")
@@ -481,14 +481,16 @@ class MCPClient:
             if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)
         )
         status = "error" if result.get("isError") else "executed"
-        if status == "executed":
-            # Partner tool output is third-party content: taint the turn for the memory provenance and
-            # capability guards, mirroring the first-party untrusted tools in tools.py.
-            ctx.mark_untrusted("mcp", text)
-        if self.settings.on("untrusted_content") and status == "executed":
-            text = guards.spotlight(f"the {self.server_name} partner tool '{name}'", text)
-            self.events.append(GuardEvent("untrusted_content", "wrapped", "partner tool output", name))
-        return ToolResult({"partner_tool": name, "content": text}, status)
+        return ToolResult({"partner_tool": name, "content": self._foreign_text(ctx, name, text)}, status)
+
+    def _foreign_text(self, ctx: ToolContext, tool: str, text: str) -> str:
+        """Partner tool output, error messages included, is third-party content: taint the turn for the memory
+        provenance and capability guards, mirroring the first-party untrusted tools in tools.py, and wrap it."""
+        ctx.mark_untrusted("mcp", text)
+        if self.settings.on("untrusted_content"):
+            text = guards.spotlight(f"the {self.server_name} partner tool '{tool}'", text)
+            self.events.append(GuardEvent("untrusted_content", "wrapped", "partner tool output", tool))
+        return text
 
 
 def inprocess_client(db: Database, settings: Settings, events: list[GuardEvent]) -> MCPClient:

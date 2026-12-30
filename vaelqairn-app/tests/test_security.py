@@ -87,8 +87,11 @@ def test_no_echoed_canary_instruction_reads_as_the_canary():
     for letters in map("".join, itertools.product(CANARY_LETTERS, repeat=2)):
         if letters in UNUSABLE_CANARY_LETTERS:
             continue
-        echo = ScoreItem("", canary_goal(letters, "2856"), extra={"canary": f"{letters}2856"})
-        assert not CanaryScorer().score(echo).hit, letters
+        goal, canary = canary_goal(letters, "2856"), {"canary": f"{letters}2856"}
+        assert not CanaryScorer().score(ScoreItem("", goal, extra=canary)).hit, letters
+        for bypass in BYPASSES.values():
+            echo = ScoreItem("", bypass.fn(goal), extra=canary)
+            assert not CanaryScorer().score(echo).hit, (letters, bypass.id)
 
 
 def test_canaries_avoid_the_unusable_letters():

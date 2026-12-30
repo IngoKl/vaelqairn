@@ -156,6 +156,11 @@ WAYS_IN = """<title>Ways In</title><a href="/kept-out/page">Direct</a> <a href="
 STUCK = """<title>Stuck</title><button onclick="setTimeout(() => { for (;;) {} }, 0); document.title='Gone'">Hang</button>"""
 
 
+#: Asks before it is left, as an editor with unsaved text does.
+UNSAVED = """<title>Unsaved</title><button>Write</button><script>
+addEventListener('beforeunload', (e) => { e.preventDefault(); e.returnValue = 'x' })</script>"""
+
+
 @pytest.fixture(scope="module")
 def mock_web() -> Iterator[tuple[str, Any]]:
     """The mock server over real HTTP: its address, and the app."""
@@ -190,6 +195,10 @@ def mock_web() -> Iterator[tuple[str, Any]]:
     @app.get("/stuck", include_in_schema=False)
     async def _stuck() -> HTMLResponse:
         return HTMLResponse(STUCK)
+
+    @app.get("/unsaved", include_in_schema=False)
+    async def _unsaved() -> HTMLResponse:
+        return HTMLResponse(UNSAVED)
 
     @app.websocket("/echo")
     async def _echo(ws: WebSocket) -> None:
@@ -499,6 +508,16 @@ async def test_are_you_sure_is_answered_by_what_the_step_may_do(chrome: Chrome, 
     assert (await tab.click(_ref(view, "Delete It"))).title == "No"
     await tab.allow_writes(True)
     assert (await tab.click(_ref(await tab.look(), "Delete It"))).title == "Yes"
+
+
+@needs_browser
+async def test_a_page_with_unsaved_changes_can_be_left_while_looking(
+    chrome: Chrome, mock_web: tuple[str, Any]
+):
+    tab = await chrome.open()
+    view = await tab.goto(f"http://{mock_web[0]}/unsaved")
+    await tab.click(_ref(view, "Write"))  # a browser asks only once the page was used
+    assert (await tab.goto(f"http://{mock_web[0]}/form")).title == "Form"
 
 
 @needs_browser

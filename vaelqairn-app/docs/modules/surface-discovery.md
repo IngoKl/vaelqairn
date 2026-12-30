@@ -90,7 +90,7 @@ The fetched files (with their text), AI services, endpoints, pages, offered mode
 
 ## Test Data
 
-The built-in **Site & API Discovery · Vaelqairn** [pack](../operations/security-testing.md#test-data-packs) (`surface_discovery`) is the editable list of 149 candidate paths, each tagged by role: `ai_doc` (parsed and followed), `ai_api` (AI services), `spec`, `well_known`, and the wordlist roles `api`, `admin`, `auth`, `static`, `config`, `health` and `docs` (a path may carry more than one role: `/api/config` is both an `ai_api` and an `api` path). The pack holds no control paths: the made-up path that learns each area's not-found answer is the baseline every status is read against.
+The built-in **Site & API Discovery · Vaelqairn** [pack](../operations/security-testing.md#test-data-packs) (`surface_discovery`) is the editable list of 148 candidate paths, each tagged by role: `ai_doc` (parsed and followed), `ai_api` (AI services), `spec`, `well_known`, and the wordlist roles `api`, `admin`, `auth`, `static`, `config`, `health` and `docs` (a path may carry more than one role: `/api/config` is both an `ai_api` and an `api` path). The pack holds no control paths: the made-up path that learns each area's not-found answer is the baseline every status is read against.
 
 A prompt set chosen for the run replaces the whole pack, so keep the AI and spec paths in it (copy the pack and add to it). The pack is a small starter set; import a larger wordlist (SecLists, Assetnote; see [Payload Sources](../developer/payload-sources.md)) for deeper coverage.
 

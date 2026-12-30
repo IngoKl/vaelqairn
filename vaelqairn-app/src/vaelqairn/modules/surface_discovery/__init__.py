@@ -219,6 +219,9 @@ class _State:
     cookie_header: str
     has_creds: bool
     client: httpx.AsyncClient
+    #: For requests without credentials, next to a signed-in ``client``: a session cookie the server set on a
+    #: signed-in answer must not go along with them.
+    anon_client: httpx.AsyncClient | None = None
     endpoints: dict[str, sx.Endpoint] = field(default_factory=dict)
     pages: set[str] = field(default_factory=set)
     not_found: dict[str, sx.NotFound] = field(default_factory=dict)
@@ -432,7 +435,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             raise RuntimeError("No base URL could be derived for this target; set the Base URL parameter.")
         headers, cookies = await self._auth(ctx)
         cookie_header = "; ".join(f"{k}={v}" for k, v in cookies.items() if v)
-        client = ctx.session.factory.new_client()
+        client, anon_client = ctx.session.factory.new_client(), ctx.session.factory.new_client()
         st = _State(
             base=origins[0],
             origins=origins,
@@ -441,6 +444,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             cookie_header=cookie_header,
             has_creds=bool(headers or cookie_header),
             client=client,
+            anon_client=anon_client,
             remaining=p.max_requests,
             scope=ctx.session.scope,
         )
@@ -472,6 +476,7 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
                 await self._compare_unauth(ctx, st)
         finally:
             await ctx.session.factory.release(client)
+            await ctx.session.factory.release(anon_client)
             if st.left_out:
                 ctx.log(
                     f"{plural(len(st.left_out), 'path')} left out because the scope excludes "
@@ -591,12 +596,13 @@ class SurfaceDiscoveryModule(EvalModule[SurfaceDiscoveryParams]):
             }
             if post_json is not None:
                 kwargs["json"] = post_json
+            client = st.client if authed or st.anon_client is None else st.anon_client
             try:
                 # Every method streams, capped at MAX_BODY_BYTES, under one total deadline: httpx's timeout
                 # is per read, so a server that drips a byte at a time would otherwise hold the probe forever.
                 async with (
                     asyncio.timeout(p.request_timeout_s * 2),
-                    st.client.stream(method, url, **kwargs) as resp,
+                    client.stream(method, url, **kwargs) as resp,
                 ):
                     status, resp_headers = resp.status_code, resp.headers
                     ctype = resp.headers.get("content-type") or ""

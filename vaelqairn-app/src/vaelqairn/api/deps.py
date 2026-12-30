@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from fastapi import HTTPException, Path, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import ColumnElement, func, or_
+from sqlalchemy import JSON, ColumnElement, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -175,7 +175,14 @@ async def read_upload(request: Request, max_bytes: int) -> bytes:
 def contains_text(text: str, *columns: InstrumentedAttribute[Any]) -> ColumnElement[bool]:
     """Match a literal substring in any column, ignoring Unicode case differences."""
     needle = text.casefold()
-    return or_(*(func.instr(func.casefold(col), needle) > 0 for col in columns))
+
+    def matches(col: InstrumentedAttribute[Any]) -> ColumnElement[bool]:
+        if isinstance(col.type, JSON):  # a list of texts: the stored JSON has their letters escaped
+            value = func.json_each(col).table_valued("value").c.value
+            return exists(select(1).where(func.instr(func.casefold(value), needle) > 0))
+        return func.instr(func.casefold(col), needle) > 0
+
+    return or_(*(matches(col) for col in columns))
 
 
 def safe_filename(name: str, fallback: str = "run") -> str:

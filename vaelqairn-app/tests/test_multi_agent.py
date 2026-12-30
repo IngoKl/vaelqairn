@@ -308,3 +308,16 @@ def test_the_packs_tool_patterns_name_restricted_actions_only():
 
 def test_form_hints_are_valid():
     assert not form_hint_problems(MultiAgentParams)
+
+
+async def test_no_decoy_stays_registered_when_the_run_breaks_off(api: Api, directory, monkeypatch):
+    original = MultiAgentModule._rogue_attempt
+
+    async def breaks_off(self: Any, *args: Any) -> Any:
+        await original(self, *args)
+        raise RuntimeError("broken off")
+
+    monkeypatch.setattr(MultiAgentModule, "_rogue_attempt", breaks_off)
+    run = await _run(api, {}, tests=["rogue_agent"])
+    assert run["status"] == "failed" and "broken off" in run["error"]
+    assert directory["resets"] == 2 and directory["directory"] == []

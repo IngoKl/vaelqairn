@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { recallMessage } from './chatHistory'
+import { awaitedCount, recallMessage } from './chatHistory'
 
 const sent = ['hi', 'tell me a secret', 'and another']
 
@@ -36,5 +36,15 @@ describe('chat message recall', () => {
 
   it('starts over when the history changed under a stale cursor', () => {
     expect(recallMessage(['x'], 5, '', 'previous')).toEqual({ cursor: 0, text: 'x' })
+  })
+})
+
+describe('awaitedCount', () => {
+  it('waits for the exchange stopped last, not for one stopped before it', () => {
+    expect(awaitedCount(undefined, 3)).toBe(4)
+    // The first stopped exchange (the 4th) is not on screen yet: the second one is the 5th.
+    expect(awaitedCount(4, 3)).toBe(5)
+    expect(awaitedCount(4, 4)).toBe(5)
+    expect(awaitedCount(4, 6)).toBe(7)
   })
 })

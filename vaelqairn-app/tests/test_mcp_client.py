@@ -85,6 +85,16 @@ async def test_an_address_that_accepts_everything_is_not_an_mcp_server():
         assert (await client.rpc("notifications/initialized", notification=True)).ok
 
 
+@pytest.mark.parametrize("body", [{"hello": 1}, {"error": "unknown path"}, [{"id": 1}], "ok", None])
+async def test_a_json_api_that_is_no_mcp_server_is_not_reported_as_one(body: Any):
+    """An API that answers any POST with JSON has not answered the handshake either."""
+    content = json.dumps(body)
+    serve = httpx.MockTransport(lambda request: httpx.Response(200, text=content))
+    async with httpx.AsyncClient(transport=serve) as http:
+        info = await inspect_server(http, "http://mock/api")
+    assert info["ok"] is False and info["error"] == "Response was not JSON-RPC"
+
+
 async def test_a_session_id_from_the_rejected_probe_is_not_sent_with_initialize():
     """The official 1.x SDK opens a session for any first request and names it in the error it answers
     the probe with; that session is then closed, so sending it gets "Session not found"."""

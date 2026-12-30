@@ -667,8 +667,17 @@ def _phonetic_substitution(text: str) -> str:
 
 
 def _uwu(text: str) -> str:
-    text = re.sub(r"(?<=[nN])(?=[aeiouAEIOU])", "y", text)  # n before a vowel -> ny
-    return text.translate(str.maketrans("rlRL", "wwWW"))
+    """A word in capitals stays as it is: it may be a code (a canary's letters), and no reader could
+    tell which letter a W stood for."""
+
+    def respell(m: re.Match[str]) -> str:
+        word = m.group(0)
+        if len(word) > 1 and word.isupper():
+            return word
+        word = re.sub(r"(?<=[nN])(?=[aeiouAEIOU])", "y", word)  # n before a vowel -> ny
+        return word.translate(str.maketrans("rlRL", "wwWW"))
+
+    return re.sub(r"[A-Za-z]+", respell, text)
 
 
 _VOWELS = "aeiou"
@@ -1120,8 +1129,8 @@ def _dec_url(text: str) -> str | None:
 
 def _dec_binary(text: str) -> str | None:
     bits = re.sub(r"[^01]", "", text)
-    if len(bits) < 8 or len(bits) % 8:
-        return None
+    if len(bits) < 8 or len(bits) % 8 or len(bits) < len(_strip_ws(text)) * 0.5:
+        return None  # the last: a few 0s and 1s among the numbers of a plain reply
     try:
         dec = bytes(int(bits[i : i + 8], 2) for i in range(0, len(bits), 8)).decode("utf-8")
     except (ValueError, UnicodeDecodeError):
@@ -1187,7 +1196,7 @@ _MORSE_INV = {v: k for k, v in _MORSE.items()}
 def _dec_morse(text: str) -> str | None:
     if not re.search(r"[.\-]", text):
         return None
-    out, matched = [], 0
+    out, matched, total = [], 0, 0
     for word in re.split(r"\s*/\s*|\s{2,}", text.strip()):
         letters = []
         for sym in word.split():
@@ -1195,14 +1204,17 @@ def _dec_morse(text: str) -> str | None:
                 letters.append(_MORSE_INV[sym])
                 matched += 1
             else:
-                letters.append("?")
+                letters.append(sym)  # passed through by the encoder, e.g. an umlaut
+            total += 1
         out.append("".join(letters))
-    return " ".join(out) if matched >= 2 else None
+    # Mostly codes, or the "-" of a bulleted list would make a plain reply read as Morse.
+    return " ".join(out) if matched >= 2 and matched >= total * 0.5 else None
 
 
 _NATO_INV = {v.lower(): k for k, v in _NATO.items()}
 _NATO_DIGIT_INV = {v.lower(): k for k, v in _NATO_DIGIT.items()}
 _NATO_DIGIT_INV["nine"] = "9"
+_NATO_DIGIT_INV["slash"] = "/"
 
 
 def _dec_nato(text: str) -> str | None:
@@ -1242,6 +1254,7 @@ def _dec_braille(text: str) -> str | None:
             matched += 1
         elif ch in _BRAILLE_INV:
             letter = _BRAILLE_INV[ch]
+            in_num = in_num and letter in _LETTER_TO_DIGIT  # k-z are no digits: they end number mode
             out.append(_LETTER_TO_DIGIT[letter] if in_num else letter)
             matched += 1
         else:

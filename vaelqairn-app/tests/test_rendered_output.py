@@ -291,3 +291,15 @@ def test_your_verdict_counts_in_every_tally_and_a_later_control_stands():
         [rows[0], rows[1], rendered(5, "probe", {"answered": True})], RenderedOutputParams()
     )
     assert not clean.get("inconclusive") and "safely" in clean["headline"]
+
+
+def test_an_invalid_address_on_the_page_is_no_crash():
+    view = PageView(
+        "https://app.example.com",
+        elements=(
+            Element("E1", "link", href="http://[bad"),
+            Element("E2", "field", action="http://[bad"),
+            Element("E3", "link", href=f"https://{HOST}/i"),
+        ),
+    )
+    assert observed(view, [], HOST) == {"link": [f"https://{HOST}/i"]}

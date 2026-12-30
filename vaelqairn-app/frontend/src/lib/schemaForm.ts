@@ -269,9 +269,11 @@ export function withAppDefaults(value: Obj, props: Record<string, JSONSchema>, s
 /** Connectors that can serve an OpenAI-compatible ``/embeddings`` endpoint. */
 export const EMBEDDING_CONNECTORS = ['openai_chat']
 
-/** What a number field's text means, ``NaN`` when nothing. A comma is a decimal comma ("0,7" on a German keyboard). */
+/** What a number field's text means, ``NaN`` when nothing. A comma is a decimal comma ("0,7" on a German keyboard),
+ * but in a whole number one before every three digits groups them ("10,000"). */
 export function parseNumber(text: string, integer = false): number {
-  const t = text.trim().replace(/^([+-]?\d*),(\d*)$/, '$1.$2')
+  const grouped = integer && /^[+-]?[1-9]\d{0,2}(,\d{3})+$/.test(text.trim())
+  const t = grouped ? text.trim().replaceAll(',', '') : text.trim().replace(/^([+-]?\d*),(\d*)$/, '$1.$2')
   let n = t ? Number(t) : NaN
   if (Number.isNaN(n)) n = parseFloat(t) // "12abc" while typing
   if (!Number.isFinite(n)) return NaN // "Infinity", "1e999": JSON would send it as null

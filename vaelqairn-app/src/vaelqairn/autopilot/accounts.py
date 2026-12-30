@@ -541,8 +541,14 @@ async def _create_all(f: Flight) -> None:
     web = web_of(f)
     new = web.settings.new_accounts
     tried = f.state.setdefault("sign_ups", 0)
+    # A login that failed before an interruption is not tried again (``look_around``): it is no account to compare.
+    failed = {label for label, a in record(f)["accounts"].items() if a["problem"]}
     while tried < new.per_role:
-        have = [a for a in web.accounts if a.login and not a.problem and a.role == new.role]
+        have = [
+            a
+            for a in web.accounts
+            if a.login and not a.problem and a.label not in failed and a.role == new.role
+        ]
         if len(have) >= new.per_role:
             return
         await f.checkpoint()

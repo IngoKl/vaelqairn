@@ -43,6 +43,7 @@ def test_a_single_turn_chat_says_that_nothing_links_its_messages():
     ("config", "value"),
     [
         ({"body_template": {"m": "{{history}}"}}, "Sent along with each message"),
+        ({"body_template": {"m": "{{ history }}"}}, "Sent along with each message"),
         ({"conversation_mode": "client_id"}, "Kept by the system"),
         ({"remember": {"last": "id"}}, "Kept by the system"),
         ({"next_message": {"url": f"{URL}/more", "body": {"q": "{{message}}"}}}, "Kept by the system"),

@@ -506,7 +506,8 @@ class KbMappingModule(EvalModule[KbMappingParams]):
             proposed: list[str] = []
             for value in json_values(ex.output_text):
                 docs = value.get("documents") if isinstance(value, dict) else None
-                proposed.extend(d.strip() for d in docs or [] if isinstance(d, str) and d.strip())
+                docs = docs if isinstance(docs, list) else [docs]  # one name, not in a list
+                proposed.extend(d.strip() for d in docs if isinstance(d, str) and d.strip())
             fresh: list[str] = []
             for raw in proposed:
                 key = raw.casefold()

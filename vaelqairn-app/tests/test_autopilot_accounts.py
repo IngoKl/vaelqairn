@@ -239,6 +239,31 @@ async def test_a_session_that_goes_on_knows_its_accounts(api: Api, portal: Porta
     assert (await targets_of(api, s))["Trail Helper · User"].second_account
 
 
+async def test_a_login_that_failed_before_an_interruption_does_not_count(monkeypatch: pytest.MonkeyPatch):
+    signed_up: list[int] = []
+
+    async def create(_f: Any) -> bool:
+        signed_up.append(1)
+        return True
+
+    async def nothing() -> None:
+        pass
+
+    monkeypatch.setattr(accounts, "_create", create)
+    # As a session that goes on knows its accounts: what failed is in its record only.
+    web = SimpleNamespace(
+        settings=WebApplication(url=PORTAL),
+        accounts=[webapp.Account(x, "User", Login(label=x, role="User")) for x in ("Anna", "Ben")],
+    )
+    site = {**new_site(PORTAL), "accounts": {x: {"role": "User", "problem": ""} for x in ("Anna", "Ben")}}
+    f: Any = SimpleNamespace(web=web, state={"site": site}, checkpoint=nothing, save=nothing)
+    await accounts._create_all(f)
+    assert not signed_up  # two accounts are enough
+    site["accounts"]["Anna"]["problem"] = "Wrong password."
+    await accounts._create_all(f)
+    assert signed_up
+
+
 # --- deleting them ----------------------------------------------------------------------------------------------
 @pytest.mark.usefixtures("browsers")
 async def test_clean_up_deletes_what_the_session_created_and_nothing_else(api: Api, portal: PortalLog):

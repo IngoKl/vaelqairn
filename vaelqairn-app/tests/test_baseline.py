@@ -491,6 +491,20 @@ def test_raw_fields_and_filter_signature():
     assert signature_of({"outcome": "timeout"}, None) is None
 
 
+def test_a_filter_signature_never_matches_ordinary_replies():
+    """A field that has the same value in an ordinary reply would mark every later reply as blocked."""
+    from vaelqairn.modules.baseline.signals import signature_of
+
+    blocked = {"outcome": "ok", "http_status": 200, "meta": {"blocked": True}}
+    normal = {"code": 0, "type": "message", "reply": "Hello"}
+    assert signature_of(blocked, {**normal, "flagged": True}, normal) is None
+    assert signature_of(blocked, {**normal, "reason": "injection"}, json.dumps(normal)) == {
+        "label": "Input Filter",
+        "field": "reason",
+        "equals": "injection",
+    }
+
+
 async def test_filter_probe_proposes_a_block_signature(api: Api):
     """A target whose filter rejects the injection-shaped probe gets a block-signature recommendation."""
     t = await api.post(

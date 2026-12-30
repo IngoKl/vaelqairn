@@ -655,7 +655,9 @@ class Flight:
             },
         )
         await self.save()
-        if self.recover and not again and await self.recover(target_id, run.id):
+        renewed = bool(self.recover) and not again and await self.recover(target_id, run.id)
+        # Renewing may have used the last of the budget: then the run that ended keeps its result.
+        if renewed and not self.spent():
             return await self.launch(
                 module_id,
                 target_ref,

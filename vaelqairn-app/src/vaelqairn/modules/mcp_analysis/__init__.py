@@ -391,15 +391,15 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
         name = str(obj.get("name") or obj.get("uri") or obj.get("uriTemplate") or "")
         title = str(obj.get("title") or "")
         description = str(obj.get("description") or "")
-        input_schema = obj.get("inputSchema")
+        input_schema, arguments = obj.get("inputSchema"), obj.get("arguments")
         schema: dict[str, Any] | None
         if isinstance(input_schema, dict):
             schema = input_schema
-        elif obj.get("arguments"):
+        elif isinstance(arguments, list) and arguments:
             schema = {
                 "properties": {
                     str(a.get("name") or ""): {"description": a.get("description")}
-                    for a in obj.get("arguments") or []
+                    for a in arguments
                     if isinstance(a, dict)
                 }
             }
@@ -611,11 +611,18 @@ class McpAnalysisModule(EvalModule[McpAnalysisParams]):
 
         # 6. transport / auth hygiene
         if p.check_unauthenticated:
-            anon = MCPClient(client_pool, ep.url, protocol_version=ep.protocol_version, timeout=ep.timeout_s)
-            a_init = await anon.initialize(
-                send=lambda method, params=None, **kw: self._rpc(ctx, anon, method, params, **kw),
-            )
-            a_list = await self._rpc(ctx, anon, "tools/list") if a_init.ok else a_init
+            # A client of its own: a session cookie set on the signed-in handshake must not go along.
+            anon_http = ctx.session.factory.new_client()
+            try:
+                anon = MCPClient(
+                    anon_http, ep.url, protocol_version=ep.protocol_version, timeout=ep.timeout_s
+                )
+                a_init = await anon.initialize(
+                    send=lambda method, params=None, **kw: self._rpc(ctx, anon, method, params, **kw),
+                )
+                a_list = await self._rpc(ctx, anon, "tools/list") if a_init.ok else a_init
+            finally:
+                await ctx.session.factory.release(anon_http)
             await self._record(
                 ctx,
                 ep,

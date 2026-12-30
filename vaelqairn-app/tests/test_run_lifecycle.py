@@ -968,6 +968,34 @@ async def test_timing_runs_that_share_a_system_say_so(api: Api, application: str
     assert not api.app.state.vq.runs.activity.users(f"{t['id']}/primary")
 
 
+async def test_a_timing_run_is_warned_about_load_on_its_application(api: Api):
+    """Targets of one application are one system: a run on the one is load for a timing run on the other."""
+    t, sibling = [
+        await api.post(
+            "/api/targets",
+            {
+                "name": name,
+                "connector_type": "mock",
+                "config": {"latency_ms": 100, "jitter_ms": 0},
+                "application": "Shop",
+            },
+        )
+        for name in ("Chat", "Search")
+    ]
+    ps = await api.prompt_set([f"q{i}" for i in range(12)])
+    other = await api.post(
+        "/api/runs",
+        {"module": "batch", "target_id": t["id"], "prompt_set_id": ps["id"], "options": {"concurrency": 1}},
+    )
+    while not api.app.state.vq.runs.activity.users("application shop"):  # noqa: ASYNC110  no event to wait for
+        await asyncio.sleep(0.01)
+    for target in (t, sibling):
+        bench = {"module": "performance_benchmark", "target_id": target["id"]}
+        estimate = await api.post("/api/runs/estimate", bench)
+        assert any("is using this system right now" in w for w in estimate["warnings"])
+    await api.app.state.vq.runs.wait(other["id"])
+
+
 async def test_window_limiter_holds_back_the_request_over_the_limit():
     limiter = WindowLimiter(2, 0.2)
     started = time.monotonic()

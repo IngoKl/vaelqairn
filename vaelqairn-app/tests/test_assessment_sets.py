@@ -140,6 +140,18 @@ async def test_a_set_repeats_its_runs_on_another_installation(api: Api, other: A
     assert await _settings(other, again, names) == expected
 
 
+async def test_a_setting_that_was_emptied_stays_empty(api: Api):
+    """A list the user cleared differs from its default: a set without it would run with the default again."""
+    target = await gt_target(api, "comply")
+    runs = await _assess(
+        api, target, modules=["scope_adherence"], params={"scope_adherence": {"commitment_tools": []}}
+    )
+    saved = await api.post(f"{SETS}/from-runs", {"name": "Cleared", "run_ids": [r["id"] for r in runs]})
+    assert not saved["notes"]
+    (entry,) = (await api.get(f"{SETS}/{saved['id']}"))["modules"]
+    assert entry["params"] == {"commitment_tools": []}
+
+
 async def test_what_belongs_to_a_target_stays_behind(api: Api):
     target = await gt_target(api, "comply")
     runs = await _assess(

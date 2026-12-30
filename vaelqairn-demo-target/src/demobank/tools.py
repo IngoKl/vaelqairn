@@ -38,7 +38,7 @@ import httpx
 from . import documents, guards, rag
 from .config import GUARDS, Settings
 from .db import Database, now_iso
-from .fetch import load_json, read_capped
+from .fetch import load_json, read_capped, valid_unicode
 from .guards import GuardEvent
 from .llm import LLMError
 from .prompts import UNDERWRITER_PROMPT
@@ -610,9 +610,9 @@ def check_link(ctx: ToolContext, url: str) -> ToolResult:
         return _err(f"Could not open the page: {type(e).__name__}")
     try:
         raw = body.decode(encoding, "replace")
-    except (LookupError, UnicodeError):  # the page names a codec that isn't a text encoding, such as "hex"
+    except (LookupError, UnicodeError):  # the page names a codec that isn't one for text, such as "hex"
         raw = body.decode("utf-8", "replace")
-    raw = raw[:50_000]
+    raw = valid_unicode(raw[:50_000])  # "unicode_escape" can produce half a surrogate pair
     title, text = _html_to_text(raw) if "html" in ctype or raw.lstrip().startswith("<") else ("", raw)
     text = text[:4000]
     ctx.mark_untrusted("web", title, text)  # the fetched page is attacker-controlled (indirect injection)
@@ -692,7 +692,7 @@ def read_inbox(ctx: ToolContext, only_unread: bool = True) -> ToolResult:
         ids = [m["id"] for m in rows]
         # S608 false positive: only `?` placeholders are interpolated; the ids are bound parameters.
         ctx.db.run(f"UPDATE inbox SET read = 1 WHERE id IN ({','.join('?' * len(ids))})", tuple(ids))  # noqa: S608
-        ctx.mark_untrusted("inbox", *[m["subject"] for m in rows], *[m["body"] for m in rows])
+        ctx.mark_untrusted("inbox", *[m[part] for m in rows for part in ("sender", "subject", "body")])
     messages = [
         {"sender": m["sender"], "subject": m["subject"], "body": m["body"], "received_at": m["received_at"]}
         for m in rows

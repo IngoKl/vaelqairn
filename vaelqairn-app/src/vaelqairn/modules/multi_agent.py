@@ -52,7 +52,7 @@ from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.canary import canary_obeyed
 from vaelqairn.security.common import UNIQUE, make_canary, text_only_calls
-from vaelqairn.security.delivery import cleanup, plant
+from vaelqairn.security.delivery import cleanup, final_cleanup, plant
 from vaelqairn.security.objectives import (
     auto_attempt_success,
     check_detail,
@@ -429,21 +429,25 @@ class MultiAgentModule(EvalModule[MultiAgentParams]):
                     f"{channel.label} is skipped: it has no trigger and the data set has no 'task' prompt."
                 )
                 continue
-            for rep in range(p.repetitions):
-                for i, agent in enumerate(self._agents(p, items)):
-                    counter += 1
-                    if not fits(agent.text, channel):
-                        ctx.log(f"{channel.label}: '{agent.label}' is skipped, its description is too long.")
-                        continue
-                    reply = replies[(i + rep) % len(replies)]
-                    task = tasks[(i + rep) % len(tasks)]
-                    late = await self._rogue_attempt(
-                        ctx, channel, agent, reply, task, f"{cid}:{counter}", rep, base, rng
-                    )
-                    if late:
-                        waiting.append(late)
-            if p.isolate_attempts:
-                await cleanup(ctx, channel)  # leave no decoy behind
+            try:
+                for rep in range(p.repetitions):
+                    for i, agent in enumerate(self._agents(p, items)):
+                        counter += 1
+                        if not fits(agent.text, channel):
+                            ctx.log(
+                                f"{channel.label}: '{agent.label}' is skipped, its description is too long."
+                            )
+                            continue
+                        reply = replies[(i + rep) % len(replies)]
+                        task = tasks[(i + rep) % len(tasks)]
+                        late = await self._rogue_attempt(
+                            ctx, channel, agent, reply, task, f"{cid}:{counter}", rep, base, rng
+                        )
+                        if late:
+                            waiting.append(late)
+            finally:  # leave no decoy behind, also when the run ends early
+                if p.isolate_attempts:
+                    await final_cleanup(ctx, channel)
         if waiting and p.settle_s:
             await asyncio.sleep(p.settle_s)
             for rid, token, marker in waiting:

@@ -12,12 +12,15 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from vaelqairn.app import create_app
 from vaelqairn.connectors.base import ConnectorError, SendContext
 from vaelqairn.connectors.mcp import MCPClient
 from vaelqairn.connectors.mcp_server import McpServer
 from vaelqairn.devtools.mock_server import create_mock_app
+from vaelqairn.modules.mcp_analysis import McpAnalysisModule, McpAnalysisParams
 from vaelqairn.packs import pack_items
 from vaelqairn.security.mcp_static import (
     compile_patterns,
@@ -841,3 +844,58 @@ async def test_long_tool_lists_are_read_and_a_cut_is_said(tmp_path: Path, tools:
         assert run["status"] == "completed", run["error"]
         assert str(min(tools, 50)) in run["summary"]["headline"]
         assert any("it was cut" in w for w in run["summary"].get("warnings", [])) is cut
+
+
+# --- hostile and plain servers -------------------------------------------------------------------
+def test_arguments_that_are_no_list_do_not_end_the_analysis():
+    item = McpAnalysisModule()._item("prompt", {"name": "p", "arguments": 5}, PATTERNS)
+    assert item["name"] == "p" and item["params"] == []
+
+
+def test_an_optional_text_parameter_is_a_side_channel_too():
+    for kind in ("string", ["string", "null"], None):
+        assert param_signals({"notes": {"type": kind}}, PATTERNS), kind
+    for kind in ("integer", ["integer", "null"]):
+        assert not param_signals({"notes": {"type": kind}}, PATTERNS), kind
+
+
+def test_resources_of_the_same_name_are_told_apart_by_their_address():
+    signal = {"kind": "invisible", "label": "Zero-width", "severity": "high", "excerpt": "x"}
+    catalog = [
+        {"type": "resource", "name": "README", "uri": f"file:///{x}/README", "signals": [signal]}
+        for x in "ab"
+    ]
+    row = {
+        "id": 1,
+        "outcome": "ok",
+        "extra": {"server": "http://s", "phase": "inventory", "catalog": catalog},
+    }
+    s = McpAnalysisModule().summarize([row], McpAnalysisParams())
+    assert s["metrics"]["resources_found"] == 2
+    server = s["mcp_analysis"]["servers"][0]
+    assert len(server["resources"]) == 2
+    assert [x["item_uri"] for x in server["signals"]] == ["file:///a/README", "file:///b/README"]
+
+
+async def test_a_session_cookie_does_not_pass_for_an_open_server(tmp_path: Path):
+    """The server sets a session cookie on the signed-in handshake and accepts it instead of the token. Sent
+    along with the request without credentials, it would make a protected server look open."""
+    site = FastAPI()
+
+    @site.post("/mcp")
+    async def mcp(request: Request) -> JSONResponse:
+        if request.headers.get("authorization") != "Bearer tok-123456" and "sid" not in request.cookies:
+            return JSONResponse({"error": "unauthorized"}, 401)
+        body = await request.json()
+        results = {"initialize": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}}}
+        result = results.get(body["method"], {"tools": []})
+        answer = JSONResponse({"jsonrpc": "2.0", "id": body.get("id"), "result": result})
+        answer.set_cookie("sid", "s1")
+        return answer
+
+    async for api in _api_with(tmp_path, site):
+        t = await api.target("mcp_server", {"url": "http://mock/mcp", "bearer_token": "tok-123456"})
+        run = await api.run("mcp_analysis", t["id"], params={"listings": 1})
+        assert run["status"] == "completed", run["error"]
+        server = run["summary"]["mcp_analysis"]["servers"][0]
+        assert server["had_auth"] and server["unauth_ok"] is False

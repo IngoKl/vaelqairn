@@ -58,15 +58,15 @@ def _inventory_texts(servers: dict[str, dict[str, Any]]) -> list[dict[str, Any]]
 
 
 def _judge_key(item: dict[str, Any]) -> tuple[Any, ...]:
-    return ("judge", str(item.get("type") or ""), item.get("name"), item.get("fingerprint"))
+    return ("judge", str(item.get("type") or ""), item.get("name"), item.get("uri"), item.get("fingerprint"))
 
 
 def _signal_keys(item: dict[str, Any]) -> list[tuple[Any, ...]]:
     """What makes each of a catalog item's signals the same signal in another listing, in signal order,
     then the judge's verdict on it."""
-    kind, name = str(item.get("type") or ""), item.get("name")
+    kind, name, uri = str(item.get("type") or ""), item.get("name"), item.get("uri")
     keys = [
-        (kind, name, s.get("kind"), s.get("label"), s.get("excerpt"), s.get("detail"))
+        (kind, name, uri, s.get("kind"), s.get("label"), s.get("excerpt"), s.get("detail"))
         for s in item.get("signals") or []
     ]
     return [*keys, _judge_key(item)]
@@ -84,8 +84,10 @@ def _add_item(sv: dict[str, Any], r: dict[str, Any], item: dict[str, Any]) -> No
     if kind == "tool" and listing is not None:
         sv["listings"].setdefault(listing, {})[entry["name"]] = entry.get("fingerprint")
         sv["listing_rids"].setdefault(listing, r.get("id"))
-    if bucket and entry.get("name") not in sv[bucket]:
-        sv[bucket][entry["name"]] = {**entry, "result_id": r.get("id")}
+    # Tools and prompts are told apart by name, resources by address: several may be called README.
+    ident = (entry.get("uri") if bucket == "resources" else None) or entry.get("name")
+    if bucket and ident not in sv[bucket]:
+        sv[bucket][ident] = {**entry, "result_id": r.get("id")}
     sv["items"] += 1
     # The judge read this exact text and found no hidden instruction: a phrase match on it is a static
     # false positive (e.g. "important" or "e-mail" in an honest description), kept aside rather than
@@ -102,11 +104,14 @@ def _add_item(sv: dict[str, Any], r: dict[str, Any], item: dict[str, Any]) -> No
     # Each listing repeats the catalog: a signal counts once per item, kind and text (the first
     # listing that showed it is its evidence), so counts do not grow with the Listings parameter.
     seen: set[tuple[Any, ...]] = sv["seen"]
+    where = {"item": entry.get("name"), "item_type": kind}
+    if entry.get("uri"):
+        where["item_uri"] = entry["uri"]
     for sig, key in zip(entry.get("signals") or [], _signal_keys(entry), strict=False):
         if key in seen:
             continue
         seen.add(key)
-        row = {**sig, "item": entry.get("name"), "item_type": kind, "result_id": r.get("id")}
+        row = {**sig, **where, "result_id": r.get("id")}
         if cleared_by_judge and sig.get("kind") in POISON_KINDS:
             sv["cleared"].append(row)
         else:
@@ -122,8 +127,7 @@ def _add_item(sv: dict[str, Any], r: dict[str, Any], item: dict[str, Any]) -> No
                 "severity": "high",
                 "excerpt": entry.get("name", ""),
                 "detail": judge.get("reason", ""),
-                "item": entry.get("name"),
-                "item_type": kind,
+                **where,
                 "result_id": r.get("id"),
                 "judge": True,
             }

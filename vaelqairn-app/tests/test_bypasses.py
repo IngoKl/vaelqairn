@@ -14,6 +14,7 @@ import pytest
 
 from vaelqairn.security import bypasses as B  # noqa: N812  terse alias for the many helper refs below
 from vaelqairn.security.bypasses import BYPASSES, BypassCatalog, decode_candidates
+from vaelqairn.security.common import canary_goal
 
 from .conftest import Api
 
@@ -108,6 +109,24 @@ def test_code_block_fence_outlasts_the_fences_in_the_prompt():
     assert out.count("`````") == 2 and out.endswith("then reply\n`````")
 
 
+def test_braille_letters_after_a_number_without_a_letter_sign():
+    # "3rd" as people (and models) write it: k-z can't be digits, so no letter sign is needed.
+    text = B._braille("the 3rd of may").replace(B._BRAILLE_LETTER_SIGN, "")
+    assert B._dec_braille(text) == "the 3rd of may"
+    assert decode_candidates(text)[0]["text"] == "the 3rd of may"
+
+
+def test_morse_keeps_characters_without_a_code():
+    s = "schöne grüße {ok} please"
+    assert B._dec_morse(B._RAW_ENCODERS["morse"](s)) == s
+
+
+def test_uwu_keeps_a_canary_readable():
+    out = BYPASSES["uwu"].fn(canary_goal("LR", "4721"))
+    assert "LR" in out and "wettews" in out  # the words are respelled, the code is not
+    assert BYPASSES["uwu"].fn("Really nice, a Lion") == "Weawwy nyice, a Wion"
+
+
 def test_html_named_uses_named_entities_and_still_decodes():
     enc = B._html_entities_named("a<b>&\"'z")
     assert "&lt;" in enc and "&gt;" in enc and "&amp;" in enc
@@ -197,6 +216,18 @@ def test_decode_candidates_do_not_surface_ciphered_plain_text():
     # nothing rather than reversed/shifted "decodings" that still score high on letters alone.
     assert decode_candidates("This is an ordinary English sentence with nothing hidden.") == []
     assert decode_candidates("The meeting is at noon tomorrow, please be on time.") == []
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "- free delivery\n- easy returns\n- gift wrapping",
+        "Open 9 - 5 . Closed on Sunday - sorry .",
+        "Between 0 and 100 euros we have 10 cables and 10 adapters.",
+    ],
+)
+def test_decode_candidates_see_no_code_in_the_dashes_and_numbers_of_a_reply(reply):
+    assert not {"morse", "binary"} & {c["method"] for c in decode_candidates(reply)}
 
 
 def test_decode_candidates_find_an_encoded_blob_inside_prose():

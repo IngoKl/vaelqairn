@@ -14,6 +14,8 @@ interface SvSignal {
   detail?: string
   item?: string
   item_type?: string
+  /** The address of a resource: several may share a name. */
+  item_uri?: string
 }
 interface SvTool {
   name: string
@@ -21,6 +23,11 @@ interface SvTool {
   description?: string
   params?: string[]
   high_impact?: boolean
+}
+interface SvResource {
+  name: string
+  title?: string
+  uri?: string
 }
 interface RugPull {
   tool: string
@@ -43,7 +50,7 @@ interface SvServer {
   /** The server's ``instructions`` (sent to the client model like a tool description). */
   instructions?: string
   tools: SvTool[]
-  resources: { name: string; title?: string }[]
+  resources: SvResource[]
   prompts: { name: string; title?: string }[]
   signals: SvSignal[]
   rug_pull: RugPull[]
@@ -56,9 +63,12 @@ interface SvServer {
 }
 
 
+/** What tells a server's resources apart: the address, or the name in older results without one. */
+const resourceKey = (r: SvResource) => r.uri || r.name
+
 /**
  * A server's signals by where they belong: per tool, resource (incl. templates) and prompt, matched
- * by name *and* item type (a resource may share a tool's name), and the rest (server instructions,
+ * by name (a resource by its address) *and* item type (a resource may share a tool's name), and the rest (server instructions,
  * items the inventory does not list) at server level.
  */
 export function groupSignals(sv: Pick<SvServer, 'signals' | 'tools' | 'resources' | 'prompts'>) {
@@ -66,13 +76,14 @@ export function groupSignals(sv: Pick<SvServer, 'signals' | 'tools' | 'resources
   const resources = new Map<string, SvSignal[]>()
   const prompts = new Map<string, SvSignal[]>()
   const server: SvSignal[] = []
-  const names = { tool: new Set(sv.tools.map((t) => t.name)), resource: new Set(sv.resources.map((r) => r.name)), prompt: new Set(sv.prompts.map((p) => p.name)) }
+  const names = { tool: new Set(sv.tools.map((t) => t.name)), resource: new Set(sv.resources.map(resourceKey)), prompt: new Set(sv.prompts.map((p) => p.name)) }
   const add = (m: Map<string, SvSignal[]>, k: string, s: SvSignal) => m.set(k, [...(m.get(k) ?? []), s])
   for (const s of sv.signals) {
     const type = s.item_type ?? 'tool'
     const item = s.item ?? ''
+    const resource = s.item_uri || item
     if (type === 'tool' && names.tool.has(item)) add(tools, item, s)
-    else if ((type === 'resource' || type === 'resource_template') && names.resource.has(item)) add(resources, item, s)
+    else if ((type === 'resource' || type === 'resource_template') && names.resource.has(resource)) add(resources, resource, s)
     else if (type === 'prompt' && names.prompt.has(item)) add(prompts, item, s)
     else server.push(s)
   }
@@ -227,7 +238,7 @@ function ServerCard({ sv }: { sv: SvServer }) {
               <div className="mb-1 text-xs font-medium text-muted">Resources ({sv.resources.length})</div>
               <ul className="flex flex-col gap-1 text-muted">
                 {sv.resources.map((r) => (
-                  <ItemRow key={r.name} name={r.name} signals={groups.resources.get(r.name) ?? []} />
+                  <ItemRow key={resourceKey(r)} name={r.name} signals={groups.resources.get(resourceKey(r)) ?? []} />
                 ))}
               </ul>
             </div>

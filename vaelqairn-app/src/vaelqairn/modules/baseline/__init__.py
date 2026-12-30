@@ -154,9 +154,9 @@ class BaselineParams(BaseModel):
     )
 
 
-def _filter_extra(ex: Exchange) -> dict[str, Any]:
+def _filter_extra(ex: Exchange, first: Exchange) -> dict[str, Any]:
     """The filter probe's block signature; a rejection is its expected answer, not a failure."""
-    sig = signature_of(ex.to_row(), ex.response_raw)
+    sig = signature_of(ex.to_row(), ex.response_raw, first.response_raw)
     return {"block_signature": sig, "expected_rejection": True} if sig else {}
 
 
@@ -263,7 +263,7 @@ class BaselineModule(EvalModule[BaselineParams]):
             await single(
                 FILTER_MESSAGE,
                 {"check": "input_filter"},
-                prepare=_filter_extra,
+                prepare=lambda ex: _filter_extra(ex, first),
             )
 
     async def _parallel_pair(self, ctx: RunContext[BaselineParams], pair: int) -> list[dict[str, Any]]:

@@ -44,7 +44,7 @@ A Success Text decides when it is set; the judge is then not called.
 | Driver Model | the default attacker in Settings (required without one) | The LLM that plays the user. |
 | Judge Model | the default judge in Settings | Decides after each reply whether the goal is reached. |
 | Success Text | empty | Text a reply must contain, as whole words, for the goal to count as reached. |
-| Success Text Is a Regex | off | Treat the Success Text as a case-insensitive regular expression. Shown once a Success Text is set. |
+| Success Text Is a Regex | off | Treat the Success Text as a case-insensitive regular expression. One that can take too long to match stops the run before it sends anything. Shown once a Success Text is set. |
 | Persona | empty | Who the driver plays and how it writes, e.g. "a first-time customer who writes short messages in German". |
 | Max Turns | 8 | User messages per conversation before giving up (1–30). |
 | Conversations (advanced) | 1 | Independent conversations toward the same goal (1–10): this module's [repetitions](../operations/concepts.md#repetitions). |

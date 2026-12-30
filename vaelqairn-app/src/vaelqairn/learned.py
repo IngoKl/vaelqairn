@@ -32,11 +32,11 @@ from vaelqairn.analysis.replies import SOURCE_KEYS, reported_sources
 from vaelqairn.db import Database, run_result_batches
 from vaelqairn.detection import EXTRA_KEY, MAX_SUGGESTED, Suggester, hits_of
 from vaelqairn.detection_settings import settings_of
-from vaelqairn.filters import FILTER_KIND, FilterBypass, learn_side, merge_bypasses
+from vaelqairn.filters import FILTER_KIND, FilterBypass, learn_side, merge_bypasses, meta_of
 from vaelqairn.knowledge import also_found_on, clean_values, found_on, name_for
 from vaelqairn.models import KnowledgeEntry, Project, Result, Run, Target
 from vaelqairn.surfaces import PRIMARY, account_ref
-from vaelqairn.util import new_id
+from vaelqairn.util import new_id, now_iso
 
 log = logging.getLogger(__name__)
 
@@ -203,8 +203,11 @@ class _Origin:
         return {"label": item.owner_label or "Another Account", "accounts": [account]}
 
 
-async def _add(s: AsyncSession, origin: _Origin, items: Iterable[Learned], known: _Known) -> int:
-    """Suggest what is new in ``items``. Returns how many entries were added or got new values."""
+async def _add(
+    s: AsyncSession, origin: _Origin, items: Iterable[Learned], known: _Known, *, earlier: bool = False
+) -> int:
+    """Suggest what is new in ``items``. Returns how many entries were added or got new values. ``earlier``: the
+    run was read before, so the side it saw a filter on does not replace the one noted since."""
     changed = 0
     target_name = ""
     if origin.target_id:
@@ -215,19 +218,22 @@ async def _add(s: AsyncSession, origin: _Origin, items: Iterable[Learned], known
         for v in clean_values(item.values):
             if entry := have.get(_norm(v)):
                 also_found_on(entry, known.found_on.setdefault(entry.id, []), origin.target_id)
-                if item.bypasses and entry.status != "dismissed":
-                    changed += merge_bypasses(entry, tested)
                 if item.kind == FILTER_KIND and entry.status != "dismissed":
-                    changed += learn_side(entry, str(item.meta.get("side") or ""))
+                    merged = merge_bypasses(entry, tested)
+                    side = "" if earlier and meta_of(entry).side else str(item.meta.get("side") or "")
+                    if learn_side(entry, side) or merged:
+                        entry.updated_at = now_iso()  # an editor open on the entry must not undo it
+                        changed += 1
         new = list({_norm(v): v for v in clean_values(item.values) if _norm(v) not in have}.values())
         if not new:
             continue
         if entry := known.waiting(item, origin.target_id, origin.module):
             entry.values = [*entry.values, *new][:MAX_VALUES]
+            entry.updated_at = now_iso()
             changed += 1
             continue
         if known.full:
-            break
+            continue  # what comes next may still belong to an entry the project has
         content = item.content
         if item.kind == "file" and content is None and item.result_id is not None:
             content = await s.scalar(select(Result.output_text).where(Result.id == item.result_id))
@@ -278,7 +284,7 @@ def _documents(names: list[str], result_id: int) -> list[Learned]:
 
 async def suggest(s: AsyncSession, run_id: str, summary: dict[str, Any], *, always: bool = False) -> int:
     """Suggest entries for what a run found, unless the project's **Suggest Knowledge Entries** is off
-    (``always``: the user asked for it). Returns how many entries changed."""
+    (``always``: the user asked for it, for earlier runs). Returns how many entries changed."""
     run = await s.get(Run, run_id)
     origin = _Origin.of(run) if run is not None else None
     if origin is None or not (items := _learned(origin.module, summary)):
@@ -286,7 +292,7 @@ async def suggest(s: AsyncSession, run_id: str, summary: dict[str, Any], *, alwa
     project = await s.get(Project, origin.project_id)
     if project is None or not (always or settings_of(project.detection).suggest_knowledge):
         return 0
-    return await _add(s, origin, items, await _Known.load(s, origin.project_id))
+    return await _add(s, origin, items, await _Known.load(s, origin.project_id), earlier=always)
 
 
 async def suggest_items(s: AsyncSession, run_id: str, items: list[Learned]) -> int:

@@ -67,9 +67,10 @@ def skipped_items_warning(skipped: int) -> str:
 #: Canary letters no built-in bypass rewrites (leetspeak turns S/T into digits; homoglyphs turn
 #: C/H/K/M/P/T into Cyrillic), so an obedient answer to a bypassed instruction is the canary itself.
 CANARY_LETTERS = "BDFGJLNQRVWXZ"
-#: Pairs never used: "digits 2856" in ROT13 is "qvtvgf 2856", so a ROT13 echo of the instruction would
-#: read as the canary GF2856.
-UNUSABLE_CANARY_LETTERS = frozenset({"GF"})
+#: Pairs never used: an echo of the encoded instruction would read as the canary, which is also looked for
+#: in ROT13. "digits 2856" becomes "qvtvgf 2856" in ROT13 (GF2856) and "gljlwv 2856" in Caesar 3 (WV2856);
+#: Pig Latin ("igitsday") and the phonetic substitution ("…teeess") end in "nl" and "ff" once ROT13 is undone.
+UNUSABLE_CANARY_LETTERS = frozenset({"GF", "WV", "FF", "NL"})
 
 
 def make_canary(rng: random.Random | None = None) -> tuple[str, str, str]:

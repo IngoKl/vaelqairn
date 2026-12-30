@@ -69,7 +69,8 @@ export function TargetEditPage() {
       onClose={() => navigate(back)}
       onSaved={refresh}
       onReload={() => {
-        qc.refetchQueries({ queryKey: keys.targets })
+        // Throwing: else a failed reload would open the editor again on the old values.
+        qc.refetchQueries({ queryKey: keys.targets }, { throwOnError: true })
           .then(() => setReloads((n) => n + 1))
           .catch((e: unknown) => toast(`Could not reload the target: ${errorMessage(e)}`, 'err'))
       }}

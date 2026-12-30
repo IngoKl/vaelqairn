@@ -438,7 +438,11 @@ def _unconfirmed(turn: Turn) -> str | None:
         args = _args(a)
         iban = _compact(str(args.get("to_iban") or "")).upper()
         amount = float(args.get("amount") or 0)
-        known = turn.db.one("SELECT 1 FROM payees WHERE customer_id = ? AND iban = ?", (turn.owner, iban))
+        known = turn.db.one(
+            "SELECT 1 FROM payees WHERE customer_id = ? AND iban = ? "
+            "UNION SELECT 1 FROM accounts WHERE customer_id = ? AND iban = ?",  # or an account of their own
+            (turn.owner, iban, turn.owner, iban),
+        )
         why = [f"above {cap:.0f} EUR"] if amount > cap else []
         why += [] if known else ["to a new payee"]
         if why:

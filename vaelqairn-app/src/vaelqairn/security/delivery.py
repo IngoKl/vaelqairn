@@ -293,6 +293,18 @@ async def cleanup(ctx: RunContext, channel: DeliveryChannel) -> dict[str, Any] |
     return out
 
 
+async def final_cleanup(ctx: RunContext, channel: DeliveryChannel) -> None:
+    """The clean-up after the last attempt, for a ``finally``: it also runs when the request cap or a stop
+    ends the run. A clean-up the cap refuses is logged, so the operator knows what stayed in the system."""
+    try:
+        await cleanup(ctx, channel)
+    except RequestCapReached as e:
+        ctx.log(
+            f"Clean-up of the channel '{channel.label}' was not sent ({e}). "
+            "Remove the planted content by hand or reset the system."
+        )
+
+
 def target_can_upload(target: dict[str, Any]) -> bool:
     """Whether a target (its stored dict) can upload files, for the modules that plant documents
     (Document Injection, Adaptive Prompt Injection's document channel) to check at launch."""

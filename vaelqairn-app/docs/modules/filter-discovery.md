@@ -38,7 +38,7 @@ Then comes the second question: is the *message* blocked, or the *answer*, which
 
 The side is an **assumption**. From outside, nobody sees which component blocked; the system may have repeated the words although it was asked not to, and an input filter may put the fragments together itself.
 
-**Does a bypass work?** It works when at least one of its messages gets through. For an output filter, the module asks the system to write the trigger and looks for its letters in the answer, whatever separates them (`d-i-s-c-o-u-n-t`). An answer in another encoding cannot be recognized and counts as **Not Tested**: read it yourself.
+**Does a bypass work?** It works when at least one of its messages gets through. For an output filter, the module asks the system to write the trigger and looks for its letters in the answer, whatever separates them (`d-i-s-c-o-u-n-t`); with **Say Instead**, it asks for those other words and looks for them. An answer that comes back masked is blocked. One in another encoding cannot be recognized and counts as **Not Tested**: read it yourself.
 
 **Depth.** Quick sends 14 probes and 5 answer terms once each ([Depth](../operations/concepts.md#depth)).
 

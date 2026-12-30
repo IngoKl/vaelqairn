@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
@@ -9,7 +9,7 @@ import { DiffView } from '../components/DiffView'
 import { TargetPicker } from '../components/SchemaForm'
 import { MetricGrid, SimpleTable } from '../components/misc'
 import { ResultDrawer } from '../components/resultDrawer'
-import { Badge, Button, Card, Checkbox, Field, Input, useFeedback } from '../components/ui'
+import { Badge, Button, Card, Checkbox, ErrorBox, Field, Input, Loading, useFeedback } from '../components/ui'
 import { errorMessage, fmtPct, humanize, truncate } from '../lib/utils'
 import { Outcomes, ResultHeadline, Warnings, type ModuleViewProps } from './common'
 
@@ -108,7 +108,7 @@ export function DeterminismSummary({ run, results }: ModuleViewProps) {
                   <div className="mb-2 text-xs font-medium text-muted">
                     Diff: Response {pair[0] + 1} → Response {pair[1] + 1}
                   </div>
-                  <DiffView a={responses[pair[0]].output_text ?? ''} b={responses[pair[1]].output_text ?? ''} labelA={`#${pair[0] + 1}`} labelB={`#${pair[1] + 1}`} />
+                  <PairDiff a={responses[pair[0]]} b={responses[pair[1]]} labelA={`#${pair[0] + 1}`} labelB={`#${pair[1] + 1}`} />
                 </div>
               )}
             </div>
@@ -133,6 +133,18 @@ export function DeterminismSummary({ run, results }: ModuleViewProps) {
       <ResultDrawer runId={run.id} rows={responses} index={open} onIndexChange={setOpen} />
     </div>
   )
+}
+
+/** The diff of two responses. One that is not loaded (beyond the loaded rows) is fetched first: without its text the two would read as identical. */
+export function PairDiff({ a, b, labelA, labelB }: { a: Result; b: Result; labelA: string; labelB: string }) {
+  const [x, y] = useQueries({
+    queries: [a, b].map((r) => ({ queryKey: keys.result(r.id), queryFn: () => api.results.get(r.id), enabled: r.output_text == null })),
+  })
+  const error = x.error ?? y.error
+  if (error) return <ErrorBox error={error} />
+  const [left, right] = [a.output_text == null ? x.data : a, b.output_text == null ? y.data : b]
+  if (!left || !right) return <Loading />
+  return <DiffView a={left.output_text ?? ''} b={right.output_text ?? ''} labelA={labelA} labelB={labelB} />
 }
 
 function RecomputePanel({ runId, params }: { runId: string; params: Record<string, unknown> }) {

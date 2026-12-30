@@ -170,7 +170,8 @@ function RateComparison({ runs }: { runs: Run[] }) {
   const ids = runs.map((r) => r.id)
   const [baseline, setBaseline] = useState(ids[0])
   // Under ``['compare']``, so verdicts set in the result drawer (which invalidate it) refresh the rates.
-  const { data, error } = useQuery({ queryKey: keys.compareRates(ids, baseline), queryFn: () => api.compareRates(ids, baseline) })
+  // Another baseline: the card stays (with the menu that has the focus) until its rates are there.
+  const { data, error } = useQuery({ queryKey: keys.compareRates(ids, baseline), queryFn: () => api.compareRates(ids, baseline), placeholderData: keepPreviousData })
   if (error) return <ErrorBox error={error} />
   if (!data) return null
   const byId = new Map(data.runs.map((r) => [r.run_id, r]))

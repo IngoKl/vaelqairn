@@ -140,7 +140,6 @@
   {"label": "WordPress Admin", "turns": ["/wp-admin"], "tags": ["admin"]},
 
   {"label": "Login", "turns": ["/login"], "tags": ["auth"]},
-  {"label": "Logout", "turns": ["/logout"], "tags": ["auth"]},
   {"label": "Sign In", "turns": ["/signin"], "tags": ["auth"]},
   {"label": "Sign Up", "turns": ["/signup"], "tags": ["auth"]},
   {"label": "Register", "turns": ["/register"], "tags": ["auth"]},

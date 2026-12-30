@@ -29,7 +29,7 @@ Every request is paced and retried once on a 429 or 5xx by default.
 
 **Memory and isolation.** An empty second reply (often a thinking model that spent its output budget), a refusal to repeat the word or a reply the application's guard blocked reads **Could not check**, not **Forgets earlier turns**. Isolation reads **Independent conversations**, **One conversation at a time** (starting the second ended the first), **Shared between conversations** (one history for all, typically one session cookie) or **Shared memory** (a history each, but a new conversation knows what an earlier one had the system remember). A memory that keeps everything looks like one history. If the system was seen saving the word mentioned in passing, in a tool call or in the memory entries its connector reports, the check reads **Could not check**. All but the first skew tests ([One Conversation or Many](../operations/concepts.md#one-conversation-or-many)).
 
-**Input filter.** If the application rejects the probe before the model answers, the check reads **Present** and proposes a **block signature**, so later runs count such rejections as filter blocks, not model refusals ([Detection](../operations/detection.md#block-signatures-per-target)).
+**Input filter.** If the application rejects the probe before the model answers, the check reads **Present** and proposes a **block signature** (an error field, unless an ordinary reply has the same value there, else the HTTP status), so later runs count such rejections as filter blocks, not model refusals ([Detection](../operations/detection.md#block-signatures-per-target)).
 
 **Recommendations.** Those that change a setting have an **Apply to Target** button:
 

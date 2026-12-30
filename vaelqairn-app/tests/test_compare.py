@@ -150,3 +150,22 @@ async def test_compare_leaves_reproduction_checks_out_of_the_cells(api: Api):
         await s.commit()
     cmp = await api.get("/api/compare", run_ids=run["id"])
     assert sum(len(cells) for r in cmp["rows"] for cells in r["cells"].values()) == 1
+
+
+def test_a_quick_run_on_built_in_test_data_shows_its_own_prompt():
+    """Prompts of a built-in pack have no id, and a sample keeps their positions in the full pack: the
+    template of a row is the prompt sent, not the one at that place in the sample."""
+    from vaelqairn.run_compare import aligned_rows, attempts_of
+
+    full = [{"id": None, "turns": [f"Question {i} {{{{x}}}}"]} for i in range(4)]
+    snapshot = {"prompts": [{**full[1], "index": 1}, {**full[3], "index": 3}]}
+    results = [
+        {"id": n, "seq": n, "prompt_index": i, "input_text": f"Question {i} {n}", "outcome": "ok"}
+        for n, i in enumerate((1, 1, 3, 3))
+    ]
+    attempts = attempts_of("r", snapshot, results, "prompt")
+    rows = aligned_rows(attempts, ["r"], "all", offset=0, limit=10).rows
+    assert [(r["is_template"], r["input"]) for r in rows] == [
+        (True, "Question 1 {{x}}"),
+        (True, "Question 3 {{x}}"),
+    ]

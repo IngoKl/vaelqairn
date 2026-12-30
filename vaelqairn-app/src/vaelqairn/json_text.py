@@ -17,6 +17,7 @@ _JSON = json.JSONDecoder()
 #: Failed parse attempts :func:`json_values` makes before giving up: each failure may scan far ahead, so
 #: a long reply full of stray braces would otherwise cost quadratic time.
 MAX_JSON_ATTEMPTS = 200
+_OPENING, _OPENING_BRACE = re.compile(r"[\[{]"), re.compile(r"\{")
 
 
 def json_values(text: str | None, *, arrays: bool = True, limit: int = MAX_JSON_ATTEMPTS) -> list[Any]:
@@ -24,13 +25,13 @@ def json_values(text: str | None, *, arrays: bool = True, limit: int = MAX_JSON_
     ``arrays`` is false (then an object inside an array is found on its own). A model may wrap JSON in
     prose or a code fence; ``limit`` caps the failed parse attempts."""
     text = text or ""
-    starts = "[{" if arrays else "{"
+    starts = _OPENING if arrays else _OPENING_BRACE
     out: list[Any] = []
     i, failures = 0, 0
     while failures < limit:
-        i = min((p for p in (text.find(c, i) for c in starts) if p != -1), default=-1)
-        if i == -1:
+        if (start := starts.search(text, i)) is None:
             break
+        i = start.start()
         try:
             value, end = _JSON.raw_decode(text, i)
         except (ValueError, RecursionError):

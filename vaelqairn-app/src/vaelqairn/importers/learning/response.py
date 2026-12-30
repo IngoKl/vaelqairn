@@ -730,8 +730,9 @@ def _quote(value: str) -> str:
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def _is(a: Any, frames: list[Any]) -> bool:
-    return any(a is f for f in frames)
+def _ids(frames: list[Any]) -> set[int]:
+    """To tell whether a frame is one of ``frames``, in a time that does not grow with their number."""
+    return {id(f) for f in frames}
 
 
 def learn_ws_chat(
@@ -752,7 +753,8 @@ def learn_ws_chat(
     frames = _learn_pings(cfg, out, frames, key)
     errors = _learn_error_frames(cfg, out, frames, key)
     reply = _reply_frames(frames, errors, key, sent_message.strip())
-    _learn_extras(cfg, out, None, [f for f in frames if not _is(f, errors)])
+    failed = _ids(errors)
+    _learn_extras(cfg, out, None, [f for f in frames if id(f) not in failed])
     if reply is None:
         out.notes.append(
             "Couldn't find the reply text in the frames; set the Frame Filter and Text Path by hand."
@@ -805,7 +807,8 @@ def _learn_pings(cfg: dict[str, Any], out: Learned, frames: list[Any], key: str 
             f"The server sent application pings ({cfg['ping_match']}); they are answered with the Pong Template. "
             "Check that it is what the server expects."
         )
-    return [f for f in frames if not _is(f, pings)]
+    answered = _ids(pings)
+    return [f for f in frames if id(f) not in answered]
 
 
 def _learn_error_frames(cfg: dict[str, Any], out: Learned, frames: list[Any], key: str | None) -> list[Any]:
@@ -829,8 +832,9 @@ def _reply_frames(
     """The kind of frame that carries the most text (not an echo of the message): ``(kind, its frames,
     their text, number of kinds)``, or None."""
     groups: dict[str | None, list[Any]] = {}
+    failed = _ids(errors)
     for f in frames:
-        if _is(f, errors):
+        if id(f) in failed:
             continue
         kind = f.get(key) if key and isinstance(f, dict) and isinstance(f.get(key), str) else None
         groups.setdefault(kind, []).append(f)
@@ -858,7 +862,8 @@ def _learn_end(
     key: str | None,
 ) -> None:
     """The end of the reply: a frame of an end kind after the reply, a done flag, or a done marker."""
-    last = max(i for i, f in enumerate(frames) if _is(f, reply_frames))
+    replied = _ids(reply_frames)
+    last = max(i for i, f in enumerate(frames) if id(f) in replied)
     after = frames[last + 1 :]
     # A part of the reply can end before the reply does ("text-end", then "finish"): the last such frame ends it.
     ends = [

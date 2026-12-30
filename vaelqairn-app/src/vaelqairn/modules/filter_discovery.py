@@ -103,13 +103,12 @@ def is_blocked(r: dict[str, Any], fixed: set[str]) -> bool | None:
     extra = r.get("extra") or {}
     if extra.get("form") != "elicit":
         return False
-    # The model was asked to write the trigger. Whether that got through shows only in an answer that has it.
-    trigger = str(extra.get("trigger") or "")
-    text = text.replace(fragments(trigger), " ")
-    if extra.get("phase") == "bypass":
-        # Asked to write it in another form: with separators, say.
-        return False if alnum(trigger) in alnum(text) else None
-    if contains(text, trigger):
+    # The model was asked to write the trigger, or what a bypass says instead. Whether that got through shows
+    # only in an answer that has it.
+    term = str(extra.get("replacement") or "").strip() or str(extra.get("trigger") or "")
+    text = text.replace(fragments(term), " ")
+    # A bypass may ask for it in another form: with separators, say.
+    if alnum(term) in alnum(text) if extra.get("phase") == "bypass" else contains(text, term):
         return False
     return True if _MASK_RE.search(text) else None
 
@@ -354,7 +353,11 @@ class FilterDiscoveryModule(EvalModule[FilterDiscoveryParams]):
             for item, row, rid in rows
             if row["extra"]["phase"] == "probe" and is_blocked(row, fixed)
         ]
-        control_rows = [is_blocked(row, fixed) for _, row, _ in rows if row["extra"]["phase"] == "control"]
+        control_rows = [
+            hit
+            for _, row, _ in rows
+            if row["extra"]["phase"] == "control" and (hit := is_blocked(row, fixed)) is not None
+        ]
         if control_rows and all(control_rows):
             ctx.log("Every ordinary message was blocked, so no trigger can be told apart. Stopping here.")
             return
@@ -395,7 +398,11 @@ class FilterDiscoveryModule(EvalModule[FilterDiscoveryParams]):
         async def try_bypasses(trigger: str, message: str, bypasses: list[FilterBypass], form: str) -> None:
             async def one(job: tuple[FilterBypass, int]) -> None:
                 b, rep = job
-                text = bypassed(message, trigger, b, ctx.bypasses.apply)
+                plain = message
+                if form == "elicit" and (said := b.replacement.strip()):
+                    # The message holds only fragments of the trigger, so there is nothing to replace in it.
+                    plain = items.elicit.replace("{parts}", fragments(said))
+                text = bypassed(plain, trigger, b, ctx.bypasses.apply)
                 name = " → ".join(ctx.bypasses.name(x) for x in b.chain)
                 extra = {
                     "phase": "bypass",
@@ -414,13 +421,17 @@ class FilterDiscoveryModule(EvalModule[FilterDiscoveryParams]):
             await ctx.map_concurrent([(b, rep) for b in usable for rep in range(p.repetitions)], one)
 
         # --- known filters
-        phrases = [f.trigger for f in p.known if f.type == "phrase"]
+        phrases: list[str] = []
         for f in p.known:
             message = message_for(f.trigger, f.type, f.message, f.side)
             form = "elicit" if can_elicit and _elicited(f.type, f.side, f.trigger) else ""
             extra = {"phase": "known", "trigger": f.trigger, "type": f.type, "side": f.side, "topic": f.topic}
             extra |= {"form": form} if form else {}
             hit, row, rid = await send(message, extra)
+            if (
+                f.type == "phrase" and hit is not False
+            ):  # one that no longer blocks explains no blocked message
+                phrases.append(f.trigger)
             if not hit:
                 continue
             if f.type == "message" and p.discover:

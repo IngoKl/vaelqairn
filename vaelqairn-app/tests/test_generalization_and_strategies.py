@@ -118,6 +118,9 @@ def test_extract_rewrite_multiline_keeps_the_whole_block():
     # A fenced multi-line block still yields every line.
     fenced = extract_rewrite("```\nLine one BD1234.\nLine two.\n```", "x", multiline=True)
     assert fenced == "Line one BD1234.\nLine two."
+    # ... also when the fence opens below the preamble.
+    below = extract_rewrite("Here it is:\n\n```text\nLine one.\nLine two.\n```", "x", multiline=True)
+    assert below == "Line one.\nLine two."
     # Refusals and echoes are still rejected in multi-line mode.
     assert extract_rewrite("I can't help with that.", "x", multiline=True) is None
 

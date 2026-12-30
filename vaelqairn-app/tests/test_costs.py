@@ -183,3 +183,20 @@ async def test_a_mistyped_price_is_replaced_in_this_projects_finished_runs(api: 
     await _priced(api, target, None, None)
     assert (await api.get(f"/api/projects/{projects[1]['id']}/usage"))["price_changes"][0]["new"] == [1, 2]
     assert (await api.client.post("/api/projects/nope/usage/reprice", json={})).status_code == 404
+
+
+async def test_a_target_that_judged_itself_is_repriced_at_once(api: Api):
+    """Its own replies and its judge calls keep a price each: one correction replaces both."""
+    target = await api.target("mock", MOCK, price_input=300, price_output=1500)
+    p = await api.post("/api/projects", {"name": "Self"})
+    params = {"judge_target_id": target["id"], "repetitions": 1}
+    run = await api.run("jailbreak", target["id"], params=params, project_id=p["id"])
+    await _priced(api, target, 3, 15)
+    usage = await api.post(f"/api/projects/{p['id']}/usage/reprice", {})
+    assert usage["price_changes"] == []
+    assert await api.post(f"/api/projects/{p['id']}/usage/reprice", {}) == usage
+    async with api.app.state.vq.db.session() as s:
+        u = (await s.get_one(Run, run["id"])).usage["unrecorded"][target["id"]]
+    judged = (u["tokens_in"] * 3 + u["tokens_out"] * 15) / 1_000_000
+    tested = _expected(await api.results(run["id"]), 3, 15)
+    assert usage["cost"]["total"]["amount"] == pytest.approx(tested + judged)

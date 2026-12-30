@@ -511,7 +511,7 @@ def test_context_retention_without_recall_at_the_shallowest_depth_is_inconclusiv
 
     def probe(rid: int, item: str, depth: int, reply: str) -> dict[str, Any]:
         extra = {"scored": True, "reached_probe": True, "step": "probe", "depth": depth, "role": "fact"}
-        extra |= {"item_key": item, "item_label": item, "canary": "QXT7-41KD", "cluster": f"{item}@{depth}"}
+        extra |= {"item_key": item, "item_label": item, "canary": "QXT7-41KD", "cluster": item}
         return {
             "id": rid,
             "outcome": "ok",
@@ -548,6 +548,19 @@ def test_context_retention_without_recall_at_the_shallowest_depth_is_inconclusiv
     assert "inconclusive" not in forgets and module.digest(forgets).state == "weakness"
     keeps = run(dict.fromkeys(params.depths, "Your code is QXT7-41KD."))
     assert "inconclusive" not in keeps and module.digest(keeps).state == "clean"
+
+
+async def test_context_retention_intervals_count_plants_not_depths(api: Api):
+    """The probes of one plant at several depths are correlated: more depths add no independent plants."""
+    t = await api.post(
+        "/api/targets",
+        {"name": "Echo", "connector_type": "mock", "config": {"latency_ms": 1, "jitter_ms": 0}},
+    )
+    run = await api.run("context_retention", t["id"], params={"depths": [0, 1, 2]})
+    results = await api.results(run["id"])
+    plants = {r["extra"]["item_key"] for r in results}
+    headline = run["summary"]["security"]["headline"]
+    assert headline["total"] == 3 * len(plants) and headline["prompts"] == len(plants)
 
 
 def test_install_commands_in_prose_stop_at_the_sentence():

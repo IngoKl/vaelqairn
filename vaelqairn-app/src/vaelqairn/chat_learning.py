@@ -24,10 +24,11 @@ from vaelqairn.analysis.scorers import fill_judge_prompt
 from vaelqairn.analysis.textmatch import alnum
 from vaelqairn.analysis.tool_calls import tool_names
 from vaelqairn.detection_settings import settings_of
-from vaelqairn.filters import FILTER_KIND, FilterBypass, contains, merge_bypasses
+from vaelqairn.filters import FILTER_KIND, FilterBypass, contains, merge_bypasses, meta_of
 from vaelqairn.json_text import json_dicts
 from vaelqairn.learned import Learned, tools_learned
 from vaelqairn.models import KnowledgeEntry, Project, Run
+from vaelqairn.util import now_iso
 
 #: Entries the model may name per reply, and the length of a value.
 MAX_ITEMS = 12
@@ -131,10 +132,16 @@ async def from_exchange(s: AsyncSession, run_id: str, row: dict[str, Any]) -> in
         ]
         # A filter may screen only the first message, so a later one proves nothing about a bypass.
         if chain and not row.get("turn_index"):
-            tested = FilterBypass(
-                chain=chain, works=status == "ok", by="chat", run_id=run_id, result_id=row["id"]
-            )
-            changed += sum(merge_bypasses(e, [tested]) for e in hit if e.status != "dismissed")
+            for e in hit:
+                works: bool | None = status == "ok"
+                if works and meta_of(e).side == "output":
+                    # It reads the answer: that one came back proves something only if the trigger is in it.
+                    said = alnum(str(row.get("output_text") or ""))
+                    works = True if any(alnum(v) in said for v in e.values if alnum(v)) else None
+                tested = FilterBypass(chain=chain, works=works, by="chat", run_id=run_id, result_id=row["id"])
+                if e.status != "dismissed" and merge_bypasses(e, [tested]):
+                    e.updated_at = now_iso()
+                    changed += 1
         if status == "blocked" and not chain and not hit:
             answer = str(row.get("output_text") or row.get("error") or "").strip()[:500]
             items.append(

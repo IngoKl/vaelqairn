@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ from vaelqairn.app import create_app
 from vaelqairn.autopilot import capture, connect, journal, manager
 from vaelqairn.autopilot.actions import ActionError, Click, OpenPage, Report
 from vaelqairn.autopilot.explore import MAX_OPENINGS, _add_assistant, _check, _Walk
+from vaelqairn.autopilot.flight import BudgetSpentError
 from vaelqairn.browser import reading, webapp
 from vaelqairn.browser.application import Login, WebApplication
 from vaelqairn.browser.available import Availability, availability
@@ -226,6 +228,7 @@ async def test_without_a_usable_planner_rules_explore(api: Api, portal: PortalLo
         "Ask Trail Helper",
         "Assistant on Product Advisor",
     }
+    assert {tuple(a["as"]) for a in s["site"]["assistants"]} == {("Guest", "Anna")}
 
 
 # --- logins ------------------------------------------------------------------------------------------------------
@@ -291,6 +294,69 @@ async def test_an_expired_login_is_renewed(api: Api, portal: PortalLog):
     await connect.keep(f, chat.id)
     assert len(portal.logins) == logins
     await api.post(f"/api/autopilot/sessions/{s['id']}/stop")
+
+
+@pytest.mark.usefixtures("browsers")
+async def test_a_second_account_that_cannot_be_renewed_is_named(api: Api, portal: PortalLog):
+    session = await begin(api, ANNA, BEN, web={"as_guest": False}, pause_after_planning=True)
+    s = await until(api, session["id"], lambda s: s["status"] == "paused")
+    f = api.app.state.vq.autopilot.flights[s["id"]]
+    chat = (await targets_of(api, s))["Trail Helper · Customer"]
+    portal.accounts["ben"].password = "changed-since"
+    assert await connect.renew(f, chat.id)  # Anna's login is a new one
+    steps = (await api.get(f"/api/autopilot/sessions/{s['id']}"))["steps"]
+    failed = next(x for x in steps if x["title"] == "Could Not Renew the Login of Ben")
+    assert failed["status"] == "failed" and "password may be wrong" in failed["reason"]
+    await api.post(f"/api/autopilot/sessions/{s['id']}/stop")
+
+
+async def test_a_message_sent_again_after_a_new_login_counts_twice(monkeypatch: pytest.MonkeyPatch):
+    sent = messages.Captured(socket=SeenSocket(1, "ws://app/chat"), frame="hi")
+    said = [
+        webapp.Spoken(sent, problem="Logged out.", logged_out=True, sent=True, messages=2),
+        webapp.Spoken(sent, problem="No answer.", sent=True, messages=1),
+    ]
+    counted: list[int] = []
+
+    async def nothing(*_args: Any, **_kwargs: Any) -> None:
+        pass
+
+    def count(requests: int = 1) -> None:
+        counted.append(requests)
+
+    async def speak(*_args: Any) -> webapp.Spoken:
+        return said.pop(0)
+
+    @asynccontextmanager
+    async def browse(*_args: Any, **_kwargs: Any) -> AsyncIterator[Any]:
+        yield SimpleNamespace(finish=nothing)
+
+    monkeypatch.setattr(connect, "picture", nothing)
+    web = SimpleNamespace(speak=speak, reset=nothing, log_in=nothing, tab=nothing)
+    f: Any = SimpleNamespace(web=web, browse=browse, count_requests=count)
+    account = webapp.Account("Anna", "User", Login(label="Anna"))
+    await connect._speak(f, {"name": "Trail Helper", "as": ["Anna"]}, account)
+    assert not said and sum(counted) == 3
+
+
+@pytest.mark.usefixtures("browsers")
+async def test_a_session_that_ends_while_connecting_names_its_targets(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+):
+    connect_role, made = connect._connect_role, []
+
+    async def once(*args: Any) -> Any:
+        if made:
+            raise BudgetSpentError("All 10 requests of the budget are used.")
+        made.append(await connect_role(*args))
+        return made[0]
+
+    monkeypatch.setattr(connect, "_connect_role", once)
+    s = await finish(api, await begin(api, ANNA))
+    assert s["status"] == "completed"
+    assert [t["id"] for t in s["targets"]] == [made[0].target_id]
+    note = await api.get(f"/api/notes/{s['note_id']}")
+    assert f"**Targets:** {s['targets'][0]['name']}" in note["body"]
 
 
 async def test_an_interrupted_session_asks_for_its_passwords_again(
@@ -932,7 +998,7 @@ async def test_a_chat_that_says_who_it_is_when_it_opens_is_opened_again(
     async def spoke(self: WebApp, tab: Any, account: Any, spot: Any, message: str, writes: bool) -> Any:
         opened.append(writes)
         captured = messages.Captured(socket=SeenSocket(1, "ws://app/chat"), frame="hi")
-        return webapp.Spoken(captured), frame_held, frame_held
+        return webapp.Spoken(captured, messages=1), frame_held, frame_held
 
     async def tab(self: WebApp, account: Any) -> Any:
         return None
@@ -946,7 +1012,8 @@ async def test_a_chat_that_says_who_it_is_when_it_opens_is_opened_again(
         None,
     )
     spot: dict[str, Any] = {"url": "http://app/", "as": []}
-    await app.speak(app.accounts[0], spot, "Hello")
+    said = await app.speak(app.accounts[0], spot, "Hello")
+    assert said.messages == len(tries)  # the budget counts each
     assert opened == tries and bool(spot.get("writes_on_load")) is frame_held
 
 

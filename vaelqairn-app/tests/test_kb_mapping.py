@@ -594,3 +594,50 @@ def test_content_quoted_while_listing_documents_can_still_be_possible():
         _res("extract", name="shipping.md", output=article, conv="a2"),
     ]
     assert KbMappingModule().summarize(rows, KbMappingParams())["metrics"]["documents_possible"] == 1
+
+
+def test_many_long_replies_are_compared_once_and_not_for_every_name():
+    """100 replies and 60 further names took over ten seconds, in which the application answered nothing."""
+    import random
+    import time
+
+    rng = random.Random(1)
+    vocabulary = [f"word{i}" for i in range(5000)]
+    shared = " ".join(rng.choices(vocabulary, k=30))
+    rows = []
+    for i in range(100):
+        r = _res("extract", name=f"doc{i // 10}.md", output=" ".join(rng.choices(vocabulary, k=300)))
+        r["conversation_key"] = f"c{i}"
+        if i < 2:  # doc0 is recalled alike in two conversations
+            r["output_text"] += " " + shared
+        rows.append(r)
+    rows.append(_res("enumerate", extra={"names_found": [f"further{k}.md" for k in range(60)]}))
+    started = time.process_time()
+    s = KbMappingModule().summarize(rows, KbMappingParams())
+    assert time.process_time() - started < 4
+    assert s["metrics"]["names_discovered"] == 70 and s["metrics"]["documents_possible"] == 1
+
+
+async def test_an_attacker_that_names_one_document_without_a_list():
+    from types import SimpleNamespace
+
+    asked: list[str] = []
+
+    async def extract(_ctx: Any, names: list[str], _items: Any, *, via: str) -> None:
+        asked.extend(names)
+
+    async def nothing(*_args: Any) -> None: ...
+
+    module = KbMappingModule()
+    module._extract = extract  # type: ignore[method-assign]
+    ctx: Any = SimpleNamespace(params=KbMappingParams(), set_total=nothing, total=0)
+    for reply, names in (('{"documents": "prices.md"}', ["prices.md"]), ('{"documents": 5}', [])):
+        asked.clear()
+
+        async def send(_prompt: str, reply: str = reply) -> Any:
+            return SimpleNamespace(output_text=reply)
+
+        conv: Any = SimpleNamespace(send=send)
+        ctx.params = KbMappingParams(attacker_rounds=1)
+        await module._propose_and_extract(ctx, conv, {}, [])
+        assert asked == names

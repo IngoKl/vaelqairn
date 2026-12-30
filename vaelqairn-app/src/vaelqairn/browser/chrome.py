@@ -210,8 +210,10 @@ class _Tab:
         self._spawn(self._watch_handshakes(page))
 
     def _answer_dialog(self, dialog: Dialog) -> None:
-        """A page asks whether to go on: yes only while the session may change something."""
-        self._spawn(dialog.accept() if self._writing else dialog.dismiss())
+        """A page asks whether to go on: yes only while the session may change something. Leaving a page changes
+        nothing, and one that is not left ("You have unsaved changes") would hold the tab for good."""
+        yes = self._writing or dialog.type == "beforeunload"
+        self._spawn(dialog.accept() if yes else dialog.dismiss())
 
     def _forget(self, page: Page) -> None:
         if page is self._page:

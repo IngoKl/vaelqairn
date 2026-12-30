@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { keys, useChatCapabilities, useChats, useMeta, usePackCategories, usePromptSets, useRun, useTargets, invalidateRuns, invalidatePromptSets } from '../api/hooks'
+import { appendNew } from '../api/liveRun'
 import type { Result } from '../api/types'
 import { ChatLearnedBar } from '../components/chatLearned'
 import { CanaryLeakBadge } from '../components/canaries'
@@ -20,7 +21,7 @@ import { toolCallsOf } from '../lib/toolCalls'
 import { BypassPicker, BypassPreview, DecodePanel } from '../components/bypasses'
 import { AttachButton, GenerateDocButton, UploadExchange } from '../components/chatUpload'
 import { uploadOf } from '../lib/chatUpload'
-import { recallMessage } from '../lib/chatHistory'
+import { awaitedCount, recallMessage } from '../lib/chatHistory'
 import { Button, Checkbox, Dialog, EmptyState, ErrorBox, Field, focusRing, Input, Kbd, LoadError, Loading, Menu, MenuCheckbox, MenuItem, Select, Textarea, useFeedback, useToastClearance } from '../components/ui'
 import { Markdown } from '../components/markdown'
 import { chatPath, projectPath, runDetailPath, targetPath } from '../lib/paths'
@@ -200,14 +201,14 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
   const { data: caps } = useChatCapabilities(runId)
   const closed = caps?.error ?? null
   // After "Stop", the server still finishes and saves the exchange: poll until it shows up.
-  const [awaitingSave, setAwaitingSave] = useState<{ count: number; since: number } | null>(null)
+  const [awaitingSave, setAwaitingSave] = useState<{ until: number } | null>(null)
   const { data: messages = [], error, isLoading: loadingMessages } = useQuery({
     queryKey: keys.chatMessages(runId),
     queryFn: () => api.chat.messages(runId),
     refetchInterval: awaitingSave ? 2000 : false,
   })
   // The exchange arrived: stop polling.
-  if (awaitingSave && messages.length > awaitingSave.count) setAwaitingSave(null)
+  if (awaitingSave && messages.length >= awaitingSave.until) setAwaitingSave(null)
   useEffect(() => {
     if (!awaitingSave) return
     const t = window.setTimeout(() => setAwaitingSave(null), 180_000) // a reply never takes this long
@@ -276,7 +277,7 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
           if (ev.type === 'chunk') setPending((p) => (p ? { ...p, reply: p.reply + ev.text } : p))
           else if (ev.type === 'result') {
             stored = true
-            qc.setQueryData<Result[]>(keys.chatMessages(runId), (old) => [...(old ?? []), ev.result])
+            qc.setQueryData<Result[]>(keys.chatMessages(runId), (old) => appendNew(old, [ev.result]))
           } else if (ev.type === 'error') {
             failed = true
             setSendError(ev.message)
@@ -296,11 +297,13 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
       qc.invalidateQueries({ queryKey: keys.chats })
       qc.invalidateQueries({ queryKey: keys.run(runId) })
       qc.invalidateQueries({ queryKey: keys.search }) // the exchange is searchable now
+      // Also after a stored one: a stopped exchange before it was saved first, and no poll may have seen it.
+      qc.invalidateQueries({ queryKey: keys.chatMessages(runId) })
       if (!stored) {
-        qc.invalidateQueries({ queryKey: keys.chatMessages(runId) })
         if (ctrl.signal.aborted && !failed && stopped.current) {
           // The server keeps going: the exchange is sent anyway and saved when the reply completes.
-          setAwaitingSave({ count: messages.length, since: Date.now() })
+          const shown = qc.getQueryData<Result[]>(keys.chatMessages(runId))?.length ?? 0
+          setAwaitingSave((old) => ({ until: awaitedCount(old?.until, shown) }))
           toast('Stopped waiting. The reply is still being saved and appears when it completes.')
         } else if (failed) {
           // Nothing was saved: give the message back so it can be edited and sent again.
@@ -314,7 +317,8 @@ function ChatSession({ runId, projectId }: { runId: string; projectId: string })
     abort.current?.abort()
   }
   const onUploaded = (r: Result) => {
-    qc.setQueryData<Result[]>(keys.chatMessages(runId), (old) => [...(old ?? []), r])
+    qc.setQueryData<Result[]>(keys.chatMessages(runId), (old) => appendNew(old, [r]))
+    qc.invalidateQueries({ queryKey: keys.chatMessages(runId) })
     qc.invalidateQueries({ queryKey: keys.chats })
     qc.invalidateQueries({ queryKey: keys.run(runId) })
   }

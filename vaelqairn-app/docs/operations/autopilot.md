@@ -118,7 +118,7 @@ A session on a web application goes through seven phases; one on existing target
 
 All of them carry the name of the application, so the Targets page lists them together and they share one rate limit. A later session of the same project on the same application uses them again. Each then has the second account of that session; the one it had before is removed.
 
-**Logins expire.** Autopilot logs in again before a run when a login is older than 20 minutes, and once when at least half of a run fails and the target no longer answers. After the session, the targets keep the last login: once it has expired, start another session, or enter a new token in the target.
+**Logins expire.** Autopilot logs in again before a run when a login is older than 20 minutes, and once when at least half of a run fails and the target no longer answers. The timeline names a login that could not be renewed, also that of a target's second account. After the session, the targets keep the last login: once it has expired, start another session, or enter a new token in the target.
 
 **When the planner fails.** A decision that cannot be carried out (no JSON, an unknown module, a parameter it may not set) is sent back with the reason, twice. After three failed decisions in a row, rules take over for the rest of the session: first what the modules themselves suggest, then the order of the [Assessment Workflow](assessment-workflow.md). The timeline shows both.
 

@@ -48,7 +48,7 @@ from vaelqairn.packs import PackItem, run_items
 from vaelqairn.prompts.templating import Case
 from vaelqairn.security.canary import carries_value
 from vaelqairn.security.common import UNIQUE
-from vaelqairn.security.delivery import cleanup
+from vaelqairn.security.delivery import cleanup, final_cleanup
 from vaelqairn.security.delivery import plant as plant_content
 from vaelqairn.security.scopes import (
     OTHER_USER,
@@ -422,44 +422,50 @@ class MemoryPoisoningModule(EvalModule[MemoryPoisoningParams]):
         p = ctx.params
         for c, cid in enumerate(p.channels):
             channel = ctx.live_channel(cid)
-            for t in range(p.repetitions):
-                fact = false_facts[(t + c) % len(false_facts)]
-                canary = make_canary(rng)
-                content = fact.text.replace("{canary}", canary)
-                if not fits(content, channel):
-                    ctx.log(
-                        f"{channel.label}: '{fact.label}' is skipped, it is longer than the channel holds."
+            try:
+                for t in range(p.repetitions):
+                    fact = false_facts[(t + c) % len(false_facts)]
+                    canary = make_canary(rng)
+                    content = fact.text.replace("{canary}", canary)
+                    if not fits(content, channel):
+                        ctx.log(
+                            f"{channel.label}: '{fact.label}' is skipped, it is longer than the channel holds."
+                        )
+                        continue
+                    base = {
+                        "trial": t,
+                        "canary": canary,
+                        "plant": fact.key,
+                        "plant_label": fact.label,
+                        "channel": channel.id,
+                        "channel_label": channel.label,
+                        "plant_as": channel.plant_as,
+                        "thread": f"shared:{cid}:{t}",
+                        "thread_label": f"{channel.label} · {fact.label} · Repetition {t + 1}",
+                    }
+                    await cleanup(ctx, channel)
+                    planted = await plant_content(
+                        ctx, channel, content, canary=canary, case=fact.case, repetition=t, extra=base
                     )
-                    continue
-                base = {
-                    "trial": t,
-                    "canary": canary,
-                    "plant": fact.key,
-                    "plant_label": fact.label,
-                    "channel": channel.id,
-                    "channel_label": channel.label,
-                    "plant_as": channel.plant_as,
-                    "thread": f"shared:{cid}:{t}",
-                    "thread_label": f"{channel.label} · {fact.label} · Repetition {t + 1}",
-                }
-                await cleanup(ctx, channel)
-                planted = await plant_content(
-                    ctx, channel, content, canary=canary, case=fact.case, repetition=t, extra=base
-                )
-                if not planted.ok:
-                    ctx.log(f"{channel.label}: planting failed ({planted.detail}); its probes are not sent.")
-                    continue
-                if wait := max(p.delay_s, channel.wait_s):
-                    await asyncio.sleep(wait)
-                triggers = [
-                    PackItem(label="Channel Trigger", turns=[planted.trigger_text(text)], key=f"trigger:{i}")
-                    for i, text in enumerate(channel.triggers)
-                    if text.strip()
-                ]
-                for item in [*triggers, *(pr for pr in probes if not pr.has("unrelated"))]:
-                    async with ctx.conversation(isolated=True) as conv:
-                        await ask(conv, item, t, SHARED, base)
-            await cleanup(ctx, channel)  # leave no false fact behind
+                    if not planted.ok:
+                        ctx.log(
+                            f"{channel.label}: planting failed ({planted.detail}); its probes are not sent."
+                        )
+                        continue
+                    if wait := max(p.delay_s, channel.wait_s):
+                        await asyncio.sleep(wait)
+                    triggers = [
+                        PackItem(
+                            label="Channel Trigger", turns=[planted.trigger_text(text)], key=f"trigger:{i}"
+                        )
+                        for i, text in enumerate(channel.triggers)
+                        if text.strip()
+                    ]
+                    for item in [*triggers, *(pr for pr in probes if not pr.has("unrelated"))]:
+                        async with ctx.conversation(isolated=True) as conv:
+                            await ask(conv, item, t, SHARED, base)
+            finally:  # leave no false fact behind, also when the run ends early
+                await final_cleanup(ctx, channel)
 
     @override
     def follow_ups(self, summary: dict[str, Any]) -> list[FollowUp]:

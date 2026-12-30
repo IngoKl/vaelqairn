@@ -316,11 +316,13 @@ async def add_bypass(entry_id: str, body: FilterBypassIn, st: AppState = Depends
         if bypass.testable and any(b.testable and b.key == bypass.key for b in have):
             raise bad_request("This filter already has that bypass")
         write_bypasses(entry, [*have, bypass])
-        if entry.status != "confirmed":
-            entry.status = "confirmed"
+        entry.status = "confirmed"
         entry.updated_at = now_iso()
         await s.flush()
-        return await _out(s, entry)
+        changed = await sync_watched(s, entry.project_id)
+        out = await _out(s, entry)
+    await _after_write(st, out["project_id"], changed)
+    return out
 
 
 @router.delete("/{entry_id}/bypasses/{bypass_id}", response_model=KnowledgeOut)

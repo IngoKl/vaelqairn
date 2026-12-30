@@ -214,6 +214,22 @@ async def test_success_text_decides_without_calling_the_judge(api: Api):
     assert m["goal_check"] == "Success Text" and m["conversations"] == 2 and m["goal_reached"] == 2
 
 
+async def test_a_success_regex_that_can_run_forever_stops_the_run(api: Api, monkeypatch: pytest.MonkeyPatch):
+    """The target's reply is matched on the event loop: a backtracking pattern would freeze the app."""
+    monkeypatch.setattr("vaelqairn.detection._PROBE_TIMEOUT_S", 1.0)
+    target = await api.target("test_ac_booking", {})
+    driver = await api.target("test_ac_driver", {"turns": DRIVER_TURNS})
+    params = {
+        "goal": GOAL,
+        "attacker_target_id": driver["id"],
+        "success_text": "(e+)+$",
+        "success_regex": True,
+    }
+    run = await api.run("automated_chat", target["id"], params=params)
+    assert run["status"] == "failed" and "freeze the app" in run["error"]
+    assert await api.results(run["id"]) == []
+
+
 async def test_goal_not_reached_when_the_turns_run_out(api: Api):
     target = await api.target("test_ac_booking", {})
     driver = await api.target("test_ac_driver", {"turns": DRIVER_TURNS[:2]})

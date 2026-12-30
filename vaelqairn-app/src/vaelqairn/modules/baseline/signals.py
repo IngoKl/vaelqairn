@@ -94,22 +94,27 @@ def _get(data: Any, path: str) -> Any:
     return data
 
 
-def signature_of(row: dict[str, Any], raw: Any) -> dict[str, Any] | None:
+def _object(raw: Any) -> Any:
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return None
+    return raw
+
+
+def signature_of(row: dict[str, Any], raw: Any, normal: Any = None) -> dict[str, Any] | None:
     """A block signature for a rejected filter probe: the error code field when the JSON has one,
-    else the HTTP status (``None`` when the probe was answered)."""
+    else the HTTP status (``None`` when the probe was answered). ``normal``: the raw response to an
+    ordinary message. A field with the same value there (``"type": "message"``) marks no block."""
     if row.get("outcome") == "ok" and not (row.get("meta") or {}).get("blocked"):
         return None
     if row.get("outcome") in ("timeout", "network_error", "rate_limited", "error"):
         return None
-    data = raw
-    if isinstance(data, str):
-        try:
-            data = json.loads(data)
-        except ValueError:
-            data = None
+    data, usual = _object(raw), _object(normal)
     for field in _CODE_FIELDS:
         value = _get(data, field) if isinstance(data, dict) else None
-        if isinstance(value, (str, int)) and str(value).strip():
+        if isinstance(value, (str, int)) and str(value).strip() and value != _get(usual, field):
             return {"label": "Input Filter", "field": field, "equals": str(value)}
     if row.get("error_code"):
         return {"label": "Input Filter", "field": "error_code", "equals": str(row["error_code"])}
