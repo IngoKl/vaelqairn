@@ -223,6 +223,20 @@ async def clean_up_session(
     return await _detail(st, session_id)
 
 
+@router.post("/{session_id}/accounts/{account_id}/mark-deleted", response_model=SessionDetailOut)
+async def mark_account_deleted(
+    session_id: str, account_id: str, st: AppState = Depends(state)
+) -> dict[str, Any]:
+    """Note that an account Clean Up could not delete is gone from the application. Discards its password."""
+    async with st.db.session() as s:
+        await _session_or_404(s, session_id)
+    try:
+        await st.autopilot.mark_deleted(session_id, account_id)
+    except AutopilotError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    return await _detail(st, session_id)
+
+
 @router.post("/{session_id}/{action}", response_model=SessionDetailOut)
 async def control_session(
     session_id: str, action: Literal["pause", "stop"], st: AppState = Depends(state)

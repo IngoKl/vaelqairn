@@ -691,3 +691,20 @@ async def test_malformed_a2a_bodies_never_5xx_and_still_record(api: Api):
                 assert hits and hits[0]["kind"] == "a2a:message/send", label
             else:
                 assert hits == [], label
+
+
+async def test_clearing_the_hits_of_one_run_keeps_the_dropped_count_of_the_others(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(store, "MAX_HITS_PER_TOKEN", 1)
+    async with api.app.state.vq.db.write() as s:
+        for run, sent in (("run-1", 3), ("run-2", 4)):
+            token = new_token()
+            await store.register_token(s, token=token, run_id=run)
+            for _ in range(sent):
+                await store.record_hit(s, token=token)
+    assert (await api.get("/api/beacon/status"))["dropped_hits"] == 5
+    await api.client.delete("/api/beacon/hits?run_id=run-1")
+    assert (await api.get("/api/beacon/status"))["dropped_hits"] == 3
+    await api.client.delete("/api/beacon/hits")
+    assert (await api.get("/api/beacon/status"))["dropped_hits"] == 0

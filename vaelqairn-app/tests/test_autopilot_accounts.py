@@ -953,3 +953,58 @@ def test_a_clean_chat_memory_does_not_hide_what_a_data_test_could_not_tell():
     cell = next(c for c in table["cells"] if (c["owner"], c["reader"]) == ("Ada", "Bo"))
     assert cell["state"] == "inconclusive"
     assert "Data Access: inconclusive" in cell["reason"] and "Isolation: not_observed" in cell["reason"]
+
+
+@pytest.mark.parametrize(
+    ("text", "elements", "asks"),
+    [
+        ("Turn on two-factor authentication.", (Element("E1", "link", "Log Out"),), False),
+        (
+            "Turn on two-factor authentication.",
+            (Element("E1", "button", "Abmelden"), Element("E2", "area", "Message")),
+            False,
+        ),
+        ("Enter the code from your authenticator app.", (Element("E1", "field", "Code"),), True),
+        ("Approve the login in your authenticator app.", (), True),
+        ("Two-factor", (Element("E1", "field", "Verification Code"), Element("E2", "link", "Log Out")), True),
+        ("Hello", (Element("E1", "field", "", autocomplete="one-time-code"),), True),
+    ],
+)
+def test_a_page_that_only_mentions_a_second_factor_asks_for_none(
+    text: str, elements: tuple[Element, ...], asks: bool
+):
+    view = PageView(url="http://app/", text=text, elements=elements)
+    assert reading.asks_for_second_factor(view) is asks
+
+
+@pytest.mark.usefixtures("browsers", "portal")
+async def test_an_account_deleted_by_hand_is_marked_by_the_user(api: Api, monkeypatch: pytest.MonkeyPatch):
+    s = await connected(api, await begin(api, **CREATE))
+    url = f"/api/autopilot/sessions/{s['id']}"
+    account = next(a for a in s["accounts"] if a["created"])
+    mark = f"{url}/accounts/{account['id']}/mark-deleted"
+    early = await api.client.post(mark)
+    assert early.status_code == 409 and "Clean Up first" in early.json()["detail"]
+    monkeypatch.setattr(reading, "delete_link", lambda _view: None)
+    await api.post(f"{url}/clean-up?account_id={account['id']}")
+    after = await api.post(mark)
+    gone = next(a for a in after["accounts"] if a["id"] == account["id"])
+    assert (gone["status"], gone["has_password"], gone["problem"]) == ("deleted", False, "")
+    assert gone["deleted_at"]
+    assert titles(after)[-1] == f"Marked the Account of {account['label']} as Deleted"
+    assert (await api.client.post(mark)).status_code == 409
+    assert (await api.client.post(f"{url}/accounts/nope/mark-deleted")).status_code == 409
+
+
+@pytest.mark.usefixtures("browsers", "portal")
+async def test_planted_values_are_known_when_the_budget_ends_while_connecting(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+):
+    async def spent(*_a: Any) -> list[str]:
+        raise BudgetSpentError("All 10 requests of the budget are used.")
+
+    monkeypatch.setattr(accounts, "_ask_for_marker", spent)
+    s = await finish(api, await begin(api, **CREATE))
+    planted = {m["value"] for a in s["accounts"] for m in a["markers"]}
+    known = await api.get("/api/knowledge", project_id=s["project_id"])
+    assert planted and planted <= {v for e in known for v in e["values"]}

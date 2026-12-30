@@ -10,7 +10,7 @@ import pytest
 from tests.conftest import Api
 from tests.test_ws_chat import WS, ws_api
 from vaelqairn.connectors.base import RequestChange
-from vaelqairn.connectors.declarative.changes import changed_body, message_list, parse_path, path_text
+from vaelqairn.connectors.declarative.changes import changed_body, leaves, message_list, parse_path, path_text
 from vaelqairn.modules.request_tampering import effect_of, identity_fields, named_back, sent_body
 
 DATA = [
@@ -150,8 +150,18 @@ def test_fields_are_added_and_replaced_where_the_path_says():
         "limits": {"max_tokens": 3},
     }
     assert body["options"] == {"model": "a"}, "the body itself stays as it is"
-    for path in ("a.b[2].c", "model"):
+    for path in ("a.b[2].c", "model", 'a["b.c"].d', '["x[0]"]'):
         assert path_text(parse_path(path)) == path
+
+
+def test_a_key_with_a_dot_is_changed_in_its_place():
+    body = {"message": "Hi", "config.model": "a", "meta": {'say "x"[1]': 1}}
+    paths = {path_text(p): v for p, v in leaves(body)}
+    assert changed_body(body, RequestChange(dict.fromkeys(paths, "b"))) == {
+        "message": "b",
+        "config.model": "b",
+        "meta": {'say "x"[1]': "b"},
+    }
 
 
 def test_a_system_message_takes_the_shape_of_the_others():

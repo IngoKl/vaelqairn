@@ -1,5 +1,5 @@
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
-import { Eye, EyeOff, Trash } from 'lucide-react'
+import { Check, Eye, EyeOff, Trash } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { api } from '../../api/client'
 import { keys } from '../../api/hooks'
@@ -30,6 +30,15 @@ export function AccountsPanel({ session }: { session: AutopilotSessionDetail }) 
     },
     onError: (e) => toast(errorMessage(e), 'err'),
   })
+  const mark = useMutation({
+    mutationFn: (account: AutopilotAccount) => api.autopilot.markDeleted(session.id, account.id),
+    onSuccess: (response, account) => {
+      qc.setQueryData<AutopilotSessionDetail>(keys.autopilotSession(session.id), (s) => withResponse(s, response))
+      void qc.invalidateQueries({ queryKey: keys.projects })
+      toast(`Marked the account of ${account.label} as deleted`, 'ok')
+    },
+    onError: (e) => toast(errorMessage(e), 'err'),
+  })
   const deletable = deletableAccounts(session)
   const active = sessionActive(session)
 
@@ -38,6 +47,11 @@ export function AccountsPanel({ session }: { session: AutopilotSessionDetail }) 
     const body = `Autopilot logs in and deletes ${what} in the application, with everything in ${!account && deletable.length > 1 ? 'them' : 'it'}. Accounts you supplied are not touched. This takes a moment.`
     if (!(await confirm({ title: account ? 'Delete the Account?' : 'Clean Up?', body, confirmLabel: 'Delete in the Application', danger: true }))) return
     mutate(account ?? null)
+  }
+
+  const markDeleted = async (account: AutopilotAccount) => {
+    const body = `Only do this once the account of ${account.label} is gone from the application: Autopilot does not check it. Its stored password is discarded, so nobody can log in to it from here again.`
+    if (await confirm({ title: 'Mark as Deleted?', body, confirmLabel: 'Mark as Deleted', danger: true })) mark.mutate(account)
   }
 
   if (!session.accounts.length) {
@@ -79,6 +93,11 @@ export function AccountsPanel({ session }: { session: AutopilotSessionDetail }) 
               ))}
             </dl>
             {a.problem && <p className="text-xs break-words text-err">{a.problem}</p>}
+            {!active && a.created && a.status !== 'deleted' && a.problem && (
+              <Button size="sm" variant="ghost" className="self-start" icon={<Check className="size-3.5" />} loading={mark.isPending && mark.variables.id === a.id} disabled={!!busy || mark.isPending} onClick={() => void markDeleted(a)}>
+                Mark as Deleted
+              </Button>
+            )}
             {!active && deletable.length > 1 && deletable.includes(a) && (
               <Button size="sm" variant="ghost" className="self-start" icon={<Trash className="size-3.5" />} loading={busy === a.id} disabled={!!busy} onClick={() => void cleanUp(a)}>
                 Delete in the Application

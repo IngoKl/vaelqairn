@@ -209,7 +209,7 @@ class MyBot(Connector):
 
 Declare secret fields with `secret(...)`. A `dict[str, str]` field can be secret too (`Field(default_factory=dict, json_schema_extra={"x-secret": True, **widget("keyvalue")})`): its names stay visible and each value is protected. Any config string may reference an environment variable as `${ENV:NAME}`, resolved only when the connector is built; **Test Connection** fails with the variable's name when one is unset or empty (`secrets.missing_env`) instead of sending an empty key.
 
-A password or key written into a URL (`https://user:password@…`, `?key=…`, `?access_token=…`) is recognized and protected too, but a secret field is the better place. How secrets are masked, redacted and scrubbed: [Secrets and Redaction](architecture.md#secrets-and-redaction).
+A password or key written into a URL (`https://user:password@…`, `https://token@…`, `?key=…`, `?access_token=…`) is recognized and protected too, but a secret field is the better place. How secrets are masked, redacted and scrubbed: [Secrets and Redaction](architecture.md#secrets-and-redaction).
 
 ### Proxies, TLS and Response Size
 

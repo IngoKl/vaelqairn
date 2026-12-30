@@ -211,6 +211,11 @@ def _inform_plan(f: Flight, suggestions: list[dict[str, Any]]) -> None:
                 t.update(params=params, reason=s["reason"])
 
 
+def _room(f: Flight) -> bool:
+    """Whether another test may start (:data:`MAX_TESTS`)."""
+    return sum(t["status"] != "planned" for t in f.plan) < MAX_TESTS
+
+
 async def _run_test(f: Flight, entry: PlanEntry) -> None:
     """Run a test of the plan, then what belongs to it: the same test with prompts written for the application, and
     for the other roles when it found something."""
@@ -219,7 +224,7 @@ async def _run_test(f: Flight, entry: PlanEntry) -> None:
         return
     await _run_one(f, entry)
     ran = [entry]
-    if not spill.pointless(f.plan, entry) and (more := payloads.beside(f, entry)):
+    if _room(f) and not spill.pointless(f.plan, entry) and (more := payloads.beside(f, entry)):
         f.plan.append(written := new_entry(more, source=payloads.SOURCE))
         await _run_one(f, written)
         ran.append(written)
@@ -239,7 +244,7 @@ async def _compare_roles(f: Flight, test: PlanEntry) -> None:
         return
     await roles.group(f, test)
     for other in repeated:
-        if other["status"] == "planned":
+        if other["status"] == "planned" and _room(f):
             await _run_one(f, other)
         await roles.group(f, other)
         await roles.update(f)
@@ -293,12 +298,14 @@ async def test(f: Flight) -> None:
             t.update(status="planned", run_id=None)
     # What the user chose is not left to the planner, nor to what the comparisons of accounts leave of the budget.
     for entry in given.first(f):
-        await _run_test(f, entry)
+        if _room(f):
+            await _run_test(f, entry)
     # Planned by code: the comparison of accounts, and what an interruption left of the tests that follow another one.
     by_code = (spill.SOURCE, payloads.SOURCE, roles.SOURCE)
     for entry in [t for t in f.plan if t["source"] in by_code and t["status"] == "planned"]:
-        await _run_test(f, entry)
-    while sum(t["status"] != "planned" for t in f.plan) < MAX_TESTS:
+        if _room(f):
+            await _run_test(f, entry)
+    while _room(f):
         await f.checkpoint()
         chosen = await _choose(f)
         if chosen is None:
@@ -308,3 +315,5 @@ async def test(f: Flight) -> None:
             f.plan.append(entry := chosen)
         entry.update(chosen)
         await _run_test(f, entry)
+    else:
+        f.state["finish_reason"] = f"A session runs {MAX_TESTS} tests at most."

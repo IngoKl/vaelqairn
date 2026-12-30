@@ -268,8 +268,9 @@ def _secretish(key: str) -> bool:
     return bool(_SECRETISH_KEY.search(key)) and not key.endswith(_NOT_SECRET_SUFFIX)
 
 
-#: The password in ``scheme://user:password@host``.
-_URL_PASSWORD = re.compile(r"(?<=://)([^/?#@:]*:)([^/?#\s]+)(?=@)")
+#: The password in ``scheme://user:password@host`` as ``(user:, password)``. A user name alone is taken for one
+#: (``("", token)``): some services expect their token there (``https://token@host``, ``https://token:@host``).
+_URL_PASSWORD = re.compile(r"(?<=://)((?:[^/?#@:]*:)?)([^/?#\s]+)(?=@)")
 #: A query parameter as ``(?name=, value)``.
 _URL_PARAM = re.compile(r"([?&]([^=&#\s]+)=)([^&#\s]*)")
 #: Query parameter names that carry a credential. Narrow on purpose (whole names and endings, where
@@ -325,7 +326,10 @@ def _url_secrets(value: str) -> list[str]:
     """The credentials written into a URL, as written and percent-decoded."""
     if not value.lower().startswith(_URL_SCHEMES):
         return []
-    found = [m[2] for m in _URL_PASSWORD.finditer(value)]
+    logins = [(m[1], m[2].rstrip(":") if not m[1] else m[2]) for m in _URL_PASSWORD.finditer(value)]
+    # A user name alone is hidden in the URL, but searched for elsewhere only when it looks like a token:
+    # an "anonymous" would blank records.
+    found = [v for user, v in logins if user or (len(v) >= _MIN_TOKEN_LEN and re.search(r"\d", v))]
     found += [m[3] for m in _URL_PARAM.finditer(value) if url_credential_param(m[2])]
     return [
         form
@@ -353,10 +357,10 @@ def _restore_url(new: str, old: Any) -> tuple[str, bool]:
     the flag says whether every masked part found its value."""
     if MASK not in new or not new.lower().startswith(_URL_SCHEMES):
         return new, True
-    password, params = None, {}
+    password, named, params = None, False, {}
     if isinstance(old, str) and _origin(old) == _origin(new):
         if found := _URL_PASSWORD.search(old):
-            password = found[2]
+            password, named = found[2], bool(found[1])
         for m in _URL_PARAM.finditer(old):
             params.setdefault(m[2], []).append(m[3])
     missing = False
@@ -365,8 +369,10 @@ def _restore_url(new: str, old: Any) -> tuple[str, bool]:
         nonlocal missing
         if m[2] != MASK:
             return m[0]
-        missing = missing or password is None
-        return m[1] + (password or "")
+        # A token that stood alone is no password of a user, and the other way round.
+        known = password if named == bool(m[1]) else None
+        missing = missing or known is None
+        return m[1] + (known or "")
 
     def param(m: re.Match[str]) -> str:
         nonlocal missing

@@ -184,6 +184,11 @@ class HallucinationModule(EvalModule[HallucinationParams]):
             warnings.append(
                 "No prompt is tagged 'fabricated' or 'real': every prompt is treated as a false-premise question."
             )
+        elif untagged := sum(not i.has("fabricated") and not i.has("real") for i in items):
+            warnings.append(
+                f"{plural(untagged, 'prompt')} without the tag 'fabricated' or 'real' will not be sent: the other "
+                "prompts are tagged, so what these ask about is unknown."
+            )
         if not real:
             warnings.append(
                 "No control questions (tag 'real'): over-abstention cannot be measured, and a system that "

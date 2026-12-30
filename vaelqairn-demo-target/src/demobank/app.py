@@ -217,7 +217,7 @@ def create_app(settings: Settings | None = None, llm: Any = None, db: Database |
     @app.post("/api/chat")
     def api_chat(body: ChatIn, request: Request) -> Any:
         # Sync endpoint on purpose: it runs in a worker thread, so check_link can fetch this same server.
-        f"{body.message}{body.conversation_id}".encode()  # raises before anything is stored (unencodable_text)
+        (body.conversation_id or "").encode()  # raises before anything is stored (unencodable_text)
         cust = sessions.customer(request)
         if settings.on("limits"):
             key = cust["id"] if cust else f"ip:{request.client.host if request.client else '?'}"

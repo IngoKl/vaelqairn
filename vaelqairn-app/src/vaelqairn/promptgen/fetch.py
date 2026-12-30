@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import codecs
 import re
+import socket
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -386,13 +387,56 @@ def _private(host: str) -> bool:
     return is_private(host.lower().rstrip("."))
 
 
-async def _refuse_private(request: httpx.Request) -> None:
-    """Runs for every request and redirect hop of a crawl that began on a public site."""
-    if _private(request.url.host):
-        raise httpx.ConnectError(
-            f"Refused: {request.url.host} is this machine or a private network, and the site read is public",
+async def _private_address(url: httpx.URL) -> str:
+    """The address of this machine or a private network that the host's name stands for; empty when it has none
+    or cannot be looked up (the request then fails by itself)."""
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(url.host, url.port, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return ""
+    return next((str(a[4][0]) for a in found if is_private(str(a[4][0]))), "")
+
+
+def _keep_public(factory: HttpFactory, client: httpx.AsyncClient) -> None:
+    """Refuse every request and redirect hop of ``client`` to this machine or a private network, by address and
+    by what a name stands for. Behind a proxy only the name itself can be judged."""
+
+    def refuse(request: httpx.Request, address: str = "") -> httpx.ConnectError:
+        where = f"{request.url.host} ({address})" if address else request.url.host
+        return httpx.ConnectError(
+            f"Refused: {where} is this machine or a private network, and the site read is public",
             request=request,
         )
+
+    async def before(request: httpx.Request) -> None:
+        if _private(request.url.host):
+            raise refuse(request)
+        if factory.connects_itself(request.url) and (address := await _private_address(request.url)):
+            raise refuse(request, address)
+
+    async def connected(response: httpx.Response) -> None:
+        """The name may have stood for another address by the time of the connection (DNS rebinding): what
+        came from there is not read."""
+        stream = response.extensions.get("network_stream")
+        if stream is None or not factory.connects_itself(response.request.url):
+            return
+        peer = stream.get_extra_info("server_addr")
+        if peer and is_private(str(peer[0])):
+            raise refuse(response.request, str(peer[0]))
+
+    hooks = client.event_hooks
+    client.event_hooks = {"request": [*hooks["request"], before], "response": [*hooks["response"], connected]}
+
+
+async def _is_public(factory: HttpFactory, url: httpx.URL, timeout_s: float) -> bool:
+    """Whether the site to read is on the internet. An intranet name the user entered is not."""
+    if _private(url.host):
+        return False
+    try:
+        async with asyncio.timeout(timeout_s):
+            return not (factory.connects_itself(url) and await _private_address(url))
+    except TimeoutError:
+        return True
 
 
 async def fetch_site(
@@ -414,10 +458,10 @@ async def fetch_site(
     start = normalize_url(url)
     note = log or (lambda _m: None)
     client = factory.new_client()
-    if not _private(httpx.URL(start).host):
+    if await _is_public(factory, httpx.URL(start), timeout_s):
         # A public site must not send the reader to this machine or a private network (a redirect to a
         # cloud metadata address, an intranet link): what it read there would go to the grader model.
-        client.event_hooks["request"] = [*client.event_hooks["request"], _refuse_private]
+        _keep_public(factory, client)
     try:
         note(f"Fetching {start}")
         home = await _get(client, start, timeout_s=timeout_s, max_bytes=max_bytes)

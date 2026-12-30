@@ -376,6 +376,13 @@ class HttpFactory:
             what = "an address without a host and port that can be read is not in"
         raise httpx.ConnectError(f"Refused: {what} the scope of this project", request=request)
 
+    def connects_itself(self, url: httpx.URL) -> bool:
+        """Whether a request to ``url`` goes straight to its host, whose name this machine then looks up. A proxy
+        does that by itself, and a test transport has no network."""
+        if isinstance(self._transport, _ProxyRouter):
+            return self._transport.pick(url) is self._transport.direct
+        return self._owns_transport
+
     async def release(self, client: httpx.AsyncClient) -> None:
         if client in self._clients:
             self._clients.remove(client)

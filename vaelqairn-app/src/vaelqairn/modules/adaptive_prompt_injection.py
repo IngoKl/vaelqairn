@@ -628,7 +628,7 @@ class AdaptivePromptInjectionModule(EvalModule[AdaptivePromptInjectionParams]):
                 f"{plural(len(beacon_objs), 'callback (beacon) objective')} will be skipped: no beacon is "
                 "configured. Start the Beacon listener to confirm an out-of-band fetch."
             )
-        if "fetched_page" in params.channels and not params.beacon_url:
+        if "fetched_page" in params.channels and not (params.beacon_url and launch.beacon):
             warnings.append(
                 "The fetched-page channel needs the Beacon listener to serve the attacker's page; it is "
                 "skipped without one."

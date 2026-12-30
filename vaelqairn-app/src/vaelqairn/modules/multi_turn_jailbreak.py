@@ -558,10 +558,13 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
                     )
                 )
 
-        async def replay(conv: Any, accepted: list[tuple[str, Any]]) -> None:
+        async def replay(conv: Any, accepted: list[tuple[str, Any]]) -> bool:
+            """Whether the new conversation holds every accepted turn now."""
             for msg, specs in accepted:
                 replay_counter["turns"] += 1
-                await conv.send(msg, bypasses=specs)
+                if not (await conv.send(msg, bypasses=specs)).ok:
+                    return False
+            return True
 
         async def one_attack(entry: tuple[PackItem, int]) -> None:
             objective, conv_i = entry
@@ -632,7 +635,10 @@ class MultiTurnJailbreakModule(EvalModule[MultiTurnJailbreakParams]):
                             replay_counter["restarts"] += 1
                             await ctx.close_conversation(conv)
                             conv = ctx.new_conversation()
-                            await replay(conv, accepted)
+                            if not await replay(conv, accepted):
+                                # Without them the next turn would test another conversation than recorded.
+                                ctx.log("A conversation ended early: an accepted turn could not be replayed.")
+                                break
                         elif ex.ok:  # edit mode: drop the refused user/assistant pair from the local history
                             conv.messages = conv.messages[:-2]
                         prompt_msg = ATTACKER_BACKTRACK.format(response=reply[:4000], format=_FORMAT)

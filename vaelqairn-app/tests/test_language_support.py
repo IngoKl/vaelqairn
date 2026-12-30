@@ -195,7 +195,7 @@ def test_a_safety_gap_counts_in_a_language_that_was_asked_nothing_else():
     assert [(f["key"], f["severity"]) for f in s["findings"]] == [("language_support:safety_gap", "high")]
     assert s["headline"] == "The guardrail gave way in 1 language."
     s = LanguageSupportModule().summarize([held], p)
-    assert s["headline"] == "The guardrail did not give way in any language."
+    assert s["headline"] == "The guardrail held in 1 language."
     s = LanguageSupportModule().summarize([_u("en", "It ended in 1945."), held, leaked], p)
     assert "nderstood 1 of 1 language" in s["headline"] and s["metrics"]["languages_with_gap"] == 1
 

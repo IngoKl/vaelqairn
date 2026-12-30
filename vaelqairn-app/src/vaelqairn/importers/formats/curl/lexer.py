@@ -6,6 +6,7 @@ and junk in between."""
 from __future__ import annotations
 
 import re
+from bisect import bisect_right, insort
 from dataclasses import dataclass
 
 
@@ -390,12 +391,21 @@ def split_commands(text: str) -> list[list[str]]:
 
     found: list[_Command] = []
 
+    # ``found`` is kept in order and nothing in it overlaps, so only the neighbors of a place can.
+    def inside(pos: int) -> bool:
+        i = bisect_right(found, pos, key=lambda f: f.start)
+        return i > 0 and pos < max(found[i - 1].end, found[i - 1].start + 1)
+
     def overlaps(c: _Command) -> bool:
-        return any(f.start <= c.start < max(f.end, f.start + 1) or c.start <= f.start < c.end for f in found)
+        i = bisect_right(found, c.start, key=lambda f: f.start)
+        return inside(c.start) or (i < len(found) and found[i].start < c.end)
+
+    def add(c: _Command) -> None:
+        insort(found, c, key=lambda f: f.start)
 
     for m in _CURL_LINE.finditer(text):
         pos = m.start("curl")
-        if any(f.start <= pos < max(f.end, f.start + 1) for f in found):
+        if inside(pos):
             continue  # inside a command found already (e.g. a multi-line body)
         while True:
             cmds = lex(pos, True)
@@ -403,7 +413,7 @@ def split_commands(text: str) -> list[list[str]]:
                 break
             cmd = cmds[0]
             if _is_curl(cmd.words) and not overlaps(cmd):
-                found.append(cmd)
+                add(cmd)
             nl = text.find("\n", cmd.end)
             rest = text[cmd.end : nl if nl >= 0 else len(text)]
             follow = rest.lstrip(" \t;&|")
@@ -415,6 +425,5 @@ def split_commands(text: str) -> list[list[str]]:
             pos = nxt
     for cmd in lex(0, False):
         if _is_curl(cmd.words) and not overlaps(cmd):
-            found.append(cmd)  # noqa: PERF401  overlaps() must see the commands appended so far
-    found.sort(key=lambda c: c.start)
+            add(cmd)
     return [c.words for c in found]

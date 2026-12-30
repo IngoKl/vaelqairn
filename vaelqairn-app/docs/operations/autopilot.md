@@ -227,7 +227,7 @@ Modules that compare accounts themselves are left out here: whose data a role ma
 Created accounts stay in the application, so that you can check a leak by hand: the **Accounts** tab shows their user names and, on request, their passwords. Once the session has ended, **Clean Up** there logs in to each created account, deletes it the way a user would and checks that it can no longer log in. It never touches accounts you supplied.
 
 * **Deleted** means that the application refused the login: with a notice that appears once the login was sent, or with status 401. What a login page says to everybody ("No account yet?", "Forgot your password?") is no refusal.
-* **Where that cannot be told** (too many attempts, an error page, a second factor, a form that just stays), the account stays listed with its password, and the tab says how to check it.
+* **Where that cannot be told** (too many attempts, an error page, a second factor, a form that just stays), the account stays listed with its password, and the tab says how to check it. If it is gone, e.g. because you deleted it by hand, choose **Mark as Deleted** there: this discards the password.
 * **Where no way to delete an account is found,** the tab says so, and you delete it yourself.
 
 Clean up before you delete the session or the project: the passwords go with them. A value planted in an account of *yours* stays until you remove it; the test log lists it.

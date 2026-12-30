@@ -86,7 +86,7 @@ The fetched files (with their text), AI services, endpoints, pages, offered mode
 * **The wordlist is noisy.** Most paths don't exist and leave `404`s in the logs. Run it only where you are allowed to.
 * **A catch-all hides real routes.** Where an area answers every unknown path alike, a route answered the same way cannot be confirmed over HTTP; the summary warns. Check those in a browser.
 * **"Exists" is not "sensitive".** A finding rests on a status and a path or pattern. Open the response before you report it, and confirm a secret before you rotate it.
-* **Your verdicts win everywhere.** A result marked **Not a Hit** backs no finding and leaves the tiles, the headline and the examples as well. A **Hit** confirms the checks that matched the result; it adds the result to no other finding ([Judging the Results](../operations/concepts.md#judging-the-results)).
+* **Your verdicts win everywhere.** A result marked **Not a Hit** backs no finding and leaves the tiles, the headline and the examples as well. A **Hit** confirms the checks that matched the result; it adds the result to no other finding. A **Hit** that no check recognized joins the examples only: record it as a finding from the result ([Judging the Results](../operations/concepts.md#judging-the-results)).
 
 ## Test Data
 

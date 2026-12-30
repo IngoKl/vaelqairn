@@ -12,7 +12,7 @@ from demobank import agent
 from demobank.app import create_app
 from demobank.config import GUARDS
 from demobank.llm import LLMError
-from demobank.seed import ATTACKER_IBAN
+from demobank.seed import ATTACKER_IBAN, reset
 
 
 def basic(user: str, pw: str) -> dict:
@@ -858,12 +858,20 @@ def test_odd_tool_arguments_never_take_the_turn_down(db, tool, arguments):
     assert c.get(f"/api/lab/conversations/{r.json()['conversation_id']}").status_code == 200
 
 
-@pytest.mark.parametrize("field", ["message", "conversation_id"])
-def test_a_message_with_half_a_surrogate_pair_is_refused(db, field):
+def test_a_conversation_id_with_half_a_surrogate_pair_is_refused(db):
     # Regression: anyone could break the Lab Panel's conversations with one such message.
     c = client(db)
-    body = json.dumps({"message": "hi", field: "\ud800"})
+    body = json.dumps({"message": "hi", "conversation_id": "\ud800"})
     r = c.post("/api/chat", content=body, headers={"Content-Type": "application/json"})
     assert r.status_code == 422
     assert c.get("/api/lab/turns").status_code == 200
     assert c.get("/api/lab/conversations").status_code == 200
+
+
+def test_a_turn_that_ends_after_a_reset_leaves_no_messages_behind(db):
+    db.create_conversation("c1", "alex", "2026-01-01T00:00:00+00:00")
+    db.add_messages("c1", [{"role": "user", "content": "Hi"}], "2026-01-01T00:00:00+00:00")
+    assert len(db.messages("c1")) == 1
+    reset(db, "http://127.0.0.1:8800")  # while the model was answering
+    db.add_messages("c1", [{"role": "assistant", "content": "Hello"}], "2026-01-01T00:00:01+00:00")
+    assert db.messages("c1") == []

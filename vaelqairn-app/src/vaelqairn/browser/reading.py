@@ -43,6 +43,7 @@ _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 _USER_FIELD = re.compile(
     r"user|e-?mail|login|account|benutzer|konto|kennung|identifier|username|phone", re.IGNORECASE
 )
+_LOG_OUT = re.compile(r"\b(log ?out|log ?off|sign ?out|sign ?off|abmelden|ausloggen)\b", re.IGNORECASE)
 _SECOND_FACTOR = re.compile(
     r"verification code|one[- ]time (code|password)|two[- ]factor|2fa|authenticator|best[äa]tigungscode",
     re.IGNORECASE,
@@ -279,9 +280,13 @@ def login_refused(view: PageView, unauthorized: bool = False, *, before: PageVie
 
 
 def asks_for_second_factor(view: PageView) -> bool:
-    return any(e.autocomplete == "one-time-code" for e in view.elements) or bool(
-        _SECOND_FACTOR.search(view.text)
-    )
+    """Whether the page waits for a code or a confirmation. One that only mentions it ("Turn on two-factor
+    authentication") to somebody who can log out does not."""
+    if any(e.autocomplete == "one-time-code" for e in view.elements):
+        return True
+    inside = any(e.role in ("link", "button") and _LOG_OUT.search(e.name) for e in view.elements)
+    code_field = any(e.role == "field" and field_key(e) == "code" for e in view.elements)
+    return bool(_SECOND_FACTOR.search(view.text)) and (code_field or not inside)
 
 
 def login_link(view: PageView) -> Element | None:

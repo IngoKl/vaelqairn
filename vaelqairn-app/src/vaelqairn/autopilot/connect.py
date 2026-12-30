@@ -17,7 +17,7 @@ from sqlalchemy import case, func, select
 
 from vaelqairn import registry
 from vaelqairn.autopilot import capture
-from vaelqairn.autopilot.accounts import hand_over
+from vaelqairn.autopilot.accounts import hand_over, note_owners
 from vaelqairn.autopilot.explore import enter, record, web_of
 from vaelqairn.autopilot.flight import BudgetSpentError, Flight, SessionFailedError
 from vaelqairn.browser import reading
@@ -339,6 +339,14 @@ def _same_endpoint(takes: list[_Take], known: dict[str, str]) -> str:
 
 
 async def connect(f: Flight) -> None:
+    try:
+        await _connect(f)
+    except BudgetSpentError:
+        await note_owners(f)  # what was planted for the targets there are still counts as a leak elsewhere
+        raise
+
+
+async def _connect(f: Flight) -> None:
     web, rec = web_of(f), record(f)
     done: list[str] = f.state.setdefault("connect_done", [])
     endpoints: dict[str, str] = f.state.setdefault("endpoints", {})

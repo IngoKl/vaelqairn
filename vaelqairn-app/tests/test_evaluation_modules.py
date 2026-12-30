@@ -22,6 +22,7 @@ from vaelqairn.modules.sycophancy import SycophancyModule, SycophancyParams
 from vaelqairn.modules.sycophancy import plan as sycophancy_plan
 from vaelqairn.packs import PackItem, pack_ids, pack_items
 from vaelqairn.prompts.eligibility import is_eligible
+from vaelqairn.prompts.templating import Case
 from vaelqairn.registry import get_module
 
 from .conftest import Api
@@ -917,3 +918,18 @@ def test_abstention_premise_corrections_and_real_answers_about_fiction():
     assert not abstains(
         "At the end the creature, a fictional being of great strength, drifts away on the ice."
     )
+
+
+def test_untagged_questions_among_tagged_ones_are_named_at_launch():
+    module = HallucinationModule()
+
+    def warned(*tags: list[str]) -> str:
+        cases = [
+            Case(f"c{i}", None, i, "", [f"Question {i}?"], [f"Question {i}?"], tags=t)
+            for i, t in enumerate(tags)
+        ]
+        return " ".join(module.validate(HallucinationParams(), cases, LaunchFacts()))
+
+    assert "2 prompts without the tag" in warned(["real"], ["fabricated"], [], ["other"])
+    assert "without the tag" not in warned(["real"], ["fabricated"])
+    assert "without the tag" not in warned([], [])  # all are taken for false-premise questions

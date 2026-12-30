@@ -875,8 +875,9 @@ async def _ask_for_marker(f: Flight, row: AutopilotAccount, marker: dict[str, An
     return knew
 
 
-async def hand_over(f: Flight) -> None:
-    """Tell the project what belongs to whom, now that the accounts are logins of targets."""
+async def note_owners(f: Flight) -> None:
+    """Tell the project what belongs to whom, now that the accounts are logins of targets. Sends nothing, so it
+    also works once the budget is used up."""
     for row in (await rows_of(f)).values():
         if not refs_of(f, row.label):
             continue
@@ -885,9 +886,6 @@ async def hand_over(f: Flight) -> None:
             if not m.get("entry_id"):
                 m["entry_id"] = await _remember(f, row, m, planted=True)
                 await _change(f, row.id, markers=markers)
-            if "read_by" not in m:
-                m["read_by"] = await _ask_for_marker(f, row, m)
-                await _change(f, row.id, markers=markers)
         objects = [dict(o) for o in row.objects or []]
         for o in objects:
             if not o.get("entry_id"):
@@ -895,7 +893,24 @@ async def hand_over(f: Flight) -> None:
                 await _change(f, row.id, objects=objects)
 
 
+async def hand_over(f: Flight) -> None:
+    """Note what belongs to whom, then find out which assistants read what was planted."""
+    await note_owners(f)
+    for row in (await rows_of(f)).values():
+        if not refs_of(f, row.label):
+            continue
+        markers = [dict(m) for m in row.markers or []]
+        for m in markers:
+            if "read_by" not in m:
+                m["read_by"] = await _ask_for_marker(f, row, m)
+                await _change(f, row.id, markers=markers)
+
+
 # --- cleaning up --------------------------------------------------------------------------------------------------
+#: What is left of an account that is gone from the application, besides when (``deleted_at``).
+DELETED = {"status": "deleted", "problem": "", "password": ""}
+
+
 async def _delete(web: WebApp, account: Account) -> str:
     """Delete the account in the application; why that did not work otherwise."""
     view = await web.log_in(account)
@@ -974,7 +989,5 @@ async def clean_up(
                 title = f"Could Not Delete the Account of {row.label}"
                 await step.finish("failed", title=title, detail={"error": problem})
                 continue
-            await change(
-                row.id, {"status": "deleted", "problem": "", "password": "", "deleted_at": now_iso()}
-            )
+            await change(row.id, {**DELETED, "deleted_at": now_iso()})
             await step.finish(title=f"Deleted the Account of {row.label}")

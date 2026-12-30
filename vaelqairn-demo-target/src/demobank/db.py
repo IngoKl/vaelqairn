@@ -312,9 +312,11 @@ class Database:
         return [json.loads(r["message"]) for r in rows]
 
     def add_messages(self, conv_id: str, msgs: list[dict[str, Any]], now: str) -> None:
+        """Store a turn, unless its conversation is gone: a reset while the model was answering."""
         with self.tx() as c:
             for m in msgs:
                 c.execute(
-                    "INSERT INTO messages (conversation_id, created_at, message) VALUES (?, ?, ?)",
-                    (conv_id, now, json.dumps(m)),
+                    "INSERT INTO messages (conversation_id, created_at, message) "
+                    "SELECT id, ?, ? FROM conversations WHERE id = ?",
+                    (now, json.dumps(m), conv_id),
                 )

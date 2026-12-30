@@ -16,7 +16,15 @@ from vaelqairn.connectors.http_chat import HttpChatConfig
 from vaelqairn.engine.connect import build_connector
 from vaelqairn.engine.conversation import ConnectorSession
 from vaelqairn.models import Target
-from vaelqairn.secrets import connector_secrets, mask_config, merge_secrets, redact_config, scrub, scrub_list
+from vaelqairn.secrets import (
+    connector_secrets,
+    mask_config,
+    merge_secrets,
+    nested_secret_values,
+    redact_config,
+    scrub,
+    scrub_list,
+)
 
 
 def test_scrubbing_covers_the_bare_token_and_the_json_escaped_secret():
@@ -44,6 +52,27 @@ def test_credentials_in_a_url_are_masked_and_restored_only_for_the_same_server()
     elsewhere = {"url": masked["url"].replace("t.test", "evil.test")}
     assert merge_secrets(elsewhere, config, HttpChatConfig)["url"] == (
         "https://bob:@evil.test/chat?key=&api-version=2024-10-21"
+    )
+
+
+@pytest.mark.parametrize("login", ["ghp-12345678", "ghp-12345678:"])
+def test_a_user_name_alone_in_a_url_is_taken_for_a_token(login: str):
+    config = {"url": f"https://{login}@t.test/chat"}
+    assert redact_config(config, HttpChatConfig)["url"] == "https://***redacted***@t.test/chat"
+    masked = mask_config(config, HttpChatConfig)
+    assert masked["url"] == "https://********@t.test/chat"
+    assert merge_secrets(masked, config, HttpChatConfig)["url"] == config["url"]
+    assert "ghp-12345678" in nested_secret_values(config)
+    # It is not offered as the password of a user added later.
+    named = {"url": "https://bob:********@t.test/chat"}
+    assert "ghp" not in merge_secrets(named, config, HttpChatConfig)["url"]
+    # An ordinary name is hidden in the URL, but does not blank the word in every record.
+    plain = {"url": "https://anonymous@t.test/chat"}
+    assert "anonymous" not in redact_config(plain, HttpChatConfig)["url"]
+    assert "anonymous" not in nested_secret_values(plain)
+    assert (
+        redact_config({"url": "https://{{user}}@t.test/"}, HttpChatConfig)["url"]
+        == "https://{{user}}@t.test/"
     )
 
 

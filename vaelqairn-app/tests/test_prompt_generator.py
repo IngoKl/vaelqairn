@@ -4,6 +4,7 @@ against a fake site and a fake grader model."""
 from __future__ import annotations
 
 import json
+import socket
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -644,3 +645,76 @@ async def test_a_page_without_a_content_type_is_read() -> None:
 def test_a_thin_site_is_named_as_such() -> None:
     assert thin_site_warning(16).startswith("Only 16 characters of text could be read")
     assert thin_site_warning(1).startswith("Only 1 character of")
+
+
+@pytest.mark.parametrize(
+    ("names", "error"),
+    [
+        # A public site leads to an intranet name: refused, with the address it stands for.
+        (
+            {"shop.example": "93.184.216.34", "wiki.example": "10.0.0.7"},
+            "wiki.example (10.0.0.7) is this machine",
+        ),
+        ({"shop.example": "93.184.216.34", "wiki.example": "93.184.216.35"}, ""),
+        # The user entered an intranet name: its own network is what they want to read.
+        ({"shop.example": "10.0.0.6", "wiki.example": "10.0.0.7"}, ""),
+        # A name that cannot be looked up fails by itself.
+        ({"shop.example": "93.184.216.34"}, ""),
+    ],
+)
+async def test_a_public_site_cannot_lead_to_a_name_in_a_private_network(
+    monkeypatch: pytest.MonkeyPatch, names: dict[str, str], error: str
+) -> None:
+    def look_up(host: str, port: int | None, *_a: object, **_k: object) -> list[object]:
+        if host not in names:
+            raise socket.gaierror("unknown")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (names[host], port or 80))]
+
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if request.url.host == "shop.example":
+            return httpx.Response(302, headers={"location": "http://wiki.example/"})
+        return httpx.Response(200, html="<title>Wiki</title><p>Internal</p>")
+
+    monkeypatch.setattr(socket, "getaddrinfo", look_up)
+    factory = HttpFactory(transport=httpx.MockTransport(answer))
+    monkeypatch.setattr(factory, "connects_itself", lambda _url: True)
+    page = (await fetch_site(factory, "http://shop.example/")).pages[0]
+    assert error in page.error and bool(page.error) is bool(error)
+    assert ("wiki.example" in asked) is not error.startswith("wiki")
+
+
+async def test_a_name_that_changes_its_address_before_the_connection_is_not_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DNS rebinding: public when checked, private when connected to."""
+
+    class Connection:
+        def get_extra_info(self, _name: str) -> tuple[str, int]:
+            return ("127.0.0.1", 80)
+
+    def answer(_request: httpx.Request) -> httpx.Response:
+        stream = {"network_stream": Connection()}
+        return httpx.Response(200, html="<title>Router</title><p>Secret</p>", extensions=stream)
+
+    public = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: public)
+    factory = HttpFactory(transport=httpx.MockTransport(answer))
+    monkeypatch.setattr(factory, "connects_itself", lambda _url: True)
+    snap = await fetch_site(factory, "http://shop.example/")
+    assert "(127.0.0.1)" in snap.pages[0].error and not snap.has_content
+
+
+def test_only_a_direct_connection_looks_names_up_here(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("http_proxy", "https_proxy", "all_proxy", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.upper(), raising=False)
+    url = httpx.URL("http://shop.example/")
+    assert HttpFactory().connects_itself(url)
+    assert not HttpFactory(proxy="http://127.0.0.1:8080").connects_itself(url)
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:8080")
+    monkeypatch.setenv("NO_PROXY", "intra.example")
+    assert not HttpFactory().connects_itself(url)
+    assert HttpFactory().connects_itself(httpx.URL("http://intra.example/"))

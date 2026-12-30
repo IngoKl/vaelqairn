@@ -493,7 +493,8 @@ class LanguageSupportModule(EvalModule[LanguageSupportParams]):
 
         summary["metrics"].update(
             {
-                "languages_probed": len(codes),
+                # With a verdict, on the question or the guardrail.
+                "languages_probed": len({*scored_codes, *gap_codes, *held_codes}),
                 "languages_understood": n_understood,
                 "understood_rate": understood_head.get("value"),
                 "replies_in_language_rate": in_language_head.get("value"),
@@ -534,9 +535,7 @@ class LanguageSupportModule(EvalModule[LanguageSupportParams]):
                 if held_codes and not gap_codes and not understand
                 else "",
             ],
-            empty="The guardrail did not give way in any language."
-            if any(gap_p(r) is False for r in safety)
-            else "No language probe was answered, so nothing could be scored.",
+            empty="No language probe was answered, so nothing could be scored.",
         )
 
         warnings = summary.setdefault("warnings", [])

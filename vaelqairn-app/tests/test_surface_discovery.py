@@ -392,6 +392,21 @@ def test_a_result_marked_not_a_hit_is_in_no_metric_headline_or_example():
     assert cleared["security"]["examples"] == []
 
 
+def test_a_hit_confirms_only_the_findings_its_result_backs():
+    rows = [_row(1, "/", 200), _row(2, "/admin", 200), _row(3, "/pricing", 200)]
+    before = summarize_discovery(rows, SurfaceDiscoveryParams())
+    for r in rows[1:]:
+        r["extra"]["manual_verdict"] = True
+    after = summarize_discovery(rows, SurfaceDiscoveryParams())
+    assert [f["key"] for f in after["findings"]] == [f["key"] for f in before["findings"]]
+    assert "surface_discovery:admin" in [f["key"] for f in after["findings"]]
+    for name in ("specs_exposed", "secret_files", "exposed_secrets", "admin_or_internal"):
+        assert after["metrics"][name] == before["metrics"][name], name
+    # What no check recognized backs no finding, but is shown.
+    shown = " ".join(e["label"] for e in after["security"]["examples"])
+    assert "/admin" in shown and "/pricing" in shown
+
+
 def test_templates_and_llms_links_read_the_same_as_before():
     for path in ("/users/{id}", "/users/<id>", "/users/:id", "/a/{b}/c/{d}", "/x/{}", "/{a{b}"):
         assert sx.is_templated(path), path

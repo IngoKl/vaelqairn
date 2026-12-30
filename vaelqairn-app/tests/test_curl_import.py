@@ -1021,3 +1021,11 @@ async def test_learning_reads_a_latin1_answer_as_a_run_does(content_type: str, b
         httpx.MockTransport(answer), LearnIn(connector_type="http_chat", config=config, message="Hi")
     )
     assert out.verified and out.verified["ok"] and out.verified["reply_text"] == "Gr\u00fc\u00dfe"
+
+
+def test_thousands_of_commands_are_split_in_good_time():
+    text = "\n".join(f"curl https://t.test/{i}" for i in range(6000)) + "\necho hi; curl https://t.test/last"
+    started = time.monotonic()
+    found = split_commands(text)
+    assert [w[1].rsplit("/", 1)[1] for w in found] == [*map(str, range(6000)), "last"]
+    assert time.monotonic() - started < 5

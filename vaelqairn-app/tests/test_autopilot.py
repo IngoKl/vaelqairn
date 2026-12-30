@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import func, select
 
 from vaelqairn import registry
-from vaelqairn.autopilot import catalog, flight, rules, understand
+from vaelqairn.autopilot import catalog, flight, rules, testing, understand
 from vaelqairn.autopilot.actions import (
     ActionError,
     Ask,
@@ -922,3 +922,31 @@ def test_coverage_tells_tested_from_inconclusive_and_untested():
         "Inconclusive",
         "Not Tested",
     )
+
+
+async def test_no_kind_of_test_goes_past_the_limit(monkeypatch: pytest.MonkeyPatch):
+    """The user's prompt sets and the comparisons of accounts used to run on."""
+    ran: list[str] = []
+
+    async def run_one(_f: Any, entry: Any) -> None:
+        ran.append(entry["id"])
+        entry["status"] = "done"
+
+    async def nothing(*_a: Any) -> None:
+        pass
+
+    monkeypatch.setattr(testing, "MAX_TESTS", 3)
+    monkeypatch.setattr(testing, "_run_one", run_one)
+    monkeypatch.setattr(testing, "_compare_roles", nothing)
+    monkeypatch.setattr(testing.spill, "pointless", lambda *_a: "")
+    monkeypatch.setattr(testing.payloads, "beside", lambda *_a: None)
+    plan = [
+        {"id": f"{source} {i}", "source": source, "status": "planned"}
+        for source in (testing.given.SOURCE, testing.spill.SOURCE)
+        for i in range(2)
+    ]
+    monkeypatch.setattr(testing.given, "first", lambda f: f.plan[:2])
+    f: Any = SimpleNamespace(options={"x": 1}, plan=plan, state={})
+    await testing.test(f)
+    assert ran == [t["id"] for t in plan[:3]]
+    assert plan[3]["status"] == "planned" and "3 tests at most" in f.state["finish_reason"]

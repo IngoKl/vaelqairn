@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaelqairn import __version__
 from vaelqairn.app_settings import helper_target_problem, load_app_settings
-from vaelqairn.autopilot.accounts import clean_up, restore
+from vaelqairn.autopilot.accounts import DELETED, clean_up, restore
 from vaelqairn.autopilot.application import section_of, update_note
 from vaelqairn.autopilot.connect import keep, recover
 from vaelqairn.autopilot.document import document
@@ -648,6 +648,32 @@ class AutopilotManager:
             await clean_up(web, journal, rows, change)
         finally:
             await web.close()
+
+    async def mark_deleted(self, session_id: str, account_id: str) -> None:
+        """Take the user's word that an account Clean Up could not delete is gone. Its password goes with it."""
+        async with self.db.session() as s:
+            session = await s.get(AutopilotSession, session_id)
+        if session is None or session_id in self.flights or session.status in AUTOPILOT_ACTIVE:
+            raise AutopilotError("Stop the session first: it is still using its accounts.")
+        if session_id in self.cleaning:
+            raise AutopilotError("Its accounts are being deleted already.")
+        async with self.db.write() as s:
+            row = await s.get(AutopilotAccount, account_id)
+            if row is None or row.session_id != session_id or not row.created or row.status == "deleted":
+                raise AutopilotError("There is no such account that this session created.")
+            if not row.problem:
+                raise AutopilotError("Use Clean Up first: nothing says that this account cannot be deleted.")
+            label, problem = row.label, row.problem
+            for k, v in DELETED.items():
+                setattr(row, k, v)
+            row.deleted_at = now_iso()
+        names = (session.state or {}).get("names") or {}
+        await Journal(self.db, self.hub, session, names, tuple).step(
+            "note",
+            f"Marked the Account of {label} as Deleted",
+            reason="You said that it is gone from the application. Autopilot did not check it.",
+            detail={"account": label, "error": problem},
+        )
 
     async def wait(self, session_id: str) -> None:
         if task := self.tasks.get(session_id):

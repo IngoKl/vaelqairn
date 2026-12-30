@@ -356,6 +356,8 @@ export const api = {
     password: (id: string, accountId: string) => get<{ password: string }>(`/autopilot/sessions/${id}/accounts/${accountId}/password`),
     /** Deletes accounts the session created in the application: one, or all. */
     cleanUp: (id: string, accountId?: string) => post<AutopilotSessionDetail>(`/autopilot/sessions/${id}/clean-up${qs({ account_id: accountId })}`),
+    /** Notes that an account Clean Up could not delete is gone; discards its password. */
+    markDeleted: (id: string, accountId: string) => post<AutopilotSessionDetail>(`/autopilot/sessions/${id}/accounts/${accountId}/mark-deleted`),
     guide: (id: string, text: string) => put<AutopilotSessionDetail>(`/autopilot/sessions/${id}/guidance`, { text }),
     /** Corrects what the session takes the application to be, or leaves it out of the report. */
     describe: (id: string, body: { application?: AppModel; in_report?: boolean }) => patch<AutopilotSessionDetail>(`/autopilot/sessions/${id}/application`, body),

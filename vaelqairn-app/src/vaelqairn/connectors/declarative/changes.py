@@ -8,6 +8,7 @@ recorded request is the changed one."""
 from __future__ import annotations
 
 import copy
+import json
 import re
 from collections.abc import Iterator
 from itertools import pairwise
@@ -16,21 +17,26 @@ from typing import Any
 from vaelqairn.connectors.base import RequestChange
 from vaelqairn.connectors.json_paths import KeyPath
 
-_STEP = re.compile(r"[^.\[\]]+|\[\d+\]")
+#: A key, a position, or a key in quotes because it holds a dot or a bracket itself (``["a.b"]``).
+_STEP = re.compile(r'\["(?:[^"\\]|\\.)*"\]|\[\d+\]|[^.\[\]]+')
+_PLAIN_KEY = re.compile(r"[^.\[\]]+")
 #: How deep a chat request is searched. Real ones are a few levels deep.
 _MAX_DEPTH = 12
 
 
 def parse_path(path: str) -> KeyPath:
     """``options.items[0].name`` → ``("options", "items", 0, "name")``."""
-    return tuple(int(s[1:-1]) if s.startswith("[") else s for s in _STEP.findall(path))
+    return tuple(json.loads(s[1:-1]) if s.startswith("[") else s for s in _STEP.findall(path))
 
 
 def path_text(path: KeyPath) -> str:
     """The reverse of :func:`parse_path`."""
     out = ""
     for p in path:
-        out += f"[{p}]" if isinstance(p, int) else f"{'.' if out else ''}{p}"
+        if isinstance(p, str) and _PLAIN_KEY.fullmatch(p):
+            out += f"{'.' if out else ''}{p}"
+        else:
+            out += f"[{json.dumps(p, ensure_ascii=False)}]"
     return out
 
 

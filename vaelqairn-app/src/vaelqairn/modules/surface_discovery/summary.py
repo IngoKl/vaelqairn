@@ -129,6 +129,7 @@ def summarize_discovery(results: list[dict[str, Any]], params: SurfaceDiscoveryP
             + exposed
             + _hits(results, _auto_open_ai_service)
             + _hits(results, auto_unauth_api)
+            + _marked_only(results)
         ),
         "texts": _endpoint_texts(endpoint_rows),
     }
@@ -502,6 +503,13 @@ def _hits(results: list[dict[str, Any]], auto: Predicate) -> list[dict[str, Any]
     checks that matched the result; it does not say which of the others would apply, so it joins none of
     them. Metrics, headline, examples and findings all read this."""
     return manual_first([r for r in results if manual_verdict(r) is not False and auto(r)])
+
+
+def _marked_only(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Results marked Hit that no check of a notable find recognized: examples, but evidence for no finding."""
+    return [
+        r for r in results if manual_verdict(r) is True and not (_auto_notable(r) or _auto_ai_manifest(r))
+    ]
 
 
 def _admin_open(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -181,6 +181,12 @@ describe('accounts', () => {
     for (const list of [over, accounts.map((a) => ({ ...a, created: false }))]) expect(render(<AccountsPanel session={session({ accounts: list })} />)).not.toContain('Clean Up')
   })
 
+  it('lets the user mark an account as deleted once deleting it failed', () => {
+    const accounts = [account('Anna', { problem: 'Could not log in' }), account('Ben'), account('Mine', { created: false, problem: 'Wrong password' })]
+    expect(render(<AccountsPanel session={session({ accounts })} />).split('Mark as Deleted')).toHaveLength(2)
+    expect(render(<AccountsPanel session={session({ accounts, status: 'running' })} />)).not.toContain('Mark as Deleted')
+  })
+
   it('leads with a leak and links it to its evidence', () => {
     const html = render(<SpillPanel session={session({ matrix: [table] })} />)
     expect(html).toContain('Trail Helper')
