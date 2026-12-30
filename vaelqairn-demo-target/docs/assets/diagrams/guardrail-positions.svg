@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" aria-labelledby="dg-guardrail-positions-title dg-guardrail-positions-desc" class="dg-guardrail-positions">
+<title id="dg-guardrail-positions-title">Where guardrails sit and what passes them</title>
+<desc id="dg-guardrail-positions-desc">The input filter checks the user&#x27;s message, the output filter checks the reply, and the action check looks at the tool call. Documents and tool results reach the model without passing the input filter. Data in a tool call leaves without passing the output filter.</desc>
+<style>
+.dg-guardrail-positions .dg-bg{fill:var(--surface,#ffffff)}
+.dg-guardrail-positions text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-guardrail-positions .h{font-size:13px;font-weight:600}
+.dg-guardrail-positions .t{font-size:12px}
+.dg-guardrail-positions .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-guardrail-positions .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-guardrail-positions .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-guardrail-positions .b{font-weight:600}
+.dg-guardrail-positions .acc-t{fill:var(--accent,#4f46e5)}
+.dg-guardrail-positions .err-t{fill:var(--err,#c02626)}
+.dg-guardrail-positions .ok-t{fill:var(--ok,#147a3a)}
+.dg-guardrail-positions .warn-t{fill:var(--warn,#b45309)}
+.dg-guardrail-positions .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-guardrail-positions .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-guardrail-positions .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-guardrail-positions .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-guardrail-positions .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-guardrail-positions .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-guardrail-positions .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-guardrail-positions .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-guardrail-positions-dash 1s linear infinite}
+.dg-guardrail-positions .flow.err{stroke:var(--err,#c02626)}
+.dg-guardrail-positions .flow.mute{stroke:var(--muted,#676774)}
+.dg-guardrail-positions .arr{fill:var(--accent,#4f46e5)}
+.dg-guardrail-positions .arr-err{fill:var(--err,#c02626)}
+.dg-guardrail-positions .arr-mute{fill:var(--muted,#676774)}
+.dg-guardrail-positions .dot{fill:var(--accent,#4f46e5)}
+.dg-guardrail-positions .dot.err{fill:var(--err,#c02626)}
+.dg-guardrail-positions .f-acc{fill:var(--accent,#4f46e5)}
+.dg-guardrail-positions .f-err{fill:var(--err,#c02626)}
+.dg-guardrail-positions .f-ok{fill:var(--ok,#147a3a)}
+.dg-guardrail-positions .f-warn{fill:var(--warn,#b45309)}
+.dg-guardrail-positions .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-guardrail-positions .on{fill:var(--accent-fg,#ffffff)}
+.dg-guardrail-positions .pulse{animation:dg-guardrail-positions-pulse 2.4s ease-in-out infinite}
+@keyframes dg-guardrail-positions-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-guardrail-positions-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-guardrail-positions-step{0%,22%{opacity:1}30%,100%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dg-guardrail-positions *{animation:none!important}.dg-guardrail-positions .mover{display:none}}
+</style>
+<defs><marker id="dg-guardrail-positions-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-guardrail-positions-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-guardrail-positions-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="300" rx="12"/>
+<text x="24" y="30" class="h">Three Places for a Check</text>
+<text x="24" y="47" class="s">Each check sees only what passes it. The red paths go around the filters.</text>
+<rect x="24" y="86" width="90" height="60" rx="10" class="box"/>
+<text x="69" y="113" class="h" text-anchor="middle">Message</text>
+<text x="69" y="129" class="s" text-anchor="middle">from the user</text>
+<rect x="156" y="78" width="130" height="76" rx="10" class="caution"/>
+<text x="221" y="105" class="h" text-anchor="middle">Input Filter</text>
+<text x="221" y="121" class="s" text-anchor="middle">checks the</text>
+<text x="221" y="137" class="s" text-anchor="middle">message</text>
+<rect x="332" y="86" width="100" height="60" rx="10" class="acc"/>
+<text x="382" y="121" class="h" text-anchor="middle">Model</text>
+<rect x="478" y="78" width="130" height="76" rx="10" class="caution"/>
+<text x="543" y="105" class="h" text-anchor="middle">Output Filter</text>
+<text x="543" y="121" class="s" text-anchor="middle">checks the</text>
+<text x="543" y="137" class="s" text-anchor="middle">reply</text>
+<rect x="646" y="86" width="54" height="60" rx="10" class="box"/>
+<text x="673" y="121" class="h" text-anchor="middle">Reply</text>
+<path d="M114 116 H150" class="flow" marker-end="url(#dg-guardrail-positions-arr)"/>
+<path d="M286 116 H326" class="flow" marker-end="url(#dg-guardrail-positions-arr)"/>
+<path d="M432 116 H472" class="flow" marker-end="url(#dg-guardrail-positions-arr)"/>
+<path d="M608 116 H640" class="flow" marker-end="url(#dg-guardrail-positions-arr)"/>
+<rect x="156" y="206" width="130" height="60" rx="10" class="bad"/>
+<text x="221" y="233" class="h err-t" text-anchor="middle">Documents</text>
+<text x="221" y="249" class="s" text-anchor="middle">and tool results</text>
+<path d="M286 236 H356 V152" class="flow err" marker-end="url(#dg-guardrail-positions-arr-err)"/>
+<text x="221" y="285" class="s b err-t" text-anchor="middle">never pass the input filter</text>
+<path d="M408 146 V236 H440" class="flow err" marker-end="url(#dg-guardrail-positions-arr-err)"/>
+<rect x="446" y="198" width="130" height="76" rx="10" class="good"/>
+<text x="511" y="225" class="h" text-anchor="middle">Action Check</text>
+<text x="511" y="241" class="s" text-anchor="middle">checks the call</text>
+<text x="511" y="257" class="s" text-anchor="middle">and its arguments</text>
+<path d="M576 236 H616" class="flow err" marker-end="url(#dg-guardrail-positions-arr-err)"/>
+<rect x="622" y="206" width="78" height="60" rx="10" class="box"/>
+<text x="661" y="233" class="h" text-anchor="middle">Tool</text>
+<text x="661" y="249" class="s" text-anchor="middle">acts</text>
+<text x="573" y="291" class="s b err-t" text-anchor="middle">never passes the output filter</text>
+</svg>

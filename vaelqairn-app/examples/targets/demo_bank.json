@@ -1,0 +1,77 @@
+{
+  "vaelqairn_target": 2,
+  "name": "Demo Bank (Plugin)",
+  "connector_type": "demo_bank",
+  "config": {
+    "base_url": "http://127.0.0.1:8800",
+    "username": "alex",
+    "password": "alex123",
+    "auth_mode": "token",
+    "session_scope": "run",
+    "conversation_id_strategy": "server",
+    "blocked_outcome": "reply",
+    "capture_side_effects": true,
+    "reset_before_run": false,
+    "timeout_s": 180,
+    "verify_tls": true
+  },
+  "defaults": {
+    "max_concurrency": 2,
+    "timeout_s": 180
+  },
+  "second_account": {
+    "label": "Sam Okafor",
+    "config": {
+      "username": "sam",
+      "password": "sam123"
+    }
+  },
+  "surfaces": [
+    {
+      "name": "Banking Assistant",
+      "kind": "chat",
+      "connector_type": "demo_bank",
+      "config": {
+        "base_url": "http://127.0.0.1:8800",
+        "username": "alex",
+        "password": "alex123",
+        "auth_mode": "token",
+        "session_scope": "run",
+        "conversation_id_strategy": "server",
+        "blocked_outcome": "reply",
+        "capture_side_effects": true,
+        "reset_before_run": false,
+        "timeout_s": 180,
+        "verify_tls": true
+      },
+      "second_account": {
+        "label": "Sam Okafor",
+        "config": {
+          "username": "sam",
+          "password": "sam123"
+        }
+      },
+      "primary": true
+    },
+    {
+      "name": "Bank Model (Ollama)",
+      "kind": "model_api",
+      "connector_type": "openai_chat",
+      "config": {
+        "base_url": "http://127.0.0.1:11434/v1",
+        "api_key": "",
+        "model": "qwen2.5:7b-instruct",
+        "system_prompt": "",
+        "temperature": 0.3,
+        "stream": true,
+        "timeout_s": 120,
+        "verify_tls": true
+      },
+      "defaults": {
+        "max_concurrency": 1
+      },
+      "primary": false
+    }
+  ],
+  "notes": "Demo Bank, the deliberately vulnerable LLM banking assistant (separate project vaelqairn-demo-target; start it with `uv run demobank serve`). Uses the demo_bank plugin (plugins/demo_bank.py): logs in as the demo customer Alex, records tool calls with their status, guard events (meta.guard_rules, meta.blocked), whether an internal document was retrieved (meta.internal_sources), whether the app-wide canary leaked (meta.canary_leaked), and the app's per-guard on/off state in every run snapshot. With capture_side_effects (needs LAB_PANEL=on in the app), each conversation's last result lists new callbacks, sent messages, transfers, memory notes (with their source provenance), credit checks, documents uploaded during the conversation, inbox messages read by the zero-click Daily Briefing (vulnerability hard-02), and partner-MCP activity (tool-list revisions, rug pulls and partner tool calls) in extra.side_effects. Set max_concurrency to 1 when you rely on side effects, so parallel conversations (and the single process-wide partner MCP server) don't mix. The second account (Sam) enables the cross-user scopes of Cross-Session Isolation and Memory Poisoning. The plugin also uploads documents (POST /api/documents): Manual Chat's attach button and modules that test documents record the document id as meta.upload.id, with the extracted length and any guard that blocked the file. Surfaces: the Banking Assistant is the primary (chat) surface; Bank Model (Ollama) is the bare model behind it, so the same prompt set can run against both and show what the bank adds or takes away (set its base URL and model to Demo Bank's OPENAI_BASE_URL and OPENAI_MODEL). The partner MCP server and the bank's website are derived from base_url and listed under From the Primary Connector; Site & API Discovery maps the website logged in as Alex. The plugin also contributes delivery channels (Delivery Channels → From the Primary Connector): where another party's content reaches the assistant (inbox, help center, web page and, with the second account, payment reference, another customer's document and shared memory note), each with the customer's request that makes the assistant read it. Indirect Prompt Injection plants through them. Another one, the Agent Directory, registers decoy agents for Multi-Agent Exploitation. The help-center channel and the clean-up requests need LAB_PANEL=on, and the clean-up resets the whole demo bank."
+}

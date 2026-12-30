@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f6f6f8;
+  --surface: #ffffff;
+  --surface-2: #f0f0f3;
+  --surface-3: #e7e7ec;
+  --border: #e1e1e7;
+  --border-strong: #c9c9d2;
+  --fg: #17171c;
+  --muted: #676774;
+  --faint: #6c6c78; /* 5.2:1 on white, 4.6:1 on --surface-2 (WCAG AA for small text), still lighter than --muted */
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef0ff;
+  --accent-fg: #ffffff;
+  --ok: #147a3a; /* 4.9:1 on --ok-soft (#15803d was 4.49:1, under AA for the 11px badges) */
+  --ok-soft: #e8f6ec;
+  --warn: #b45309;
+  --warn-soft: #fdf3e2;
+  --err: #c02626;
+  --err-soft: #fdecec;
+  --info: #0369a1;
+  --info-soft: #e6f3fa;
+  /* charts (validated: dataviz reference palette, surface #ffffff) */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-serious: #ec835a;
+  --status-critical: #d03b3b;
+  --grid: #e8e8ec;
+  --axis: #c3c2b7;
+  --axis-ink: #6e6c67;
+  --seq-0: #f3f7fd;
+  --seq-1: #cde2fb;
+  --seq-2: #9ec5f4;
+  --seq-3: #6da7ec;
+  --seq-4: #3987e5;
+  --seq-5: #256abf;
+  --seq-6: #184f95;
+  --seq-7: #0d366b;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0e0e12;
+  --surface: #16161b;
+  --surface-2: #1c1c22;
+  --surface-3: #25252d;
+  --border: #2a2a32;
+  --border-strong: #3a3a44;
+  --fg: #ececf2;
+  --muted: #a0a0ad;
+  --faint: #82828e; /* about 4.7:1 on the dark surface */
+  --accent: #8b8cf9;
+  --accent-hover: #a5a6fb;
+  --accent-soft: #23234a;
+  --accent-fg: #0e0e12;
+  --ok: #4ade80;
+  --ok-soft: #12291b;
+  --warn: #fbbf24;
+  --warn-soft: #2d2410;
+  --err: #f87171;
+  --err-soft: #2f1416;
+  --info: #38bdf8;
+  --info-soft: #0f2533;
+  /* charts (validated against surface #16161b) */
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-serious: #ec835a;
+  --status-critical: #d03b3b;
+  --grid: #26262d;
+  --axis: #383835;
+  --axis-ink: #898781;
+  --seq-0: #1b2230;
+  --seq-1: #0d366b;
+  --seq-2: #104281;
+  --seq-3: #184f95;
+  --seq-4: #256abf;
+  --seq-5: #3987e5;
+  --seq-6: #6da7ec;
+  --seq-7: #9ec5f4;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-err: var(--err);
+  --color-err-soft: var(--err-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* A link inside a sentence must not be told apart by its color alone. */
+:where(p, li) > a.text-accent {
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes vq-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.animate-soft-pulse {
+  animation: vq-pulse 1.6s ease-in-out infinite;
+}
+
+/* Paper has no scroll areas: the shell's fixed height would cut everything after the first page. */
+@media print {
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  #root div.h-full.overflow-hidden {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  #root aside {
+    display: none !important;
+  }
+  main {
+    overflow: visible !important;
+  }
+  /* Tables inside their own scroll box, too. */
+  main div[class*='overflow-'] {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  tr,
+  .recharts-wrapper {
+    break-inside: avoid;
+  }
+  thead {
+    position: static !important;
+  }
+}

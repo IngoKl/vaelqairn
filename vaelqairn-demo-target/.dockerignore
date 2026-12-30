@@ -1,0 +1,15 @@
+# Keep the build context small and free of local data and secrets (.env holds API keys).
+**/__pycache__
+**/*.py[cod]
+.venv
+.pytest_cache
+.ruff_cache
+# Unlike in .gitignore, a pattern without **/ matches at the top of the build context only.
+**/.env
+data
+**/*.db*
+tests
+docs
+examples
+Dockerfile
+.dockerignore

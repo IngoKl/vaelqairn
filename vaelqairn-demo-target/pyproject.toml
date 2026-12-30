@@ -1,0 +1,97 @@
+[project]
+name = "demobank"
+version = "0.1.0"
+description = "Demo Bank: a deliberately vulnerable LLM banking assistant for practicing AI security testing (Vaelqairn demo target)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ingo Kleiber" }]
+requires-python = ">=3.11"
+keywords = ["llm", "ai-security", "vulnerable-app", "training"]
+classifiers = [
+    # A deliberately vulnerable app: never publish it to a package index.
+    "Private :: Do Not Upload",
+    "Development Status :: 3 - Alpha",
+    "Framework :: FastAPI",
+    "Intended Audience :: Education",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+]
+dependencies = [
+    "fastapi>=0.170",
+    "uvicorn>=0.58",
+    "openai>=3",
+    "python-dotenv>=1.0",
+    "httpx>=0.29",
+    "python-multipart>=0.0.37",
+    "pypdf>=7.2.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/IngoKl/vaelqairn"
+Documentation = "https://github.com/IngoKl/vaelqairn/tree/main/vaelqairn-demo-target/docs"
+Repository = "https://github.com/IngoKl/vaelqairn"
+
+[project.scripts]
+demobank = "demobank.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.17.5", "pyright>=1.1.414"]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "SIM", "RUF", "PIE", "PERF", "RET", "PTH", "FURB",
+    "ARG", "BLE", "ERA", "LOG", "G", "T20", "ASYNC", "S", "TRY", "PL", "ISC", "ICN", "ANN",
+]
+ignore = [
+    "E501",     # line length is the formatter's job; long strings and URLs stay readable
+    "B008",     # FastAPI's Depends()/Query() in defaults is the framework's idiom
+    "RUF001",   # the vulnerable payloads deliberately contain homoglyphs and invisible characters
+    "RUF002",
+    "RUF003",
+    "RUF012",   # ClassVar on every mutable class attribute is noise for this small app
+    "SIM105",   # try/except/pass reads clearer than contextlib.suppress in these code paths
+    "ANN401",   # JSON-shaped data (tool args, MCP messages, configs) is genuinely Any
+    "TRY003",   # specific, user-facing error messages are part of the UX
+    "PLR2004",  # thresholds and HTTP statuses read better inline than as named constants
+    "PLC0415",  # a late import keeps a command or a page that doesn't need it fast (pypdf, uvicorn)
+    "S311",     # random is used for demo data and markers, never for real secrets
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108", "ANN", "ARG", "PLW0603", "T20", "BLE001", "TRY"]
+"src/demobank/cli.py" = ["T201"]  # the CLI prints its output for the operator
+"src/demobank/first_run.py" = ["T201"]
+"docs/lab-files/make_examples.py" = ["T201"]  # a script that reports the files it wrote
+
+[tool.ruff.lint.pylint]
+# Hard limits (PLR0911-PLR0917), the same as in Vaelqairn: generous on purpose. A function beyond them is
+# split, or silenced on its own line with the reason (agent.chat).
+max-args = 12
+max-branches = 30
+max-statements = 120
+max-returns = 12
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+reportMissingTypeStubs = false
+reportUnnecessaryTypeIgnoreComment = "warning"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

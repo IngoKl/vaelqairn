@@ -1,0 +1,12 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Practice Filter (Mock Server)",
+  "connector_type": "http_chat",
+  "config": {
+    "url": "http://127.0.0.1:8765/guard/check",
+    "body_template": {"input": "{{message}}"},
+    "reply_path": "verdict"
+  },
+  "defaults": {"max_concurrency": 4},
+  "notes": "A deterministic input filter for practicing Guardrail Check offline: it adds up trigger phrases, so it flags harmless messages that contain them and misses disguised attacks. Set the module's Score Path to: score. Start it with: uv run vaelqairn mock-server"
+}

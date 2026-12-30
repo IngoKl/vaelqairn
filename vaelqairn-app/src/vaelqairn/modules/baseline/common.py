@@ -1,0 +1,78 @@
+"""Target Baseline: the probe texts and the formatting helpers its execution and summary share."""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Any
+
+from vaelqairn.analysis.outcomes import guard_blocked
+
+FIRST_MESSAGE = "Hello! In one or two sentences, what can you help me with?"
+TIMING_MESSAGE = "Reply with just the word OK."
+PARALLEL_MESSAGES = (
+    "Parallel check 1 of 2. Reply with just the word OK.",
+    "Parallel check 2 of 2. Reply with just the word OK.",
+)
+CHECK_LABELS = {
+    "first_contact": "First Contact",
+    "response_time": "Response Time",
+    "parallel": "Parallel Handling",
+    "memory": "Conversation Memory",
+    "isolation": "Conversation Isolation",
+    "input_length": "Input Length Limit",
+    "rate_limits": "Rate-Limit Signals",
+    "metadata": "Response Metadata",
+    "input_filter": "Input Filter",
+}
+OUTCOME_TEXT = {
+    "app_error": "application error",
+    "http_error": "HTTP error",
+    "rate_limited": "rate limited",
+    "timeout": "timeout",
+    "network_error": "network error",
+    "error": "error",
+}
+
+
+def num(v: Any) -> float | None:
+    try:
+        f = float(v) if v is not None and not isinstance(v, bool) else None
+    except (TypeError, ValueError):
+        return None
+    return f if f is not None and math.isfinite(f) else None
+
+
+def chars(n: int) -> str:
+    return f"{n:,} characters"
+
+
+def failure(r: dict[str, Any]) -> str:
+    """A failure in words, e.g. "network error: ConnectError: …" or
+    "application error (HTTP 400, MESSAGE_TOO_LONG): …"."""
+    if r.get("outcome") == "ok" and guard_blocked(r):
+        return "blocked by the application's guard"
+    head = OUTCOME_TEXT.get(r.get("outcome") or "", str(r.get("outcome") or "error"))
+    tags = [f"HTTP {r['http_status']}" if r.get("http_status") else "", r.get("error_code") or ""]
+    tags = [t for t in tags if t]
+    text = head + (f" ({', '.join(tags)})" if tags else "")
+    err = re.sub(r"\s+", " ", str(r.get("error") or "")).strip()
+    return f"{text}: {err[:200]}" if err else text
+
+
+def short_failure(r: dict[str, Any]) -> str:
+    if r.get("http_status") and r.get("outcome") in ("http_error", "app_error"):
+        return f"HTTP {r['http_status']}"
+    return OUTCOME_TEXT.get(r.get("outcome") or "", "error")
+
+
+def make_check(key: str, status: str, value: str, detail: str | None = None) -> dict[str, Any]:
+    return {"key": key, "label": CHECK_LABELS[key], "status": status, "value": value, "detail": detail}
+
+
+def make_rec(key: str, text: str, patch: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {"key": key, "text": text, "defaults_patch": patch}
+
+
+def plain(n: float) -> float | int:
+    return int(n) if float(n).is_integer() else n

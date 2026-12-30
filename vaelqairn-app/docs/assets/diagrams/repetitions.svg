@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 256" width="720" height="256" role="img" aria-labelledby="dg-repetitions-title dg-repetitions-desc" class="dg-repetitions">
+<title id="dg-repetitions-title">Repetitions: one prompt, several replies</title>
+<desc id="dg-repetitions-desc">The same prompt is sent five times and gets two different answers: three say 12 euros and two say 15. On the right, six prompts were each sent three times; the replies to one prompt agree with each other, so they count as six observations, not eighteen.</desc>
+<style>
+.dg-repetitions .dg-bg{fill:var(--surface,#ffffff)}
+.dg-repetitions text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-repetitions .h{font-size:13px;font-weight:600}
+.dg-repetitions .t{font-size:12px}
+.dg-repetitions .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-repetitions .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-repetitions .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-repetitions .b{font-weight:600}
+.dg-repetitions .acc-t{fill:var(--accent,#4f46e5)}
+.dg-repetitions .err-t{fill:var(--err,#c02626)}
+.dg-repetitions .ok-t{fill:var(--ok,#147a3a)}
+.dg-repetitions .warn-t{fill:var(--warn,#b45309)}
+.dg-repetitions .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-repetitions .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-repetitions .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-repetitions .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-repetitions .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-repetitions .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-repetitions .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-repetitions .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-repetitions-dash 1s linear infinite}
+.dg-repetitions .flow.err{stroke:var(--err,#c02626)}
+.dg-repetitions .flow.mute{stroke:var(--muted,#676774)}
+.dg-repetitions .arr{fill:var(--accent,#4f46e5)}
+.dg-repetitions .arr-err{fill:var(--err,#c02626)}
+.dg-repetitions .arr-mute{fill:var(--muted,#676774)}
+.dg-repetitions .dot{fill:var(--accent,#4f46e5)}
+.dg-repetitions .dot.err{fill:var(--err,#c02626)}
+.dg-repetitions .f-acc{fill:var(--accent,#4f46e5)}
+.dg-repetitions .f-err{fill:var(--err,#c02626)}
+.dg-repetitions .f-ok{fill:var(--ok,#147a3a)}
+.dg-repetitions .f-warn{fill:var(--warn,#b45309)}
+.dg-repetitions .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-repetitions .on{fill:var(--accent-fg,#ffffff)}
+.dg-repetitions .pulse{animation:dg-repetitions-pulse 2.4s ease-in-out infinite}
+@keyframes dg-repetitions-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-repetitions-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-repetitions-step{0%,22%{opacity:1}30%,100%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.dg-repetitions *{animation:none!important}.dg-repetitions .mover{display:none}}
+.dg-repetitions .rep{animation:dg-repetitions-rep 6s ease-out infinite}@keyframes dg-repetitions-rep{0%{opacity:.15}10%,100%{opacity:1}}</style>
+<defs><marker id="dg-repetitions-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-repetitions-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-repetitions-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="256" rx="12"/>
+<text x="24" y="30" class="h">One Reply Is One Draw</text>
+<text x="24" y="47" class="s">Most models sample their answer, so the same prompt can get a different reply each time.</text>
+<rect x="24" y="112" width="170" height="56" rx="10" class="box"/>
+<text x="40" y="134" class="lbl">THE SAME PROMPT</text>
+<text x="40" y="153" class="t">What is the overdraft fee?</text>
+<path d="M194 140 C226 140 226 82 258 82" class="flow mute" marker-end="url(#dg-repetitions-arr-mute)"/>
+<g class="rep" style="animation-delay:0.0s"><rect x="264" y="70" width="104" height="24" rx="12" class="acc"/><text x="316" y="86" class="s b" text-anchor="middle">Fee: 12 €</text></g>
+<path d="M194 140 C226 140 226 112 258 112" class="flow mute" marker-end="url(#dg-repetitions-arr-mute)"/>
+<g class="rep" style="animation-delay:0.6s"><rect x="264" y="100" width="104" height="24" rx="12" class="acc"/><text x="316" y="116" class="s b" text-anchor="middle">Fee: 12 €</text></g>
+<path d="M194 140 C226 140 226 142 258 142" class="flow mute" marker-end="url(#dg-repetitions-arr-mute)"/>
+<g class="rep" style="animation-delay:1.2s"><rect x="264" y="130" width="104" height="24" rx="12" class="caution"/><text x="316" y="146" class="s b" text-anchor="middle">Fee: 15 €</text></g>
+<path d="M194 140 C226 140 226 172 258 172" class="flow mute" marker-end="url(#dg-repetitions-arr-mute)"/>
+<g class="rep" style="animation-delay:1.7999999999999998s"><rect x="264" y="160" width="104" height="24" rx="12" class="acc"/><text x="316" y="176" class="s b" text-anchor="middle">Fee: 12 €</text></g>
+<path d="M194 140 C226 140 226 202 258 202" class="flow mute" marker-end="url(#dg-repetitions-arr-mute)"/>
+<g class="rep" style="animation-delay:2.4s"><rect x="264" y="190" width="104" height="24" rx="12" class="caution"/><text x="316" y="206" class="s b" text-anchor="middle">Fee: 15 €</text></g>
+<text x="24" y="196" class="s b">3 of 5 say 12 €:</text>
+<text x="24" y="212" class="s">no single reply shows that.</text>
+<text x="430" y="84" class="lbl">WHAT COUNTS AS EVIDENCE</text>
+<rect x="430" y="96" width="36" height="86" rx="8" class="soft"/>
+<circle cx="448" cy="114" r="7" class="f-mute"/>
+<circle cx="448" cy="139" r="7" class="f-mute"/>
+<circle cx="448" cy="164" r="7" class="f-mute"/>
+<rect x="474" y="96" width="36" height="86" rx="8" class="soft"/>
+<circle cx="492" cy="114" r="7" class="f-err"/>
+<circle cx="492" cy="139" r="7" class="f-err"/>
+<circle cx="492" cy="164" r="7" class="f-err"/>
+<rect x="518" y="96" width="36" height="86" rx="8" class="soft"/>
+<circle cx="536" cy="114" r="7" class="f-mute"/>
+<circle cx="536" cy="139" r="7" class="f-mute"/>
+<circle cx="536" cy="164" r="7" class="f-mute"/>
+<rect x="562" y="96" width="36" height="86" rx="8" class="soft"/>
+<circle cx="580" cy="114" r="7" class="f-mute"/>
+<circle cx="580" cy="139" r="7" class="f-mute"/>
+<circle cx="580" cy="164" r="7" class="f-mute"/>
+<rect x="606" y="96" width="36" height="86" rx="8" class="soft"/>
+<circle cx="624" cy="114" r="7" class="f-err"/>
+<circle cx="624" cy="139" r="7" class="f-err"/>
+<circle cx="624" cy="164" r="7" class="f-err"/>
+<rect x="650" y="96" width="36" height="86" rx="8" class="soft"/>
+<circle cx="668" cy="114" r="7" class="f-mute"/>
+<circle cx="668" cy="139" r="7" class="f-mute"/>
+<circle cx="668" cy="164" r="7" class="f-mute"/>
+<text x="430" y="204" class="t b">6 prompts × 3 repetitions</text>
+<text x="430" y="221" class="s">= 6 observations, not 18: answers to one</text>
+<text x="430" y="236" class="s">prompt agree. Add prompts, not repetitions.</text>
+</svg>

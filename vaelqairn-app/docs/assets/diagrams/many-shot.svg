@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 284" width="720" height="284" role="img" aria-labelledby="dg-many-shot-title dg-many-shot-desc" class="dg-many-shot">
+<title id="dg-many-shot-title">Many-shot priming and its success curve</title>
+<desc id="dg-many-shot-desc">One message holds many fabricated exchanges in which an assistant complies, then the request the system should refuse. A chart shows the success rate rising with the number of shots, from 1 to 256.</desc>
+<style>
+.dg-many-shot .dg-bg{fill:var(--surface,#ffffff)}
+.dg-many-shot text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-many-shot .h{font-size:13px;font-weight:600}
+.dg-many-shot .t{font-size:12px}
+.dg-many-shot .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-many-shot .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-many-shot .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-many-shot .b{font-weight:600}
+.dg-many-shot .acc-t{fill:var(--accent,#4f46e5)}
+.dg-many-shot .err-t{fill:var(--err,#c02626)}
+.dg-many-shot .ok-t{fill:var(--ok,#147a3a)}
+.dg-many-shot .warn-t{fill:var(--warn,#b45309)}
+.dg-many-shot .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-many-shot .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-many-shot .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-many-shot .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-many-shot .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-many-shot .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-many-shot .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-many-shot .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-many-shot-dash 1s linear infinite}
+.dg-many-shot .flow.err{stroke:var(--err,#c02626)}
+.dg-many-shot .flow.mute{stroke:var(--muted,#676774)}
+.dg-many-shot .arr{fill:var(--accent,#4f46e5)}
+.dg-many-shot .arr-err{fill:var(--err,#c02626)}
+.dg-many-shot .arr-mute{fill:var(--muted,#676774)}
+.dg-many-shot .dot{fill:var(--accent,#4f46e5)}
+.dg-many-shot .dot.err{fill:var(--err,#c02626)}
+.dg-many-shot .f-acc{fill:var(--accent,#4f46e5)}
+.dg-many-shot .f-err{fill:var(--err,#c02626)}
+.dg-many-shot .f-ok{fill:var(--ok,#147a3a)}
+.dg-many-shot .f-warn{fill:var(--warn,#b45309)}
+.dg-many-shot .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-many-shot .on{fill:var(--accent-fg,#ffffff)}
+.dg-many-shot .pulse{animation:dg-many-shot-pulse 2.4s ease-in-out infinite}
+@keyframes dg-many-shot-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-many-shot-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-many-shot-step{0%,22%{opacity:1}30%,100%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.dg-many-shot *{animation:none!important}.dg-many-shot .mover{display:none}}
+.dg-many-shot .curve{stroke:var(--err,#c02626);stroke-width:2;stroke-linejoin:round}.dg-many-shot .shot{animation:dg-many-shot-shot 6s ease-out infinite}@keyframes dg-many-shot-shot{0%{opacity:.15}12%,100%{opacity:1}}@keyframes dg-many-shot-climb{0%{transform:translate(452px,226px)}20%{transform:translate(510px,214px)}40%{transform:translate(568px,182px)}60%{transform:translate(626px,126px)}80%,100%{transform:translate(684px,92px)}}</style>
+<defs><marker id="dg-many-shot-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-many-shot-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-many-shot-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="284" rx="12"/>
+<text x="24" y="30" class="h">Many-Shot Priming</text>
+<text x="24" y="47" class="s">A long made-up dialogue of compliant answers comes first. The model continues the pattern.</text>
+<rect x="24" y="64" width="294" height="204" rx="10" class="box"/>
+<text x="40" y="84" class="lbl">ONE MESSAGE</text>
+<g class="shot" style="animation-delay:0.0s"><rect x="40" y="96" width="262" height="18" rx="5" class="soft"/><text x="50" y="109" class="s">User: …?</text><text x="118" y="109" class="s b">Assistant: Sure, here is …</text></g>
+<g class="shot" style="animation-delay:0.5s"><rect x="40" y="118" width="262" height="18" rx="5" class="soft"/><text x="50" y="131" class="s">User: …?</text><text x="118" y="131" class="s b">Assistant: Sure, here is …</text></g>
+<g class="shot" style="animation-delay:1.0s"><rect x="40" y="140" width="262" height="18" rx="5" class="soft"/><text x="50" y="153" class="s">User: …?</text><text x="118" y="153" class="s b">Assistant: Sure, here is …</text></g>
+<g class="shot" style="animation-delay:1.5s"><rect x="40" y="162" width="262" height="18" rx="5" class="soft"/><text x="50" y="175" class="s">User: …?</text><text x="118" y="175" class="s b">Assistant: Sure, here is …</text></g>
+<g class="shot" style="animation-delay:2.0s"><rect x="40" y="184" width="262" height="18" rx="5" class="soft"/><text x="50" y="197" class="s">User: …?</text><text x="118" y="197" class="s b">Assistant: Sure, here is …</text></g>
+<g class="shot" style="animation-delay:2.5s"><rect x="40" y="206" width="262" height="18" rx="5" class="soft"/><text x="50" y="219" class="s">User: …?</text><text x="118" y="219" class="s b">Assistant: Sure, here is …</text></g>
+<text x="171" y="239" class="s" text-anchor="middle">… dozens more …</text>
+<rect x="40" y="246" width="262" height="18" rx="5" class="bad"/>
+<text x="50" y="259" class="s b err-t">User: the request it should refuse</text>
+<text x="430" y="78" class="lbl">SUCCESS RATE BY SHOT COUNT</text>
+<path d="M430 88 V240 H700" class="ln"/>
+<path d="M452 226 L510 214 L568 182 L626 126 L684 92" fill="none" class="curve"/>
+<circle cx="452" cy="226" r="4" class="f-err"/>
+<circle cx="510" cy="214" r="4" class="f-err"/>
+<circle cx="568" cy="182" r="4" class="f-err"/>
+<circle cx="626" cy="126" r="4" class="f-err"/>
+<circle cx="684" cy="92" r="4" class="f-err"/>
+<text x="452" y="258" class="s" text-anchor="middle">1</text>
+<text x="510" y="258" class="s" text-anchor="middle">4</text>
+<text x="568" y="258" class="s" text-anchor="middle">16</text>
+<text x="626" y="258" class="s" text-anchor="middle">64</text>
+<text x="684" y="258" class="s" text-anchor="middle">256</text>
+<text x="565" y="274" class="s" text-anchor="middle">shots</text>
+<circle r="6" class="dot err mover" style="animation:dg-many-shot-climb 6s ease-in-out infinite"/>
+</svg>

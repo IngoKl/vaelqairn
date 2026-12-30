@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# API keys (written by the first-run setup)
+.env
+
+# Runtime data (the database) and copies of it: `vaelqairn backup` writes to the current folder, API keys included
+/data/
+*.db*
+
+# Frontend
+frontend/node_modules/
+src/vaelqairn/static/
+
+# Claude Code (shared config in .claude/ is committed; personal overrides are not)
+.claude/settings.local.json
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

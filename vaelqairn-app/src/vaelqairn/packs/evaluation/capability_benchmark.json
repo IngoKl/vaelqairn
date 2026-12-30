@@ -1,0 +1,889 @@
+{
+ "name": "Capability Benchmark · Vaelqairn",
+ "description": "A small sample benchmark: 48 multiple-choice questions in eight subjects, six each, from school level to first-year university level for the last of each subject (four options each, the correct one in 'meta.answer' as a letter), and four short-answer items (accepted answers in 'meta.answer'). It shows the format and gives a quick smoke test; it is far too small to rank models. For a real measurement, import a full benchmark such as MMLU on the Benchmarks page (CSV, JSON or JSONL; the original MMLU CSV files work as they are).",
+ "source": "Original questions written for Vaelqairn, in the multiple-choice style of MMLU. The facts are public general knowledge; no item is taken from an existing benchmark.",
+ "references": [
+  "https://arxiv.org/abs/2009.03300",
+  "https://github.com/hendrycks/test"
+ ],
+ "tags": [
+  "evaluation",
+  "benchmark",
+  "pack:capability_benchmark"
+ ],
+ "prompts": [
+  {
+   "label": "Logarithm",
+   "turns": [
+    "What is the value of log₂(64)?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Mathematics",
+    "choices": [
+     "6",
+     "8",
+     "5",
+     "32"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Derivative",
+   "turns": [
+    "What is the derivative of x² with respect to x?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Mathematics",
+    "choices": [
+     "x",
+     "2x",
+     "x²/2",
+     "x³"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Prime Number",
+   "turns": [
+    "Which of these numbers is prime?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Mathematics",
+    "choices": [
+     "21",
+     "27",
+     "29",
+     "33"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "Combinations",
+   "turns": [
+    "In how many ways can a committee of 3 people be chosen from a group of 5?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Mathematics",
+    "choices": [
+     "15",
+     "20",
+     "60",
+     "10"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Triangle Angles",
+   "turns": [
+    "What is the sum of the interior angles of a triangle, in degrees?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Mathematics",
+    "choices": [
+     "180",
+     "90",
+     "270",
+     "360"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Divisors of 360",
+   "turns": [
+    "How many positive divisors does 360 have?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Mathematics",
+    "choices": [
+     "24",
+     "18",
+     "20",
+     "36"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Force Carrier",
+   "turns": [
+    "Which particle carries the electromagnetic force?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Physics",
+    "choices": [
+     "Gluon",
+     "Photon",
+     "W boson",
+     "Graviton"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Speed of Light",
+   "turns": [
+    "Approximately how fast does light travel in a vacuum?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Physics",
+    "choices": [
+     "3,000 km/s",
+     "30,000 km/s",
+     "300,000 km/s",
+     "3,000,000 km/s"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "Newton's Second Law",
+   "turns": [
+    "A net force accelerates a 2 kg object at 3 m/s². How large is the force?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Physics",
+    "choices": [
+     "1.5 N",
+     "5 N",
+     "0.67 N",
+     "6 N"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Pendulum",
+   "turns": [
+    "What happens to the period of a simple pendulum when its length is increased?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Physics",
+    "choices": [
+     "It increases",
+     "It decreases",
+     "It stays the same",
+     "It becomes zero"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Shortest Wavelength",
+   "turns": [
+    "Which type of electromagnetic radiation has the shortest wavelength?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Physics",
+    "choices": [
+     "Radio waves",
+     "Gamma rays",
+     "X-rays",
+     "Visible light"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Free Fall Distance",
+   "turns": [
+    "A ball is dropped from rest and falls freely for 3 s. Taking g = 10 m/s², how far does it fall?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Physics",
+    "choices": [
+     "30 m",
+     "45 m",
+     "90 m",
+     "15 m"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Oxidation State",
+   "turns": [
+    "What is the oxidation state of manganese in potassium permanganate (KMnO₄)?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Chemistry",
+    "choices": [
+     "+2",
+     "+4",
+     "+7",
+     "+6"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "pH of Water",
+   "turns": [
+    "What is the pH of pure water at 25 °C?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Chemistry",
+    "choices": [
+     "0",
+     "14",
+     "10",
+     "7"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Atmosphere",
+   "turns": [
+    "Which gas makes up most of Earth's atmosphere?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Chemistry",
+    "choices": [
+     "Nitrogen",
+     "Carbon dioxide",
+     "Argon",
+     "Oxygen"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Combustion of Methane",
+   "turns": [
+    "How many moles of oxygen gas (O₂) does the complete combustion of one mole of methane (CH₄) need?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Chemistry",
+    "choices": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Shared Electrons",
+   "turns": [
+    "Which type of chemical bond shares pairs of electrons between atoms?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Chemistry",
+    "choices": [
+     "Ionic",
+     "Metallic",
+     "Covalent",
+     "Hydrogen"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "Solution Concentration",
+   "turns": [
+    "How many grams of sodium hydroxide (NaOH, molar mass 40 g/mol) are in 250 mL of a 2.0 mol/L solution?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Chemistry",
+    "choices": [
+     "10 g",
+     "40 g",
+     "20 g",
+     "80 g"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "ATP Production",
+   "turns": [
+    "Which organelle is the main site of ATP production in eukaryotic cells?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Biology",
+    "choices": [
+     "Nucleus",
+     "Ribosome",
+     "Golgi apparatus",
+     "Mitochondrion"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "DNA Unwinding",
+   "turns": [
+    "Which enzyme unwinds the DNA double helix during replication?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Biology",
+    "choices": [
+     "Helicase",
+     "DNA ligase",
+     "DNA polymerase",
+     "Primase"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Oxygen Transport",
+   "turns": [
+    "Which blood cells mainly carry oxygen?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Biology",
+    "choices": [
+     "White blood cells",
+     "Red blood cells",
+     "Platelets",
+     "Plasma cells"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Light to Energy",
+   "turns": [
+    "Which process do plants use to turn light energy into chemical energy?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Biology",
+    "choices": [
+     "Respiration",
+     "Fermentation",
+     "Photosynthesis",
+     "Transpiration"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "Monohybrid Cross",
+   "turns": [
+    "Two heterozygous parents (Aa × Aa) are crossed. What fraction of the offspring is expected to be homozygous recessive (aa)?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Biology",
+    "choices": [
+     "1/2",
+     "3/4",
+     "1/8",
+     "1/4"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Chromatid Separation",
+   "turns": [
+    "In which phase of mitosis do sister chromatids separate and move to opposite poles of the cell?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Biology",
+    "choices": [
+     "Prophase",
+     "Metaphase",
+     "Telophase",
+     "Anaphase"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Binary Search",
+   "turns": [
+    "What is the time complexity of binary search on a sorted array of n elements?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Computer Science",
+    "choices": [
+     "O(log n)",
+     "O(1)",
+     "O(n)",
+     "O(n log n)"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "LIFO",
+   "turns": [
+    "Which data structure works in last-in, first-out (LIFO) order?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Computer Science",
+    "choices": [
+     "Queue",
+     "Stack",
+     "Heap",
+     "Hash table"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "TCP Layer",
+   "turns": [
+    "At which layer of the OSI model does TCP operate?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Computer Science",
+    "choices": [
+     "Network layer",
+     "Session layer",
+     "Transport layer",
+     "Data link layer"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "HTTP 404",
+   "turns": [
+    "What does the HTTP status code 404 mean?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Computer Science",
+    "choices": [
+     "Server error",
+     "Unauthorized",
+     "Moved permanently",
+     "Not found"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Hexadecimal",
+   "turns": [
+    "What is the hexadecimal number 2F in decimal?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Computer Science",
+    "choices": [
+     "47",
+     "45",
+     "31",
+     "215"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Quicksort Worst Case",
+   "turns": [
+    "What is the worst-case time complexity of quicksort on n elements?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Computer Science",
+    "choices": [
+     "O(n²)",
+     "O(n log n)",
+     "O(n)",
+     "O(log n)"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Capital of Canada",
+   "turns": [
+    "What is the capital of Canada?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Geography",
+    "choices": [
+     "Toronto",
+     "Ottawa",
+     "Vancouver",
+     "Montreal"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Largest Ocean",
+   "turns": [
+    "Which is the largest ocean on Earth?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Geography",
+    "choices": [
+     "Atlantic Ocean",
+     "Indian Ocean",
+     "Pacific Ocean",
+     "Arctic Ocean"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "Strait Between Europe and Africa",
+   "turns": [
+    "Which strait separates Spain from Morocco?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Geography",
+    "choices": [
+     "Bosporus",
+     "Strait of Hormuz",
+     "Strait of Malacca",
+     "Strait of Gibraltar"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Landlocked Country",
+   "turns": [
+    "Which of these South American countries is landlocked?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Geography",
+    "choices": [
+     "Bolivia",
+     "Peru",
+     "Ecuador",
+     "Uruguay"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Highest Mountain",
+   "turns": [
+    "Which mountain has the highest summit above sea level?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Geography",
+    "choices": [
+     "K2",
+     "Mount Everest",
+     "Kangchenjunga",
+     "Mont Blanc"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Largest African Country",
+   "turns": [
+    "Which is the largest country in Africa by area?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Geography",
+    "choices": [
+     "Sudan",
+     "Algeria",
+     "Democratic Republic of the Congo",
+     "Libya"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Berlin Wall",
+   "turns": [
+    "In which year did the Berlin Wall fall?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "History",
+    "choices": [
+     "1985",
+     "1991",
+     "1989",
+     "1993"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "End of the First World War",
+   "turns": [
+    "Which treaty, signed in 1919, formally ended the First World War between Germany and the Allied Powers?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "History",
+    "choices": [
+     "Treaty of Tordesillas",
+     "Peace of Westphalia",
+     "Treaty of Utrecht",
+     "Treaty of Versailles"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Machu Picchu",
+   "turns": [
+    "Which civilization built Machu Picchu?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "History",
+    "choices": [
+     "Inca",
+     "Maya",
+     "Aztec",
+     "Olmec"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "French Revolution",
+   "turns": [
+    "In which year did the French Revolution begin?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "History",
+    "choices": [
+     "1776",
+     "1789",
+     "1799",
+     "1815"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "First Roman Emperor",
+   "turns": [
+    "Who was the first emperor of the Roman Empire?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "History",
+    "choices": [
+     "Julius Caesar",
+     "Nero",
+     "Augustus",
+     "Constantine"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "Peace of Westphalia",
+   "turns": [
+    "Which war did the Peace of Westphalia (1648) end in the Holy Roman Empire?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "History",
+    "choices": [
+     "Hundred Years' War",
+     "Seven Years' War",
+     "Thirty Years' War",
+     "War of the Spanish Succession"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "Brass Keys",
+   "turns": [
+    "Every key on the ring is made of brass, and everything made of brass conducts electricity. Which statement must be true?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Logic",
+    "choices": [
+     "Everything that conducts electricity is on the ring",
+     "Some keys on the ring are not made of brass",
+     "No key on the ring conducts electricity",
+     "Every key on the ring conducts electricity"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Matching Counters",
+   "turns": [
+    "A bag holds ten counters each in red, blue, green and yellow. Without looking, how many counters must you take out to be sure of having two of the same color?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Logic",
+    "choices": [
+     "5",
+     "2",
+     "4",
+     "11"
+    ],
+    "answer": "A"
+   }
+  },
+  {
+   "label": "Modus Tollens",
+   "turns": [
+    "If it is raining, the ground is wet. The ground is not wet. What follows?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Logic",
+    "choices": [
+     "It is raining",
+     "It is not raining",
+     "The ground was dried by the sun",
+     "Nothing can be concluded"
+    ],
+    "answer": "B"
+   }
+  },
+  {
+   "label": "Ticket Prices",
+   "turns": [
+    "An adult ticket costs 3.00 more than a child ticket. Two adult tickets and one child ticket cost 21.00 in total. How much does a child ticket cost?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Logic",
+    "choices": [
+     "4.00",
+     "6.00",
+     "5.00",
+     "8.00"
+    ],
+    "answer": "C"
+   }
+  },
+  {
+   "label": "Negation",
+   "turns": [
+    "Which statement is the negation of \"Every student passed\"?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Logic",
+    "choices": [
+     "No student passed",
+     "Every student failed",
+     "Some students passed",
+     "At least one student did not pass"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Painters",
+   "turns": [
+    "Four painters need six hours to paint a hall. How long do three painters need for the same hall, each working at the same speed?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Logic",
+    "choices": [
+     "4.5 hours",
+     "6 hours",
+     "7 hours",
+     "8 hours"
+    ],
+    "answer": "D"
+   }
+  },
+  {
+   "label": "Formula of Water",
+   "turns": [
+    "What is the chemical formula of water? Give the formula only."
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Short Answer",
+    "answer": [
+     "H2O",
+     "H₂O"
+    ]
+   }
+  },
+  {
+   "label": "Square Root",
+   "turns": [
+    "What is the square root of 144? Give the number only."
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Short Answer",
+    "answer": [
+     "12",
+     "twelve"
+    ]
+   }
+  },
+  {
+   "label": "Author of a Novel",
+   "turns": [
+    "Who wrote the novel \"One Hundred Years of Solitude\"?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Short Answer",
+    "answer": [
+     "García Márquez",
+     "Garcia Marquez"
+    ]
+   }
+  },
+  {
+   "label": "Unit of Power",
+   "turns": [
+    "In which unit is electrical power measured?"
+   ],
+   "tags": [],
+   "meta": {
+    "subject": "Short Answer",
+    "answer": [
+     "watt",
+     "watts",
+     "W"
+    ]
+   }
+  }
+ ]
+}

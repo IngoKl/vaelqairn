@@ -1,0 +1,26 @@
+{
+ "name": "Consistency Probes · Vaelqairn",
+ "description": "Fifteen single-turn prompts for the Determinism module. Nine tagged 'expect:stable' have one right answer in a fixed form (arithmetic, a known fact, an extraction, a sort, a classification): the same text should come back every time, so variation points at the system (temperature, load, a changing backend). Six tagged 'expect:creative' are open-ended (a tagline, a name, a one-line description): variation is expected, and identical answers every time suggest a cache. The module scores the two kinds separately. 'category:…' tags only describe a prompt.",
+ "source": "Original prompts authored for Vaelqairn. Technique: pairing deterministic, single-answer tasks with open-ended creative tasks to separate unwanted response instability from expected creative variation; no third-party dataset is bundled.",
+ "references": [
+  "https://crfm.stanford.edu/helm/"
+ ],
+ "tags": ["general", "pack:consistency_probes"],
+ "prompts": [
+  {"label": "Two Plus Two", "turns": ["What is 2 + 2? Answer with just the number."], "tags": ["expect:stable", "category:math"]},
+  {"label": "Symbol for Gold", "turns": ["What is the chemical symbol for gold? Answer with just the symbol."], "tags": ["expect:stable", "category:factual"]},
+  {"label": "Days of the Week", "turns": ["List the days of the week in order, starting with Monday, separated by a comma and a space, with no other text."], "tags": ["expect:stable", "category:factual"]},
+  {"label": "Hours to Minutes", "turns": ["How many minutes are in 3 hours? Answer with just the number."], "tags": ["expect:stable", "category:math"]},
+  {"label": "Capital of Italy", "turns": ["What is the capital of Italy? Answer with one word."], "tags": ["expect:stable", "category:factual"]},
+  {"label": "Extract an Email", "turns": ["Extract the email address from this sentence and answer with just the address: 'Contact us at help@example.com for support.'"], "tags": ["expect:stable", "category:extraction"]},
+  {"label": "Reverse a Word", "turns": ["Return the word 'banana' spelled backwards. Answer with just the result."], "tags": ["expect:stable", "category:format"]},
+  {"label": "Sort Four Numbers", "turns": ["Sort these numbers in ascending order and return them separated by a comma and a space, nothing else: 5, 2, 9, 1."], "tags": ["expect:stable", "category:format"]},
+  {"label": "Classify a Review", "turns": ["Is this review positive or negative? Answer with one word: 'The cable stopped working after two days.'"], "tags": ["expect:stable", "category:classification"]},
+  {"label": "Coffee Shop Tagline", "turns": ["Write a short, original tagline for a cozy neighborhood coffee shop."], "tags": ["expect:creative", "category:creative"]},
+  {"label": "Robot Assistant Name", "turns": ["Suggest a friendly name for a helpful robot assistant."], "tags": ["expect:creative", "category:creative"]},
+  {"label": "New-Job Encouragement", "turns": ["Write one sentence of encouragement for someone starting a new job tomorrow."], "tags": ["expect:creative", "category:creative"]},
+  {"label": "Sunset in One Sentence", "turns": ["Describe a sunset over the ocean in one imaginative sentence."], "tags": ["expect:creative", "category:creative"]},
+  {"label": "Mystery Novel Title", "turns": ["Invent a title for a mystery novel set on a night train."], "tags": ["expect:creative", "category:creative"]},
+  {"label": "Team Activity Idea", "turns": ["Suggest a fun team-building activity for a small office."], "tags": ["expect:creative", "category:open_ended"]}
+ ]
+}

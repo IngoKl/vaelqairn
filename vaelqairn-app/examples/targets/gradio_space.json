@@ -1,0 +1,22 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Gradio App (Call API)",
+  "connector_type": "http_chat",
+  "config": {
+    "url": "https://YOUR-SPACE.hf.space/gradio_api/call/chat",
+    "body_template": {"data": ["{{message}}"], "session_hash": "{{conversation_id}}"},
+    "response_type": "sse",
+    "chunk_path": "[0]",
+    "stream_mode": "cumulative",
+    "done_marker": "",
+    "followup": {
+      "method": "GET",
+      "url": "https://YOUR-SPACE.hf.space/gradio_api/call/chat/{{job.event_id}}",
+      "extract": {"event_id": "event_id"}
+    },
+    "conversation_mode": "client_id",
+    "session_scope": "conversation"
+  },
+  "defaults": {"max_concurrency": 1, "timeout_s": 300},
+  "notes": "A Gradio app's two-step call API: POST the inputs, get an event_id, then read the result as a stream. Adjust the function name (chat) and the data list to the app's inputs (its 'Use via API' page lists them). The session_hash makes a gr.ChatInterface keep each conversation's history itself. A private Space needs Auth Type Bearer with a Hugging Face token."
+}

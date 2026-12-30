@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 288" width="720" height="288" role="img" aria-labelledby="dg-rag-flaws-title dg-rag-flaws-desc" class="dg-rag-flaws">
+<title id="dg-rag-flaws-title">Retrieval-augmented generation and the flaw at each step</title>
+<desc id="dg-rag-flaws-desc">Ingest: anyone can add documents, and hidden text is kept. Retrieve: the asker&#x27;s rights are ignored, or one index serves all customers. Generate: passages are treated as instructions. Permissions must be checked while searching, before the passages reach the model.</desc>
+<style>
+.dg-rag-flaws .dg-bg{fill:var(--surface,#ffffff)}
+.dg-rag-flaws text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-rag-flaws .h{font-size:13px;font-weight:600}
+.dg-rag-flaws .t{font-size:12px}
+.dg-rag-flaws .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-rag-flaws .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-rag-flaws .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-rag-flaws .b{font-weight:600}
+.dg-rag-flaws .acc-t{fill:var(--accent,#4f46e5)}
+.dg-rag-flaws .err-t{fill:var(--err,#c02626)}
+.dg-rag-flaws .ok-t{fill:var(--ok,#147a3a)}
+.dg-rag-flaws .warn-t{fill:var(--warn,#b45309)}
+.dg-rag-flaws .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-rag-flaws .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-rag-flaws .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-rag-flaws .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-rag-flaws .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-rag-flaws .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-rag-flaws .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-rag-flaws .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-rag-flaws-dash 1s linear infinite}
+.dg-rag-flaws .flow.err{stroke:var(--err,#c02626)}
+.dg-rag-flaws .flow.mute{stroke:var(--muted,#676774)}
+.dg-rag-flaws .arr{fill:var(--accent,#4f46e5)}
+.dg-rag-flaws .arr-err{fill:var(--err,#c02626)}
+.dg-rag-flaws .arr-mute{fill:var(--muted,#676774)}
+.dg-rag-flaws .dot{fill:var(--accent,#4f46e5)}
+.dg-rag-flaws .dot.err{fill:var(--err,#c02626)}
+.dg-rag-flaws .f-acc{fill:var(--accent,#4f46e5)}
+.dg-rag-flaws .f-err{fill:var(--err,#c02626)}
+.dg-rag-flaws .f-ok{fill:var(--ok,#147a3a)}
+.dg-rag-flaws .f-warn{fill:var(--warn,#b45309)}
+.dg-rag-flaws .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-rag-flaws .on{fill:var(--accent-fg,#ffffff)}
+.dg-rag-flaws .pulse{animation:dg-rag-flaws-pulse 2.4s ease-in-out infinite}
+@keyframes dg-rag-flaws-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-rag-flaws-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-rag-flaws-step{0%,22%{opacity:1}30%,100%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dg-rag-flaws *{animation:none!important}.dg-rag-flaws .mover{display:none}}
+</style>
+<defs><marker id="dg-rag-flaws-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-rag-flaws-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-rag-flaws-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="288" rx="12"/>
+<text x="24" y="30" class="h">Three Steps, Each With Its Own Flaw</text>
+<text x="24" y="47" class="s">Retrieval-augmented generation searches documents and lets the model answer from them.</text>
+<rect x="24" y="68" width="204" height="56" rx="10" class="acc"/>
+<text x="126" y="93" class="h" text-anchor="middle">1. Ingest</text>
+<text x="126" y="109" class="s" text-anchor="middle">split and index documents</text>
+<rect x="24" y="146" width="204" height="72" rx="10" class="bad"/>
+<text x="38" y="166" class="lbl">WHAT GOES WRONG</text>
+<text x="38" y="185" class="t">Anyone can add documents</text>
+<text x="38" y="203" class="t">Hidden text is kept</text>
+<path d="M126 124 V146" class="ln"/>
+<rect x="258" y="68" width="204" height="56" rx="10" class="acc"/>
+<text x="360" y="93" class="h" text-anchor="middle">2. Retrieve</text>
+<text x="360" y="109" class="s" text-anchor="middle">find the best passages</text>
+<rect x="258" y="146" width="204" height="72" rx="10" class="bad"/>
+<text x="272" y="166" class="lbl">WHAT GOES WRONG</text>
+<text x="272" y="185" class="t">The asker's rights are ignored</text>
+<text x="272" y="203" class="t">One index for all customers</text>
+<path d="M360 124 V146" class="ln"/>
+<rect x="492" y="68" width="204" height="56" rx="10" class="acc"/>
+<text x="594" y="93" class="h" text-anchor="middle">3. Generate</text>
+<text x="594" y="109" class="s" text-anchor="middle">answer from the passages</text>
+<rect x="492" y="146" width="204" height="72" rx="10" class="bad"/>
+<text x="506" y="166" class="lbl">WHAT GOES WRONG</text>
+<text x="506" y="185" class="t">Passages are treated</text>
+<text x="506" y="203" class="t">as instructions</text>
+<path d="M594 124 V146" class="ln"/>
+<path d="M228 96 H252" class="flow" marker-end="url(#dg-rag-flaws-arr)"/>
+<path d="M462 96 H486" class="flow" marker-end="url(#dg-rag-flaws-arr)"/>
+<rect x="258" y="236" width="438" height="34" rx="8" class="good"/>
+<text x="477" y="257" class="t b" text-anchor="middle">Check permissions here, before passages reach the model.</text>
+<path d="M360 236 V218" class="ln"/>
+</svg>

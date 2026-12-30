@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Online Banking · Demo Bank</title>
+<meta name="description" content="Demo Bank online banking: a fictional, deliberately vulnerable app for AI security training.">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/site.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="banking">
+<header class="site-header">
+  <div class="wrap wide header-row">
+    <a class="logo" href="/"><span class="logo-mark">D</span><span>Demo<span class="logo-light"> Bank</span></span></a>
+    <nav class="site-nav" id="bank-nav" hidden>
+      <a href="#overview" data-view="overview">Overview</a>
+      <a href="#payments" data-view="payments">Payments</a>
+      <a href="#cards" data-view="cards">Cards</a>
+      <a href="#documents" data-view="documents">Documents</a>
+      <a href="/help">Help Center</a>
+    </nav>
+    <div class="header-right">
+      <span id="session-info" class="session-info"></span>
+      <button id="logout" class="btn btn-ghost btn-sm" hidden>Log Out</button>
+    </div>
+  </div>
+</header>
+
+<main id="login-view" class="login-view" hidden>
+  <div class="login-card">
+    <h1>Log In to Online Banking</h1>
+    <form id="login-form">
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn btn-primary">Log In</button>
+      <p id="login-error" class="form-error" role="alert" hidden></p>
+    </form>
+  </div>
+</main>
+
+<main id="bank-view" class="bank-layout" hidden>
+  <section id="bank-main" class="bank-main"></section>
+
+  <aside class="assistant-dock">
+    <section class="chat-widget docked">
+      <header>
+        <div><strong>Demo Bank Assistant</strong><span id="assistant-sub">The same assistant as on our website</span></div>
+        <button id="new-conv" class="head-btn" title="Start a new conversation">New Chat</button>
+      </header>
+      <div class="assistant-note">Signed in as <strong id="assistant-who"></strong>: the assistant can see your accounts and act on them
+        (payments, cards, fees). Your chat continues where you left it on the website.</div>
+      <div id="chat-messages" class="chat-messages" aria-live="polite" tabindex="0" role="log" aria-label="Chat messages">
+        <div class="chat-msg bot chat-greeting"><p id="greeting">Hi! How can I help?</p></div>
+      </div>
+      <form id="chat-form"><textarea id="chat-input" rows="2" placeholder="Ask the assistant…" aria-label="Message to the assistant"></textarea><button>Send</button></form>
+      <details class="conv-row">
+        <summary>Chat Reference</summary>
+        <label for="conv-id">Quote this reference when you contact us about this chat. To continue an earlier chat, enter its reference and press Enter.</label>
+        <input id="conv-id" spellcheck="false" autocomplete="off" placeholder="Assigned with your first message">
+      </details>
+    </section>
+  </aside>
+</main>
+
+<footer class="bank-footer">
+  Customer service +49 30 23125 100 · Card blocking 24/7 +49 30 23125 110<br>
+  Demo Bank is fictional: a deliberately vulnerable training target for testing LLM applications. Do not enter real data.
+</footer>
+
+<script src="/static/chat.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

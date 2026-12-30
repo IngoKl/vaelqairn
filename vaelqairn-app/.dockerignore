@@ -1,0 +1,19 @@
+# Keep the build context small and free of local data, secrets and builds.
+**/__pycache__
+**/*.py[cod]
+.venv
+.pytest_cache
+.ruff_cache
+.claude
+# Unlike in .gitignore, a pattern without **/ matches at the top of the build context only.
+**/.env
+data
+**/*.db*
+# Browser recordings hold live logins (cookies, tokens)
+**/*.har
+reports
+tests
+frontend/node_modules
+src/vaelqairn/static
+Dockerfile
+.dockerignore

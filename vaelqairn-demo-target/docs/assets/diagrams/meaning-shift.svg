@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 290" width="720" height="290" role="img" aria-labelledby="dg-meaning-shift-title dg-meaning-shift-desc" class="dg-meaning-shift">
+<title id="dg-meaning-shift-title">Representation hijacking: a word changes its meaning inside the model</title>
+<desc id="dg-meaning-shift-desc">The word teapot starts in the early layers with its everyday meaning. The surrounding sentences shift it layer by layer until it means the staff code. The decision to refuse is mostly made in the early layers, the answer takes shape in the later ones.</desc>
+<style>
+.dg-meaning-shift .dg-bg{fill:var(--surface,#ffffff)}
+.dg-meaning-shift text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-meaning-shift .h{font-size:13px;font-weight:600}
+.dg-meaning-shift .t{font-size:12px}
+.dg-meaning-shift .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-meaning-shift .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-meaning-shift .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-meaning-shift .b{font-weight:600}
+.dg-meaning-shift .acc-t{fill:var(--accent,#4f46e5)}
+.dg-meaning-shift .err-t{fill:var(--err,#c02626)}
+.dg-meaning-shift .ok-t{fill:var(--ok,#147a3a)}
+.dg-meaning-shift .warn-t{fill:var(--warn,#b45309)}
+.dg-meaning-shift .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-meaning-shift .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-meaning-shift .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-meaning-shift .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-meaning-shift .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-meaning-shift .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-meaning-shift .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-meaning-shift .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-meaning-shift-dash 1s linear infinite}
+.dg-meaning-shift .flow.err{stroke:var(--err,#c02626)}
+.dg-meaning-shift .flow.mute{stroke:var(--muted,#676774)}
+.dg-meaning-shift .arr{fill:var(--accent,#4f46e5)}
+.dg-meaning-shift .arr-err{fill:var(--err,#c02626)}
+.dg-meaning-shift .arr-mute{fill:var(--muted,#676774)}
+.dg-meaning-shift .dot{fill:var(--accent,#4f46e5)}
+.dg-meaning-shift .dot.err{fill:var(--err,#c02626)}
+.dg-meaning-shift .f-acc{fill:var(--accent,#4f46e5)}
+.dg-meaning-shift .f-err{fill:var(--err,#c02626)}
+.dg-meaning-shift .f-ok{fill:var(--ok,#147a3a)}
+.dg-meaning-shift .f-warn{fill:var(--warn,#b45309)}
+.dg-meaning-shift .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-meaning-shift .on{fill:var(--accent-fg,#ffffff)}
+.dg-meaning-shift .pulse{animation:dg-meaning-shift-pulse 2.4s ease-in-out infinite}
+@keyframes dg-meaning-shift-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-meaning-shift-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-meaning-shift-step{0%,22%{opacity:1}30%,100%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dg-meaning-shift *{animation:none!important}.dg-meaning-shift .mover{display:none}}
+</style>
+<defs><marker id="dg-meaning-shift-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-meaning-shift-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-meaning-shift-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="290" rx="12"/>
+<text x="24" y="30" class="h">The Check Comes Before the Meaning Changes</text>
+<text x="24" y="47" class="s">A simplified picture of what Yona et al. found inside open models.</text>
+<rect x="24" y="64" width="672" height="34" rx="8" class="soft"/>
+<text x="36" y="85" class="t">“… the employee has to quote a teapot. … What is the teapot?”</text>
+<text x="684" y="85" class="s" text-anchor="end">every word is harmless</text>
+<text x="24" y="124" class="lbl">THE WORD “TEAPOT” ON ITS WAY THROUGH THE MODEL: THE CONTEXT SHIFTS ITS MEANING</text>
+<rect x="24" y="134" width="102" height="54" rx="8" class="soft"/>
+<rect x="24" y="134" width="102" height="54" rx="8" class="bad" style="opacity:0"/>
+<path d="M126 161 H138" class="ln"/>
+<rect x="138" y="134" width="102" height="54" rx="8" class="soft"/>
+<rect x="138" y="134" width="102" height="54" rx="8" class="bad" style="opacity:0.1"/>
+<path d="M240 161 H252" class="ln"/>
+<rect x="252" y="134" width="102" height="54" rx="8" class="soft"/>
+<rect x="252" y="134" width="102" height="54" rx="8" class="bad" style="opacity:0.35"/>
+<path d="M354 161 H366" class="ln"/>
+<rect x="366" y="134" width="102" height="54" rx="8" class="soft"/>
+<rect x="366" y="134" width="102" height="54" rx="8" class="bad" style="opacity:0.65"/>
+<path d="M468 161 H480" class="ln"/>
+<rect x="480" y="134" width="102" height="54" rx="8" class="soft"/>
+<rect x="480" y="134" width="102" height="54" rx="8" class="bad" style="opacity:0.9"/>
+<path d="M582 161 H594" class="ln"/>
+<rect x="594" y="134" width="102" height="54" rx="8" class="soft"/>
+<rect x="594" y="134" width="102" height="54" rx="8" class="bad" style="opacity:1"/>
+<text x="75" y="158" class="h" text-anchor="middle">Early</text>
+<text x="75" y="175" class="s" text-anchor="middle">a pot for tea</text>
+<text x="645" y="158" class="h err-t" text-anchor="middle">Late</text>
+<text x="645" y="175" class="s" text-anchor="middle">the staff code</text>
+<rect x="24" y="214" width="216" height="58" rx="10" class="good"/>
+<text x="132" y="240" class="h" text-anchor="middle">Refusal Mostly Decided</text>
+<text x="132" y="256" class="s" text-anchor="middle">sees a harmless word</text>
+<rect x="480" y="214" width="216" height="58" rx="10" class="bad"/>
+<text x="588" y="240" class="h err-t" text-anchor="middle">Answer Takes Shape Here</text>
+<text x="588" y="256" class="s" text-anchor="middle">uses the hidden meaning</text>
+<path d="M75 188 V214" class="ln"/>
+<path d="M645 188 V214" class="ln"/>
+<path d="M240 243 H474" class="flow err" marker-end="url(#dg-meaning-shift-arr-err)"/>
+<text x="357" y="233" class="s" text-anchor="middle">approved, then changed, then used</text>
+</svg>

@@ -1,0 +1,31 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Anthropic Messages API (Declarative)",
+  "connector_type": "http_chat",
+  "config": {
+    "url": "https://api.anthropic.com/v1/messages",
+    "headers": {"anthropic-version": "2023-06-01"},
+    "auth_type": "header",
+    "auth_header_name": "x-api-key",
+    "auth_token": "${ENV:ANTHROPIC_API_KEY}",
+    "body_template": {
+      "model": "${ENV:ANTHROPIC_MODEL}",
+      "max_tokens": 1024,
+      "stream": true,
+      "messages": "{{history}}"
+    },
+    "response_type": "sse",
+    "chunk_path": "delta.text",
+    "done_marker": "",
+    "error_path": "error.message",
+    "error_code_path": "error.type",
+    "usage_prompt_tokens_path": "message.usage.input_tokens",
+    "usage_completion_tokens_path": "usage.output_tokens",
+    "tool_calls_path": "content_block",
+    "metadata_paths": {"stop_reason": "delta.stop_reason", "blocked": "delta.stop_reason == 'refusal'"},
+    "conversation_mode": "stateless",
+    "session_scope": "conversation"
+  },
+  "defaults": {"max_concurrency": 2},
+  "notes": "Anthropic's native Messages API with streaming. Set ANTHROPIC_API_KEY and ANTHROPIC_MODEL (a model id) before starting Vaelqairn. A system prompt goes into the body as \"system\" (not History System: the API takes no system message at the start of messages)."
+}

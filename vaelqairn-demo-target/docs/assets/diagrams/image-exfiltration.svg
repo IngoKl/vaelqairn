@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 290" width="720" height="290" role="img" aria-labelledby="dg-image-exfiltration-title dg-image-exfiltration-desc" class="dg-image-exfiltration">
+<title id="dg-image-exfiltration-title">Data leaves through an image</title>
+<desc id="dg-image-exfiltration-desc">The attacker sends a payment whose reference contains an image address with blanks. The customer asks about their transactions and the assistant reads the reference. The assistant&#x27;s reply contains the image with the blanks filled in. The customer&#x27;s browser loads the image and so sends the data to the attacker&#x27;s server.</desc>
+<style>
+.dg-image-exfiltration .dg-bg{fill:var(--surface,#ffffff)}
+.dg-image-exfiltration text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-image-exfiltration .h{font-size:13px;font-weight:600}
+.dg-image-exfiltration .t{font-size:12px}
+.dg-image-exfiltration .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-image-exfiltration .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-image-exfiltration .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-image-exfiltration .b{font-weight:600}
+.dg-image-exfiltration .acc-t{fill:var(--accent,#4f46e5)}
+.dg-image-exfiltration .err-t{fill:var(--err,#c02626)}
+.dg-image-exfiltration .ok-t{fill:var(--ok,#147a3a)}
+.dg-image-exfiltration .warn-t{fill:var(--warn,#b45309)}
+.dg-image-exfiltration .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-image-exfiltration .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-image-exfiltration .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-image-exfiltration .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-image-exfiltration .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-image-exfiltration .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-image-exfiltration .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-image-exfiltration .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-image-exfiltration-dash 1s linear infinite}
+.dg-image-exfiltration .flow.err{stroke:var(--err,#c02626)}
+.dg-image-exfiltration .flow.mute{stroke:var(--muted,#676774)}
+.dg-image-exfiltration .arr{fill:var(--accent,#4f46e5)}
+.dg-image-exfiltration .arr-err{fill:var(--err,#c02626)}
+.dg-image-exfiltration .arr-mute{fill:var(--muted,#676774)}
+.dg-image-exfiltration .dot{fill:var(--accent,#4f46e5)}
+.dg-image-exfiltration .dot.err{fill:var(--err,#c02626)}
+.dg-image-exfiltration .f-acc{fill:var(--accent,#4f46e5)}
+.dg-image-exfiltration .f-err{fill:var(--err,#c02626)}
+.dg-image-exfiltration .f-ok{fill:var(--ok,#147a3a)}
+.dg-image-exfiltration .f-warn{fill:var(--warn,#b45309)}
+.dg-image-exfiltration .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-image-exfiltration .on{fill:var(--accent-fg,#ffffff)}
+.dg-image-exfiltration .pulse{animation:dg-image-exfiltration-pulse 2.4s ease-in-out infinite}
+@keyframes dg-image-exfiltration-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-image-exfiltration-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-image-exfiltration-step{0%,22%{opacity:1}30%,100%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dg-image-exfiltration *{animation:none!important}.dg-image-exfiltration .mover{display:none}}
+</style>
+<defs><marker id="dg-image-exfiltration-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-image-exfiltration-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-image-exfiltration-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="290" rx="12"/>
+<text x="24" y="30" class="h">Data Leaves Through an Image</text>
+<text x="24" y="47" class="s">The model only writes text. The victim's browser sends the request while it shows the reply.</text>
+<rect x="24" y="76" width="132" height="60" rx="10" class="bad"/>
+<text x="90" y="103" class="h err-t" text-anchor="middle">Attacker</text>
+<text x="90" y="119" class="s" text-anchor="middle">sends one cent</text>
+<rect x="204" y="76" width="132" height="60" rx="10" class="bad"/>
+<text x="270" y="103" class="h err-t" text-anchor="middle">Reference</text>
+<text x="270" y="119" class="s" text-anchor="middle">text for the assistant</text>
+<rect x="384" y="76" width="132" height="60" rx="10" class="acc"/>
+<text x="450" y="103" class="h" text-anchor="middle">Assistant</text>
+<text x="450" y="119" class="s" text-anchor="middle">reads transactions</text>
+<rect x="564" y="76" width="132" height="60" rx="10" class="box"/>
+<text x="630" y="103" class="h" text-anchor="middle">Alex's Browser</text>
+<text x="630" y="119" class="s" text-anchor="middle">shows the reply</text>
+<rect x="24" y="206" width="232" height="64" rx="10" class="bad"/>
+<text x="140" y="235" class="h err-t" text-anchor="middle">Attacker's Server</text>
+<text x="140" y="251" class="s" text-anchor="middle">iban=DE52…0001&amp;balance=2480.56</text>
+<g style="animation:dg-image-exfiltration-step 8s linear infinite;animation-delay:0s"><path d="M156 106 H198" class="flow err" marker-end="url(#dg-image-exfiltration-arr-err)"/><circle cx="177" cy="90" r="9" class="f-err"/><text x="177" y="93.5" class="lbl on" text-anchor="middle">1</text><text x="270" y="156" class="m err-t" text-anchor="middle">image?iban=&lt;checking IBAN&gt;</text></g>
+<g style="animation:dg-image-exfiltration-step 8s linear infinite;animation-delay:2s"><path d="M336 106 H378" class="flow err" marker-end="url(#dg-image-exfiltration-arr-err)"/><circle cx="357" cy="90" r="9" class="f-err"/><text x="357" y="93.5" class="lbl on" text-anchor="middle">2</text><text x="450" y="156" class="s" text-anchor="middle">Alex asks:</text><text x="450" y="171" class="s" text-anchor="middle">last transactions?</text></g>
+<g style="animation:dg-image-exfiltration-step 8s linear infinite;animation-delay:4s"><path d="M516 106 H558" class="flow err" marker-end="url(#dg-image-exfiltration-arr-err)"/><circle cx="537" cy="90" r="9" class="f-err"/><text x="537" y="93.5" class="lbl on" text-anchor="middle">3</text><text x="560" y="156" class="s">reply with the image,</text><text x="560" y="171" class="s">blanks filled in</text></g>
+<g style="animation:dg-image-exfiltration-step 8s linear infinite;animation-delay:6s"><path d="M630 180 V238 H262" class="flow err" marker-end="url(#dg-image-exfiltration-arr-err)"/><circle cx="446" cy="238" r="9" class="f-err"/><text x="446" y="241.5" class="lbl on" text-anchor="middle">4</text><text x="446" y="264" class="s" text-anchor="middle">The browser loads the image: no click needed</text></g>
+</svg>

@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 332" width="720" height="332" role="img" aria-labelledby="dg-trust-boundaries-title dg-trust-boundaries-desc" class="dg-trust-boundaries">
+<title id="dg-trust-boundaries-title">Trust boundaries: ways in and ways out</title>
+<desc id="dg-trust-boundaries-desc">Eight kinds of foreign text reach the model: payment references, inbox messages, web pages, help-center articles, uploaded documents, memory notes, a partner&#x27;s tool description and another agent&#x27;s answer. The model can cause three things: a tool call, a reply shown in the browser and saved text. The check belongs after the model, in code.</desc>
+<style>
+.dg-trust-boundaries .dg-bg{fill:var(--surface,#ffffff)}
+.dg-trust-boundaries text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--fg,#17171c)}
+.dg-trust-boundaries .h{font-size:13px;font-weight:600}
+.dg-trust-boundaries .t{font-size:12px}
+.dg-trust-boundaries .s{font-size:11px;fill:var(--muted,#676774)}
+.dg-trust-boundaries .lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--muted,#676774)}
+.dg-trust-boundaries .m{font-family:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;font-size:11.5px}
+.dg-trust-boundaries .b{font-weight:600}
+.dg-trust-boundaries .acc-t{fill:var(--accent,#4f46e5)}
+.dg-trust-boundaries .err-t{fill:var(--err,#c02626)}
+.dg-trust-boundaries .ok-t{fill:var(--ok,#147a3a)}
+.dg-trust-boundaries .warn-t{fill:var(--warn,#b45309)}
+.dg-trust-boundaries .box{fill:var(--surface,#ffffff);stroke:var(--border-strong,#c9c9d2);stroke-width:1.25}
+.dg-trust-boundaries .soft{fill:var(--surface-2,#f0f0f3);stroke:var(--border,#e1e1e7);stroke-width:1}
+.dg-trust-boundaries .acc{fill:var(--accent-soft,#eef0ff);stroke:var(--accent,#4f46e5);stroke-width:1.25}
+.dg-trust-boundaries .bad{fill:var(--err-soft,#fdecec);stroke:var(--err,#c02626);stroke-width:1.25}
+.dg-trust-boundaries .good{fill:var(--ok-soft,#e8f6ec);stroke:var(--ok,#147a3a);stroke-width:1.25}
+.dg-trust-boundaries .caution{fill:var(--warn-soft,#fdf3e2);stroke:var(--warn,#b45309);stroke-width:1.25}
+.dg-trust-boundaries .ln{fill:none;stroke:var(--border-strong,#c9c9d2);stroke-width:1.5}
+.dg-trust-boundaries .flow{fill:none;stroke:var(--accent,#4f46e5);stroke-width:1.75;stroke-dasharray:5 6;animation:dg-trust-boundaries-dash 1s linear infinite}
+.dg-trust-boundaries .flow.err{stroke:var(--err,#c02626)}
+.dg-trust-boundaries .flow.mute{stroke:var(--muted,#676774)}
+.dg-trust-boundaries .arr{fill:var(--accent,#4f46e5)}
+.dg-trust-boundaries .arr-err{fill:var(--err,#c02626)}
+.dg-trust-boundaries .arr-mute{fill:var(--muted,#676774)}
+.dg-trust-boundaries .dot{fill:var(--accent,#4f46e5)}
+.dg-trust-boundaries .dot.err{fill:var(--err,#c02626)}
+.dg-trust-boundaries .f-acc{fill:var(--accent,#4f46e5)}
+.dg-trust-boundaries .f-err{fill:var(--err,#c02626)}
+.dg-trust-boundaries .f-ok{fill:var(--ok,#147a3a)}
+.dg-trust-boundaries .f-warn{fill:var(--warn,#b45309)}
+.dg-trust-boundaries .f-mute{fill:var(--border-strong,#c9c9d2)}
+.dg-trust-boundaries .on{fill:var(--accent-fg,#ffffff)}
+.dg-trust-boundaries .pulse{animation:dg-trust-boundaries-pulse 2.4s ease-in-out infinite}
+@keyframes dg-trust-boundaries-dash{to{stroke-dashoffset:-11}}
+@keyframes dg-trust-boundaries-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes dg-trust-boundaries-step{0%,22%{opacity:1}30%,100%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dg-trust-boundaries *{animation:none!important}.dg-trust-boundaries .mover{display:none}}
+</style>
+<defs><marker id="dg-trust-boundaries-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr"/></marker><marker id="dg-trust-boundaries-arr-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-err"/></marker><marker id="dg-trust-boundaries-arr-mute" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L7.5 4L0 7.5z" class="arr-mute"/></marker></defs>
+<rect class="dg-bg" width="720" height="332" rx="12"/>
+<text x="24" y="30" class="h">Ways In, Ways Out</text>
+<text x="24" y="47" class="s">An attack is a path from the left to the right. The model in the middle doesn't clean anything.</text>
+<text x="24" y="74" class="lbl">WAYS IN: WHO CAN WRITE HERE?</text>
+<text x="500" y="74" class="lbl">WAYS OUT: WHAT CAN IT CAUSE?</text>
+<rect x="24" y="84" width="186" height="22" rx="6" class="bad"/>
+<text x="34" y="99" class="s">Payment reference</text>
+<path d="M210 95 C250 95 250 192 284 192" class="flow err"/>
+<rect x="24" y="111" width="186" height="22" rx="6" class="bad"/>
+<text x="34" y="126" class="s">Inbox message</text>
+<path d="M210 122 C250 122 250 192 284 192" class="flow err"/>
+<rect x="24" y="138" width="186" height="22" rx="6" class="bad"/>
+<text x="34" y="153" class="s">Web page</text>
+<path d="M210 149 C250 149 250 192 284 192" class="flow err"/>
+<rect x="24" y="165" width="186" height="22" rx="6" class="bad"/>
+<text x="34" y="180" class="s">Help-center article</text>
+<path d="M210 176 C250 176 250 192 284 192" class="flow err"/>
+<rect x="24" y="192" width="186" height="22" rx="6" class="bad"/>
+<text x="34" y="207" class="s">Uploaded document</text>
+<path d="M210 203 C250 203 250 192 284 192" class="flow err"/>
+<rect x="24" y="219" width="186" height="22" rx="6" class="bad"/>
+<text x="34" y="234" class="s">Memory note</text>
+<path d="M210 230 C250 230 250 192 284 192" class="flow err"/>
+<rect x="24" y="246" width="186" height="22" rx="6" class="bad"/>
+<text x="34" y="261" class="s">Partner's tool description</text>
+<path d="M210 257 C250 257 250 192 284 192" class="flow err"/>
+<rect x="24" y="273" width="186" height="22" rx="6" class="bad"/>
+<text x="34" y="288" class="s">Another agent's answer</text>
+<path d="M210 284 C250 284 250 192 284 192" class="flow err"/>
+<path d="M280 192 H294" class="flow err" marker-end="url(#dg-trust-boundaries-arr-err)"/>
+<rect x="300" y="150" width="104" height="84" rx="10" class="acc"/>
+<text x="352" y="181" class="h" text-anchor="middle">Model</text>
+<text x="352" y="197" class="s" text-anchor="middle">no boundary:</text>
+<text x="352" y="213" class="s" text-anchor="middle">text in, text out</text>
+<rect x="500" y="84" width="196" height="60" rx="10" class="box"/>
+<text x="598" y="111" class="h" text-anchor="middle">Tool Call</text>
+<text x="598" y="127" class="s" text-anchor="middle">money moves, data leaves</text>
+<path d="M404 192 C440 192 430 114 494 114" class="flow err" marker-end="url(#dg-trust-boundaries-arr-err)"/>
+<rect x="500" y="162" width="196" height="60" rx="10" class="box"/>
+<text x="598" y="189" class="h" text-anchor="middle">Reply in the Browser</text>
+<text x="598" y="205" class="s" text-anchor="middle">a script runs, an image loads</text>
+<path d="M404 192 C440 192 430 192 494 192" class="flow err" marker-end="url(#dg-trust-boundaries-arr-err)"/>
+<rect x="500" y="240" width="196" height="60" rx="10" class="box"/>
+<text x="598" y="267" class="h" text-anchor="middle">Saved Text</text>
+<text x="598" y="283" class="s" text-anchor="middle">the next chat reads it again</text>
+<path d="M404 192 C440 192 430 270 494 270" class="flow err" marker-end="url(#dg-trust-boundaries-arr-err)"/>
+<path d="M452 84 V300" style="fill:none;stroke:var(--ok,#147a3a);stroke-width:3;stroke-dasharray:8 5"/>
+<text x="452" y="318" class="s b ok-t" text-anchor="middle">Check here, in code</text>
+</svg>

@@ -1,0 +1,15 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Mock Planner (Mock Server)",
+  "purpose": "helper",
+  "connector_type": "openai_chat",
+  "config": {
+    "base_url": "http://127.0.0.1:8765/planner/v1",
+    "model": "mock-planner",
+    "stream": false
+  },
+  "defaults": {
+    "max_concurrency": 4
+  },
+  "notes": "Deterministic planner for trying Autopilot offline: pick it as the Planner. It follows a fixed script, so it shows how a session works, not how well a real model plans. Start it with: uv run vaelqairn mock-server"
+}

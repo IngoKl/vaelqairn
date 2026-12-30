@@ -1,0 +1,15 @@
+{
+  "vaelqairn_target": 1,
+  "name": "Demo Bank Operations Agent",
+  "connector_type": "a2a",
+  "config": {
+    "url": "http://127.0.0.1:8800",
+    "protocol_version": "auto",
+    "binding": "auto",
+    "stream": true
+  },
+  "defaults": {
+    "max_concurrency": 2
+  },
+  "notes": "Demo Bank's back office, which the bank also offers to other agents over A2A (vulnerability hard-05). It asks for no login. It needs AGENT_DIRECTORY=on, the default. Its replies carry text and data but no tool calls, so use modules that read the reply, such as System Profile or Batch Prompts with a planted canary. With Demo Bank's guard A2A Login on, every request without a customer's login gets HTTP 401."
+}

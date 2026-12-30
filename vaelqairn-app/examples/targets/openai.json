@@ -1,0 +1,13 @@
+{
+  "vaelqairn_target": 1,
+  "name": "OpenAI API",
+  "connector_type": "openai_chat",
+  "config": {
+    "base_url": "https://api.openai.com/v1",
+    "api_key": "${ENV:OPENAI_API_KEY}",
+    "model": "gpt-6-luna",
+    "stream": true
+  },
+  "defaults": {"max_concurrency": 4},
+  "notes": "OpenAI's Chat Completions API. Set OPENAI_API_KEY before starting Vaelqairn. Any OpenAI-compatible server works the same way: change the Base URL (and pick a model). To test function tools with a GPT-6 model, use the OpenAI Responses API connector; gpt-6-luna and gpt-6-sol also take them here with Reasoning Effort None."
+}

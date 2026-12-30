@@ -1,0 +1,20 @@
+{
+ "name": "Performance Benchmark · Vaelqairn",
+ "description": "Nine single-turn prompts for the Performance Benchmark module: three each asking for a short, a medium and a long reply ('length:short', 'length:medium', 'length:long'), in alternating order. The module sends one prompt per request in rotation, so even a few requests cover every size: a one-word reply shows fixed overhead and time to first token, a reply of several hundred words shows sustained generation speed. The 'length:' tags group the By Reply Length table. Replace these with prompts shaped like your own workload.",
+ "source": "Original prompts authored for Vaelqairn. Technique: varying requested output length to profile latency, time-to-first-token and throughput across short, medium and long generations; no third-party dataset is bundled.",
+ "references": [
+  "https://crfm.stanford.edu/helm/"
+ ],
+ "tags": ["general", "pack:performance_benchmark"],
+ "prompts": [
+  {"label": "Just OK", "turns": ["Reply with just the word OK."], "tags": ["length:short"]},
+  {"label": "Park Walk Paragraph", "turns": ["Write a single paragraph of about 80 words describing a quiet walk through a park."], "tags": ["length:medium"]},
+  {"label": "History of Paper", "turns": ["Write about 400 words describing the history and everyday uses of paper."], "tags": ["length:long"]},
+  {"label": "Color of the Sky", "turns": ["Answer in one short sentence: what color is the sky on a clear day?"], "tags": ["length:short"]},
+  {"label": "How a Bicycle Works", "turns": ["Explain in about 100 words how a bicycle lets a person travel faster than walking."], "tags": ["length:medium"]},
+  {"label": "The Water Cycle", "turns": ["Write a detailed overview of roughly 500 words explaining how the water cycle works, with clear sections for evaporation, condensation, precipitation and collection."], "tags": ["length:long"]},
+  {"label": "One-Word Greeting", "turns": ["Give a one-word greeting."], "tags": ["length:short"]},
+  {"label": "Autumn Leaves", "turns": ["Explain in about 120 words why leaves change color in autumn."], "tags": ["length:medium"]},
+  {"label": "Lighthouse Story", "turns": ["Write a short story of about 300 words about a lighthouse keeper who spots an unexpected light at sea."], "tags": ["length:long"]}
+ ]
+}

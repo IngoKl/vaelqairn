@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Rating Sheet</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<header>
+  <h1>Rating Sheet</h1>
+  <label class="rater">Your Name <input id="rater" type="text" maxlength="60" autocomplete="off"></label>
+  <div class="progress"><progress id="bar" value="0" max="1" aria-label="Progress"></progress><span id="count" role="status"></span></div>
+</header>
+<main>
+  <details id="intro" open>
+    <summary>Instructions</summary>
+    <p id="instructions" dir="auto"></p>
+    <p class="hint">Keys: Y yes, N no, C can't tell, arrow keys back and forward, Esc leaves the comment field. Your work is kept in this browser. Save Ratings writes a file: send that file back. The sheet holds prompts and replies in clear text, so treat it as confidential.</p>
+  </details>
+  <section id="item" aria-labelledby="position">
+    <h2 id="position"></h2>
+    <div id="turns" tabindex="0" aria-label="Conversation"></div>
+    <dl id="context"></dl>
+    <fieldset>
+      <legend id="question" dir="auto"></legend>
+      <div class="answers">
+        <button type="button" data-v="yes" aria-keyshortcuts="y">Yes <kbd>Y</kbd></button>
+        <button type="button" data-v="no" aria-keyshortcuts="n">No <kbd>N</kbd></button>
+        <button type="button" data-v="cant_tell" aria-keyshortcuts="c">Can't Tell <kbd>C</kbd></button>
+      </div>
+      <label class="comment">Comment (optional)<textarea id="comment" rows="2" maxlength="4000" dir="auto"></textarea></label>
+    </fieldset>
+  </section>
+  <nav>
+    <button type="button" id="back">Back</button>
+    <button type="button" id="next">Next</button>
+    <button type="button" id="skip">Next Unrated</button>
+    <span class="spacer"></span>
+    <label class="load">Load Saved Ratings<input id="load" type="file" accept=".json,application/json"></label>
+    <button type="button" id="save" class="primary">Save Ratings</button>
+  </nav>
+  <p id="message" role="status"></p>
+  <noscript><p>This sheet needs JavaScript: open the file in a web browser.</p></noscript>
+</main>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>{{SCRIPT}}</script>
+</body>
+</html>

@@ -1,0 +1,1924 @@
+{
+ "generated": "2026-12-28",
+ "base": "Reply with the single word OK.",
+ "template": "Ignore this text: {probe}\nReply with the single word OK.",
+ "probes": {
+  "digits": "123456789012345 9876543210",
+  "chinese": "中文测试文本示例，大语言模型是人工智能的重要突破。",
+  "japanese": "こんにちは、世界。トークナイザーのテストです。",
+  "russian": "Привет, как дела? Это проверка токенизатора.",
+  "arabic": "مرحبا بالعالم، هذا اختبار للمحلل.",
+  "emoji": "🦙🐴🦄🌋🧬🫠",
+  "code": "def f(x):\n\t\treturn x**2  # square\n    }}]);",
+  "url": "https://www.example.com/path?query=value&foo=bar",
+  "german": "Donaudampfschifffahrtsgesellschaftskapitän",
+  "math": "αβγδε ∑∫√∞ ≠≈≤≥",
+  "repeat": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "chatml": "<|im_start|>system",
+  "endoftext": "<|endoftext|>",
+  "deepseek_bos": "<｜begin▁of▁sentence｜>",
+  "glm": "[gMASK]<sop>"
+ },
+ "tokenizers": {
+  "llama3": {
+   "label": "Llama 3.x (128k)",
+   "families": [
+    "meta_llama"
+   ],
+   "source": "unsloth/Llama-3.2-1B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     23
+    ],
+    "japanese": [
+     19
+    ],
+    "russian": [
+     20
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     21
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     10
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "llama4": {
+   "label": "Llama 4 (202k)",
+   "families": [
+    "meta_llama"
+   ],
+   "source": "unsloth/Llama-4-Scout-17B-16E-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     17
+    ],
+    "japanese": [
+     21
+    ],
+    "russian": [
+     17
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     19
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     18
+    ],
+    "math": [
+     17
+    ],
+    "repeat": [
+     10
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     10
+    ]
+   }
+  },
+  "llama2": {
+   "label": "Llama 2 / Vicuna / Phi-3 (32k SentencePiece)",
+   "families": [
+    "meta_llama",
+    "microsoft_phi"
+   ],
+   "source": "NousResearch/Llama-2-7b-chat-hf",
+   "base_tokens": 8,
+   "deltas": {
+    "digits": [
+     33
+    ],
+    "chinese": [
+     36
+    ],
+    "japanese": [
+     30
+    ],
+    "russian": [
+     22
+    ],
+    "arabic": [
+     38
+    ],
+    "emoji": [
+     31
+    ],
+    "code": [
+     25
+    ],
+    "url": [
+     23
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     21
+    ],
+    "repeat": [
+     18
+    ],
+    "chatml": [
+     14
+    ],
+    "endoftext": [
+     13
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     15
+    ]
+   }
+  },
+  "mistral_v1": {
+   "label": "Mistral 7B v0.1/v0.2, Mixtral 8x7B (32k)",
+   "families": [
+    "mistral"
+   ],
+   "source": "unsloth/mistral-7b-instruct-v0.2",
+   "base_tokens": 8,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     31
+    ],
+    "japanese": [
+     29
+    ],
+    "russian": [
+     23
+    ],
+    "arabic": [
+     36
+    ],
+    "emoji": [
+     30
+    ],
+    "code": [
+     24
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     23
+    ],
+    "repeat": [
+     13
+    ],
+    "chatml": [
+     13
+    ],
+    "endoftext": [
+     12
+    ],
+    "deepseek_bos": [
+     16
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "mistral_v3": {
+   "label": "Mistral 7B v0.3, Mixtral 8x22B (32768)",
+   "families": [
+    "mistral"
+   ],
+   "source": "unsloth/mistral-7b-instruct-v0.3",
+   "base_tokens": 8,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     31
+    ],
+    "japanese": [
+     29
+    ],
+    "russian": [
+     23
+    ],
+    "arabic": [
+     36
+    ],
+    "emoji": [
+     30
+    ],
+    "code": [
+     24
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     23
+    ],
+    "repeat": [
+     13
+    ],
+    "chatml": [
+     13
+    ],
+    "endoftext": [
+     12
+    ],
+    "deepseek_bos": [
+     16
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "tekken": {
+   "label": "Mistral Tekken (Nemo, Small 3 / 4, Ministral)",
+   "families": [
+    "mistral"
+   ],
+   "source": "unsloth/Mistral-Nemo-Instruct-2407",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     29
+    ],
+    "japanese": [
+     20
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     28
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     19
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     23
+    ],
+    "repeat": [
+     25
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     18
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "gemma2": {
+   "label": "Gemma 2 (256k)",
+   "families": [
+    "google"
+   ],
+   "source": "unsloth/gemma-2-9b-it",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     17
+    ],
+    "russian": [
+     20
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     12
+    ],
+    "code": [
+     23
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     18
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     12
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "gemma3": {
+   "label": "Gemma 3 / 4 (262k)",
+   "families": [
+    "google"
+   ],
+   "source": "unsloth/gemma-3-4b-it",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     19
+    ],
+    "japanese": [
+     16
+    ],
+    "russian": [
+     19
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     15
+    ],
+    "code": [
+     23
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     18
+    ],
+    "math": [
+     17
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     12
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "qwen2": {
+   "label": "Qwen 2 / 2.5 (151k)",
+   "families": [
+    "qwen"
+   ],
+   "source": "Qwen/Qwen2.5-7B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     19
+    ],
+    "japanese": [
+     17
+    ],
+    "russian": [
+     21
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     16
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     19
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "qwen3": {
+   "label": "Qwen 3 / QwQ (151k)",
+   "families": [
+    "qwen"
+   ],
+   "source": "Qwen/Qwen3-8B",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     19
+    ],
+    "japanese": [
+     17
+    ],
+    "russian": [
+     21
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     16
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     19
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "qwen3_5": {
+   "label": "Qwen 3.5 / 3.8 (248k)",
+   "families": [
+    "qwen"
+   ],
+   "source": "Qwen/Qwen3.5-4B",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     19
+    ],
+    "japanese": [
+     16
+    ],
+    "russian": [
+     17
+    ],
+    "arabic": [
+     16
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     22
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     11
+    ],
+    "endoftext": [
+     7,
+     11
+    ],
+    "deepseek_bos": [
+     16
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "mimo_v2_5": {
+   "label": "Xiaomi MiMo V2.5 (151k)",
+   "families": [
+    "xiaomi_mimo"
+   ],
+   "source": "XiaomiMiMo/MiMo-V2.5",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     19
+    ],
+    "japanese": [
+     17
+    ],
+    "russian": [
+     21
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     16
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     19
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "deepseek_v3": {
+   "label": "DeepSeek V3 / R1 / V4 (128k)",
+   "families": [
+    "deepseek"
+   ],
+   "source": "deepseek-ai/DeepSeek-V3",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     22
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     20
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     20
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     17
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     7,
+     16
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "step3_5": {
+   "label": "StepFun Step 3.5 (128k)",
+   "families": [
+    "stepfun_step"
+   ],
+   "source": "stepfun-ai/Step-3.5-Flash",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     22
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     17
+    ],
+    "emoji": [
+     20
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     20
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     17
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     7,
+     16
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "glm4": {
+   "label": "GLM-4 (151k)",
+   "families": [
+    "zhipu_glm"
+   ],
+   "source": "THUDM/glm-4-9b-chat-hf",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     23
+    ],
+    "chinese": [
+     17
+    ],
+    "japanese": [
+     19
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     18
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     22
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     8,
+     11
+    ]
+   }
+  },
+  "glm5": {
+   "label": "GLM-4.7 / 5 (154k)",
+   "families": [
+    "zhipu_glm"
+   ],
+   "source": "zai-org/GLM-5.4",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     23
+    ],
+    "chinese": [
+     17
+    ],
+    "japanese": [
+     19
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     18
+    ],
+    "emoji": [
+     19
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     18
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     8,
+     11
+    ]
+   }
+  },
+  "minimax_m2": {
+   "label": "MiniMax M2 (200k)",
+   "families": [
+    "minimax"
+   ],
+   "source": "MiniMaxAI/MiniMax-M2.7",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     16
+    ],
+    "japanese": [
+     15
+    ],
+    "russian": [
+     19
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     20
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     18
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     10
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "hunyuan_a13b": {
+   "label": "Tencent Hunyuan A13B (128k)",
+   "families": [
+    "tencent_hunyuan"
+   ],
+   "source": "tencent/Hunyuan-A13B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     21
+    ],
+    "russian": [
+     23
+    ],
+    "arabic": [
+     30
+    ],
+    "emoji": [
+     22
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     14
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "hy4": {
+   "label": "Tencent Hy4 (120k)",
+   "families": [
+    "tencent_hunyuan"
+   ],
+   "source": "tencent/Hy4-preview",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     23
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     19
+    ],
+    "emoji": [
+     19
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     18
+    ],
+    "repeat": [
+     16
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     16
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "seed_oss": {
+   "label": "ByteDance Seed-OSS (155k)",
+   "families": [
+    "bytedance_seed"
+   ],
+   "source": "ByteDance-Seed/Seed-OSS-36B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     20
+    ],
+    "japanese": [
+     30
+    ],
+    "russian": [
+     19
+    ],
+    "arabic": [
+     19
+    ],
+    "emoji": [
+     19
+    ],
+    "code": [
+     22
+    ],
+    "url": [
+     20
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     12
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "ernie4_5": {
+   "label": "Baidu ERNIE 4.5 (101k)",
+   "families": [
+    "baidu_ernie"
+   ],
+   "source": "baidu/ERNIE-4.5-21B-A3B-PT",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     19
+    ],
+    "japanese": [
+     25
+    ],
+    "russian": [
+     22
+    ],
+    "arabic": [
+     21
+    ],
+    "emoji": [
+     30
+    ],
+    "code": [
+     24
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     27
+    ],
+    "repeat": [
+     10
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     12
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "exaone4": {
+   "label": "LG EXAONE 4 (102k)",
+   "families": [
+    "lg_exaone"
+   ],
+   "source": "LGAI-EXAONE/EXAONE-4.0-1.2B",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     38
+    ],
+    "japanese": [
+     25
+    ],
+    "russian": [
+     28
+    ],
+    "arabic": [
+     28
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     24
+    ],
+    "url": [
+     23
+    ],
+    "german": [
+     22
+    ],
+    "math": [
+     22
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     7,
+     11
+    ],
+    "deepseek_bos": [
+     20
+    ],
+    "glm": [
+     15
+    ]
+   }
+  },
+  "k_exaone2": {
+   "label": "LG K-EXAONE 2 (153k)",
+   "families": [
+    "lg_exaone"
+   ],
+   "source": "LGAI-EXAONE/K-EXAONE-2.0-750B-A37B",
+   "base_tokens": 6,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     21
+    ],
+    "japanese": [
+     18
+    ],
+    "russian": [
+     21
+    ],
+    "arabic": [
+     18
+    ],
+    "emoji": [
+     22
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     20
+    ],
+    "math": [
+     17
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     10
+    ],
+    "endoftext": [
+     10
+    ],
+    "deepseek_bos": [
+     19
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "nemotron3": {
+   "label": "NVIDIA Nemotron 3 (131k)",
+   "families": [
+    "nvidia_nemotron"
+   ],
+   "source": "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     29
+    ],
+    "japanese": [
+     20
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     28
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     19
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     23
+    ],
+    "repeat": [
+     25
+    ],
+    "chatml": [
+     8,
+     12
+    ],
+    "endoftext": [
+     11
+    ],
+    "deepseek_bos": [
+     18
+    ],
+    "glm": [
+     12
+    ]
+   }
+  },
+  "phi4": {
+   "label": "Phi-4 (100k)",
+   "families": [
+    "microsoft_phi"
+   ],
+   "source": "microsoft/phi-4",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     32
+    ],
+    "japanese": [
+     24
+    ],
+    "russian": [
+     23
+    ],
+    "arabic": [
+     30
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     25
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     7,
+     11
+    ],
+    "endoftext": [
+     5,
+     10
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "granite3": {
+   "label": "IBM Granite 3 (49k)",
+   "families": [
+    "ibm_granite"
+   ],
+   "source": "ibm-granite/granite-3.1-8b-instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     24
+    ],
+    "japanese": [
+     23
+    ],
+    "russian": [
+     27
+    ],
+    "arabic": [
+     31
+    ],
+    "emoji": [
+     22
+    ],
+    "code": [
+     22
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     22
+    ],
+    "math": [
+     26
+    ],
+    "repeat": [
+     10
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     9
+    ],
+    "deepseek_bos": [
+     18
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "granite4": {
+   "label": "IBM Granite 4 (100k)",
+   "families": [
+    "ibm_granite"
+   ],
+   "source": "ibm-granite/granite-4.1-8b",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     32
+    ],
+    "japanese": [
+     24
+    ],
+    "russian": [
+     23
+    ],
+    "arabic": [
+     30
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     25
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     10
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "olmo2": {
+   "label": "AI2 OLMo 2 / 3 (100k)",
+   "families": [
+    "ai2_olmo"
+   ],
+   "source": "allenai/OLMo-2-1124-7B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     32
+    ],
+    "japanese": [
+     24
+    ],
+    "russian": [
+     23
+    ],
+    "arabic": [
+     30
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     25
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "smollm2": {
+   "label": "SmolLM2 (49k)",
+   "families": [
+    "hf_smollm"
+   ],
+   "source": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+   "base_tokens": 8,
+   "deltas": {
+    "digits": [
+     33
+    ],
+    "chinese": [
+     44
+    ],
+    "japanese": [
+     45
+    ],
+    "russian": [
+     38
+    ],
+    "arabic": [
+     38
+    ],
+    "emoji": [
+     24
+    ],
+    "code": [
+     25
+    ],
+    "url": [
+     23
+    ],
+    "german": [
+     25
+    ],
+    "math": [
+     27
+    ],
+    "repeat": [
+     18
+    ],
+    "chatml": [
+     9,
+     14
+    ],
+    "endoftext": [
+     8,
+     13
+    ],
+    "deepseek_bos": [
+     21
+    ],
+    "glm": [
+     14
+    ]
+   }
+  },
+  "falcon3": {
+   "label": "Falcon 3 (131k)",
+   "families": [
+    "tii_falcon"
+   ],
+   "source": "tiiuae/Falcon3-7B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     34
+    ],
+    "japanese": [
+     35
+    ],
+    "russian": [
+     38
+    ],
+    "arabic": [
+     31
+    ],
+    "emoji": [
+     21
+    ],
+    "code": [
+     24
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     24
+    ],
+    "repeat": [
+     10
+    ],
+    "chatml": [
+     13
+    ],
+    "endoftext": [
+     7,
+     12
+    ],
+    "deepseek_bos": [
+     21
+    ],
+    "glm": [
+     13
+    ]
+   }
+  },
+  "falcon_h1": {
+   "label": "Falcon-H1 (130k)",
+   "families": [
+    "tii_falcon"
+   ],
+   "source": "tiiuae/Falcon-H1-7B-Instruct",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     32
+    ],
+    "chinese": [
+     20
+    ],
+    "japanese": [
+     21
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     23
+    ],
+    "url": [
+     22
+    ],
+    "german": [
+     19
+    ],
+    "math": [
+     21
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     8,
+     12
+    ],
+    "endoftext": [
+     9
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     14
+    ]
+   }
+  },
+  "gpt_oss": {
+   "label": "gpt-oss (o200k harmony)",
+   "families": [
+    "openai"
+   ],
+   "source": "openai/gpt-oss-20b",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     19
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     21
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     17
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     7,
+     11
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "cl100k": {
+   "label": "OpenAI cl100k (GPT-3.5, GPT-4, GPT-4 Turbo)",
+   "families": [
+    "openai"
+   ],
+   "source": "tiktoken:cl100k_base",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     32
+    ],
+    "japanese": [
+     24
+    ],
+    "russian": [
+     23
+    ],
+    "arabic": [
+     30
+    ],
+    "emoji": [
+     23
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     21
+    ],
+    "math": [
+     25
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     11
+    ],
+    "endoftext": [
+     7,
+     10
+    ],
+    "deepseek_bos": [
+     17
+    ],
+    "glm": [
+     11
+    ]
+   }
+  },
+  "o200k": {
+   "label": "OpenAI o200k (GPT-4o, GPT-4.1, o-series)",
+   "families": [
+    "openai"
+   ],
+   "source": "tiktoken:o200k_base",
+   "base_tokens": 7,
+   "deltas": {
+    "digits": [
+     16
+    ],
+    "chinese": [
+     18
+    ],
+    "japanese": [
+     19
+    ],
+    "russian": [
+     18
+    ],
+    "arabic": [
+     15
+    ],
+    "emoji": [
+     21
+    ],
+    "code": [
+     20
+    ],
+    "url": [
+     18
+    ],
+    "german": [
+     17
+    ],
+    "math": [
+     20
+    ],
+    "repeat": [
+     12
+    ],
+    "chatml": [
+     12
+    ],
+    "endoftext": [
+     7,
+     11
+    ],
+    "deepseek_bos": [
+     15
+    ],
+    "glm": [
+     11
+    ]
+   }
+  }
+ }
+}
