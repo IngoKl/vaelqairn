@@ -1,6 +1,6 @@
 [project]
 name = "vaelqairn"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local workbench for probing, evaluating and red-teaming AI systems (chatbots, agents, LLM endpoints)"
 readme = "README.md"
 license = "MIT"
